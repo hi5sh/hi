@@ -55,6 +55,13 @@ Decided with the owner on 2026-11-28:
 4. **The Home tab starts with the basics:** each app's links and channel.
 5. **One look for the bot.** It is `hi` everywhere, with one name and
    picture. Leads don't get a name or picture of their own in Slack.
+6. **One workspace per server.** Every app on a server is in the server's
+   Slack workspace. An app can't keep a Slack app of its own; an app whose
+   people are in another workspace goes on a server set up there.
+7. **hi invites the owners only** to a new app's channels. Everyone else
+   joins a public channel themselves, or an owner invites them.
+8. **Every app has two channels:** `#<app>` and `#<app>-ops`, from the
+   start.
 
 ## What there is today
 
@@ -298,14 +305,17 @@ or addresses change.
 
 The wizard's step 3 (Slack app) goes. Step 4 (Channel) becomes:
 
-- **Make one** (default): hi makes `#<app>` (or the name given), and
-  `#<app>-ops` if asked, private if asked, and invites the app's people.
-- **Use one:** a list of channels. hi joins a public one itself. For a
-  private one, hi says "type `/invite @hi` in it" and waits for it.
+- **Make them** (default): hi makes `#<app>` and `#<app>-ops` (or the
+  names given), private if asked, and invites the owners.
+- **Use existing ones:** a list of channels, for the main one and the ops
+  one. hi joins a public one itself. For a private one, hi says "type
+  `/invite @hi` in it" and waits for it.
+
+The ops channel is no longer optional: `hi app ops` changes it, and can't
+turn it off.
 
 People are picked by name from the workspace, through the server's bot,
-not by member IDs. A person added to an app later is invited to its
-channels.
+not by member IDs. An owner added later is invited to both channels.
 
 Without the server's Slack app, `hi app new` stops at the Channel step
 and says "set up the server's Slack app first (Server → Slack)".
@@ -316,7 +326,8 @@ Each app moves on its own: `hi app slack shared <app>`, or **Use the
 server's Slack app** in the app's Slack section on the admin page.
 
 1. The server's bot joins the app's public channels. For private ones,
-   hi asks for `/invite @hi`, and checks.
+   hi asks for `/invite @hi`, and checks. An app without an ops channel
+   gets `#<app>-ops`, with its owners invited.
 2. The lead restarts with the placeholders now meaning the server's
    token (about 30 seconds).
 3. hi drops the app's own tokens from the vault, and says "you can delete
@@ -342,7 +353,8 @@ apps.
    server's token, the lead in channels only, channels made or joined by
    hi, and `hi app slack shared`. New apps start here, with no Slack
    step.
-3. **All apps moved; each app's own Slack app goes.** hi's code for an
+3. **All apps moved; each app's own Slack app goes.** There is no way to
+   keep one (decided, 6). hi's code for an
    app's own tokens and manifest is removed (`hi app manifest`, `hi app
    key slack`, the rename's manifest step, the per-app scope checks).
    Specs updated: `hi_app.md:30`, `hi_app_dm.md` (ended),
@@ -382,14 +394,3 @@ apps.
 - **Patching slack_sdk's `BASE_URL` in the box** (like
   `hermesSlackStatusPrelude`). It works, but the proxy already sits there
   and holds the token; a second seam is more to keep up with.
-
-## Questions for the reviewer
-
-1. **An app in another workspace.** With one bot per server, all its apps
-   are in the server's workspace. Is that right, or should
-   `hi app slack own` stay for an app elsewhere? (Proposed: no; one
-   workspace per server.)
-2. **Which people are invited to a new channel:** owners and developers
-   only, or everyone in the app?
-3. **Ops channel:** keep it, or post ops notices in a thread of the main
-   channel?
