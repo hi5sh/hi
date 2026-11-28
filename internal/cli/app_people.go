@@ -167,7 +167,7 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 		switch {
 		case old.User == user:
 			if old.DM != "" && now.Before(old.Ends) {
-				b.channel.update(old.DM, old.DMTS, ":lock: These links have ended: you asked for new ones with "+appSlashCommand(b.team)+".")
+				b.channel.update(old.DM, old.DMTS, ":lock: These links to the *"+b.team+"* app have ended: you asked for new ones with "+appSlashCommand(b.team)+".")
 			}
 		case now.Before(old.Ends.Add(30 * 24 * time.Hour)):
 			kept = append(kept, old)
@@ -278,8 +278,14 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	if builds {
 		keep = "whoever opens the dev page can build as you"
 	}
-	text += fmt.Sprintf("They work until <!date^%d^{date_short_pretty}|%s>, and hi updates them here when an address changes. Keep them to yourself: %s. %s gives you new ones and ends these. You can also write to the lead right here.",
+	text += fmt.Sprintf("They work until <!date^%d^{date_short_pretty}|%s>, and hi updates them here when an address changes. Keep them to yourself: %s. %s gives you new ones and ends these.",
 		key.Ends.Unix(), key.Ends.Format("2 Jan"), keep, appSlashCommand(b.team))
+	if config, err := loadTeam(b.team); err == nil && appUsesServerSlack(config) {
+		// Nobody writes in @hi's DM (hi_slack_one_app.md).
+		text += " To talk with the lead, write to @" + appServerBotHandle + " in the app's channel."
+	} else {
+		text += " You can also write to the lead right here."
+	}
 	return text
 }
 

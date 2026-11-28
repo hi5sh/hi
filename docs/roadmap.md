@@ -6066,15 +6066,19 @@ Spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md).
 - [x] Release 1 (v2.6.283): the Home tab's **Your apps** (each app's Dev page,
   Stage, Production and channel, by the person's level; Admin page for
   the server's admins), and the server's bigger manifest, named `hi`.
-- [ ] Check before release 2: the lead's "thinking…" status
-  (`assistant.threads.setStatus`) in a channel thread.
+- [x] Check before release 2: the lead's "thinking…" status
+  (`assistant.threads.setStatus`) in a channel thread. It works: patman's
+  lead showed "hi is working" on aiw11 (2026-11-28).
 - [x] Release 2, part 1 (v2.6.284): apps on the server's bot, from the
   machine. Routing by channel, a Socket Mode of its own for each lead
   from its proxy, the proxy's checks, `/hi <app>`, hi's posts with the
   server's token, DMs from hi named for their app, the lead in channels
   only, and `hi app slack shared`.
-- [ ] Try release 2 on a real app: the server's new manifest pasted, an
-  app moved, a mention, a thread, `/hi <app> dev`, a file, a site's
+- [x] Try release 2 on a real app (patman on aiw11, 2026-11-28): a new
+  server Slack app `hi` from the manifest, patman moved, an `@hi` mention
+  answered in its thread, `/hi patman dev` and `/hi dev` DM'd the links,
+  `/hi status` stayed the server's.
+- [ ] Still to try: a reply in a thread without `@hi`, a file, a site's
   Allow button.
 - [x] Release 2, part 2 (v2.6.285): the admin page and the wizard. The
   app's Slack section's **Use the server's Slack app**; a new app on the
@@ -7012,6 +7016,12 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
   and the Network card say so, with the admins' policy on TCP 1984.
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
+
+### v2.6.286 — The link DM on @hi
+
+- [x] On the server's Slack app, the DM with an app's links says to talk
+  with the lead in the app's channel, not in the DM, where nobody can
+  write; and "These links have ended" names the app.
 
 ### v2.6.285 — New apps on the server's Slack app
 

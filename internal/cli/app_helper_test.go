@@ -124,7 +124,7 @@ func TestTeamWebLink(t *testing.T) {
 	if _, ok, ended := b.webUser(config, first.Key); ok || !ended {
 		t.Fatal("the old key still works")
 	}
-	if !strings.Contains(strings.Join(channel.calls, "\n"), "update DU07ANNA01 "+first.DMTS+" :lock: These links have ended") {
+	if !strings.Contains(strings.Join(channel.calls, "\n"), "update DU07ANNA01 "+first.DMTS+" :lock: These links to the *payments* app have ended") {
 		t.Fatalf("%q", channel.calls)
 	}
 	// A new address: the DM gets it.
