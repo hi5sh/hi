@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -69,14 +71,18 @@ func (f *fakeSlack) OpenView(trigger string, view slack.ModalViewRequest) (*slac
 	return &slack.ViewResponse{}, nil
 }
 
-func (f *fakeSlack) PublishView(user string, view slack.HomeTabViewRequest, hash string) (*slack.ViewResponse, error) {
+func (f *fakeSlack) PublishViewContext(_ context.Context, request slack.PublishViewContextRequest) (*slack.ViewResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.homes == nil {
 		f.homes = map[string]string{}
 	}
-	data, _ := json.Marshal(view.Blocks)
-	f.homes[user] = string(data)
+	// As Slack does: a hash, even an empty one, must match the view's.
+	if _, drawn := f.homes[request.UserID]; drawn && request.Hash != nil {
+		return nil, errors.New("hash_conflict")
+	}
+	data, _ := json.Marshal(request.View.Blocks)
+	f.homes[request.UserID] = string(data)
 	return &slack.ViewResponse{}, nil
 }
 

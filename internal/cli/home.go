@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -182,7 +183,7 @@ func (b *slackBridge) publishHome(slackUser string) {
 		blocks = blocks[:100]
 	}
 	view := slack.HomeTabViewRequest{Type: slack.VTHomeTab, Blocks: slack.Blocks{BlockSet: blocks}}
-	if _, err := b.api.PublishView(slackUser, view, ""); err != nil {
+	if _, err := b.api.PublishViewContext(context.Background(), slack.PublishViewContextRequest{UserID: slackUser, View: view}); err != nil {
 		fmt.Fprintf(s.log, "slack: home for %s: %v\n", slackUser, err)
 	}
 }

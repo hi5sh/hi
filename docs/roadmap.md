@@ -7017,6 +7017,13 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.287 — The Home tab draws again
+
+- [x] The Home tab is drawn again each time it is opened. slack-go's
+  `PublishView` sent `"hash": ""`, so Slack refused to replace a tab
+  drawn before (`hash_conflict`): a person saw their first Home tab for
+  good, without **Your apps**. hi now sends no hash.
+
 ### v2.6.286 — The link DM on @hi
 
 - [x] On the server's Slack app, the DM with an app's links says to talk

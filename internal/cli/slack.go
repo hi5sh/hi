@@ -104,7 +104,10 @@ type slackAPI interface {
 	UpdateMessage(channelID, timestamp string, options ...slack.MsgOption) (string, string, string, error)
 	PostEphemeral(channelID, userID string, options ...slack.MsgOption) (string, error)
 	OpenView(triggerID string, view slack.ModalViewRequest) (*slack.ViewResponse, error)
-	PublishView(userID string, view slack.HomeTabViewRequest, hash string) (*slack.ViewResponse, error)
+	// PublishViewContext, not PublishView: slack-go's PublishView sends
+	// "hash": "" when given none, and Slack then refuses to replace a Home
+	// tab drawn before (hash_conflict).
+	PublishViewContext(ctx context.Context, request slack.PublishViewContextRequest) (*slack.ViewResponse, error)
 }
 
 type slackBridge struct {

@@ -171,6 +171,9 @@ func TestHomeShowsYourApps(t *testing.T) {
 	homeSlackEmail = func(_ *slackBridge, user string) string { return map[string]string{"UCLEO": "Cleo@corp.example"}[user] }
 	t.Cleanup(func() { homeSlackEmail = previous })
 
+	// Drawn twice, as Slack sends app_home_opened on every visit: the
+	// second replaces the first.
+	ts.server.slack.publishHome("UBOB")
 	ts.server.slack.publishHome("UBOB")
 	bob := fake.home("UBOB")
 	for _, want := range []string{"Your apps", "*payments* · owner", "Dev page", "https://payments-production.corp.example/",
