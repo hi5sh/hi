@@ -134,7 +134,11 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	// The lead's box gets placeholders for the Slack tokens, which its
 	// proxy swaps for the real ones (box_slack.go).
 	trustDir, boxSecrets := filepath.Join(dir, "run", "trust"), secrets
-	swapSlack, err := prepareTeamSlackSwap(appKeysDir(name), trustDir, secrets)
+	var sharedChannels []string
+	if appUsesServerSlack(config) {
+		sharedChannels = config.appChannels()
+	}
+	swapSlack, err := prepareTeamSlackSwap(appKeysDir(name), trustDir, secrets, sharedChannels)
 	if err != nil {
 		return fmt.Errorf("the lead's Slack tokens: %w", err)
 	}
@@ -181,6 +185,9 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	broker := newTeamBroker(name, hi)
 	appNoteServeStart(name)
 	slackChannel := newLiveTeamChannel(secrets.SlackBotToken)
+	if appUsesServerSlack(config) {
+		slackChannel.dmApp = name
+	}
 	broker.channel = slackChannel
 	serveBroker, err := broker.listen(ctx, filepath.Join(brokerDir, appSocketName))
 	if err != nil {
@@ -322,7 +329,10 @@ func appServe(name string, stdout, stderr io.Writer) error {
 		"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "https_proxy": proxy, "http_proxy": proxy,
 		"NO_PROXY": noProxy, "no_proxy": noProxy,
 		"HOME": "/box/home", "HERMES_HOME": "/box/home/.hermes", "HI_BOX": meta.Name, "HI_TEAM": name,
-		appSocketEnv: "/team/run/" + appSocketName,
+		// What people type for the plugin's command: /hi-<app>, or /hi <app>
+		// on the server's bot.
+		"HI_SLACK_COMMAND": appSlashCommand(name),
+		appSocketEnv:       "/team/run/" + appSocketName,
 		// The box is the boundary, so Hermes doesn't ask before commands,
 		// doesn't install into its home, and keeps its locks in the box.
 		"HERMES_YOLO_MODE": "1", "HERMES_DISABLE_LAZY_INSTALLS": "1", "PYTHONDONTWRITEBYTECODE": "1",
@@ -518,13 +528,14 @@ func writeTeamLead(config appConfig, secrets appSecrets, proxyIP, memoryIP strin
 	env := []string{
 		"OPENROUTER_API_KEY=" + boxClaudePlacehold,
 		"SLACK_BOT_TOKEN=" + secrets.SlackBotToken,
-		"SLACK_APP_TOKEN=" + secrets.SlackAppToken,
+		"SLACK_APP_TOKEN=" + firstNonEmpty(secrets.SlackAppToken, map[bool]string{true: boxSlackAppPlacehold}[appUsesServerSlack(config)]),
 		// Its channels, the main one and the ops one (app_ops.go), and DMs
 		// with the people who may ask for work: the plugin drops anyone
 		// else's (app_people.go).
 		"SLACK_ALLOWED_CHANNELS=" + strings.Join(config.appChannels(), ","),
 		"SLACK_HOME_CHANNEL=" + config.Channel,
-		"SLACK_DISABLE_DMS=false",
+		// On the server's bot, nobody DMs the lead (hi_slack_one_app.md).
+		"SLACK_DISABLE_DMS=" + fmt.Sprint(appUsesServerSlack(config)),
 		// It answers when @-mentioned, and then follows that thread without
 		// a fresh @, as it does threads it started, except for a reply that
 		// opens by @-mentioning someone else. The broker logs the rest of
@@ -1234,11 +1245,7 @@ When hi says Antigravity isn't set up on the machine, tell them an admin
 of the machine runs hi install agy and signs in with agy: "ask your IT
 team".
 
-## DMs
-
-People can write to you in the bot's DM, one to one, as in the channel,
-without being @-mentioned; one DM is one conversation. Keep what is said
-there to that DM; file what they ask for as a task like any other.
+%[4]s
 
 ## Incidents and the app's jobs
 
@@ -1301,7 +1308,24 @@ there.
 
 hi replaces this skill when it updates. Keep what you learn in the
 %[2]s skill instead: hi never rewrites it.
-`, config.Name, appNotesSkill, appSlashCommand(config.Name))+appSkillAdopted(config)+appSkillOps(config), "<team>", config.Name)
+`, config.Name, appNotesSkill, appSlashCommand(config.Name), appSkillDMs(config))+appSkillAdopted(config)+appSkillOps(config), "<team>", config.Name)
+}
+
+// appSkillDMs is the lead's part on DMs: people DM it on an app's own
+// Slack app; on the server's, nobody does (hi_slack_one_app.md).
+func appSkillDMs(config appConfig) string {
+	if appUsesServerSlack(config) {
+		return `## Channels only
+
+People write to you in the app's channels, never in a DM: the bot, @hi,
+is every app's on this server, and its DMs are hi's. Answer in the
+thread. Something private goes in a private channel; tell people so.`
+	}
+	return `## DMs
+
+People can write to you in the bot's DM, one to one, as in the channel,
+without being @-mentioned; one DM is one conversation. Keep what is said
+there to that DM; file what they ask for as a task like any other.`
 }
 
 // appSpecsPath is where the lead's specs live in the project: versioned

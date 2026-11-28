@@ -618,6 +618,9 @@ func appKeySlack(name string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if appUsesServerSlack(config) {
+		return fmt.Errorf("app %s's bot is the server's Slack app, @%s: its tokens are the server's (Server → Slack on the admin page)", name, appServerBotHandle)
+	}
 	secrets, err := loadTeamSecrets(name)
 	if err != nil {
 		return fmt.Errorf("the app's secrets: %w", err)

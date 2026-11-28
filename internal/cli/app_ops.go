@@ -7,6 +7,7 @@ package cli
 // channel, as before.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -55,6 +56,8 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 		return nil
 	}
 	switch id := args[1]; {
+	case id == "off" && appUsesServerSlack(config):
+		return errors.New("an app on the server's Slack app keeps two channels; give another ops channel's ID instead")
 	case id == "off":
 		if config.OpsChannel == "" {
 			fmt.Fprintf(stdout, "App %s has no ops channel.\n", name)

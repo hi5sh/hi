@@ -117,6 +117,9 @@ type slackBridge struct {
 	links  slackLinks
 
 	queue chan func()
+	// router hands the apps on the server's bot their events
+	// (slack_router.go).
+	router *slackRouter
 }
 
 func newSlackBridge(server *orgServer, config slackConfig, api slackAPI) *slackBridge {
@@ -866,47 +869,7 @@ func (b *slackBridge) run(ctx context.Context) {
 					return
 				case event = <-client.Events:
 				}
-				switch event.Type {
-				case socketmode.EventTypeConnected:
-					fmt.Fprintln(b.server.log, "slack: connected")
-				case socketmode.EventTypeConnectionError:
-					fmt.Fprintf(b.server.log, "slack: connection error: %v\n", event.Data)
-				case socketmode.EventTypeInteractive:
-					callback, ok := event.Data.(slack.InteractionCallback)
-					if event.Request != nil {
-						client.Ack(*event.Request)
-					}
-					if ok {
-						go b.handleInteraction(callback)
-					}
-				case socketmode.EventTypeEventsAPI:
-					if event.Request != nil {
-						client.Ack(*event.Request)
-					}
-					if outer, ok := event.Data.(slackevents.EventsAPIEvent); ok {
-						var opened *slackevents.AppHomeOpenedEvent
-						switch inner := outer.InnerEvent.Data.(type) {
-						case *slackevents.AppHomeOpenedEvent:
-							opened = inner
-						case slackevents.AppHomeOpenedEvent:
-							opened = &inner
-						}
-						if opened != nil && opened.Tab == "home" {
-							user := opened.User
-							b.enqueue(func() { b.publishHome(user) })
-						}
-					}
-				case socketmode.EventTypeSlashCommand:
-					command, ok := event.Data.(slack.SlashCommand)
-					if event.Request == nil {
-						continue
-					}
-					if !ok {
-						client.Ack(*event.Request)
-						continue
-					}
-					client.Ack(*event.Request, b.slashResponse(command))
-				}
+				b.dispatch(event, client.Ack)
 			}
 		}()
 		err := client.RunContext(round)
@@ -921,6 +884,63 @@ func (b *slackBridge) run(ctx context.Context) {
 	}
 }
 
+// dispatch handles one Socket Mode event: an app's goes to its lead
+// (slack_router.go), the rest to the server's own handlers.
+func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Request, ...interface{})) {
+	switch event.Type {
+	case socketmode.EventTypeConnected:
+		fmt.Fprintln(b.server.log, "slack: connected")
+		return
+	case socketmode.EventTypeConnectionError:
+		fmt.Fprintf(b.server.log, "slack: connection error: %v\n", event.Data)
+		return
+	}
+	if event.Request != nil && b.router != nil {
+		if app, frame := b.router.route(*event.Request); app != "" {
+			request := *event.Request
+			go b.router.forward(app, request, frame, ack)
+			return
+		}
+	}
+	switch event.Type {
+	case socketmode.EventTypeInteractive:
+		callback, ok := event.Data.(slack.InteractionCallback)
+		if event.Request != nil {
+			ack(*event.Request)
+		}
+		if ok {
+			go b.handleInteraction(callback)
+		}
+	case socketmode.EventTypeEventsAPI:
+		if event.Request != nil {
+			ack(*event.Request)
+		}
+		if outer, ok := event.Data.(slackevents.EventsAPIEvent); ok {
+			var opened *slackevents.AppHomeOpenedEvent
+			switch inner := outer.InnerEvent.Data.(type) {
+			case *slackevents.AppHomeOpenedEvent:
+				opened = inner
+			case slackevents.AppHomeOpenedEvent:
+				opened = &inner
+			}
+			if opened != nil && opened.Tab == "home" {
+				user := opened.User
+				b.enqueue(func() { b.publishHome(user) })
+			}
+		}
+	case socketmode.EventTypeSlashCommand:
+		command, ok := event.Data.(slack.SlashCommand)
+		if event.Request == nil {
+			return
+		}
+		if !ok {
+			ack(*event.Request)
+			return
+		}
+		ack(*event.Request, b.slashResponse(command))
+	}
+}
+
 // startSlack connects the bridge when slack.json exists.
 func (s *orgServer) startSlack(ctx context.Context) error {
 	config, err := loadSlackConfig(s.dir)
@@ -930,6 +950,21 @@ func (s *orgServer) startSlack(ctx context.Context) error {
 	client := slack.New(config.BotToken, slack.OptionAppLevelToken(config.AppToken))
 	s.slack = newSlackBridge(s, *config, client)
 	s.slack.client = client
+	// The apps on the server's bot: their sockets, kept with their app.json.
+	router := newSlackRouter(s.slack)
+	router.refresh()
+	s.slack.router = router
+	go func() {
+		defer router.close()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(30 * time.Second):
+				router.refresh()
+			}
+		}
+	}()
 	go s.slack.run(ctx)
 	if len(config.Approvers) == 0 {
 		fmt.Fprintln(s.log, "slack: warning: no approvers yet; add one with `hi server approvers add`")
@@ -1179,6 +1214,16 @@ type slackSetupInput struct {
 // the app is in; the setup itself posts in the channel, keeps the tokens,
 // and connects at once when Slack wasn't running yet.
 func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
+	// An app came onto the server's bot, or left it (hi app slack shared):
+	// its socket and channels now, not at the next refresh.
+	mux.HandleFunc("POST /admin/slack/apps", func(w http.ResponseWriter, r *http.Request) {
+		if s.slack == nil || s.slack.router == nil {
+			writeAPIError(w, http.StatusConflict, "the server's Slack app isn't connected: Server → Slack on the admin page")
+			return
+		}
+		s.slack.router.refresh()
+		writeJSON(w, http.StatusOK, map[string]any{"apps": s.slack.router.apps()})
+	})
 	merge := func(input slackSetupInput) (slackConfig, error) {
 		config := slackConfig{Approvers: map[string]string{}}
 		existing, err := loadSlackConfig(s.dir)

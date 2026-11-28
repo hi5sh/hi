@@ -13,6 +13,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -62,8 +63,22 @@ var boxSystemCABundles = []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/pk
 // trustDir. It returns false, and takes the tokens away again, when this
 // machine has no bundle of public roots to add the CA to: the box then
 // gets the real tokens, as before.
-func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets) (bool, error) {
+//
+// On the server's Slack app (hi_slack_one_app.md), channels are the app's:
+// the proxy then holds the server's bot token, answers Socket Mode itself
+// (box_slack_shared.go), and lets the lead reach those channels only. The
+// box never gets that token: without a bundle, it's an error.
+func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets, channels []string) (bool, error) {
 	roots, err := readSystemCABundle()
+	if len(channels) > 0 {
+		switch {
+		case err != nil:
+			return false, fmt.Errorf("this machine has no bundle of public roots, so the lead's box can't be kept from the server's Slack token: %w", err)
+		case secrets.SlackBotToken == "":
+			return false, errors.New("the server's Slack app has no bot token")
+		}
+		secrets.SlackAppToken = "-"
+	}
 	if err != nil || secrets.SlackBotToken == "" || secrets.SlackAppToken == "" {
 		for _, file := range []string{filepath.Join(keysDir, boxSlackEnv), filepath.Join(trustDir, boxSlackBundle)} {
 			if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
@@ -82,6 +97,9 @@ func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets) (bool, e
 		return false, err
 	}
 	env := "SLACK_BOT_TOKEN=" + secrets.SlackBotToken + "\nSLACK_APP_TOKEN=" + secrets.SlackAppToken + "\n"
+	if len(channels) > 0 {
+		env = "SLACK_BOT_TOKEN=" + secrets.SlackBotToken + "\n" + boxSlackSharedKey + "=1\n" + boxSlackChannelsKey + "=" + strings.Join(channels, ",") + "\n"
+	}
 	if err := os.WriteFile(filepath.Join(keysDir, boxSlackEnv), []byte(env), 0o600); err != nil {
 		return false, err
 	}
@@ -176,6 +194,9 @@ type boxSlackSwap struct {
 
 	mu    sync.Mutex
 	leafs map[string]*tls.Certificate
+	// files are those a lead on the server's bot may read
+	// (box_slack_shared.go).
+	files boxSlackShared
 }
 
 // loadBoxSlackSwap reads the team's keys in dir; with no Slack tokens
@@ -258,15 +279,29 @@ func (s *boxSlackSwap) serve(client net.Conn, host string) {
 }
 
 func (s *boxSlackSwap) handler(host string) http.Handler {
-	return &httputil.ReverseProxy{
+	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "https", host, host
 			s.swap(r.Out)
+		},
+		ModifyResponse: func(response *http.Response) error {
+			// What a lead on the server's bot uploads, it may read again.
+			if response.Request != nil && response.Request.URL.Path == "/api/files.completeUploadExternal" && s.shared() {
+				body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+				response.Body.Close()
+				if err != nil {
+					return err
+				}
+				s.noteFiles(body)
+				response.Body = io.NopCloser(bytes.NewReader(body))
+			}
+			return nil
 		},
 		Transport:     s.upstream,
 		FlushInterval: -1,
 		ErrorLog:      log.New(io.Discard, "", 0),
 	}
+	return s.sharedHandler(host, proxy)
 }
 
 // swap puts the real token in place of a placeholder; any other

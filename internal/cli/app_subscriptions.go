@@ -513,7 +513,8 @@ func updateTeamSecretsFile(name string, change func(*appSecrets) error, fresh bo
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	var secrets appSecrets
 	if !fresh {
-		if secrets, err = loadTeamSecrets(name); err != nil {
+		// As the file is: never the server's Slack token in its place.
+		if secrets, err = loadTeamSecretsFile(name); err != nil {
 			return fmt.Errorf("the app's secrets: %w", err)
 		}
 	}

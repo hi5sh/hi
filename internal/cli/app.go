@@ -41,6 +41,11 @@ type appConfig struct {
 	// OpsChannel is where incidents, warnings, security, keys, and access
 	// go (app_ops.go); empty, they go to Channel.
 	OpsChannel string `json:"ops_channel,omitempty"`
+	// Slack is "server" when the app's bot is the server's Slack app, `@hi`
+	// (hi_slack_one_app.md): the server routes its channels' events to the
+	// lead, hi posts with the server's token, and nobody DMs the lead.
+	// Empty, the app has a Slack app of its own.
+	Slack string `json:"slack,omitempty"`
 	// HeartbeatURL is where the app's heartbeat goes, and HeartbeatEvery
 	// how often, such as 5m; empty is every minute (app_heartbeat.go). The
 	// URL only lets someone send a beat, and stays here, out of the vault,
@@ -400,6 +405,24 @@ func saveTeam(config appConfig) error {
 }
 
 func loadTeamSecrets(name string) (appSecrets, error) {
+	secrets, err := loadTeamSecretsFile(name)
+	if err != nil {
+		return secrets, err
+	}
+	if config, err := loadTeam(name); err == nil && appUsesServerSlack(config) {
+		// The server's bot speaks for the app; its own tokens, if any are
+		// left, are never used. Both copies get it, so a save doesn't
+		// write it into the app's secrets. Without the server's token the
+		// app has no Slack, and the rest of its secrets still load.
+		token, _ := appServerSlackToken()
+		secrets.SlackBotToken, secrets.SlackAppToken = token, ""
+		secrets.loaded.SlackBotToken, secrets.loaded.SlackAppToken = token, ""
+	}
+	return secrets, nil
+}
+
+// loadTeamSecretsFile is secrets.json as it is, for changing it.
+func loadTeamSecretsFile(name string) (appSecrets, error) {
 	var secrets appSecrets
 	data, err := readSecretFile(appSecretsSecret(name))
 	if err != nil {
@@ -412,6 +435,28 @@ func loadTeamSecrets(name string) (appSecrets, error) {
 	json.Unmarshal(data, &loaded)
 	secrets.loaded = &loaded
 	return secrets, nil
+}
+
+// appUsesServerSlack says the app's bot is the server's Slack app.
+func appUsesServerSlack(config appConfig) bool { return config.Slack == appSlackServer }
+
+const appSlackServer = "server"
+
+// appServerSlackToken is the bot token of this machine's server's Slack
+// app; tests replace it.
+var appServerSlackToken = func() (string, error) {
+	dir := adminOrgDir()
+	if dir == "" {
+		return "", errors.New("the app uses the server's Slack app, and this machine has no server")
+	}
+	config, err := loadSlackConfig(dir)
+	if err != nil {
+		return "", fmt.Errorf("the server's Slack app: %w", err)
+	}
+	if config == nil || config.BotToken == "" {
+		return "", errors.New("the app uses the server's Slack app, which isn't set up: Server → Slack on the admin page")
+	}
+	return config.BotToken, nil
 }
 
 // saveTeamSecrets writes secrets.json whole, under the lock the service's
@@ -591,6 +636,8 @@ func runTeam(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = appEnv(rest, stdin, stdout)
 	case "ops":
 		err = appOpsCommand(rest, stdout)
+	case "slack":
+		err = appSlackCommand(rest, stdout)
 	case "heartbeat":
 		err = appHeartbeatCommand(rest, stdout)
 	case "watch":
@@ -735,6 +782,9 @@ usage:
                                    for and checked; Enter keeps one); a running app restarts
   hi app ops <name> [<channel ID>|off]  a second channel for incidents, warnings, security, keys,
                                    and access; without one they go to the main channel
+  hi app slack <name>              which Slack app the app's bot is
+  hi app slack shared <name> [--ops <channel ID> | --make-ops]
+                                   the server's Slack app, @hi, for the app: no Slack app of its own
   hi app heartbeat <name> [<url> [--every 1m] | off | test]  a GET to an outside service, such as
                                    healthchecks.io, while the app runs: it alerts when they stop
   hi app watch <name>              the app's watcher, on its machine: health, network, advisories

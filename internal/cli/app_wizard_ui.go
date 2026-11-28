@@ -315,6 +315,9 @@ func appLeadIntro(config appConfig) string {
 // appBotHandle is the lead's @handle in Slack: its name in the letters a
 // bot's handle may have (a-z, 0-9, - _ .), so Åsa Berg is @asa-berg.
 func appBotHandle(config appConfig) string {
+	if appUsesServerSlack(config) {
+		return appServerBotHandle // the server's bot (hi_slack_one_app.md)
+	}
 	name := config.Members["lead"].Name
 	if name == "" {
 		return appBotName(config.Name)

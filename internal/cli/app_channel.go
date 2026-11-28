@@ -112,6 +112,10 @@ type liveTeamChannel struct {
 	mu    sync.Mutex
 	names map[string]string
 	bots  map[string]bool // bots, apps, and deactivated accounts
+	// dmApp names the app at the top of each DM, when the bot is the
+	// server's, whose DM with a person every app shares
+	// (hi_slack_one_app.md).
+	dmApp string
 }
 
 func newLiveTeamChannel(botToken string) *liveTeamChannel {
@@ -263,6 +267,9 @@ func (l *liveTeamChannel) dm(user, text string) (string, string, error) {
 	im, _, _, err := l.api.OpenConversation(&slack.OpenConversationParameters{Users: []string{user}, ReturnIM: true})
 	if err != nil {
 		return "", "", err
+	}
+	if l.dmApp != "" {
+		text = "*" + l.dmApp + "* · " + text
 	}
 	_, ts, err := l.api.PostMessage(im.ID, slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl())
 	return im.ID, ts, err

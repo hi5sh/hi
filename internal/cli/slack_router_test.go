@@ -1,0 +1,151 @@
+package cli
+
+import (
+	"bufio"
+	"encoding/json"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/slack-go/slack/socketmode"
+)
+
+func slackTestRequest(kind, envelope, payload string) socketmode.Request {
+	return socketmode.Request{Type: kind, EnvelopeID: envelope, Payload: json.RawMessage(payload), AcceptsResponsePayload: kind != "events_api"}
+}
+
+// Each event goes to the app whose channel it is in; /hi to the app it
+// names, or to the channel's app for an app's words; the rest is the
+// server's.
+func TestSlackRouterRoutes(t *testing.T) {
+	r := &slackRouter{channels: map[string]string{"C1": "patman", "C2": "patman", "C3": "mech"}}
+	for _, c := range []struct {
+		name, kind, payload, app, has string
+	}{
+		{"a message", "events_api", `{"event":{"type":"message","channel":"C1","text":"hi"}}`, "patman", `"envelope_id":"e"`},
+		{"a reaction", "events_api", `{"event":{"type":"reaction_added","item":{"channel":"C3"}}}`, "mech", ""},
+		{"another channel", "events_api", `{"event":{"type":"message","channel":"C9"}}`, "", ""},
+		{"the Home tab", "events_api", `{"event":{"type":"app_home_opened","channel":"C1"}}`, "", ""},
+		{"/hi patman dev", "slash_commands", `{"command":"/hi","text":"patman dev","channel_id":"C9"}`, "patman", `"command":"/hi-patman","text":"dev"`},
+		{"/hi dev in its channel", "slash_commands", `{"command":"/hi","text":"dev","channel_id":"C3"}`, "mech", `"command":"/hi-mech"`},
+		{"/hi in its channel", "slash_commands", `{"command":"/hi","text":"","channel_id":"C1"}`, "patman", ""},
+		{"/hi link alone", "slash_commands", `{"command":"/hi","text":"link","channel_id":"C1"}`, "patman", ""},
+		{"/hi link <user>", "slash_commands", `{"command":"/hi","text":"link bob","channel_id":"C1"}`, "", ""},
+		{"/hi status", "slash_commands", `{"command":"/hi","text":"status","channel_id":"C1"}`, "", ""},
+		{"/hi dev elsewhere", "slash_commands", `{"command":"/hi","text":"dev","channel_id":"C9"}`, "", ""},
+		{"a button in a channel", "interactive", `{"type":"block_actions","channel":{"id":"C2"}}`, "patman", ""},
+		{"a button on the Home tab", "interactive", `{"type":"block_actions","container":{"type":"view"}}`, "", ""},
+		{"a form", "interactive", `{"type":"view_submission","channel":{"id":"C1"}}`, "", ""},
+	} {
+		app, frame := r.route(slackTestRequest(c.kind, "e", c.payload))
+		if app != c.app || !strings.Contains(string(frame), c.has) {
+			t.Errorf("%s: %q %s", c.name, app, frame)
+		}
+	}
+}
+
+// The server's socket for an app: its lead connects through its proxy,
+// gets the envelopes, and answers commands; when it isn't there, people
+// hear so.
+func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
+	ts := newTestServer(t)
+	fake := withSlack(t, ts)
+	config := testTeamConfig()
+	config.Name, config.Channel, config.OpsChannel, config.Slack = "patman", "C1", "C2", appSlackServer
+	os.MkdirAll(appDir("patman"), 0o700)
+	if err := saveTeam(config); err != nil {
+		t.Fatal(err)
+	}
+	other := testTeamConfig()
+	other.Name, other.Channel = "ledger", "C7" // its own Slack app: not routed
+	os.MkdirAll(appDir("ledger"), 0o700)
+	saveTeam(other)
+	router := newSlackRouter(ts.server.slack)
+	ts.server.slack.router = router
+	router.refresh()
+	t.Cleanup(router.close)
+	if apps := router.apps(); strings.Join(apps, ",") != "patman" {
+		t.Fatalf("apps: %v", apps)
+	}
+	var mu sync.Mutex
+	var acks []string
+	ack := func(request socketmode.Request, payload ...interface{}) {
+		data, _ := json.Marshal(payload)
+		mu.Lock()
+		acks = append(acks, request.EnvelopeID+" "+string(data))
+		mu.Unlock()
+	}
+	acked := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Join(acks, "\n")
+	}
+
+	// No lead yet: a command hears it isn't running; a mention, once.
+	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
+		Request: ptr(slackTestRequest("slash_commands", "s0", `{"command":"/hi","text":"patman dev","channel_id":"C9"}`))}, ack)
+	eventually(t, ts, "the command's answer", func() bool {
+		return strings.Contains(acked(), "s0 [{\"response_type\":\"ephemeral\",\"text\":\"The patman app's lead isn't running")
+	})
+	mention := `{"event":{"type":"app_mention","channel":"C1","ts":"5.1","text":"<@UHI> help"}}`
+	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m0", mention))}, ack)
+	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m1", mention))}, ack)
+	eventually(t, ts, "one notice in the thread", func() bool {
+		_, _, threads, _ := fake.snapshot()
+		return len(threads) == 1 && strings.Contains(threads[0], "5.1: The patman app's lead isn't running")
+	})
+
+	// The lead connects: hello, then its channels' events, and its answer
+	// to a command is Slack's ack.
+	conn, err := net.Dial("unix", appSlackSocketPath("patman"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	lines := bufio.NewReader(conn)
+	next := func() string {
+		conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		line, err := lines.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		return line
+	}
+	if hello := next(); !strings.Contains(hello, `"type":"hello"`) {
+		t.Fatal(hello)
+	}
+	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
+		Request: ptr(slackTestRequest("events_api", "e1", `{"event":{"type":"message","channel":"C2","text":"deploy?"}}`))}, ack)
+	if frame := next(); !strings.Contains(frame, `"envelope_id":"e1"`) || !strings.Contains(frame, `"type":"events_api"`) {
+		t.Fatal(frame)
+	}
+	eventually(t, ts, "the event acked at once", func() bool { return strings.Contains(acked(), "e1 null") })
+	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
+		Request: ptr(slackTestRequest("slash_commands", "s1", `{"command":"/hi","text":"dev","channel_id":"C1"}`))}, ack)
+	if frame := next(); !strings.Contains(frame, `"command":"/hi-patman"`) {
+		t.Fatal(frame)
+	}
+	conn.Write([]byte(`{"envelope_id":"s1","payload":{"response_type":"ephemeral","text":"One moment…"}}` + "\n"))
+	eventually(t, ts, "the lead's answer acked", func() bool {
+		return strings.Contains(acked(), `s1 [{"response_type":"ephemeral","text":"One moment…"}]`)
+	})
+
+	// Another app's channel, and the server's own command, stay the
+	// server's.
+	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
+		Request: ptr(slackTestRequest("events_api", "e2", `{"event":{"type":"message","channel":"C7"}}`))}, ack)
+	eventually(t, ts, "the server's own event acked", func() bool { return strings.Contains(acked(), "e2 null") })
+
+	// The app leaves the server's bot: its socket goes.
+	config.Slack = ""
+	saveTeam(config)
+	router.refresh()
+	if _, err := os.Stat(appSlackSocketPath("patman")); !os.IsNotExist(err) {
+		t.Fatal("the socket stayed", err)
+	}
+}
+
+func ptr[T any](value T) *T { return &value }

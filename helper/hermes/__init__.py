@@ -23,7 +23,10 @@ DESCRIPTION = "Owners: your link to the dev page; signin chatgpt|claude signs th
 # manifest still has it take /hi from the server when reinstalled.
 TEAM = re.sub(r"[^a-z0-9_-]+", "-", os.environ.get("HI_TEAM", "").lower()).strip("-")
 COMMANDS = ["hi-" + TEAM] if TEAM else []
-TYPE = "Type /%s in the app's Slack channel." % (COMMANDS[0] if COMMANDS else "hi-<app>")
+# What people type: /hi-<app>, or on the server's bot /hi <app>, which the
+# server hands the lead as /hi-<app> (hi_slack_one_app.md in hi).
+SLASH = os.environ.get("HI_SLACK_COMMAND") or ("/" + COMMANDS[0] if COMMANDS else "/hi-<app>")
+TYPE = "Type %s in the app's Slack channel." % SLASH
 
 
 def _hi(raw_args):
@@ -44,7 +47,7 @@ def _answer(user, text):
     words = (text or "").split()
     if words and words[0] == "signin":
         if len(words) != 2:
-            return "Sign the app in again with /%s signin chatgpt or /%s signin claude." % (COMMANDS[0], COMMANDS[0]) if COMMANDS else "signin chatgpt or signin claude"
+            return "Sign the app in again with %s signin chatgpt or %s signin claude." % (SLASH, SLASH)
         return _run(["app", "web", "signin", words[1], "--user", user], "your sign-in")
     if words and words[0] == "dev":
         return _run(["app", "web", "link", "--user", user, "--dev"], "your link to the dev page")

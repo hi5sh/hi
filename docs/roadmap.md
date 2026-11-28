@@ -6068,11 +6068,17 @@ Spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md).
   the server's admins), and the server's bigger manifest, named `hi`.
 - [ ] Check before release 2: the lead's "thinking…" status
   (`assistant.threads.setStatus`) in a channel thread.
-- [ ] Release 2: apps on the server's bot. Routing by channel, a Socket
-  Mode of its own for each lead from its proxy, the proxy's checks,
-  `/hi <app>`, buttons that carry their app, hi's posts with the
-  server's token, the lead in channels only, the Channel step with
-  **Make them for me**, and `hi app slack shared`.
+- [x] Release 2, part 1 (v2.6.284): apps on the server's bot, from the
+  machine. Routing by channel, a Socket Mode of its own for each lead
+  from its proxy, the proxy's checks, `/hi <app>`, hi's posts with the
+  server's token, DMs from hi named for their app, the lead in channels
+  only, and `hi app slack shared`.
+- [ ] Try release 2 on a real app: the server's new manifest pasted, an
+  app moved, a mention, a thread, `/hi <app> dev`, a file, a site's
+  Allow button.
+- [ ] Release 2, part 2: the admin page. The app's Slack section's **Use
+  the server's Slack app**; the New app wizard without step 3, its
+  Channel step with **Make them for me**, both channels needed.
 - [ ] Release 3: all apps moved; each app's own Slack app goes.
 
 ### Next — the pages' design, from Orca
@@ -7004,6 +7010,25 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
   and the Network card say so, with the admins' policy on TCP 1984.
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
+
+### v2.6.284 — Apps on the server's Slack app
+
+Approved spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md),
+release 2, part 1.
+
+- [x] `hi app slack shared <app> [--ops <channel> | --make-ops]` moves an
+  app's bot to the server's Slack app, `@hi`: two channels with `@hi` in
+  both, the app's own tokens dropped, the lead restarted.
+- [x] The server routes each event by its channel to that app's lead,
+  through a socket in the app's keys; `/hi <app> …`, or an app's words in
+  its channel, become the lead's `/hi-<app>`. A command to a lead that
+  isn't running hears so; a mention, once an hour.
+- [x] The lead's proxy answers Socket Mode itself from that socket, puts
+  the server's token in, and lets the lead reach its two channels, and
+  the files it was given, only. The lead's box never holds the token.
+- [x] On the server's bot: the lead takes no DMs, hi's DMs start with the
+  app's name, `/hi <app>` in every hint, and the ops channel can't be
+  turned off.
 
 ### v2.6.283 — Your apps in Slack's Home tab
 

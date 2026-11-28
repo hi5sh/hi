@@ -181,7 +181,7 @@ envelope goes to one app, or to the server:
 |---|---|
 | Message, mention, reaction or file in an app's main or ops channel | that app |
 | `/hi <app> …` | that app, as `/hi-<app> …` |
-| `/hi …` in an app's channel, with no app named | that app |
+| `/hi …` in an app's channel, with no app named | that app, for its words (`dev`, `signin`, `link` alone, or nothing); `/hi status`, `/hi link <user>` and the server's other words stay the server's |
 | other `/hi …` | the server, as now |
 | Button or modal | the app in its `action_id` or `private_metadata` (hi puts `app=<name>` in each), else the channel's app, else the server |
 | `app_home_opened` | the server |
@@ -206,10 +206,11 @@ it also does this:
 1. `apps.connections.open` with the app placeholder: the proxy answers
    itself, `{"ok":true,"url":"wss://slack.com/__hi/socket"}`.
 2. The websocket to `slack.com/__hi/socket` is served by the proxy. It
-   connects to the server's socket for this app,
-   `~/.local/state/hi/server/slack/<app>.sock`, which only this app's
-   proxy mounts. Socket Mode frames go both ways: `hello`, envelopes,
-   `disconnect`, acks.
+   connects to the server's socket for this app, `slack.sock` in the
+   app's keys (`run/keys/`), which only this app's proxy mounts. Socket
+   Mode frames go both ways, one JSON frame a line: `hello`, envelopes,
+   acks. (Built in v2.6.284: the keys folder is mounted, not the socket,
+   so a server's restart makes a new socket the proxy sees.)
 3. The server knows which app it is by which socket it is. No token is
    needed for this.
 

@@ -1,0 +1,179 @@
+package cli
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+// A lead on the server's bot: Socket Mode comes from the server's socket
+// for its app, and its calls go on with the server's token, for its own
+// channels and the files it was given only.
+func TestBoxSlackSharedLead(t *testing.T) {
+	dir := t.TempDir()
+	ca, err := ensureBoxSlackCA(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, boxSlackEnv), []byte("SLACK_BOT_TOKEN=xoxb-server\n"+boxSlackSharedKey+"=1\n"+boxSlackChannelsKey+"=C1,C2\n"), 0o600)
+	allowPath := filepath.Join(dir, "allow")
+	os.WriteFile(allowPath, []byte("*\n"), 0o600)
+	var logged bytes.Buffer
+	networkLog := &boxNetworkLog{file: &logged}
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		return nil, io.ErrUnexpectedEOF
+	}
+	swap, err := loadBoxSlackSwap(dir, dial, networkLog)
+	if err != nil || swap == nil {
+		t.Fatal(swap, err)
+	}
+	upstream := &boxSlackTestUpstream{}
+	swap.upstream = upstream
+	server := httptest.NewServer(&boxEgressProxy{allow: &boxAllowlist{path: allowPath}, log: networkLog, dial: dial, slack: swap})
+	defer server.Close()
+	proxyURL, _ := url.Parse(server.URL)
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.Leaf)
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL), TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	call := func(address, contentType, body string) string {
+		t.Helper()
+		request, _ := http.NewRequest(http.MethodPost, address, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer "+boxSlackBotPlacehold)
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		}
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal(address, err)
+		}
+		defer response.Body.Close()
+		data, _ := io.ReadAll(response.Body)
+		return string(data)
+	}
+	form := "application/x-www-form-urlencoded"
+
+	// Socket Mode: the proxy answers, with a websocket of its own.
+	request, _ := http.NewRequest(http.MethodPost, "https://slack.com/api/apps.connections.open", nil)
+	request.Header.Set("Authorization", "Bearer "+boxSlackAppPlacehold)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if !strings.Contains(string(opened), `"url":"wss://slack.com/__hi/socket"`) || len(upstream.seen) != 0 {
+		t.Fatalf("connections.open: %s, Slack saw %v", opened, upstream.seen)
+	}
+
+	// Its own channels, with the server's token; another's, refused as
+	// Slack would.
+	for _, allowed := range []struct{ address, contentType, body string }{
+		{"https://slack.com/api/chat.postMessage", form, "channel=C1&text=hi"},
+		{"https://slack.com/api/chat.postMessage", "application/json", `{"channel":"C2","text":"hi"}`},
+		{"https://slack.com/api/conversations.replies", form, "channel=C1&ts=1.2"},
+		{"https://slack.com/api/reactions.add", form, "channel=C2&name=eyes&timestamp=1.2"},
+		{"https://slack.com/api/assistant.threads.setStatus", "application/json", `{"channel_id":"C1","thread_ts":"1.2","status":"…"}`},
+		{"https://slack.com/api/users.info", form, "user=U1"},
+		{"https://slack.com/api/auth.test", "", ""},
+		{"https://slack.com/api/files.completeUploadExternal", form, "files=[]&channel_id=C1"},
+	} {
+		if got := call(allowed.address, allowed.contentType, allowed.body); got != `{"ok":true}` {
+			t.Errorf("%s %s: %s", allowed.address, allowed.body, got)
+		}
+	}
+	if last := upstream.seen[len(upstream.seen)-1]; !strings.HasSuffix(last, "Bearer xoxb-server") {
+		t.Fatalf("Slack saw %q", last)
+	}
+	seen := len(upstream.seen)
+	for _, refused := range []struct{ address, contentType, body string }{
+		{"https://slack.com/api/chat.postMessage", form, "channel=C9&text=hi"},
+		{"https://slack.com/api/chat.postMessage", "application/json", `{"channel":"D123","text":"psst"}`},
+		{"https://slack.com/api/chat.postMessage", form, "text=nowhere"},
+		{"https://slack.com/api/conversations.history", form, "channel=C9"},
+		{"https://slack.com/api/conversations.open", form, "users=U1"},
+		{"https://slack.com/api/conversations.list", "", ""},
+		{"https://slack.com/api/users.list", "", ""},
+		{"https://slack.com/api/admin.users.list", "", ""},
+		{"https://slack.com/api/files.completeUploadExternal", form, "files=[]&channel_id=C9"},
+		{"https://slack.com/api/files.info", form, "file=F0OTHER1"},
+	} {
+		if got := call(refused.address, refused.contentType, refused.body); !strings.Contains(got, `"ok":false`) {
+			t.Errorf("%s %s went on: %s", refused.address, refused.body, got)
+		}
+	}
+	if len(upstream.seen) != seen {
+		t.Fatalf("Slack saw refused calls: %v", upstream.seen[seen:])
+	}
+	if !strings.Contains(logged.String(), "slack-refused chat.postMessage in C9, not the app's") || !strings.Contains(logged.String(), "slack-refused conversations.open isn't for a lead") {
+		t.Fatalf("log:\n%s", logged.String())
+	}
+
+	// Files: those the lead was given, and uploads.
+	if got := call("https://files.slack.com/files-pri/T1-F0GIVEN1/a.png", "", ""); got == `{"ok":true}` {
+		t.Fatal("a file the lead wasn't given")
+	}
+	if got := call("https://files.slack.com/upload/v1/abc", "", "data"); got != `{"ok":true}` {
+		t.Fatalf("an upload: %s", got)
+	}
+
+	// The websocket: frames from the server's socket, acks back.
+	listener, err := net.Listen("unix", filepath.Join(dir, boxSlackSocket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	acks := make(chan string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		conn.Write([]byte(`{"type":"hello"}` + "\n"))
+		conn.Write([]byte(`{"envelope_id":"e1","type":"events_api","payload":{"event":{"type":"message","channel":"C1","files":[{"id":"F0GIVEN1"}]}}}` + "\n"))
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		acks <- strings.TrimSpace(line)
+	}()
+	dialer := websocket.Dialer{Proxy: http.ProxyURL(proxyURL), TLSClientConfig: &tls.Config{RootCAs: roots}, HandshakeTimeout: 5 * time.Second}
+	ws, _, err := dialer.Dial("wss://slack.com"+boxSlackSocketPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	for _, want := range []string{`"hello"`, `"envelope_id":"e1"`} {
+		_, frame, err := ws.ReadMessage()
+		if err != nil || !strings.Contains(string(frame), want) {
+			t.Fatalf("frame %s: %v", frame, err)
+		}
+	}
+	ws.WriteMessage(websocket.TextMessage, []byte(`{"envelope_id":"e1"}`))
+	select {
+	case ack := <-acks:
+		if ack != `{"envelope_id":"e1"}` {
+			t.Fatal(ack)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server got no ack")
+	}
+	// The file the event showed is the lead's to read now.
+	if got := call("https://files.slack.com/files-pri/T1-F0GIVEN1/a.png", "", ""); got != `{"ok":true}` {
+		t.Fatalf("a file the lead was given: %s", got)
+	}
+	if got := call("https://slack.com/api/files.info", form, "file=F0GIVEN1"); got != `{"ok":true}` {
+		t.Fatalf("files.info of a file the lead was given: %s", got)
+	}
+}

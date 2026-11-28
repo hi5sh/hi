@@ -151,6 +151,34 @@ at the Models step (the wizard and the admin page's New app list the
 server's shared keys), or put `"openrouter_from": "shared/openrouter"` in
 the answers file. hi shares it to the new app as it makes it.
 
+## On the server's Slack app
+
+Since v2.6.284 an app can use the server's Slack app, `@hi`, instead of
+one of its own ([one Slack app for the server and all its
+apps](https://github.com/hi5sh/hi/blob/main/docs/specs/approved/hi_slack_one_app.md)):
+
+```sh
+hi app slack payments                       # which Slack app the app's bot is
+hi app slack shared payments --make-ops     # move it to @hi, and make #payments-ops
+hi app slack shared payments --ops C0123456789   # or use an ops channel you made
+```
+
+- The server's Slack app must be set up (Server → Slack on the admin
+  page), from its newest manifest: `hi app slack shared` says when Slack
+  lacks a scope.
+- The app has two channels, its main one and its ops one, with `@hi` in
+  both: type `/invite @hi` in each first. `--make-ops` makes a private
+  `#<app>-ops` and invites the owners.
+- People write to `@hi` in the app's channels; the server hands the
+  lead what is said there. Nobody DMs the lead. hi's own DMs (links,
+  sign-ins) come from `@hi`, and start with the app's name.
+- `/hi payments dev`, or `/hi dev` in the app's channel, takes the place
+  of `/hi-payments dev`.
+- The app's own Slack tokens go from its secrets. Delete its Slack app at
+  api.slack.com when you like.
+- The lead's box never holds the server's token. Its proxy puts it in,
+  and only for the app's two channels.
+
 ## Start and stop it
 
 ```sh
