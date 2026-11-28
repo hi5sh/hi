@@ -22,8 +22,8 @@ once per app. Where a workspace admin approves each new Slack app, every
 hi app also waits for that.
 
 - **One Slack app per server, set up once.** The server's Slack app is
-  the bot of every app on it. A new app takes no step in Slack: hi makes
-  or joins its channel.
+  the bot of every app on it. A new app needs no Slack app: its channels
+  take an `/invite @hi`, or one click that makes them.
 - **People talk to a lead in its channel only.** Nobody writes to the
   bot in a DM. The bot still writes to people: links, sign-ins, "Needs
   you".
@@ -361,9 +361,9 @@ apps.
 2. **Apps on the server's bot.** The routing, the per-app sockets, the
    proxy's own Socket Mode and its checks, `/hi <app>`, buttons that
    carry their app, hi's posts with the
-   server's token, the lead in channels only, channels made or joined by
-   hi, and `hi app slack shared`. New apps start here, with no Slack
-   step.
+   server's token, the lead in channels only, the Channel step with
+   **Make them for me**, and `hi app slack shared`. New apps start here,
+   with no Slack app of their own.
 3. **All apps moved; each app's own Slack app goes.** There is no way to
    keep one (decided, 6). hi's code for an
    app's own tokens and manifest is removed (`hi app manifest`, `hi app
