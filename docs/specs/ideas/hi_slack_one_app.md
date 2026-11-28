@@ -159,8 +159,8 @@ The server's manifest gains what a lead needs in channels:
 files:write reactions:read reactions:write`, the events `app_mention
 message.channels message.groups reaction_added reaction_removed`, and:
 
-- `channels:manage`, `groups:write`, `channels:join`: hi makes an app's
-  channel, or joins a public one, and invites its people.
+- `channels:manage`, `groups:write`: **Make them for me** makes an app's
+  channels and invites its owners.
 
 It gets no `im:history`, `im:read` or `message.im`: people can't write to
 it in a DM, and the Messages tab stays read-only. `im:write` stays, for
@@ -303,16 +303,27 @@ or addresses change.
 
 ### Channels without steps in Slack
 
-The wizard's step 3 (Slack app) goes. Step 4 (Channel) becomes:
+The wizard's step 3 (Slack app) goes. Step 4 (Channel) keeps the flow it
+has today (`admin_new.go:915-946`, `admin.js:2537-2549`), with the
+server's bot:
 
-- **Make them** (default): hi makes `#<app>` and `#<app>-ops` (or the
-  names given), private if asked, and invites the owners.
-- **Use existing ones:** a list of channels, for the main one and the ops
-  one. hi joins a public one itself. For a private one, hi says "type
-  `/invite @hi` in it" and waits for it.
+- **Invite, then pick.** "In each channel, type `/invite @hi`. Then click
+  Read again, and pick the channels." **Read again** lists the channels
+  `@hi` is in (`GET /api/new/slack`, now with the server's token). The
+  App channel and Ops channel lists come from it.
+- **Make them for me**, a button beside Read again: hi makes `#<app>` and
+  `#<app>-ops`, invites the owners, and picks both in the lists. Private
+  if the box under it is ticked. When Slack refuses (the name is taken,
+  or the workspace doesn't let apps make channels), the page says why,
+  and the invite flow still works.
+- **Both channels are needed** (decided, 8). The Ops channel list no
+  longer has "None", and Next waits for both. `hi app ops` can change the
+  ops channel, but can't turn it off.
+- The text under the Ops channel stays: what hi sends there, and "Use a
+  private channel for owners and developers. Invite `@hi` to it too."
 
-The ops channel is no longer optional: `hi app ops` changes it, and can't
-turn it off.
+The CLI wizard asks the same: "Make #<app> and #<app>-ops? [Y/n]", or the
+channel IDs after `/invite @hi`.
 
 People are picked by name from the workspace, through the server's bot,
 not by member IDs. An owner added later is invited to both channels.
@@ -325,9 +336,9 @@ and says "set up the server's Slack app first (Server → Slack)".
 Each app moves on its own: `hi app slack shared <app>`, or **Use the
 server's Slack app** in the app's Slack section on the admin page.
 
-1. The server's bot joins the app's public channels. For private ones,
-   hi asks for `/invite @hi`, and checks. An app without an ops channel
-   gets `#<app>-ops`, with its owners invited.
+1. hi asks for `/invite @hi` in the app's two channels, and checks, as
+   the wizard does. An app without an ops channel gets one: picked after
+   an invite, or made with **Make it for me**.
 2. The lead restarts with the placeholders now meaning the server's
    token (about 30 seconds).
 3. hi drops the app's own tokens from the vault, and says "you can delete
