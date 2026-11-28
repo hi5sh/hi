@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -139,5 +141,71 @@ func TestHomeSaysStartingForApprovedRequests(t *testing.T) {
 	if !strings.Contains(string(data), "approved, starting") || strings.Contains(string(data), "waiting 15s") ||
 		strings.Contains(string(data), `"action_id":"approve"`) {
 		t.Fatalf("home: %s", data)
+	}
+}
+
+// Your apps: each app the person is in, by member ID or email, with the
+// pages their level opens; the admin page for the server's admins.
+func TestHomeShowsYourApps(t *testing.T) {
+	ts := liveFixture(t)
+	fake := withSlack(t, ts)
+	payments := testTeamConfig()
+	payments.Owners, payments.Developers, payments.Contributors = []string{"UBOB"}, []string{"cleo@corp.example"}, []string{"UDANA"}
+	os.MkdirAll(appDevDir("payments"), 0o700)
+	os.MkdirAll(filepath.Dir(appSlotPath("payments", appSlotProduction)), 0o700)
+	os.MkdirAll(appDir("ledger"), 0o700)
+	if err := saveTeam(payments); err != nil {
+		t.Fatal(err)
+	}
+	for _, slot := range []string{appSlotProduction, appSlotPreview} {
+		if err := saveTeamSlot("payments", appPreview{Slot: slot, URL: "https://payments-" + slot + ".corp.example/"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.WriteFile(filepath.Join(appDevDir("payments"), "netbird-fqdn"), []byte("payments.netbird.cloud\n"), 0o600)
+	other := testTeamConfig()
+	other.Name, other.Owners = "ledger", []string{"UOTHER"}
+	saveTeam(other)
+	saveAdminConfig(adminConfig{Reach: adminReachNetBird})
+	previous := homeSlackEmail
+	homeSlackEmail = func(_ *slackBridge, user string) string { return map[string]string{"UCLEO": "Cleo@corp.example"}[user] }
+	t.Cleanup(func() { homeSlackEmail = previous })
+
+	ts.server.slack.publishHome("UBOB")
+	bob := fake.home("UBOB")
+	for _, want := range []string{"Your apps", "*payments* · owner", "Dev page", "https://payments-production.corp.example/",
+		"https://payments-preview.corp.example/", "app_redirect?channel=C07PAYMENTS", "Admin page", "Waiting"} {
+		if !strings.Contains(bob, want) {
+			t.Fatalf("bob's home is missing %q:\n%s", want, bob)
+		}
+	}
+	if strings.Contains(bob, "ledger") {
+		t.Fatalf("bob sees an app he isn't in:\n%s", bob)
+	}
+	// A developer by email: the dev page too; no admin page.
+	ts.server.slack.publishHome("UCLEO")
+	if cleo := fake.home("UCLEO"); !strings.Contains(cleo, "*payments* · developer") || !strings.Contains(cleo, "Dev page") || strings.Contains(cleo, "Admin page") {
+		t.Fatalf("cleo's home:\n%s", cleo)
+	}
+	// A contributor: Stage and Production, not the dev page.
+	ts.server.slack.publishHome("UDANA")
+	if dana := fake.home("UDANA"); !strings.Contains(dana, "contributor") || strings.Contains(dana, "Dev page") || !strings.Contains(dana, "Production") {
+		t.Fatalf("dana's home:\n%s", dana)
+	}
+	ts.server.slack.publishHome("USTRANGER")
+	if stranger := fake.home("USTRANGER"); !strings.Contains(stranger, "in no app on this server") {
+		t.Fatalf("a stranger's home:\n%s", stranger)
+	}
+	// A click on a link is Slack opening the page: nothing to answer.
+	fake.mu.Lock()
+	before := len(fake.ephemerals)
+	fake.mu.Unlock()
+	ts.server.slack.handleInteraction(slack.InteractionCallback{Type: slack.InteractionTypeBlockActions, User: slack.User{ID: "UDANA"},
+		ActionCallback: slack.ActionCallbacks{BlockActions: []*slack.BlockAction{{ActionID: homeLinkAction + "_production"}}}})
+	fake.mu.Lock()
+	after := len(fake.ephemerals)
+	fake.mu.Unlock()
+	if after != before {
+		t.Fatal("a link's click got an answer")
 	}
 }

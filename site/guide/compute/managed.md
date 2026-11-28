@@ -536,9 +536,13 @@ In Slack:
 
 ### Slack Home tab
 
-Open the hi server app in Slack for a dashboard that is rebuilt each time
-you open it:
+Open the hi app in Slack for a dashboard that is rebuilt each time you
+open it:
 
+- **Your apps:** each app on the server you are in, with your level and a
+  button for each page it opens: **Dev page** (owners and developers),
+  **Stage**, **Production**, and **Channel**. The pages sign you in as
+  they always do. The server's admins also get **Admin page**.
 - **Now:** each running machine with its user, hardware, cost so far, and a
   **Stop** button, plus **Stop all…**.
 - **Waiting:** requests with **Approve** and **Deny…** buttons.
@@ -547,13 +551,17 @@ you open it:
   flagged when it is older than the server's or silent for a week.
 
 A linked user who isn't an approver sees only their own machines, requests,
-and budget there, and can stop their own machines. Anyone else is told how
-to link.
+and budget there, and can stop their own machines. Anyone else sees their
+apps, and is told how to link.
 
-The Home tab needs two settings in the Slack app that older setups lack. At
-[api.slack.com/apps](https://api.slack.com/apps), open the app, choose **App
-Manifest**, replace it with the output of `hi server slack manifest`, save,
-and reinstall if Slack asks.
+Since v2.6.283 the server's Slack app is called `hi`, and asks for more:
+it becomes every app's bot (see
+[hi_slack_one_app.md](https://github.com/hi5sh/hi/blob/main/docs/specs/approved/hi_slack_one_app.md)).
+An app from an older manifest is told so in the admin page's **Slack**
+section. At [api.slack.com/apps](https://api.slack.com/apps), open the
+app, choose **App Manifest**, replace it with the output of `hi server
+slack manifest`, save, and reinstall when Slack asks. The tokens stay the
+same.
 
 ### What runs, and a wall screen
 

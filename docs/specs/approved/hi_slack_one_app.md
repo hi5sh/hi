@@ -1,16 +1,16 @@
 # One Slack app for the server and all its apps
 
-Status: Draft (2026-11-28), for review.
+Status: Approved (2026-11-28).
 
-Dependencies: [hi_server.md](../approved/hi_server.md) (the server's Slack
-app, Socket Mode, `/hi`, App Home), [hi_app.md](../approved/hi_app.md)
-(one app, one channel, one Slack app), [hi_app_dm.md](../approved/hi_app_dm.md)
-(which this ends), [hi_app_helper_signin.md](../approved/hi_app_helper_signin.md)
-(`/hi-<app>`), [hi_app_say.md](../approved/hi_app_say.md) (`$HI_SAY_URL`),
-[hi_app_dev_access.md](../approved/hi_app_dev_access.md) (who opens the dev
-page), [hi_people.md](../approved/hi_people.md) (Slack IDs per workspace),
-[hi_server_apps.md](../approved/hi_server_apps.md) (one server per machine),
-[hi_server_vault.md](../approved/hi_server_vault.md).
+Dependencies: [hi_server.md](hi_server.md) (the server's Slack
+app, Socket Mode, `/hi`, App Home), [hi_app.md](hi_app.md)
+(one app, one channel, one Slack app), [hi_app_dm.md](hi_app_dm.md)
+(which this ends), [hi_app_helper_signin.md](hi_app_helper_signin.md)
+(`/hi-<app>`), [hi_app_say.md](hi_app_say.md) (`$HI_SAY_URL`),
+[hi_app_dev_access.md](hi_app_dev_access.md) (who opens the dev
+page), [hi_people.md](hi_people.md) (Slack IDs per workspace),
+[hi_server_apps.md](hi_server_apps.md) (one server per machine),
+[hi_server_vault.md](hi_server_vault.md).
 
 ## Goal
 
@@ -37,7 +37,7 @@ hi app also waits for that.
   status keep working, with no fork.
 
 Not in this: several machines' apps on one server (Managed mode,
-[hi_server_apps.md](../approved/hi_server_apps.md)). The apps are on the
+[hi_server_apps.md](hi_server_apps.md)). The apps are on the
 server's own machine, which is the rule today.
 
 ## Decided
@@ -46,7 +46,7 @@ Decided with the owner on 2026-11-28:
 
 1. **No DMs from people to the bot.** People write to a lead in its
    channel, in threads. A private matter goes in a private channel. This
-   ends [hi_app_dm.md](../approved/hi_app_dm.md).
+   ends [hi_app_dm.md](hi_app_dm.md).
 2. **No approvals in Slack.** Production already moves only on a click on
    the dev page (`app_versions.go:404`). The DM approval (`dm:`) goes. A
    yes in the channel still lets the lead start work, as now.
@@ -132,7 +132,7 @@ pushed branches, subscriptions, file uploads (reviews, reports, feedback),
 ### What assumes one bot is one app
 
 1. One Socket Mode connection per app. Slack gives each event to only
-   **one** of an app's connections (`ideas/hi_app_move.md:52`), so leads
+   **one** of an app's connections (`../ideas/hi_app_move.md:52`), so leads
    can't share an `xapp` token: each would hear a random share.
 2. `/hi-<app>` is in each app's manifest; the plugin answers its own.
 3. People DM the lead (`hi_app_dm.md`): one session per DM, the DM gate,
@@ -289,7 +289,7 @@ app's levels):
 ```
 
 - A button for each address the person may open, by the dev page's own
-  rules ([hi_app_dev_access.md](../approved/hi_app_dev_access.md)). The
+  rules ([hi_app_dev_access.md](hi_app_dev_access.md)). The
   buttons are links; the pages sign people in as they do now.
 - `[#patman]` opens the channel.
 - An admin of the server also gets **[Admin page]**.

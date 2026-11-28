@@ -216,6 +216,10 @@ Opening the app in Slack shows a live page, rebuilt each time it is opened:
 Approvers see all of this. A linked user who opens App Home sees only their
 own instances, requests, and budget.
 
+Since v2.6.283, **Your apps** comes first, for everyone: each app on the
+server's machine the person is in, with a link for each page their level
+opens ([hi_slack_one_app.md](hi_slack_one_app.md)).
+
 ### Slash command `/hi`
 
 For anything that is not a button:
@@ -487,6 +491,10 @@ is in. Its scopes are an app's without the message-reading ones
 (`chat:write`, `commands`, `users:read`, `users:read.email`, `im:write`,
 `channels:read`, `groups:read`; since v2.6.221); a token without some is
 told which, and the channel's ID does until the app can list them.
+Since v2.6.283 the app is `hi`, every app's bot to be, with the leads'
+channel scopes and `channels:manage`, `groups:write`
+([hi_slack_one_app.md](hi_slack_one_app.md)); the admin page names the
+scopes an older app lacks.
 
 ### 2. User enrolls a device
 

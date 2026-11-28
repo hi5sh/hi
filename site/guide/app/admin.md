@@ -301,7 +301,8 @@ server and no apps.
     reads the channels the app is in; pick the approvals channel, and
     **Connect** posts there to say so. Set up, **Change its tokens or
     channel…** does it again, keeping the tokens left empty, and
-    restarts the server to take them.
+    restarts the server to take them. An app from an older manifest
+    shows which scopes it lacks, with the manifest to paste in Slack.
   - **Templates**, **Data** (Hugging Face), **Models** (served on the
     team's machines), and **Wall screens**.
 - **Requests** (right, with the server open): devices that want to join and

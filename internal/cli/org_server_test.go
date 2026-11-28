@@ -156,6 +156,10 @@ func newTestServer(t *testing.T) *testServer {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
+	// The Home tab reads the machine's apps and admin page: the test's own.
+	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
+	t.Setenv("HI_APPS_DIR", filepath.Join(root, "apps"))
+	t.Setenv("HI_ADMIN_DIR", filepath.Join(root, "admin"))
 	t.Setenv("HI_COMPUTE_PROVIDER", "")
 	t.Setenv("RUNPOD_API_KEY", "")
 	t.Setenv("HF_TOKEN", "")

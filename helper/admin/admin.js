@@ -1985,7 +1985,15 @@ function orgSlack(s) {
   const slack = el("div", { class: "machine-block" });
   const owns = orgCanChange() && !!state.me.owner;
   const sl = s.slack || {};
-  if (sl.set) slack.append(el("p", { class: "small" }, "hi sends approvals to the channel ", el("code", {}, sl.channel || "?"), ", and to the Home tab of each approver."),
+  if (sl.set && sl.missing && sl.missing.length) slack.append(el("div", { class: "machine-block" },
+    el("p", { class: "warn small" }, "The Slack app needs a new manifest. It lacks " + sl.missing.join(", ") + "."),
+    el("ul", { class: "bullets small" },
+      el("li", {}, "In Slack, open api.slack.com/apps, then the app, then App Manifest."),
+      el("li", {}, "Paste the manifest below over the old one. Click Save Changes."),
+      el("li", {}, "Click Reinstall to Workspace when Slack asks. The tokens stay the same.")),
+    el("div", { class: "data-actions" }, el("button", { type: "button", class: "small", onclick: () => copyText(sl.manifest) }, "Copy the manifest")),
+    el("details", { class: "small" }, el("summary", { class: "muted" }, "The manifest"), el("pre", { class: "job-output manifest" }, sl.manifest || ""))));
+  if (sl.set) slack.append(el("p", { class: "small" }, "hi sends approvals to the channel ", el("code", {}, sl.channel || "?"), ". Each person's Home tab in Slack shows their apps, with links."),
     owns && !slackSetup ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => { slackSetup = {}; renderOrgSection(); } }, "Change tokens or channel…")) : null);
   else slack.append(el("p", { class: "warn small" }, "Slack is not set up. Approvals are only here and on the machine." + (owns ? " Set it up below." : " The server owner can set it up here, or on the machine with "), owns ? null : el("code", {}, "hi server slack setup")));
   const approvers = Object.entries(s.approvers || {}).sort((a, b) => a[1].localeCompare(b[1]));
@@ -2017,7 +2025,7 @@ function slackSetupForm(sl) {
       el("li", {}, "Click ", el("a", { class: "button-like rainbow", href: sl.manifest_url, target: "_blank", rel: "noopener noreferrer" }, "Create the Slack app ↗"), ". Slack opens with the manifest filled in. Pick the workspace, then click ", el("strong", {}, "Create"), "."),
       el("li", {}, "On the page that Slack opens, go to ", el("strong", {}, "Basic Information → App-Level Tokens"), ". Generate an app token with the connections:write scope (xapp-…)."),
       el("li", {}, "Click ", el("strong", {}, "Install to Workspace"), ", and allow it. Copy the bot token from ", el("strong", {}, "OAuth & Permissions"), " (xoxb-…)."),
-      el("li", {}, "Make a private channel for approvals. Invite the app with ", el("code", {}, "/invite @" + (st.user || "hi server")), " in the channel. Then check the tokens and pick the channel.")),
+      el("li", {}, "Make a private channel for approvals. Invite the app with ", el("code", {}, "/invite @" + (st.user || "hi")), " in the channel. Then check the tokens and pick the channel.")),
     el("details", { class: "small" }, el("summary", { class: "muted" }, "Manifest to paste by hand (api.slack.com/apps → Create New App → From a manifest → JSON)"),
       el("div", { class: "data-actions" }, el("button", { type: "button", class: "small", onclick: () => copyText(sl.manifest) }, "Copy the manifest")),
       el("pre", { class: "job-output manifest" }, sl.manifest || "")),

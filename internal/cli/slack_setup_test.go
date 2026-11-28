@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,7 @@ func TestServerSlackSetupFromThePage(t *testing.T) {
 	appSlack = fakeTeamSlack{fewScopes: true}
 	code, answer = post("/admin/slack/check", slackSetupInput{AppToken: "xapp-1", BotToken: "xoxb-1"})
 	if code != http.StatusOK || answer["user"] != "hi-server" || answer["channels"] != nil ||
-		!strings.Contains(answer["channels_problem"].(string), "lacks commands, users:read, users:read.email, im:write, channels:read, groups:read") ||
+		!strings.Contains(answer["channels_problem"].(string), "lacks app_mentions:read, channels:manage, channels:read, commands, files:read") ||
 		!strings.Contains(answer["channels_problem"].(string), "channel's ID") {
 		t.Fatalf("check without the scopes: %d %v", code, answer)
 	}
@@ -87,5 +88,26 @@ func TestServerSlackSetupFromThePage(t *testing.T) {
 	}
 	if config, _ := loadSlackConfig(ts.server.dir); config.Channel != "C2" {
 		t.Fatalf("channel: %s", config.Channel)
+	}
+}
+
+// A server's Slack app from an older manifest: the page says which scopes
+// it lacks, asking Slack once in a while, not on every draw.
+func TestServerSlackSaysItNeedsTheNewManifest(t *testing.T) {
+	previous := appSlack
+	t.Cleanup(func() { appSlack = previous })
+	appSlack = fakeTeamSlack{fewScopes: true}
+	adminSlackMissingCache.token = ""
+	missing := adminServerSlackMissing("xoxb-old")
+	if slices.Contains(missing, "channels:history") || !slices.Contains(missing, "channels:manage") {
+		t.Fatalf("missing: %v", missing)
+	}
+	appSlack = fakeTeamSlack{}
+	if again := adminServerSlackMissing("xoxb-old"); len(again) != len(missing) {
+		t.Fatal("asked Slack again at once")
+	}
+	// An app's token from before: what only the server's needs.
+	if fresh := adminServerSlackMissing("xoxb-new"); strings.Join(fresh, " ") != "channels:manage groups:write" {
+		t.Fatalf("a new token: %v", fresh)
 	}
 }

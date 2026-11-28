@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 )
@@ -183,6 +184,30 @@ type adminOrgSlack struct {
 	// new-app dialog with it filled in.
 	Manifest    string `json:"manifest"`
 	ManifestURL string `json:"manifest_url"`
+	// Missing are the scopes the manifest asks for that the bot token
+	// lacks: an app from an older manifest (hi_slack_one_app.md).
+	Missing []string `json:"missing,omitempty"`
+}
+
+// adminServerSlackMissing is slackMissingScopes for the server's bot,
+// asked of Slack every 10 minutes at most: the page reads its settings
+// every few seconds.
+func adminServerSlackMissing(botToken string) []string {
+	adminSlackMissingCache.mu.Lock()
+	defer adminSlackMissingCache.mu.Unlock()
+	if adminSlackMissingCache.token == botToken && time.Since(adminSlackMissingCache.at) < 10*time.Minute {
+		return adminSlackMissingCache.missing
+	}
+	missing := slackMissingScopes(botToken, slackServerScopes)
+	adminSlackMissingCache.token, adminSlackMissingCache.at, adminSlackMissingCache.missing = botToken, time.Now(), missing
+	return missing
+}
+
+var adminSlackMissingCache struct {
+	mu      sync.Mutex
+	token   string
+	at      time.Time
+	missing []string
 }
 
 func adminOrgSettingsOf() (adminOrgSettings, error) {
@@ -196,6 +221,9 @@ func adminOrgSettingsOf() (adminOrgSettings, error) {
 	settings.Slack = adminOrgSlack{Manifest: slackManifest, ManifestURL: slackManifestURL(slackManifest)}
 	if config, err := loadSlackConfig(dir); err == nil && config != nil {
 		settings.Slack.Set, settings.Slack.Channel, settings.Slack.HasApp = config.BotToken != "", config.Channel, config.AppToken != ""
+		if config.BotToken != "" {
+			settings.Slack.Missing = adminServerSlackMissing(config.BotToken)
+		}
 	}
 	var set []string
 	if err := adminOrgCall(http.MethodGet, "/admin/providers", nil, &set); err != nil {

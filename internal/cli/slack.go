@@ -28,24 +28,25 @@ import (
 // approvers list when it happens.
 
 const slackManifest = `{
-  "display_information": { "name": "hi server", "description": "Approve and control GPU compute and apps started with hi" },
+  "display_information": { "name": "hi", "description": "The server's apps and GPU compute: each app's lead in its channels, approvals, and your apps' links" },
   "features": {
     "app_home": { "home_tab_enabled": true, "messages_tab_enabled": true, "messages_tab_read_only_enabled": true },
-    "bot_user": { "display_name": "hi server", "always_online": true },
+    "bot_user": { "display_name": "hi", "always_online": true },
     "slash_commands": [
-      { "command": "/hi", "description": "GPU compute and apps: status, stop, spend, budgets, apps", "usage_hint": "status | stop <name|@user|all> | spend | users | audit | budget <group> <usd> | link <user> | apps | app <action> <app>", "should_escape": false }
+      { "command": "/hi", "description": "GPU compute and apps: status, stop, spend, budgets, apps", "usage_hint": "status | stop <name|@user|all> | spend | users | audit | budget <group> <usd> | link <user>", "should_escape": false }
     ]
   },
-  "oauth_config": { "scopes": { "bot": ["chat:write", "commands", "users:read", "users:read.email", "im:write", "channels:read", "groups:read"] } },
-  "settings": { "event_subscriptions": { "bot_events": ["app_home_opened"] }, "interactivity": { "is_enabled": true }, "socket_mode_enabled": true, "org_deploy_enabled": false, "token_rotation_enabled": false }
+  "oauth_config": { "scopes": { "bot": ["app_mentions:read", "channels:history", "channels:manage", "channels:read", "chat:write", "commands", "files:read", "files:write", "groups:history", "groups:read", "groups:write", "im:write", "reactions:read", "reactions:write", "users:read", "users:read.email"] } },
+  "settings": { "event_subscriptions": { "bot_events": ["app_home_opened", "app_mention", "message.channels", "message.groups", "reaction_added", "reaction_removed"] }, "interactivity": { "is_enabled": true }, "socket_mode_enabled": true, "org_deploy_enabled": false, "token_rotation_enabled": false }
 }`
 
 // slackServerScopes are the server's Slack app's, as its manifest asks
-// for them: an app's, without what only its lead needs to hold a
-// conversation (reading the channels' and DMs' messages, files,
-// reactions). The server posts, sends DMs, takes /hi and its buttons, and
-// lists the channels it's in and the workspace's people.
-var slackServerScopes = []string{"chat:write", "commands", "users:read", "users:read.email", "im:write", "channels:read", "groups:read"}
+// for them. Since hi_slack_one_app.md the server's app is every app's bot
+// too: it reads its apps' channels (history, files, reactions), and makes
+// an app's two channels (channels:manage, groups:write). People never
+// write to it in a DM, so it has no im:history or im:read, and the
+// Messages tab is read-only; im:write is for hi's DMs to people.
+var slackServerScopes = []string{"app_mentions:read", "channels:history", "channels:manage", "channels:read", "chat:write", "commands", "files:read", "files:write", "groups:history", "groups:read", "groups:write", "im:write", "reactions:read", "reactions:write", "users:read", "users:read.email"}
 
 // slackReplace replaces a private message a button was clicked in; tests
 // replace it.
@@ -580,6 +581,11 @@ func describeStopper(stoppedBy string) string {
 // after the Socket Mode request is acknowledged.
 func (b *slackBridge) handleInteraction(callback slack.InteractionCallback) {
 	s := b.server
+	// A click on one of the Home tab's links: Slack opened the page.
+	if callback.Type == slack.InteractionTypeBlockActions && len(callback.ActionCallback.BlockActions) > 0 &&
+		strings.HasPrefix(callback.ActionCallback.BlockActions[0].ActionID, homeLinkAction) {
+		return
+	}
 	actor, ok := b.approver(callback.User.ID)
 	reply := func(text string) {
 		channel := callback.Channel.ID

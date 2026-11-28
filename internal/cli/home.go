@@ -160,18 +160,26 @@ func (b *slackBridge) publishHome(slackUser string) {
 	s := b.server
 	_, approver := b.approver(slackUser)
 	user, linked := b.linkedUser(slackUser)
-	var blocks []slack.Block
+	// Your apps first, for everyone (hi_slack_one_app.md); the admin page
+	// for the server's admins.
+	admin := ""
+	if approver {
+		admin = homeAdminURL()
+	}
+	blocks := renderHomeApps(homeAppsOf(slackUser, b.homeEmail(slackUser)), admin)
+	blocks = append(blocks, slack.NewDividerBlock())
 	switch {
 	case approver:
-		blocks = renderApproverHome(s.liveSnapshot(""), s.deviceRows(), computeNow())
+		blocks = append(blocks, renderApproverHome(s.liveSnapshot(""), s.deviceRows(), computeNow())...)
 	case linked:
-		blocks = renderUserHome(s.liveSnapshot(user), user, computeNow())
+		blocks = append(blocks, renderUserHome(s.liveSnapshot(user), user, computeNow())...)
 	default:
-		blocks = []slack.Block{
-			slack.NewHeaderBlock(slackPlain("hi server")),
-			slack.NewSectionBlock(slackText("This Slack account isn't linked to a hi user yet. Type `/hi link <your hi user name>` "+
-				"anywhere, then run the command it gives you on your own device."), nil, nil),
-		}
+		blocks = append(blocks, homeHeader("Your machines"),
+			homeContext("To see your GPU machines here, type `/hi link <your hi user name>`, then run the command it gives you on your own device."))
+	}
+	if len(blocks) > 100 {
+		// Slack takes 100 blocks on a Home tab.
+		blocks = blocks[:100]
 	}
 	view := slack.HomeTabViewRequest{Type: slack.VTHomeTab, Blocks: slack.Blocks{BlockSet: blocks}}
 	if _, err := b.api.PublishView(slackUser, view, ""); err != nil {

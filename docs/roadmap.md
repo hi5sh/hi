@@ -6059,6 +6059,22 @@ development loop is frozen and goes in release 4.
 
 ## Planned
 
+### Next — one Slack app for the server and all its apps
+
+Spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md).
+
+- [x] Release 1 (v2.6.283): the Home tab's **Your apps** (each app's Dev page,
+  Stage, Production and channel, by the person's level; Admin page for
+  the server's admins), and the server's bigger manifest, named `hi`.
+- [ ] Check before release 2: the lead's "thinking…" status
+  (`assistant.threads.setStatus`) in a channel thread.
+- [ ] Release 2: apps on the server's bot. Routing by channel, a Socket
+  Mode of its own for each lead from its proxy, the proxy's checks,
+  `/hi <app>`, buttons that carry their app, hi's posts with the
+  server's token, the lead in channels only, the Channel step with
+  **Make them for me**, and `hi app slack shared`.
+- [ ] Release 3: all apps moved; each app's own Slack app goes.
+
 ### Next — the pages' design, from Orca
 
 Spec: [hi_pages_design.md](specs/approved/hi_pages_design.md).
@@ -6988,6 +7004,21 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
   and the Network card say so, with the admins' policy on TCP 1984.
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
+
+### v2.6.283 — Your apps in Slack's Home tab
+
+Approved spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md),
+release 1.
+
+- [x] The server's Home tab in Slack starts with **Your apps**: each app
+  on the machine the person is in (by member ID, or by email), their
+  level, and links: **Dev page** for owners and developers, **Stage**,
+  **Production**, and **Channel**; **Admin page** for the server's
+  admins. Someone in no app is told to ask an owner.
+- [x] The server's Slack app is `hi`, with the leads' channel scopes,
+  their events, and `channels:manage`, `groups:write`. The admin page's
+  Slack section names the scopes an older app lacks, with the manifest to
+  paste.
 
 ### v2.6.282 — Machines that share a domain
 
