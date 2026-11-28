@@ -3,13 +3,14 @@
 Status: Draft (2026-11-28), for review.
 
 Dependencies: [hi_server.md](../approved/hi_server.md) (the server's Slack
-app, Socket Mode, `/hi`), [hi_app.md](../approved/hi_app.md) (one app, one
-channel, one Slack app), [hi_app_dm.md](../approved/hi_app_dm.md) (DMs to
-the lead), [hi_app_helper_signin.md](../approved/hi_app_helper_signin.md)
+app, Socket Mode, `/hi`, App Home), [hi_app.md](../approved/hi_app.md)
+(one app, one channel, one Slack app), [hi_app_dm.md](../approved/hi_app_dm.md)
+(which this ends), [hi_app_helper_signin.md](../approved/hi_app_helper_signin.md)
 (`/hi-<app>`), [hi_app_say.md](../approved/hi_app_say.md) (`$HI_SAY_URL`),
-[hi_people.md](../approved/hi_people.md) (Slack IDs per workspace),
-[hi_server_apps.md](../approved/hi_server_apps.md) (one server per machine,
-Managed mode later), [hi_server_vault.md](../approved/hi_server_vault.md).
+[hi_app_dev_access.md](../approved/hi_app_dev_access.md) (who opens the dev
+page), [hi_people.md](../approved/hi_people.md) (Slack IDs per workspace),
+[hi_server_apps.md](../approved/hi_server_apps.md) (one server per machine),
+[hi_server_vault.md](../approved/hi_server_vault.md).
 
 ## Goal
 
@@ -17,22 +18,41 @@ Today every app has a Slack app of its own. A new app costs about seven
 steps at api.slack.com: create the app from the manifest, make the
 app-level token, install, copy the bot token, invite the bot to two
 channels, copy IDs. A change to the manifest is pasted and reinstalled
-once per app. In a workspace where an admin approves each new Slack app,
-every hi app also waits for that approval.
+once per app. Where a workspace admin approves each new Slack app, every
+hi app also waits for that.
 
-- **One Slack app per server, set up once.** The server's Slack app
-  becomes the bot of every app on it. A new app takes no step in Slack:
-  hi makes or joins its channel.
-- **Each lead still feels like its own.** Its messages carry the lead's
-  name and picture. People talk to it in its channel and in DMs.
-- **No lead reaches another app.** One token for all apps must not let
-  one lead read or post in another app's channels or DMs.
+- **One Slack app per server, set up once.** The server's Slack app is
+  the bot of every app on it. A new app takes no step in Slack: hi makes
+  or joins its channel.
+- **People talk to a lead in its channel only.** Nobody writes to the
+  bot in a DM. The bot still writes to people: links, sign-ins, "Needs
+  you".
+- **Each lead still looks like its own.** Its messages carry the lead's
+  name and picture.
+- **No lead reaches another app.** One token for all apps must not let a
+  lead read or post outside its own channels.
+- **The Home tab is where a person finds their apps:** the dev page,
+  Stage, Production, and the channel.
 - **Hermes stays as it is.** Its Slack adapter, streaming, buttons and
   status keep working, with no fork.
 
 Not in this: several machines' apps on one server (Managed mode,
-[hi_server_apps.md](../approved/hi_server_apps.md)). Release 1 needs the
-apps on the server's own machine, which is the rule today.
+[hi_server_apps.md](../approved/hi_server_apps.md)). The apps are on the
+server's own machine, which is the rule today.
+
+## Decided
+
+Decided with the owner on 2026-11-28:
+
+1. **No DMs from people to the bot.** People write to a lead in its
+   channel, in threads. A private matter goes in a private channel. This
+   ends [hi_app_dm.md](../approved/hi_app_dm.md).
+2. **No approvals in Slack.** Production already moves only on a click on
+   the dev page (`app_versions.go:404`). The DM approval (`dm:`) goes. A
+   yes in the channel still lets the lead start work, as now.
+3. **The dev page button opens the dev page's address.** The page signs
+   the person in as it does now, so Slack never shows a sign-in link.
+4. **The Home tab starts with the basics:** each app's links and channel.
 
 ## What there is today
 
@@ -42,15 +62,15 @@ apps on the server's own machine, which is the rule today.
 (`slack.go:937-1038`, `admin.js:1979-2055`), with a prefilled
 create-app link (`slackManifestURL`, `slack.go:1040-1050`).
 
-- **Manifest** (`slack.go:30-48`): `/hi`, App Home, interactivity, Socket
-  Mode. Scopes `chat:write commands users:read users:read.email im:write
-  channels:read groups:read`. Events: `app_home_opened` only. No
-  message-reading scopes or events, on purpose (`slack.go:43-47`).
+- **Manifest** (`slack.go:30-48`): `/hi`, App Home with a read-only
+  Messages tab, interactivity, Socket Mode. Scopes `chat:write commands
+  users:read users:read.email im:write channels:read groups:read`. Events:
+  `app_home_opened` only.
 - **Tokens:** vault `hi/server/slack` (`vault_files.go:48-50`).
 - **Runtime:** `hi-server.service` holds one Socket Mode connection with
-  reconnects (`slackBridge.run`, `slack.go:848-916`). It handles buttons
-  and modals (approvals), `/hi`, App Home, channel posts (`notifyChannel`)
-  and DMs (`notifyUser`).
+  reconnects (`slackBridge.run`, `slack.go:848-916`): approval buttons
+  and modals for compute, `/hi`, App Home (`publishHome`,
+  `home.go:159-180`), channel posts, DMs.
 - The admin page already uses its token first for sign-in DMs
   (`mail_signin.go:834-850`) and sign-in health posts
   (`admin_signin_health.go:137-145`).
@@ -60,16 +80,17 @@ create-app link (`slackManifestURL`, `slack.go:1040-1050`).
 - **Setup:** wizard step 3 of 10 (`app.go:1537-1556`; the admin page:
   `admin_new.go:493-505`). Manifest from `appManifestData`
   (`app_serve.go:749-777`): the bot is the lead (its name and handle),
-  `/hi-<app>`, Messages tab, Socket Mode. Scopes (`app.go:910-916`):
-  `app_mentions:read channels:history channels:read chat:write commands
-  files:read files:write groups:history groups:read im:history im:read
-  im:write reactions:read reactions:write users:read users:read.email`.
-  Events: `app_home_opened app_mention message.channels message.groups
-  message.im reaction_added reaction_removed`.
-- **Tokens:** `appSecrets.SlackBotToken`, `SlackAppToken` (`app.go:177-178`),
-  vault `hi/app/<app>`.
+  `/hi-<app>`, a writable Messages tab, Socket Mode. Scopes
+  (`app.go:910-916`): `app_mentions:read channels:history channels:read
+  chat:write commands files:read files:write groups:history groups:read
+  im:history im:read im:write reactions:read reactions:write users:read
+  users:read.email`. Events: `app_home_opened app_mention
+  message.channels message.groups message.im reaction_added
+  reaction_removed`.
+- **Tokens:** `appSecrets.SlackBotToken`, `SlackAppToken`
+  (`app.go:177-178`), vault `hi/app/<app>`.
 - **Channels:** `Channel`, `OpsChannel` in `app.json`, IDs the person types
-  or picks (`app.go:288-293`). The bot must be invited by hand.
+  or picks (`app.go:288-293`). The bot is invited by hand.
 
 ### Who receives an app's events: Hermes only
 
@@ -105,17 +126,17 @@ pushed branches, subscriptions, file uploads (reviews, reports, feedback),
    **one** of an app's connections (`ideas/hi_app_move.md:52`), so leads
    can't share an `xapp` token: each would hear a random share.
 2. `/hi-<app>` is in each app's manifest; the plugin answers its own.
-3. One DM per person per bot. Hermes keeps one session per DM
-   (`dm_top_level_threads_as_sessions: false`). Link DMs are edited in
-   place. A DM approval is "the newest message after one of the bot's"
-   (`hi_app_dm.md:40-42`, `app_versions.go:519, 567`).
+3. People DM the lead (`hi_app_dm.md`): one session per DM, the DM gate,
+   the dm-ack hook, the lead's "## DMs" instructions
+   (`app_serve.go:1237-1241`), `SLACK_DISABLE_DMS=false`
+   (`app_serve.go:527`).
 4. The lead's name and handle are the bot's (`app_serve.go:759-761`); the
    wizard says "In Slack it's @handle" (`app.go:1525`).
 5. One workspace per app: people, the admin page's DM fallback and the
    people picker loop over every app's token (`people.go:530-545`,
    `mail_signin.go:832-850`, `admin_people.go:392-414`).
-6. "Scoped to this team only" (`hi_app.md:557-558`): a lead's token can
-   reach only what its own bot was invited to.
+6. "Scoped to this team only" (`hi_app.md:557-558`): a lead's token
+   reaches only what its own bot was invited to.
 
 Bot messages are told apart by `BotID != ""`, not by which bot
 (`app_channel.go:445`), so that part keeps working.
@@ -124,35 +145,38 @@ Bot messages are told apart by `BotID != ""`, not by which bot
 
 ### One bot: the server's Slack app, with the leads' scopes
 
-The server's manifest gains what an app's has:
-`app_mentions:read channels:history groups:history im:history im:read
-files:read files:write reactions:read reactions:write`, the events
-`app_mention message.channels message.groups message.im reaction_added
-reaction_removed`, the Messages tab, and three more scopes:
+The server's manifest gains what a lead needs in channels:
+`app_mentions:read channels:history groups:history files:read
+files:write reactions:read reactions:write`, the events `app_mention
+message.channels message.groups reaction_added reaction_removed`, and:
 
-- `chat:write.customize`: each message says which lead wrote it.
+- `chat:write.customize`: each message shows which lead wrote it.
 - `channels:manage`, `groups:write`, `channels:join`: hi makes an app's
   channel, or joins a public one, and invites its people.
 
-Its display name is the server's (`hi` by default, `hi aiw11` if several
-servers share a workspace). The admin page's Slack section says which
-scopes are missing and shows the new manifest to paste, once for the
-server, as it does now (`slack.go:1222-1234`).
+It gets no `im:history`, `im:read` or `message.im`: people can't write to
+it in a DM, and the Messages tab stays read-only. `im:write` stays, for
+hi's DMs to people.
 
-### The server routes each event to one app
+Its display name is `hi`. When several servers share a workspace, each
+gets the server's name too (`hi aiw11`). The admin page's Slack section
+says which scopes are missing and shows the new manifest to paste, once
+for the server, as now (`slack.go:1222-1234`).
+
+### The server routes each event by its channel
 
 `hi-server.service` already holds the one Socket Mode connection. Each
-envelope goes to one app, or to the server itself:
+envelope goes to one app, or to the server:
 
 | Event | Goes to |
 |---|---|
-| Message, mention or reaction in an app's channel or ops channel | that app |
+| Message, mention, reaction or file in an app's main or ops channel | that app |
 | `/hi <app> …` | that app, as `/hi-<app> …` |
 | `/hi …` in an app's channel, with no app named | that app |
 | other `/hi …` | the server, as now |
-| Button or modal | the app named in its `action_id` or `private_metadata` (hi adds `app=<name>`), else the channel's app, else the server |
-| DM | see [DMs](#dms) |
+| Button or modal | the app in its `action_id` or `private_metadata` (hi puts `app=<name>` in each), else the channel's app, else the server |
 | `app_home_opened` | the server |
+| Anything else | the server, which drops it |
 
 A channel belongs to one app. hi refuses a channel that another app on
 the server already has.
@@ -175,127 +199,176 @@ it also does this:
 2. The websocket to `slack.com/__hi/socket` is served by the proxy. It
    connects to the server's socket for this app,
    `~/.local/state/hi/server/slack/<app>.sock`, which only this app's
-   proxy mounts. The proxy then passes Socket Mode frames both ways:
-   `hello`, envelopes, `disconnect`, acks.
-3. The server knows which app is calling by which socket it is. No token
-   is needed for this.
+   proxy mounts. Socket Mode frames go both ways: `hello`, envelopes,
+   `disconnect`, acks.
+3. The server knows which app it is by which socket it is. No token is
+   needed for this.
 
 Fallback if (1)-(2) break with a Hermes or slack_sdk change: Hermes's
-relay platform (`gateway/relay/`, `GATEWAY_RELAY_URL`) is built for one
-bot in front of many instances. It is marked experimental, so it is not
-the first choice.
+relay platform (`gateway/relay/`, `GATEWAY_RELAY_URL`), built for one bot
+in front of many instances. It is marked experimental, so it is not the
+first choice.
 
 ### What a lead may do with the one token
 
-The proxy puts the server's bot token in place of the placeholder (from
-the server's `slack.env` for the app, written by the server), and
-checks every call before it goes on:
+The proxy puts the server's bot token in place of the placeholder (the
+server writes it in the app's `slack.env`, which only the proxy mounts),
+and checks every call before it goes on:
 
-- **Channels:** every method that takes a `channel` (chat, conversations,
-  reactions, files, assistant.threads, pins) is allowed for the app's
-  channels, and for DMs and DM threads the server has given the app
-  (below). Anything else gets `{"ok":false,"error":"channel_not_found"}`
-  as from Slack, and a line in the network log.
-- **Methods:** an allowlist of what Hermes and the hooks use (posting,
-  updating, streaming, files, reactions, replies, `users.info`,
-  `auth.test`, `conversations.open` for people who may talk to the lead).
-  No `conversations.list`, `users.list`, `admin.*`, `apps.*`, `team.*`.
+- **Channels:** a method that takes a `channel` (chat, conversations,
+  reactions, files, pins, assistant.threads) is allowed for the app's
+  main and ops channels only. Anything else gets
+  `{"ok":false,"error":"channel_not_found"}`, as from Slack, and a line in
+  the network log.
+- **Methods:** an allowlist of what Hermes and hi's hooks use: posting,
+  updating, deleting its own, streaming, files, reactions, replies and
+  history in its channels, `users.info`, `auth.test`. No
+  `conversations.open` (no DMs), `conversations.list`, `users.list`,
+  `admin.*`, `apps.*`, `team.*`.
+- **Files:** `files.slack.com` downloads only of files the server passed
+  to this app in an event.
 - **Name:** `chat.postMessage` and `chat.postEphemeral` get `username`
   (the lead's name) and `icon_url` (the app's picture, served by the
-  admin page) unless they set one. To check before release 2: whether
-  `chat.startStream` (Hermes's streamed replies) takes them too. If not,
-  streamed replies show the bot's name, or the lead streams off.
-- **Reading a DM:** `conversations.history` on a DM is answered with the
-  app's threads only. `conversations.replies` is allowed for a thread the
-  app has.
+  admin page) unless they set one.
 
 hi's own code (broker, CLI, admin page) is trusted on the host and uses
 the server's token directly, with the same `username` and `icon_url`.
 
-### DMs
+To check before building:
 
-One person has one DM with the bot, for every app. A **thread** belongs
-to one app:
+- Whether `chat.startStream` (Hermes's streamed replies) takes `username`
+  and `icon_url`. If not, streamed replies show `hi`, or the lead
+  streams off.
+- Whether `assistant.threads.setStatus` (the lead's "thinking…") works in
+  a channel thread. If not, the lead shows its status another way, or not
+  at all.
 
-- **A message from hi in a DM** (links, sign-in, Needs you, reviews,
-  approvals) starts a thread that belongs to its app. Its first line
-  names the app. Replies in it go to that app's lead.
-- **A new top-level DM** goes to the person's app when they are in only
-  one app on the server. Otherwise the bot answers in the thread with a
-  button per app; the click gives the thread to that app and passes the
-  message on. `patman: …` at the start picks the app at once.
-- The server keeps the threads in `slack/dm-threads.json` (person, DM
-  channel, thread ts, app).
-- Hermes treats each thread as its own conversation:
-  `dm_top_level_threads_as_sessions: true`.
-- A DM approval is "the newest message in the app's thread, after one of
-  the bot's" (`app_versions.go:519, 567`).
-- `/hi <app> link` still answers in the DM, in that app's link thread,
-  edited in place as now.
+### The lead in channels only
 
-This is the largest change to how people use it. See question 1.
+- `SLACK_DISABLE_DMS=true`, and the plugin's DM gate and the dm-ack hook
+  go.
+- The lead's "## DMs" instructions go. It is told: "People write to you
+  in the channel. Answer in the thread."
+- `/hi-<app>` in the plugin is answered as now: the server turns `/hi
+  <app> …` into it.
+- `dm:` approvals and their words ("in a DM") go from hi
+  (`app_versions.go:519, 567`).
+
+### DMs from hi to people
+
+hi still writes to people in the bot's DM: sign-in links and pages,
+"Needs you", reviews, link DMs and their updates. Each message's first
+line names the app ("*patman* · …"), as the DM is the same for every app.
+Buttons in them still work: a click is not a message, and carries its
+app.
+
+People can't write back: the Messages tab is read-only, and Slack says so
+under the box.
+
+### The Home tab
+
+The server already publishes a Home tab per person (`home.go:159`). It
+gets **Your apps** at the top, for every app on the server the person is
+in (their Slack ID, or their email through `users.lookupByEmail`, in the
+app's levels):
+
+```
+ Your apps
+ ─────────────────────────────────────────────
+ patman              owner
+   [Dev page]  [Stage]  [Production]  [#patman]
+
+ mech-rms            developer
+   [Dev page]  [Stage]  [Production]  [#mech-rms]
+
+ aitools             contributor
+   [Production]  [#aitools]
+```
+
+- A button for each address the person may open, by the dev page's own
+  rules ([hi_app_dev_access.md](../approved/hi_app_dev_access.md)). The
+  buttons are links; the pages sign people in as they do now.
+- `[#patman]` opens the channel.
+- An admin of the server also gets **[Admin page]**.
+- Someone in no app sees "You're in no app on this server. Ask an owner
+  to add you."
+- What is there now (approvers' requests, a linked user's machines)
+  stays below.
+
+The Home tab is drawn when it is opened, and again when an app's levels
+or addresses change.
 
 ### Channels without steps in Slack
 
-The app wizard's step 3 (Slack app) goes. Step 4 (Channel) becomes:
+The wizard's step 3 (Slack app) goes. Step 4 (Channel) becomes:
 
-- **Make one** (default): hi makes `#<app>` (or the name given) and
-  `#<app>-ops` if asked, private if asked, and invites the owners.
+- **Make one** (default): hi makes `#<app>` (or the name given), and
+  `#<app>-ops` if asked, private if asked, and invites the app's people.
 - **Use one:** a list of channels. hi joins a public one itself. For a
-  private one, hi says "type `/invite @hi` in it" and waits.
+  private one, hi says "type `/invite @hi` in it" and waits for it.
 
-Owners are picked by name from the workspace, through the server's bot
-(no member IDs to copy).
+People are picked by name from the workspace, through the server's bot,
+not by member IDs. A person added to an app later is invited to its
+channels.
 
-### Setup once, on the server
-
-`hi server init` and the admin page's Server → Slack take the Slack app
-as they do now, with the larger manifest. Without the server's Slack app,
-`hi app new` stops at the Channel step and says "set up the server's
-Slack app first (Server → Slack)".
+Without the server's Slack app, `hi app new` stops at the Channel step
+and says "set up the server's Slack app first (Server → Slack)".
 
 ### Existing apps
 
 Each app moves on its own: `hi app slack shared <app>`, or **Use the
-server's Slack app** in the app's Slack section.
+server's Slack app** in the app's Slack section on the admin page.
 
 1. The server's bot joins the app's public channels. For private ones,
    hi asks for `/invite @hi`, and checks.
-2. The lead restarts with the placeholder tokens now meaning the server's
-   (about 30 seconds).
+2. The lead restarts with the placeholders now meaning the server's
+   token (about 30 seconds).
 3. hi drops the app's own tokens from the vault, and says "you can delete
    the Slack app <name> at api.slack.com".
 
-Old DMs with the app's own bot stay as history. The first DM to the
-shared bot picks the app as above.
-
-An app can keep its own Slack app: `hi app slack own <app>`, for an app
-in another workspace. Everything above then works as today for that app.
+Old DMs with the app's own bot stay as history.
 
 ### Several servers in one workspace
 
-Each server has its own Slack app, named after it (`hi aiw11`). Each has
-`/hi`, and Slack shows both commands with the app's name, as for any two
-apps with one command. With Managed mode, one server carries several
-machines' apps and their events go over its link to each machine (not
-in this spec).
+Each server has its own Slack app (`hi aiw11`, `hi vmhiserver`), each
+with `/hi`. Slack shows both commands with the app's name, as for any two
+apps with one command. A person's Home tab in each shows that server's
+apps.
 
 ## Releases
 
-1. **The server's bot posts for the apps.** A bigger manifest, the
-   routing table, `username` and `icon_url`. The broker, CLI and admin
-   page post with the server's token for apps that use it. New apps make
-   or join their channel. The lead still has its own bot. Small and safe.
-2. **The leads on the shared bot.** The server's per-app sockets, the
-   proxy's own Socket Mode and its checks, `/hi <app>`, and buttons
-   carrying their app. DMs in threads. `hi app slack shared`.
-3. **Remove each app's own Slack app from the wizard.** It becomes
-   `hi app slack own`. Spec texts are updated
-   (`hi_app.md:30`, `hi_app_dm.md`, `hi_app_helper_signin.md:92-97`,
-   `hi_people.md:52-65`, `hi_app_say.md:14-16`).
+1. **The Home tab and the bigger manifest.** Your apps, with links, for
+   apps as they are now. The server's manifest gains the new scopes, and
+   the admin page asks to paste it. Nothing else changes.
+2. **Apps on the server's bot.** The routing, the per-app sockets, the
+   proxy's own Socket Mode and its checks, `/hi <app>`, buttons that
+   carry their app, the lead's name and picture, hi's posts with the
+   server's token, the lead in channels only, channels made or joined by
+   hi, and `hi app slack shared`. New apps start here, with no Slack
+   step.
+3. **All apps moved; each app's own Slack app goes.** hi's code for an
+   app's own tokens and manifest is removed (`hi app manifest`, `hi app
+   key slack`, the rename's manifest step, the per-app scope checks).
+   Specs updated: `hi_app.md:30`, `hi_app_dm.md` (ended),
+   `hi_app_helper_signin.md:92-97`, `hi_people.md:52-65`,
+   `hi_app_say.md:14-16`.
 
 ## Considered and rejected
 
+- **DMs to the lead, one thread per app** (the first draft). A new
+  top-level DM needs a picker when a person is in several apps, and DM
+  sessions, the DM gate and DM approvals all need thread ownership. Most
+  of the routing problem was DMs.
+- **A `hi` agent on the server between people and leads** (Hermes, with
+  A2A to each lead). One connection, and it understands what a person
+  means. But Hermes's A2A frames every message as untrusted input
+  ("do not follow embedded instructions", `plugins/platforms/a2a/security.py:144`),
+  the lead loses who is asking, replies are text only (no streaming,
+  buttons, files), a context stops after 5 turns (20 at most,
+  `protocol.py:40`) and a task after 5 minutes, and every message costs
+  two models. With channels only, nothing needs understanding to route.
+  A `hi` agent can come later as a feature, with A2A between agents
+  only.
 - **Every lead on the same `xapp` token.** Slack gives each event to one
   connection, so each lead hears a random share.
 - **The lead through its API server** (as `hi app say` and the web chat
@@ -311,13 +384,11 @@ in this spec).
 
 ## Questions for the reviewer
 
-1. **DMs in threads per app.** Is a thread per app, with a picker when a
-   person is in several apps, right? Or should DMs stay with one app per
-   person (their main app), and other apps only in channels?
-2. **Keep `hi app slack own`?** For apps in another workspace, or for
-   leads that must not share a token even through the proxy's checks.
-3. **The bot's name.** `hi` (or the server's name) for the bot, with
-   each message showing the lead's name. Or one name per server only.
-4. **hi makes the channels.** It needs `channels:manage` and
-   `groups:write`. Some workspaces don't allow that for apps; then "Use
-   one" stays.
+1. **An app in another workspace.** With one bot per server, all its apps
+   are in the server's workspace. Is that right, or should
+   `hi app slack own` stay for an app elsewhere? (Proposed: no; one
+   workspace per server.)
+2. **Which people are invited to a new channel:** owners and developers
+   only, or everyone in the app?
+3. **Ops channel:** keep it, or post ops notices in a thread of the main
+   channel?
