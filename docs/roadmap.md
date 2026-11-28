@@ -7017,6 +7017,10 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.288 — The server's Slack app is "hi5 agent"
+
+- [x] The server's Slack app's manifest describes it as "hi5 agent".
+
 ### v2.6.287 — The Home tab draws again
 
 - [x] The Home tab is drawn again each time it is opened. slack-go's

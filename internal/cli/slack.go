@@ -28,7 +28,7 @@ import (
 // approvers list when it happens.
 
 const slackManifest = `{
-  "display_information": { "name": "hi", "description": "The server's apps and GPU compute: each app's lead in its channels, approvals, and your apps' links" },
+  "display_information": { "name": "hi", "description": "hi5 agent" },
   "features": {
     "app_home": { "home_tab_enabled": true, "messages_tab_enabled": true, "messages_tab_read_only_enabled": true },
     "bot_user": { "display_name": "hi", "always_online": true },
