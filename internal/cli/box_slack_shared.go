@@ -187,6 +187,34 @@ func (s *boxSlackSwap) socket(w http.ResponseWriter, r *http.Request) {
 var boxSlackFreeMethods = map[string]bool{
 	"auth.test": true, "users.info": true, "users.profile.get": true, "bots.info": true, "team.info": true,
 	"files.getUploadURLExternal": true,
+	// Answered with the app's own channels only (onlyAppChannels).
+	"users.conversations": true,
+}
+
+// boxSlackReadAnswers are the calls whose answers the proxy reads.
+var boxSlackReadAnswers = map[string]bool{"/api/files.completeUploadExternal": true, "/api/users.conversations": true}
+
+// onlyAppChannels keeps the app's channels in a users.conversations
+// answer: @hi is in every app's, and a lead hears of its own alone.
+func (s *boxSlackSwap) onlyAppChannels(body []byte) []byte {
+	var answer map[string]json.RawMessage
+	if json.Unmarshal(body, &answer) != nil {
+		return []byte(`{"ok":false,"error":"internal_error"}`)
+	}
+	var channels []map[string]any
+	if raw, ok := answer["channels"]; ok && json.Unmarshal(raw, &channels) != nil {
+		return []byte(`{"ok":false,"error":"internal_error"}`)
+	}
+	mine := s.channels()
+	kept := []map[string]any{}
+	for _, channel := range channels {
+		if id, _ := channel["id"].(string); containsString(mine, id) {
+			kept = append(kept, channel)
+		}
+	}
+	answer["channels"], _ = json.Marshal(kept)
+	filtered, _ := json.Marshal(answer)
+	return filtered
 }
 
 // boxSlackChannelFamilies are methods the lead may call for its channels.

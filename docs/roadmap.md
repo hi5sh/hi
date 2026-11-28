@@ -7017,6 +7017,15 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.289 — A lead's channel list on @hi
+
+- [x] On the server's Slack app, `users.conversations` from a lead goes on,
+  and the proxy keeps only the app's two channels in Slack's answer:
+  Hermes built its channel directory from it and logged a refusal at
+  every start. The proxy asks Slack for plain answers to the calls it
+  reads (that one, and an upload's, whose files the lead may read
+  again): a gzip answer couldn't be read.
+
 ### v2.6.288 — The server's Slack app is "hi5 agent"
 
 - [x] The server's Slack app's manifest describes it as "hi5 agent".

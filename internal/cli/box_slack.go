@@ -283,18 +283,32 @@ func (s *boxSlackSwap) handler(host string) http.Handler {
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "https", host, host
 			s.swap(r.Out)
+			if boxSlackReadAnswers[r.Out.URL.Path] && s.shared() {
+				// The proxy reads these answers: plain, not gzip.
+				r.Out.Header.Del("Accept-Encoding")
+			}
 		},
 		ModifyResponse: func(response *http.Response) error {
-			// What a lead on the server's bot uploads, it may read again.
-			if response.Request != nil && response.Request.URL.Path == "/api/files.completeUploadExternal" && s.shared() {
-				body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-				response.Body.Close()
-				if err != nil {
-					return err
-				}
-				s.noteFiles(body)
-				response.Body = io.NopCloser(bytes.NewReader(body))
+			if response.Request == nil || !boxSlackReadAnswers[response.Request.URL.Path] || !s.shared() {
+				return nil
 			}
+			body, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+			response.Body.Close()
+			if err != nil {
+				return err
+			}
+			switch response.Request.URL.Path {
+			case "/api/files.completeUploadExternal":
+				// What a lead on the server's bot uploads, it may read again.
+				s.noteFiles(body)
+			case "/api/users.conversations":
+				// The channels @hi is in, as far as the lead's own go.
+				body = s.onlyAppChannels(body)
+			}
+			response.Body = io.NopCloser(bytes.NewReader(body))
+			response.ContentLength = int64(len(body))
+			response.Header.Set("Content-Length", fmt.Sprint(len(body)))
+			response.Header.Del("Content-Encoding")
 			return nil
 		},
 		Transport:     s.upstream,

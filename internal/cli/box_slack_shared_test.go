@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -175,5 +176,70 @@ func TestBoxSlackSharedLead(t *testing.T) {
 	}
 	if got := call("https://slack.com/api/files.info", form, "file=F0GIVEN1"); got != `{"ok":true}` {
 		t.Fatalf("files.info of a file the lead was given: %s", got)
+	}
+}
+
+// boxSlackAnswering is Slack answering with a body per method, gzip when
+// asked, as Slack does.
+type boxSlackAnswering struct {
+	encodings []string
+}
+
+func (u *boxSlackAnswering) RoundTrip(r *http.Request) (*http.Response, error) {
+	u.encodings = append(u.encodings, r.Header.Get("Accept-Encoding"))
+	body := map[string]string{
+		"/api/users.conversations":          `{"ok":true,"channels":[{"id":"C1","name":"patman"},{"id":"C9","name":"other-app"},{"id":"C2","name":"patman-ops"}],"response_metadata":{"next_cursor":""}}`,
+		"/api/files.completeUploadExternal": `{"ok":true,"files":[{"id":"F0UPLOAD1","title":"chart.png"}]}`,
+	}[r.URL.Path]
+	header := http.Header{"Content-Type": {"application/json"}}
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		var zipped bytes.Buffer
+		w := gzip.NewWriter(&zipped)
+		w.Write([]byte(body))
+		w.Close()
+		header.Set("Content-Encoding", "gzip")
+		body = zipped.String()
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+}
+
+// A lead hears of its own channels alone, and may read what it uploaded,
+// though Hermes asks Slack for gzip.
+func TestBoxSlackSharedReadsAnswers(t *testing.T) {
+	dir := t.TempDir()
+	ensureBoxSlackCA(dir)
+	os.WriteFile(filepath.Join(dir, boxSlackEnv), []byte("SLACK_BOT_TOKEN=xoxb-server\n"+boxSlackSharedKey+"=1\n"+boxSlackChannelsKey+"=C1,C2\n"), 0o600)
+	swap, err := loadBoxSlackSwap(dir, nil, &boxNetworkLog{file: io.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := &boxSlackAnswering{}
+	swap.upstream = upstream
+	server := httptest.NewServer(swap.handler("slack.com"))
+	defer server.Close()
+	call := func(method string) string {
+		request, _ := http.NewRequest(http.MethodPost, server.URL+"/api/"+method, strings.NewReader("channel_id=C1"))
+		request.Header.Set("Authorization", "Bearer "+boxSlackBotPlacehold)
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Accept-Encoding", "gzip, deflate")
+		response, err := (&http.Transport{DisableCompression: true}).RoundTrip(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		return string(body)
+	}
+	if got := call("users.conversations"); !strings.Contains(got, `"C1"`) || !strings.Contains(got, `"C2"`) || strings.Contains(got, "C9") || strings.Contains(got, "other-app") {
+		t.Fatalf("users.conversations: %s", got)
+	}
+	call("files.completeUploadExternal")
+	if !swap.knowsFile("F0UPLOAD1") {
+		t.Fatal("an upload the lead may not read again")
+	}
+	for _, encoding := range upstream.encodings {
+		if encoding != "" {
+			t.Fatalf("Slack was asked for %q", encoding)
+		}
 	}
 }
