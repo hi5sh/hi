@@ -44,7 +44,10 @@ things, one at a time:
    the name in the letters Slack allows (`@maja-strom`); the
    `/hi-payments` command keeps the app's name.
 2. **Purpose.** One sentence; the lead starts from it.
-3. **Slack app.** hi prints a manifest in YAML named after the lead, and
+3. **Slack app.** On a server whose Slack app is set up from its newest
+   manifest, there is nothing to do: the app's bot is the server's, `@hi`
+   ([below](#on-the-servers-slack-app)), and step 4 makes or takes two
+   channels. Otherwise hi prints a manifest in YAML named after the lead, and
    offers to copy it to the clipboard (it works over SSH too, in
    terminals that let programs copy). In Slack, create a new app from it
    (From a manifest → YAML), install it to the workspace, and paste its
@@ -176,6 +179,10 @@ hi app slack shared payments --ops C0123456789   # or use an ops channel you mad
   of `/hi-payments dev`.
 - The app's own Slack tokens go from its secrets. Delete its Slack app at
   api.slack.com when you like.
+- On the admin page: the app's **Slack** section, **Use the server's Slack
+  app**. A new app is on it from the start when the server's Slack app is
+  ready: the wizard's Channel step has **Make them for me**, or invite
+  `@hi` and click **Read again**.
 - The lead's box never holds the server's token. Its proxy puts it in,
   and only for the app's two channels.
 

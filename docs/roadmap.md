@@ -6076,9 +6076,11 @@ Spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md).
 - [ ] Try release 2 on a real app: the server's new manifest pasted, an
   app moved, a mention, a thread, `/hi <app> dev`, a file, a site's
   Allow button.
-- [ ] Release 2, part 2: the admin page. The app's Slack section's **Use
-  the server's Slack app**; the New app wizard without step 3, its
-  Channel step with **Make them for me**, both channels needed.
+- [x] Release 2, part 2 (v2.6.285): the admin page and the wizard. The
+  app's Slack section's **Use the server's Slack app**; a new app on the
+  server's Slack app when it can be, with no Slack app step, its Channel
+  step with **Make them for me**, both channels needed, the owners
+  invited.
 - [ ] Release 3: all apps moved; each app's own Slack app goes.
 
 ### Next — the pages' design, from Orca
@@ -7010,6 +7012,22 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
   and the Network card say so, with the admins' policy on TCP 1984.
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
+
+### v2.6.285 — New apps on the server's Slack app
+
+Approved spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md),
+release 2, part 2.
+
+- [x] A new app is on the server's Slack app, `@hi`, when the server's
+  app has the leads' scopes: the wizard (terminal and admin page) has no
+  Slack app step, and its Channel step takes two channels after
+  `/invite @hi`, or makes them: **Make them for me** on the page (with
+  **Read again** as before), "Make #<app> and #<app>-ops?" in the
+  terminal. The owners are invited to both.
+- [x] An app's Slack section on the admin page has **Use the server's
+  Slack app**, with an ops channel made or given; an app on it shows its
+  two channels and nothing else to keep.
+- [x] `hi app rename` of such an app has nothing to paste in Slack.
 
 ### v2.6.284 — Apps on the server's Slack app
 

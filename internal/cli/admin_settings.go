@@ -59,6 +59,11 @@ type adminAppSettings struct {
 	Manifest   string `json:"manifest"`
 	HasBot     bool   `json:"has_bot"`
 	HasApp     bool   `json:"has_app"`
+	// OnServerSlack says the app's bot is the server's Slack app;
+	// ServerSlack is why it can't be yet, or "" when it can
+	// (hi_slack_one_app.md).
+	OnServerSlack bool   `json:"on_server_slack"`
+	ServerSlack   string `json:"server_slack,omitempty"`
 
 	Env        []adminEnvName  `json:"env"`
 	Helper     map[string]bool `json:"helper"`
@@ -174,9 +179,15 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 	view := adminAppSettings{Name: name, People: []adminAppPerson{}, Members: []adminMemberSetting{}, Env: []adminEnvName{},
 		Channel: config.Channel, OpsChannel: config.OpsChannel, Handle: appBotHandle(config), Slash: appSlashCommand(name),
 		Manifest: appManifest(config), HasBot: secrets.SlackBotToken != "", HasApp: secrets.SlackAppToken != "",
-		Remote: config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Models: !config.LockModels,
+		OnServerSlack: appUsesServerSlack(config),
+		Remote:        config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Models: !config.LockModels,
 		Heartbeat: appHeartbeatURL(config) != "", Every: config.HeartbeatEvery,
 		Helper: map[string]bool{appSlotPreview: appHelperOn(config, appSlotPreview), appSlotProduction: appHelperOn(config, appSlotProduction)}}
+	if !view.OnServerSlack {
+		if _, err := appServerSlackReady(); err != nil {
+			view.ServerSlack = err.Error()
+		}
+	}
 	ids := slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors)
 	names := s.names.of(config, ids)
 	for _, id := range ids {
@@ -492,6 +503,16 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 		if channel == "off" {
 			said = "turned the ops channel off: all of it goes to the main channel"
 		}
+	case "slack-shared":
+		// Onto the server's Slack app, with an ops channel or one hi makes.
+		args = []string{"app", "slack", "shared", app}
+		switch ops := strings.TrimSpace(change.Channel); {
+		case ops == "make":
+			args = append(args, "--make-ops")
+		case ops != "":
+			args = append(args, "--ops", ops)
+		}
+		said = "moved the app to the server's Slack app, @" + appServerBotHandle
 	case "slack":
 		if strings.TrimSpace(change.Bot) == "" && strings.TrimSpace(change.AppKey) == "" {
 			return nil, errors.New("paste the token Slack gave anew")

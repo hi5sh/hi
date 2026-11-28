@@ -40,6 +40,8 @@ func TestAdminAppSettingsRunTheCommands(t *testing.T) {
 		{map[string]any{"what": "limit", "usd": "$3"}, "app limit payments preview 3", ""},
 		{map[string]any{"what": "memory", "box": "dev", "size": "24g"}, "app limit payments memory dev 24g", ""},
 		{map[string]any{"what": "ops", "channel": ""}, "app ops payments off", ""},
+		{map[string]any{"what": "slack-shared", "channel": "make"}, "app slack shared payments --make-ops", ""},
+		{map[string]any{"what": "slack-shared", "channel": "C07OPS"}, "app slack shared payments --ops C07OPS", ""},
 		// hi app key slack asks for the App-Level Token first (v2.6.99).
 		{map[string]any{"what": "slack", "bot": "xoxb-NEW", "app_token": ""}, "app key payments slack", "\nxoxb-NEW\n"},
 		{map[string]any{"what": "slack", "bot": "xoxb-NEW", "app_token": "xapp-NEW"}, "app key payments slack", "xapp-NEW\nxoxb-NEW\n"},

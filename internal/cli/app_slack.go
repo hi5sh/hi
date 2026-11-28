@@ -58,6 +58,43 @@ func appSlackCommand(args []string, stdout io.Writer) error {
 	return usageError{appSlackUsage}
 }
 
+// appServerSlackReady is the server's bot token when the server's Slack
+// app can be an app's bot: set up, from a manifest with the leads' scopes.
+func appServerSlackReady() (string, error) {
+	token, err := appServerSlackToken()
+	if err != nil {
+		return "", errors.New("set up the server's Slack app first: Server → Slack on the admin page, or hi server slack setup")
+	}
+	if missing := slackMissingScopes(token, appSlackLeadScopes); len(missing) > 0 {
+		return "", fmt.Errorf("the server's Slack app lacks %s: paste its new manifest in Slack (hi server slack manifest; api.slack.com/apps → the app → App Manifest), save, and reinstall", strings.Join(missing, ", "))
+	}
+	return token, nil
+}
+
+// appSlackInvite invites people to a channel with the server's bot, those
+// already there aside; tests replace it.
+var appSlackInvite = func(token, channel string, people []string) error {
+	if len(people) == 0 {
+		return nil
+	}
+	_, err := slack.New(token).InviteUsersToConversation(channel, people...)
+	if err != nil && strings.Contains(err.Error(), "already_in_channel") {
+		return nil
+	}
+	return err
+}
+
+// appSlackIDs are the Slack member IDs among people, who may be emails.
+func appSlackIDs(people []string) []string {
+	var ids []string
+	for _, person := range people {
+		if slackIDPattern.MatchString(person) {
+			ids = append(ids, person)
+		}
+	}
+	return ids
+}
+
 // appSlackMakeChannel makes a channel with the server's bot and invites
 // people to it; tests replace it.
 var appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
@@ -84,12 +121,9 @@ func appSlackShare(name, ops string, makeOps bool, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "App %s already uses the server's Slack app, @%s.\n", name, appServerBotHandle)
 		return nil
 	}
-	token, err := appServerSlackToken()
+	token, err := appServerSlackReady()
 	if err != nil {
-		return errors.New("set up the server's Slack app first: Server → Slack on the admin page, or hi server slack setup")
-	}
-	if missing := slackMissingScopes(token, appSlackLeadScopes); len(missing) > 0 {
-		return fmt.Errorf("the server's Slack app lacks %s: paste its new manifest in Slack (hi server slack manifest; api.slack.com/apps → the app → App Manifest), save, and reinstall", strings.Join(missing, ", "))
+		return err
 	}
 	// Both channels, with @hi in each (decided, 8).
 	if ops != "" && makeOps {
@@ -106,13 +140,7 @@ func appSlackShare(name, ops string, makeOps bool, stdout io.Writer) error {
 		}
 		opsChannel = ops
 	case makeOps && opsChannel == "":
-		var owners []string
-		for _, owner := range config.Owners {
-			if slackIDPattern.MatchString(owner) {
-				owners = append(owners, owner)
-			}
-		}
-		id, err := appSlackMakeChannel(token, name+"-ops", true, owners)
+		id, err := appSlackMakeChannel(token, name+"-ops", true, appSlackIDs(config.Owners))
 		if id == "" {
 			return err
 		}

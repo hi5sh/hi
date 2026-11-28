@@ -53,6 +53,10 @@ func setupTeamTest(t *testing.T) string {
 	// teams: this runs after t.Setenv puts the old value back.
 	t.Cleanup(func() { os.Setenv("HI_APPS_DIR", filepath.Join(os.TempDir(), "hi-test-teams")) })
 	t.Setenv("HI_APPS_DIR", filepath.Join(dir, "teams"))
+	// No test reaches this machine's server for its Slack app.
+	savedServerSlack := appServerSlackToken
+	appServerSlackToken = func() (string, error) { return "", errors.New("no server's Slack app in tests") }
+	t.Cleanup(func() { appServerSlackToken = savedServerSlack })
 	// No test reaches this machine's containers for a team's dev box.
 	savedStopDev := appStopDevBox
 	appStopDevBox = func(string) {}

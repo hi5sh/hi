@@ -2354,12 +2354,16 @@ function renderHomeOrg() {
 // page holds no secret: a token is sent once, and the machine says only
 // whether it has one.
 
-const newSteps = [
+const allNewSteps = [
   ["lead", "Lead"], ["purpose", "Purpose"], ["slack", "Slack app"], ["channel", "Channel"], ["people", "People"],
   ["members", "Members"], ["models", "Models"], ["code", "Code"], ["network", "Network"], ["heartbeats", "Heartbeats"],
 ];
+// A new app on the server's Slack app, @hi, has no Slack app step
+// (hi_slack_one_app.md).
+const onServerSlack = (d) => !!(d && d.config && d.config.slack === "server");
+function newSteps() { return onServerSlack(draft) ? allNewSteps.filter(([key]) => key !== "slack") : allNewSteps; }
 let draft = null;      // the open new app, as the machine keeps it
-let newStep = 0;       // its step on the page; newSteps.length is the review
+let newStep = 0;       // its step on the page; newSteps().length is the review
 let newHome = null;    // /api/new
 let slackLists = { channels: null, people: null, error: "" };
 let draftPoll = 0;
@@ -2416,8 +2420,9 @@ function renderNewHome() {
   if (newHome.drafts.length) {
     const list = el("ul", { class: "list" });
     for (const d of newHome.drafts) {
-      const done = newSteps.filter(([key]) => d.done && d.done[key]).length;
-      list.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, d.name), " ", el("span", { class: "muted small" }, d.job_state === "running" ? "hi is making it" : d.job_state === "failed" ? "failed. See Jobs" : done + " of 10 steps"),
+      const steps = onServerSlack(d) ? allNewSteps.filter(([key]) => key !== "slack") : allNewSteps;
+      const done = steps.filter(([key]) => d.done && d.done[key]).length;
+      list.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, d.name), " ", el("span", { class: "muted small" }, d.job_state === "running" ? "hi is making it" : d.job_state === "failed" ? "failed. See Jobs" : done + " of " + steps.length + " steps"),
         el("span", { class: "muted small block" }, "started by " + (d.by || "?") + " " + ago(d.started) + " · " + d.folder)),
         el("span", { class: "actions" }, el("button", { onclick: () => openNew(d.name) }, "Continue"),
           el("button", { class: "danger", onclick: async () => {
@@ -2457,8 +2462,8 @@ async function loadDraft(name, first) {
     if (middle !== ":new/" + name) return;
     const same = draft && JSON.stringify(draft) === JSON.stringify(fresh);
     draft = fresh;
-    if (first) newStep = Math.max(0, newSteps.findIndex(([key]) => !(draft.done || {})[key]));
-    if (first && newSteps.every(([key]) => (draft.done || {})[key])) newStep = newSteps.length;
+    if (first) newStep = Math.max(0, newSteps().findIndex(([key]) => !(draft.done || {})[key]));
+    if (first && newSteps().every(([key]) => (draft.done || {})[key])) newStep = newSteps().length;
     if (!same && !(first === false && document.activeElement && $("newapp").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON")) renderDraft();
   } catch (e) {
     if (e instanceof SignIn) return;
@@ -2469,14 +2474,14 @@ async function loadDraft(name, first) {
 // A step's answers go to the machine, which checks them as the terminal
 // does; on to the next when it took them.
 async function saveStep(answers) {
-  const key = newSteps[newStep][0];
+  const key = newSteps()[newStep][0];
   const error = $("step-error");
   if (error) error.textContent = "";
   const busy = $("step-next");
   if (busy) { busy.disabled = true; busy.textContent = "Checking…"; }
   try {
     draft = await api("/api/new", Object.assign({ action: "step", name: draft.name, step: key }, answers));
-    newStep = Math.min(newStep + 1, newSteps.length);
+    newStep = Math.min(newStep + 1, newSteps().length);
     renderDraft();
   } catch (e) {
     if (e instanceof SignIn) return;
@@ -2487,12 +2492,12 @@ async function saveStep(answers) {
 
 function stepNav() {
   const nav = el("div", { class: "chips new-steps", role: "group", "aria-label": "Steps" });
-  newSteps.forEach(([key, label], i) => {
+  newSteps().forEach(([key, label], i) => {
     const done = draft.done && draft.done[key];
     nav.append(el("button", { "aria-pressed": String(i === newStep), class: done ? "done" : "", onclick: () => { newStep = i; renderDraft(); } }, (done ? "✓ " : (i + 1) + " ") + label));
   });
-  const all = newSteps.every(([key]) => draft.done && draft.done[key]);
-  nav.append(el("button", { "aria-pressed": String(newStep === newSteps.length), disabled: !all, onclick: () => { newStep = newSteps.length; renderDraft(); } }, "Create"));
+  const all = newSteps().every(([key]) => draft.done && draft.done[key]);
+  nav.append(el("button", { "aria-pressed": String(newStep === newSteps().length), disabled: !all, onclick: () => { newStep = newSteps().length; renderDraft(); } }, "Create"));
   return nav;
 }
 
@@ -2526,12 +2531,13 @@ function renderDraft() {
   let collect = null; // the step's answers, for Next
   const c = d.config;
   const m = d.machine;
-  const key = newStep < newSteps.length ? newSteps[newStep][0] : "review";
+  const key = newStep < newSteps().length ? newSteps()[newStep][0] : "review";
   switch (key) {
     case "lead": {
       const lead = input({ id: "s-lead", maxlength: "40", value: (c.members.lead && c.members.lead.name) || "", placeholder: d.name });
       body.append(el("p", {}, "The lead talks with the people in the Slack channel of the app. Give it a name, for example a person's name. Or keep " + d.name + "."),
-        field("Lead name", lead, "In Slack, the lead is @" + d.handle + (d.done.lead ? "" : " (after Next, it uses the name you give)") + ". Its command is " + d.slash + "."));
+        field("Lead name", lead, onServerSlack(d) ? "In Slack, people write to @" + d.handle + " in the app's channels. The command is " + d.slash + "."
+          : "In Slack, the lead is @" + d.handle + (d.done.lead ? "" : " (after Next, it uses the name you give)") + ". Its command is " + d.slash + "."));
       collect = () => ({ lead_name: lead.value.trim() });
       break;
     }
@@ -2563,17 +2569,40 @@ function renderDraft() {
         const list = slackLists.channels || [];
         const options = (value, none) => [none ? el("option", { value: "" }, none) : el("option", { value: "" }, "Choose a channel"), ...list.map((ch) => el("option", { value: ch.id, selected: ch.id === value }, (ch.private ? "🔒 " : "#") + ch.name))];
         main.replaceChildren(...options(c.channel, ""));
-        ops.replaceChildren(...options(c.ops_channel, "None. All messages go to the main channel."));
+        ops.replaceChildren(...options(c.ops_channel, onServerSlack(d) ? "" : "None. All messages go to the main channel."));
+        if (c.ops_channel && !list.some((ch) => ch.id === c.ops_channel)) ops.append(el("option", { value: c.ops_channel, selected: true }, c.ops_channel));
         if (c.channel && !list.some((ch) => ch.id === c.channel)) main.append(el("option", { value: c.channel, selected: true }, c.channel));
       };
       fill();
       const refresh = el("button", { type: "button", class: "small", onclick: async () => { await loadSlack("channels"); fill(); note.textContent = slackLists.error || "The app is in " + (slackLists.channels || []).length + " channels."; } }, "Read again");
       const note = el("p", { class: "muted small" }, slackLists.error || (slackLists.channels ? "The app is in " + slackLists.channels.length + " channels." : "…"));
-      body.append(el("p", {}, "First, invite the Slack app to the app channel. In the channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channel."),
-        el("div", { class: "data-actions" }, refresh), note,
-        field("App channel", main),
-        field("Ops channel, for operations and security (optional)", ops, "hi sends incidents, warnings, downtime, advisories, key changes and access changes here. Use a private channel for owners and developers. Invite the app to it too."));
-      if (!slackLists.channels) loadSlack("channels").then(() => { if (key === "channel" && newSteps[newStep][0] === "channel") { fill(); note.textContent = slackLists.error || "The app is in " + slackLists.channels.length + " channels."; } });
+      if (onServerSlack(d)) {
+        // The server's bot: invite it to both channels, or have hi make them.
+        const privateBox = el("input", { type: "checkbox" });
+        const make = el("button", { type: "button", class: "small", onclick: async () => {
+          make.disabled = true; note.textContent = "hi is making the channels…";
+          try {
+            draft = await api("/api/new", { action: "channels", name: d.name, private: privateBox.checked });
+            await loadSlack("channels");
+            renderDraft();
+          } catch (e) { if (!(e instanceof SignIn)) { note.textContent = e.message; make.disabled = false; } }
+        } }, "Make them for me");
+        body.append(el("p", {}, "The app has two channels. In each channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channels."),
+          el("div", { class: "data-actions" }, refresh, make),
+          el("label", { class: "check small" }, privateBox, " Make #" + d.name + " private too. #" + d.name + "-ops is always private."),
+          el("ul", { class: "bullets small muted" },
+            el("li", {}, "Make them for me makes #" + d.name + " and #" + d.name + "-ops, and invites you and the owners."),
+            el("li", {}, "If Slack refuses, invite @" + d.handle + " to channels you made.")),
+          note,
+          field("App channel", main),
+          field("Ops channel, for operations and security", ops, "hi sends incidents, warnings, downtime, advisories, key changes and access changes here. Use a private channel for owners and developers."));
+      } else {
+        body.append(el("p", {}, "First, invite the Slack app to the app channel. In the channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channel."),
+          el("div", { class: "data-actions" }, refresh), note,
+          field("App channel", main),
+          field("Ops channel, for operations and security (optional)", ops, "hi sends incidents, warnings, downtime, advisories, key changes and access changes here. Use a private channel for owners and developers. Invite the app to it too."));
+      }
+      if (!slackLists.channels) loadSlack("channels").then(() => { if (key === "channel" && newSteps()[newStep][0] === "channel") { fill(); note.textContent = slackLists.error || "The app is in " + slackLists.channels.length + " channels."; } });
       collect = () => ({ channel: main.value, ops_channel: ops.value });
       break;
     }
@@ -2936,7 +2965,7 @@ function renderReview(body, d) {
   } }, "Create " + d.name);
   body.append(el("h2", {}, "What the app needs on this machine"),
     needsBox(d.name, (ready) => { create.disabled = !ready || d.job_state === "running"; }));
-  body.append(el("div", { class: "data-actions" }, el("button", { onclick: () => { newStep = newSteps.length - 1; renderDraft(); } }, "Back"), create));
+  body.append(el("div", { class: "data-actions" }, el("button", { onclick: () => { newStep = newSteps().length - 1; renderDraft(); } }, "Back"), create));
 }
 let creating = null;
 
@@ -3315,12 +3344,14 @@ function sectionAgents(s) {
 }
 
 function sectionSlack(s) {
+  if (s.on_server_slack) return sectionServerSlack(s);
   const ops = el("input", { value: s.ops_channel || "", placeholder: "C… (empty for none)", "aria-label": "Ops channel ID", class: "small-input wide-input" });
   const bot = el("input", { type: "password", placeholder: "xoxb-… (leave empty to keep the current token)", "aria-label": "Bot token" });
   const appToken = el("input", { type: "password", placeholder: "xapp-… (leave empty to keep the current token)", "aria-label": "App token" });
   const copy = el("button", { class: "small", onclick: () => copyText(s.manifest) }, "Copy the manifest");
   return [
     el("dl", { class: "facts" }, el("dt", {}, "Bot"), el("dd", {}, "@" + s.handle + " · " + s.slash), el("dt", {}, "Channel"), el("dd", {}, s.channel), el("dt", {}, "Tokens"), el("dd", {}, (s.has_bot ? "bot token set" : "no bot token") + ", " + (s.has_app ? "app token set" : "no app token"))),
+    ...useServerSlack(s),
     el("h2", {}, "Ops channel"), el("p", { class: "muted small" }, "A second channel for incidents, warnings, security, keys and access. First invite the app with /invite @" + s.handle + " in that channel."),
     el("div", { class: "data-actions" }, ops, el("button", { class: "small", onclick: () => change("ops", { channel: ops.value.trim() }) }, "Save")),
     el("h2", {}, "Tokens"), el("p", { class: "muted small" }, "Use this when Slack gives new tokens. The app token is under Basic Information. The bot token is under OAuth & Permissions. hi checks each token, then the app restarts."),
@@ -3328,6 +3359,48 @@ function sectionSlack(s) {
     el("h2", {}, "Slack app manifest"), el("p", { class: "muted small" }, "Update the Slack app after a hi update or a rename. At api.slack.com/apps, open the app and go to App Manifest. Paste this manifest over the old one and click Save. Reinstall the app if Slack asks."),
     el("div", { class: "data-actions" }, copy, el("a", { class: "button-like", href: "https://api.slack.com/apps", target: "_blank", rel: "noopener noreferrer" }, "Your Slack apps ↗")),
     el("details", { class: "small" }, el("summary", { class: "muted" }, "Manifest"), el("pre", { class: "job-output manifest" }, s.manifest)),
+    el("h2", {}, "Name"), el("div", { class: "data-actions" }, el("button", { onclick: () => renameApp(s.name) }, "Rename…"))];
+}
+
+// An app with a Slack app of its own can move to the server's, @hi
+// (hi_slack_one_app.md).
+function useServerSlack(s) {
+  const parts = [el("h2", {}, "The server's Slack app")];
+  if (s.server_slack) {
+    parts.push(el("ul", { class: "bullets small muted" },
+      el("li", {}, "The app can use the server's Slack app, @hi, instead of its own."),
+      el("li", {}, "Not yet: " + s.server_slack + ".")));
+    return parts;
+  }
+  const twoChannels = s.ops_channel && s.ops_channel !== s.channel;
+  const ops = el("input", { value: twoChannels ? s.ops_channel : "", placeholder: "C… of the ops channel", "aria-label": "Ops channel ID", class: "small-input wide-input" });
+  const make = el("input", { type: "checkbox" });
+  make.checked = !twoChannels;
+  parts.push(el("ul", { class: "bullets small muted" },
+      el("li", {}, "People write to @hi in the app's channels. Nobody DMs the lead."),
+      el("li", {}, "The app keeps two channels. Type /invite @hi in each first."),
+      el("li", {}, "The app's own Slack app is not used after that. You can delete it at api.slack.com.")),
+    twoChannels ? null : el("label", { class: "check small" }, make, " Make a private #" + s.name + "-ops, with the owners"),
+    twoChannels ? null : field("Or an ops channel you made", ops),
+    el("div", { class: "data-actions" }, el("button", { class: "small", onclick: async () => {
+      const channel = twoChannels ? "" : (ops.value.trim() || (make.checked ? "make" : ""));
+      if (!(await ask({ title: "Use the server's Slack app for " + s.name + "?", text: "The lead restarts on @hi. Nobody can DM the lead after that.", ok: "Use @hi" }))) return;
+      change("slack-shared", { channel }, "The app uses @hi now. The lead restarts.");
+    } }, "Use the server's Slack app")));
+  return parts;
+}
+
+// An app on the server's Slack app: its two channels, and nothing else to
+// keep.
+function sectionServerSlack(s) {
+  const ops = el("input", { value: s.ops_channel || "", placeholder: "C…", "aria-label": "Ops channel ID", class: "small-input wide-input" });
+  return [
+    el("dl", { class: "facts" }, el("dt", {}, "Bot"), el("dd", {}, "@" + s.handle + ", the server's Slack app · " + s.slash), el("dt", {}, "Channel"), el("dd", {}, s.channel), el("dt", {}, "Ops channel"), el("dd", {}, s.ops_channel || "?")),
+    el("ul", { class: "bullets small muted" },
+      el("li", {}, "People write to @hi in the app's channels. Nobody DMs the lead."),
+      el("li", {}, "The server's owner keeps the Slack app: Server → Slack.")),
+    el("h2", {}, "Ops channel"), el("p", { class: "muted small" }, "Another channel for incidents, warnings, security, keys and access. First type /invite @hi in that channel."),
+    el("div", { class: "data-actions" }, ops, el("button", { class: "small", onclick: () => { if (ops.value.trim()) change("ops", { channel: ops.value.trim() }); } }, "Save")),
     el("h2", {}, "Name"), el("div", { class: "data-actions" }, el("button", { onclick: () => renameApp(s.name) }, "Rename…"))];
 }
 

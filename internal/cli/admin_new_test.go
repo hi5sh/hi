@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -284,5 +285,102 @@ func TestAdminNewLeadOnChatGPTTakesThePlansFirstModel(t *testing.T) {
 	}
 	if code := a.get(t, olga, "/api/new/draft?name=orders", &view); code != http.StatusOK || view.Config.Members["lead"].Model != "gpt-6.1-sol" {
 		t.Fatalf("the lead's model: %d %+v", code, view.Config.Members["lead"])
+	}
+}
+
+// On the server's Slack app, a new app has no Slack app step: its two
+// channels are picked from those @hi is in, or made by hi, and Create
+// gives the job no Slack tokens.
+func TestAdminNewAppOnTheServersSlack(t *testing.T) {
+	a, olga := newAppTest(t)
+	previousToken, previousSlack, previousMake, previousInvite, previousChannels := appServerSlackToken, appSlack, appSlackMakeChannel, appSlackInvite, adminSlackChannels
+	t.Cleanup(func() {
+		appServerSlackToken, appSlack, appSlackMakeChannel, appSlackInvite, adminSlackChannels = previousToken, previousSlack, previousMake, previousInvite, previousChannels
+	})
+	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
+	appSlack = fakeTeamSlack{}
+	var made, invited []string
+	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
+		made = append(made, fmt.Sprintf("%s %s %v %s", token, name, private, strings.Join(invite, ",")))
+		return map[string]string{"orders": "C0ORDERS", "orders-ops": "C0ORDERSOPS"}[name], nil
+	}
+	appSlackInvite = func(token, channel string, people []string) error {
+		invited = append(invited, token+" "+channel+" "+strings.Join(people, ","))
+		return nil
+	}
+	var tokens []string
+	adminSlackChannels = func(token string) ([]adminSlackChannel, error) {
+		tokens = append(tokens, token)
+		return []adminSlackChannel{{ID: "C0ORDERS", Name: "orders"}, {ID: "C0ORDERSOPS", Name: "orders-ops", Private: true}}, nil
+	}
+	var view adminDraftView
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "start", "name": "orders"}, &view); code != http.StatusOK {
+		t.Fatalf("start: %d", code)
+	}
+	if view.Config.Slack != appSlackServer || !view.Done["slack"] || view.Handle != "hi" || view.Slash != "/hi orders" {
+		t.Fatalf("draft: %+v", view)
+	}
+	step := func(answers map[string]any) (int, string) {
+		t.Helper()
+		answers["action"], answers["name"] = "step", "orders"
+		var out map[string]any
+		code := a.post(t, olga, "/api/new", answers, &out)
+		if code != http.StatusOK {
+			return code, out["error"].(string)
+		}
+		return code, ""
+	}
+	// Two channels: one isn't enough.
+	if code, err := step(map[string]any{"step": "channel", "channel": "C0ORDERS"}); code == http.StatusOK || !strings.Contains(err, "ops channel") {
+		t.Fatalf("one channel: %d %s", code, err)
+	}
+	// The pickers read Slack with the server's token.
+	var channels []adminSlackChannel
+	if code := a.get(t, olga, "/api/new/slack?name=orders&what=channels", &channels); code != http.StatusOK || strings.Join(tokens, ",") != "xoxb-server" {
+		t.Fatalf("channels: %d %v", code, tokens)
+	}
+	// Make them for me: both, the ops one private, with the admin in them.
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "private": false}, &view); code != http.StatusOK {
+		t.Fatalf("channels: %d", code)
+	}
+	if view.Config.Channel != "C0ORDERS" || view.Config.OpsChannel != "C0ORDERSOPS" || !view.Done["channel"] ||
+		strings.Join(made, ";") != "xoxb-server orders false U07OWNER1;xoxb-server orders-ops true U07OWNER1" {
+		t.Fatalf("made %v, draft %+v", made, view.Config)
+	}
+	// The owners are invited to both.
+	if code, err := step(map[string]any{"step": "people", "owners": []string{"U07OWNER1", "U07SAM"}}); code != http.StatusOK {
+		t.Fatal(err)
+	}
+	if strings.Join(invited, ";") != "xoxb-server C0ORDERS U07OWNER1,U07SAM;xoxb-server C0ORDERSOPS U07OWNER1,U07SAM" {
+		t.Fatalf("invited: %v", invited)
+	}
+	for _, s := range []map[string]any{
+		{"step": "lead"}, {"step": "purpose", "purpose": "Take the orders"},
+		{"step": "members", "members": map[string]any{
+			"lead":     map[string]any{"agent": "hermes", "model": "openai/gpt-6.1-sol", "effort": "high"},
+			"coder":    map[string]any{"agent": "claude", "model": "opus"},
+			"reviewer": map[string]any{"agent": "codex"},
+		}, "claude_token": "sk-ant-oat-orders"},
+		{"step": "models"}, {"step": "code", "code": map[string]any{"kind": "new"}},
+		{"step": "network", "addresses": "netbird"}, {"step": "heartbeats"},
+	} {
+		if code, err := step(s); code != http.StatusOK {
+			t.Fatalf("%s: %s", s["step"], err)
+		}
+	}
+	var job adminJob
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "create", "name": "orders"}, &job); code != http.StatusOK {
+		t.Fatalf("create: %d %+v", code, job)
+	}
+	launched := (*a.jobs)[0]
+	var env map[string]string
+	data, _ := os.ReadFile(launched.Env)
+	json.Unmarshal(data, &env)
+	if _, has := env["HI_APP_SLACK_BOT_TOKEN"]; has {
+		t.Fatalf("the job got Slack tokens: %v", env)
+	}
+	answers, secrets, err := appAnswersFromFile("orders", launched.Args[6])
+	if err != nil || !appUsesServerSlack(answers.appConfig) || answers.OpsChannel != "C0ORDERSOPS" || secrets.SlackBotToken != "" {
+		t.Fatalf("--from: %v %+v %+v", err, answers.appConfig, secrets)
 	}
 }
