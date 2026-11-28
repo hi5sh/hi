@@ -27,8 +27,8 @@ hi app also waits for that.
 - **People talk to a lead in its channel only.** Nobody writes to the
   bot in a DM. The bot still writes to people: links, sign-ins, "Needs
   you".
-- **Each lead still looks like its own.** Its messages carry the lead's
-  name and picture.
+- **One bot that looks the same everywhere: `@hi`.** People call it
+  `@hi` in any app's channel; the channel says which app.
 - **No lead reaches another app.** One token for all apps must not let a
   lead read or post outside its own channels.
 - **The Home tab is where a person finds their apps:** the dev page,
@@ -53,6 +53,8 @@ Decided with the owner on 2026-11-28:
 3. **The dev page button opens the dev page's address.** The page signs
    the person in as it does now, so Slack never shows a sign-in link.
 4. **The Home tab starts with the basics:** each app's links and channel.
+5. **One look for the bot.** It is `hi` everywhere, with one name and
+   picture. Leads don't get a name or picture of their own in Slack.
 
 ## What there is today
 
@@ -150,7 +152,6 @@ The server's manifest gains what a lead needs in channels:
 files:write reactions:read reactions:write`, the events `app_mention
 message.channels message.groups reaction_added reaction_removed`, and:
 
-- `chat:write.customize`: each message shows which lead wrote it.
 - `channels:manage`, `groups:write`, `channels:join`: hi makes an app's
   channel, or joins a public one, and invites its people.
 
@@ -158,8 +159,9 @@ It gets no `im:history`, `im:read` or `message.im`: people can't write to
 it in a DM, and the Messages tab stays read-only. `im:write` stays, for
 hi's DMs to people.
 
-Its display name is `hi`. When several servers share a workspace, each
-gets the server's name too (`hi aiw11`). The admin page's Slack section
+Its name is `hi` and it has one picture, everywhere. People call it
+`@hi`. When several servers share a workspace, each bot's name also
+carries the server's (`hi aiw11`), so `@hi` shows both and people pick. The admin page's Slack section
 says which scopes are missing and shows the new manifest to paste, once
 for the server, as now (`slack.go:1222-1234`).
 
@@ -227,18 +229,12 @@ and checks every call before it goes on:
   `admin.*`, `apps.*`, `team.*`.
 - **Files:** `files.slack.com` downloads only of files the server passed
   to this app in an event.
-- **Name:** `chat.postMessage` and `chat.postEphemeral` get `username`
-  (the lead's name) and `icon_url` (the app's picture, served by the
-  admin page) unless they set one.
 
 hi's own code (broker, CLI, admin page) is trusted on the host and uses
-the server's token directly, with the same `username` and `icon_url`.
+the server's token directly.
 
 To check before building:
 
-- Whether `chat.startStream` (Hermes's streamed replies) takes `username`
-  and `icon_url`. If not, streamed replies show `hi`, or the lead
-  streams off.
 - Whether `assistant.threads.setStatus` (the lead's "thinking…") works in
   a channel thread. If not, the lead shows its status another way, or not
   at all.
@@ -342,7 +338,7 @@ apps.
    the admin page asks to paste it. Nothing else changes.
 2. **Apps on the server's bot.** The routing, the per-app sockets, the
    proxy's own Socket Mode and its checks, `/hi <app>`, buttons that
-   carry their app, the lead's name and picture, hi's posts with the
+   carry their app, hi's posts with the
    server's token, the lead in channels only, channels made or joined by
    hi, and `hi app slack shared`. New apps start here, with no Slack
    step.
@@ -354,6 +350,11 @@ apps.
    `hi_app_say.md:14-16`.
 
 ## Considered and rejected
+
+- **A name and picture per lead** (`chat:write.customize`, `username` and
+  `icon_url` on each post). The channel already says which app it is, and
+  one look is simpler: nothing to rewrite in the proxy, nothing to check
+  for streamed replies, and people call one bot, `@hi`.
 
 - **DMs to the lead, one thread per app** (the first draft). A new
   top-level DM needs a picker when a person is in several apps, and DM
