@@ -974,11 +974,6 @@ button.busy::before {
 .check { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
 .signin-address { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 12px 0 0; min-width: 0; }
 .signin-address legend { font-weight: 600; padding: 0 4px; }
-.signin-groups { margin: 2px 0 4px 26px; }
-.signin-groups[hidden] { display: none; }
-.signin-groups .check .muted { margin-left: auto; }
-.signin-add { display: flex; gap: 6px; margin-top: 6px; }
-.signin-add input { flex: 1; min-width: 0; }
 .list li details { margin-top: 4px; }
 .list li details pre { white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; background: var(--raised); padding: 8px 10px; border-radius: var(--r-sm); margin: 4px 0 0; }
 button.danger { color: var(--bad); }

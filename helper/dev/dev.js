@@ -1973,7 +1973,6 @@
     ["off", "No sign-in. Everyone who can reach it gets in."],
     ["team", "Owners, developers, and contributors"],
     ["channel", "Members of the app's Slack channel"],
-    ["groups", "Members of Slack user groups"],
     ["workspace", "Anyone in the app's Slack workspace"],
   ];
   var signin = null;
@@ -1988,73 +1987,32 @@
     [["preview", "Stage"], ["production", "Production"]].forEach(function (address) {
       box.appendChild(signInAddress(view, address[0], address[1]));
     });
-    var notes = [];
-    if (view.slack_error) notes.push(view.slack_error);
-    if (view.public) notes.push("The app also has a public address. It does not sign in yet: people with its link get in without signing in.");
-    $("signin-note").textContent = notes.join(" ");
+    $("signin-note").textContent = view.public ? "The app also has a public address. It does not sign in yet: people with its link get in without signing in." : "";
   }
   function signInAddress(view, slot, label) {
-    var pick = view[slot];
+    var was = view[slot].who;
     var set = el("fieldset", { class: "signin-address" }, [el("legend", { text: label })]);
-    var groups = el("div", { class: "signin-groups" });
-    groups.hidden = pick.who !== "groups";
     SIGNIN_WHO.forEach(function (option) {
       var radio = el("input", { type: "radio", name: "signin-" + slot, value: option[0], "aria-label": label + ": " + option[1] });
-      radio.checked = pick.who === option[0];
-      radio.addEventListener("change", function () {
-        if (option[0] === "groups") {
-          // Groups first: the choice saves once one is ticked.
-          groups.hidden = false;
-          if (!pick.groups.length) { toast("Tick or add a Slack user group for " + label + "."); return; }
-        }
-        saveSignIn(slot, label, option[0], option[0] === "groups" ? pick.groups : [], pick.who);
-      });
+      radio.checked = was === option[0];
+      radio.addEventListener("change", function () { saveSignIn(slot, label, option[0], was); });
       set.appendChild(el("label", { class: "check" }, [radio, document.createTextNode(option[1])]));
-      if (option[0] === "groups") set.appendChild(groups);
     });
-    // Slack's groups, and the ones chosen that Slack doesn't list (gone,
-    // or Slack can't say), so an owner can take them away.
-    var all = (view.slack || []).slice();
-    pick.groups.forEach(function (handle) {
-      if (!all.some(function (group) { return group.handle === handle; })) all.push({ handle: handle, name: "", members: -1 });
-    });
-    function chosen() {
-      return [].map.call(groups.querySelectorAll("input[type=checkbox]:checked"), function (input) { return input.dataset.handle; });
-    }
-    all.forEach(function (group) {
-      var input = el("input", { type: "checkbox", "data-handle": group.handle });
-      input.checked = pick.groups.indexOf(group.handle) >= 0;
-      input.addEventListener("change", function () {
-        var handles = chosen();
-        if (!handles.length) { toast("Pick at least one group, or another choice."); input.checked = true; return; }
-        saveSignIn(slot, label, "groups", handles, pick.who);
-      });
-      var size = group.members < 0 ? (view.slack_error ? "" : "not in Slack") : group.members + (group.members === 1 ? " person" : " people");
-      groups.appendChild(el("label", { class: "check" }, [input, document.createTextNode("@" + group.handle + (group.name && group.name !== group.handle ? " (" + group.name + ")" : "")),
-        size ? el("span", { class: "muted small", text: size }) : null]));
-    });
-    var add = el("input", { placeholder: "A Slack user group, for example buyers", "aria-label": label + ": a Slack user group's handle", spellcheck: "false" });
-    var form = el("form", { class: "signin-add", autocomplete: "off" }, [add, el("button", { type: "submit", text: "Add" })]);
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var handle = add.value.trim();
-      if (handle) saveSignIn(slot, label, "groups", chosen().concat([handle]), pick.who);
-    });
-    groups.appendChild(form);
     return set;
   }
-  function saveSignIn(slot, label, who, groups, was) {
+  function saveSignIn(slot, label, who, was) {
     var turning = (was === "off") !== (who === "off");
     var question = who === "off" ? "Turn off sign-in for " + label + "? Everyone who can reach it gets in. The app does not know who they are. The channel gets a message." :
       "Turn on sign-in for " + label + "? People must sign in. The app gets who they are with each request. The channel gets a message.";
     (turning ? ask(question) : Promise.resolve("")).then(function (answer) {
       if (answer === null) { renderSignIn(signin); return; }
-      api("POST", "signin", { slot: slot, who: who, groups: groups }).then(function (result) {
+      api("POST", "signin", { slot: slot, who: who }).then(function (result) {
         toast(result.message);
         renderSignIn(result.view);
       }).catch(function (error) { toast(error.message); refreshSignIn(); });
     });
   }
+
 
   function openRelease() {
     var next = ((state.status || {}).production || 0) + 1;

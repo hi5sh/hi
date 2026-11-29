@@ -14,8 +14,7 @@ package cli
 // Each address, Stage and production, has a rule of its own: no sign-in,
 // or who may sign in: the people with a level in the app (owners,
 // developers, contributors) alone, or they and the members of the app's
-// Slack channel, of chosen Slack user groups, or of the whole Slack
-// workspace (not its guests). hi checks again as people use the app, so
+// Slack channel, or of the whole Slack workspace (not its guests). hi checks again as people use the app, so
 // someone who leaves the channel or a group, or loses their level, is out
 // within minutes.
 
@@ -47,19 +46,19 @@ type appUsers struct {
 	Groups  []string `json:"groups,omitempty"`
 }
 
+// The rule groups, for chosen Slack user groups, was in hi 2.6.297 to
+// 2.6.300 and is no more: one kept reads as team, the closest with a
+// sign-in. The app still gets each person's groups (X-Hi-Groups).
+
 // appUsersRule is who may sign in at an address: the people with a level
 // always, and with Who, more of the app's Slack.
 type appUsersRule struct {
-	Who string `json:"who"` // team, channel, groups, or workspace
-	// Groups are the Slack user groups' handles for Who groups (buyers,
-	// not @buyers).
-	Groups []string `json:"groups,omitempty"`
+	Who string `json:"who"` // team, channel, or workspace
 }
 
 const (
 	appUsersTeam      = "team"      // the people with a level alone
 	appUsersChannel   = "channel"   // and the app's Slack channel
-	appUsersGroups    = "groups"    // and chosen Slack user groups
 	appUsersWorkspace = "workspace" // and the Slack workspace's members
 	appUsersOff       = "off"       // no sign-in, in the commands and the page
 )
@@ -72,17 +71,27 @@ func appUsersRuleFor(config appConfig, slot string) *appUsersRule {
 		return nil
 	case users.Preview == nil && users.Production == nil:
 		// hi 2.6.297's one rule, for both addresses.
-		switch {
-		case users.Channel:
+		if users.Channel {
 			return &appUsersRule{Who: appUsersChannel}
-		case len(users.Groups) > 0:
-			return &appUsersRule{Who: appUsersGroups, Groups: users.Groups}
 		}
 		return &appUsersRule{Who: appUsersTeam}
 	case slot == appSlotProduction:
-		return users.Production
+		return appUsersKnown(users.Production)
 	}
-	return users.Preview
+	return appUsersKnown(users.Preview)
+}
+
+// appUsersKnown is a kept rule as hi has it now: one it no longer has,
+// such as groups, is team.
+func appUsersKnown(rule *appUsersRule) *appUsersRule {
+	if rule == nil {
+		return nil
+	}
+	switch rule.Who {
+	case appUsersTeam, appUsersChannel, appUsersWorkspace:
+		return rule
+	}
+	return &appUsersRule{Who: appUsersTeam}
 }
 
 // appSetUsersRule sets an address's rule, nil for no sign-in, keeping
@@ -101,33 +110,15 @@ func appSetUsersRule(config *appConfig, slot string, rule *appUsersRule) {
 }
 
 // appParseUsersRule reads a rule as people give it: off, team, channel,
-// workspace, or groups with handles.
-func appParseUsersRule(who string, handles []string) (*appUsersRule, error) {
+// or workspace.
+func appParseUsersRule(who string) (*appUsersRule, error) {
 	switch who {
 	case appUsersOff:
 		return nil, nil
 	case appUsersTeam, appUsersChannel, appUsersWorkspace:
 		return &appUsersRule{Who: who}, nil
-	case appUsersGroups:
-		rule := &appUsersRule{Who: who}
-		for _, handle := range handles {
-			for _, one := range strings.Split(handle, ",") {
-				one = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(one), "@"))
-				if one == "" || slices.Contains(rule.Groups, one) {
-					continue
-				}
-				if !appUsersHandle(one) {
-					return nil, fmt.Errorf("%q isn't a Slack user group's handle, such as buyers", one)
-				}
-				rule.Groups = append(rule.Groups, one)
-			}
-		}
-		if len(rule.Groups) == 0 {
-			return nil, fmt.Errorf("say which Slack user groups, such as buyers")
-		}
-		return rule, nil
 	}
-	return nil, fmt.Errorf("%q isn't who may sign in: off, team, channel, groups, or workspace", who)
+	return nil, fmt.Errorf("%q isn't who may sign in: off, team, channel, or workspace", who)
 }
 
 const (
@@ -428,8 +419,6 @@ func (b *appBroker) usersLevel(config appConfig, slot, user string) string {
 		switch rule.Who {
 		case appUsersChannel:
 			in = b.inUsersChannel(config.Channel, id)
-		case appUsersGroups:
-			in = slices.ContainsFunc(b.userGroups(id), func(handle string) bool { return slices.Contains(rule.Groups, handle) })
 		case appUsersWorkspace:
 			// A member of the app's workspace: Slack knows them by this
 			// ID, below.
@@ -534,8 +523,6 @@ func appUsersRuleText(rule *appUsersRule) string {
 	switch rule.Who {
 	case appUsersChannel:
 		who += ", and the members of the app's Slack channel"
-	case appUsersGroups:
-		who += ", and the members of @" + strings.Join(rule.Groups, ", @")
 	case appUsersWorkspace:
 		who += ", and everyone in the app's Slack workspace (not its guests)"
 	}
@@ -561,11 +548,11 @@ func appUsersSlot(text string) ([]string, bool) {
 	return nil, false
 }
 
-// appUsersCommand is hi app users <app> [stage|production|both off|team|channel|workspace|groups <handle>[,<handle>]],
+// appUsersCommand is hi app users <app> [stage|production|both off|team|channel|workspace],
 // on the machine.
 func appUsersCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app users <app> [stage|production|both off|team|channel|workspace|groups <handle>[,<handle>]]"}
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") || len(args) == 2 {
+	usage := usageError{"usage: hi app users <app> [stage|production|both off|team|channel|workspace]"}
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") || len(args) == 2 || len(args) > 3 {
 		return usage
 	}
 	config, err := loadTeam(args[0])
@@ -577,10 +564,7 @@ func appUsersCommand(args []string, stdout io.Writer) error {
 		if !ok {
 			return usage
 		}
-		if args[2] != appUsersGroups && len(args) > 3 {
-			return usage
-		}
-		rule, err := appParseUsersRule(args[2], args[3:])
+		rule, err := appParseUsersRule(args[2])
 		if err != nil {
 			return err
 		}
@@ -594,27 +578,11 @@ func appUsersCommand(args []string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "The %s app's sign-in. %s\n", args[0], appUsersText(config))
 	if len(args) > 1 && config.Users != nil {
 		fmt.Fprintf(stdout, "It applies from the next request. People get their link with %s in Slack, or on the sign-in page, by Slack or email.\n", appSlashCommand(args[0]))
-		if args[2] == appUsersGroups {
-			fmt.Fprintln(stdout, "Slack user groups need the usergroups:read scope on the app's Slack app (api.slack.com/apps → OAuth & Permissions → Bot Token Scopes, then Reinstall to Workspace).")
-		}
 		if config.Public != nil && (config.Public.Production || config.Public.Preview) {
 			fmt.Fprintln(stdout, "The app's public addresses don't sign in yet: they keep their link key, and the app gets no X-Hi-Email from them.")
 		}
 	}
 	return nil
-}
-
-// appUsersHandle says a Slack user group handle looks like one.
-func appUsersHandle(handle string) bool {
-	if len(handle) > 80 {
-		return false
-	}
-	for _, c := range handle {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
-			return false
-		}
-	}
-	return handle != ""
 }
 
 // usersWhoByEmail is who someone signing in with an email at an address
@@ -796,42 +764,10 @@ code.addEventListener("submit", async (event) => {
 </script></body></html>
 `))
 
-// appUsersGroup is a Slack user group the dev page's Sign-in offers.
-type appUsersGroup struct {
-	Handle  string `json:"handle"`
-	Name    string `json:"name"`
-	Members int    `json:"members"`
-}
-
-// appUsersGroupLister is a Slack connection that lists the workspace's
-// user groups with their names; the live one.
-type appUsersGroupLister interface {
-	userGroupList() ([]appUsersGroup, error)
-}
-
-func (l *liveTeamChannel) userGroupList() ([]appUsersGroup, error) {
-	groups, err := l.api.GetUserGroups(slack.GetUserGroupsOptionIncludeUsers(true))
-	if err != nil {
-		return nil, err
-	}
-	var all []appUsersGroup
-	for _, group := range groups {
-		if group.Handle != "" && group.DateDelete.Time().IsZero() {
-			all = append(all, appUsersGroup{Handle: strings.ToLower(group.Handle), Name: group.Name, Members: len(group.Users)})
-		}
-	}
-	slices.SortFunc(all, func(a, b appUsersGroup) int { return strings.Compare(a.Handle, b.Handle) })
-	return all, nil
-}
-
 // appUsersView is the dev page's Sign-in panel.
 type appUsersView struct {
-	Preview    appUsersPick    `json:"preview"`
-	Production appUsersPick    `json:"production"`
-	Slack      []appUsersGroup `json:"slack"` // the workspace's user groups
-	// SlackError says why Slack's groups aren't listed, such as a missing
-	// usergroups:read.
-	SlackError string `json:"slack_error,omitempty"`
+	Preview    appUsersPick `json:"preview"`
+	Production appUsersPick `json:"production"`
 	// Public says production or Stage is also on a public address, which
 	// doesn't sign in yet.
 	Public  bool   `json:"public,omitempty"`
@@ -839,39 +775,22 @@ type appUsersView struct {
 }
 
 // appUsersPick is an address's rule as the page shows it: who is off,
-// team, channel, groups, or workspace.
+// team, channel, or workspace.
 type appUsersPick struct {
-	Who    string   `json:"who"`
-	Groups []string `json:"groups"`
+	Who string `json:"who"`
 }
 
 func appUsersPickOf(rule *appUsersRule) appUsersPick {
 	if rule == nil {
-		return appUsersPick{Who: appUsersOff, Groups: []string{}}
+		return appUsersPick{Who: appUsersOff}
 	}
-	return appUsersPick{Who: rule.Who, Groups: append([]string{}, rule.Groups...)}
+	return appUsersPick{Who: rule.Who}
 }
 
 func (b *appBroker) usersView(config appConfig) appUsersView {
 	view := appUsersView{Preview: appUsersPickOf(appUsersRuleFor(config, appSlotPreview)), Production: appUsersPickOf(appUsersRuleFor(config, appSlotProduction)),
-		Slack: []appUsersGroup{}, Command: appSlashCommand(b.team)}
+		Command: appSlashCommand(b.team)}
 	view.Public = config.Public != nil && (config.Public.Production || config.Public.Preview)
-	lister, ok := b.channel.(appUsersGroupLister)
-	switch {
-	case b.channel == nil:
-		view.SlackError = "hi isn't connected to Slack, so it can't list the user groups."
-	case !ok:
-	default:
-		groups, err := lister.userGroupList()
-		if err != nil {
-			view.SlackError = "Slack didn't list the user groups (" + err.Error() + ")."
-			if strings.Contains(err.Error(), "missing_scope") {
-				view.SlackError = "The app's Slack app can't read user groups yet. An admin adds the usergroups:read scope at api.slack.com/apps (OAuth & Permissions), then reinstalls the app."
-			}
-		} else {
-			view.Slack = append(view.Slack, groups...)
-		}
-	}
 	return view
 }
 
@@ -896,9 +815,8 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 			return
 		}
 		var request struct {
-			Slot   string   `json:"slot"`
-			Who    string   `json:"who"`
-			Groups []string `json:"groups"`
+			Slot string `json:"slot"`
+			Who  string `json:"who"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&request); err != nil {
 			failure(w, http.StatusBadRequest, err)
@@ -908,7 +826,7 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 			failure(w, http.StatusBadRequest, errors.New("say which address: preview or production"))
 			return
 		}
-		rule, err := appParseUsersRule(request.Who, request.Groups)
+		rule, err := appParseUsersRule(request.Who)
 		if err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return

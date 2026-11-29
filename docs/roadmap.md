@@ -7017,6 +7017,14 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.301 — Sign-in: no rule for Slack user groups
+
+- [x] The dev page's Sign-in and `hi app users` offer four choices for
+  each address: no sign-in; owners, developers, and contributors; the
+  app's Slack channel; anyone in the Slack workspace. A groups rule kept
+  from v2.6.300 reads as owners, developers, and contributors. The app
+  still gets each person's Slack user groups in `X-Hi-Groups`.
+
 ### v2.6.300 — Sign-in: a rule for each address
 
 - [x] Stage and production each have their own rule, picked with radio

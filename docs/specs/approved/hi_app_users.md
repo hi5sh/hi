@@ -2,7 +2,8 @@
 
 Status: Approved (2026-11-29), built in v2.6.297; v2.6.298 put hi's own
 paths behind it and added signing out; v2.6.299 the dev page's Sign-in
-panel; v2.6.300 a rule for each address, and anyone in the workspace.
+panel; v2.6.300 a rule for each address, and anyone in the workspace;
+v2.6.301 took away the rule for chosen Slack user groups.
 
 Dependencies: [hi_app_helper_signin.md](hi_app_helper_signin.md) (a
 person's own link and key, from `/hi` in Slack), [hi_people.md](hi_people.md)
@@ -49,7 +50,6 @@ Stage and production each have a rule of their own, one of:
 | `off` | No sign-in: everyone who can reach the address, and the app isn't told who they are |
 | `team` | Owners, developers, and contributors |
 | `channel` | They, and the members of the app's Slack channel |
-| `groups` | They, and the members of chosen Slack user groups (needs `usergroups:read`) |
 | `workspace` | They, and anyone in the app's Slack workspace, but its guests |
 
 So Stage can be the team's alone while production is the whole
@@ -58,10 +58,10 @@ rule. `/hi <app>` and the sign-in page send someone without a level the
 links of the addresses whose rule lets them in.
 
 hi checks again while people use the app: what Slack says about the
-channel and the groups is at most 5 minutes old, and a key's person at
-most 30 seconds. Someone who leaves the channel or a group, or loses their
-level, is out within minutes, link or not. Someone let in by the channel,
-a group, or the workspace must also have an active Slack account: Slack can list a
+channel, a person's account, and their groups is at most 5 minutes old,
+and a key's person at most 30 seconds. Someone who leaves the channel or
+the workspace, or loses their level, is out within minutes, link or not. Someone let in by the channel
+or the workspace must also have an active Slack account: Slack can list a
 deactivated person in a channel. hi lists the channel's member IDs alone
 and asks about the one person signing in, so a big channel doesn't hit
 Slack's limits. While Slack doesn't answer, hi goes on with what it said
@@ -103,11 +103,12 @@ the sign-in made is never replaced by one in `next`.
 ## How it works
 
 - `team.json` has `users`: `{"preview": {"who": "team"}, "production":
-  {"who": "groups", "groups": ["buyers"]}}`; no rule for an address is
+  {"who": "workspace"}}`; no rule for an address is
   no sign-in there, and no `users` none anywhere. hi 2.6.297 to 2.6.299
   kept one rule for both (`{"channel": true}`); hi reads it as that rule
-  on both addresses. The relay reads it again when it changes, so a change
-  applies from the next request.
+  on both addresses. A `groups` rule (hi 2.6.300) reads as `team`. The
+  relay reads it again when it changes, so a change applies from the
+  next request.
 - A link's `hi_user` key goes, as before, into a cookie for each of hi's
   routes (SameSite=Strict), and now also into `hi_app` for the whole
   address (HttpOnly, SameSite=Lax, so a link from Slack opens signed in;
@@ -131,25 +132,17 @@ the sign-in made is never replaced by one in `next`.
 **Sign-in**, the shield in the left panel, the owners' (a developer gets
 403, as for Users), hidden in Vibe mode until someone shows it:
 
-- **Stage** and **Production**, each with one choice of five, as radio
+- **Stage** and **Production**, each with one choice of four, as radio
   buttons: No sign-in; Owners, developers, and contributors; Members of
-  the app's Slack channel; Members of Slack user groups; Anyone in the
-  app's Slack workspace.
-- Members of Slack user groups opens the workspace's groups, each with
-  its name and how many people are in it, and a box to type one in. The
-  choice saves once a group is ticked. A group Slack doesn't list shows
-  "not in Slack", so an owner sees the typo.
+  the app's Slack channel; Anyone in the app's Slack workspace.
 - Turning sign-in on or off for an address asks first; the rest applies
   at once. The app's ops channel hears each change.
-- Without `usergroups:read`, the panel says what an admin adds, and a
-  group can still be typed in.
 
 ## Commands
 
 ```text
 hi app users <app>                                    each address's rule
 hi app users <app> stage|production|both off|team|channel|workspace
-hi app users <app> stage|production|both groups <handle>[,<handle>]
 ```
 
 ## Not in this release
@@ -164,6 +157,10 @@ hi app users <app> stage|production|both groups <handle>[,<handle>]
   later fill the same headers, so apps don't change when it comes.
 
 ## Not chosen
+
+- **A rule for chosen Slack user groups** (hi 2.6.300). The owners took it
+  away: the channel and the workspace are enough to say who gets in, and
+  an app that wants groups reads them in `X-Hi-Groups` and decides itself.
 
 - **NetBird's identity** (`X-NetBird-User` from its reverse proxy, or
   looking up a device's NetBird address). The proxy is no longer in front
