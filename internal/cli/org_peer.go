@@ -205,7 +205,14 @@ func updateServerConfig(dir string, change func(*serverConfig) error) (serverCon
 // and 7374 to the server's sockets and a socket to NetBird's SOCKS5 proxy,
 // and NetBird's userspace stack, which hands what reaches the peer to the
 // container's loopback. Its output stays in the container.
-func serverPeerScript(peer serverPeerConfig, joined, page, pageHTTPS bool) string {
+//
+// A peer that carries the page passes 443 too, whether or not the page has
+// a name under the machine's domain yet: the script, and so the
+// container, must not change with the page's domain. It did (v2.6.279),
+// and each change made the peer again, whose NetBird then said no name
+// for a while, which took the page's domain away again: on aiw11 the peer
+// was made anew every 30 to 60 seconds, for 18 hours.
+func serverPeerScript(peer serverPeerConfig, joined, page bool) string {
 	up := "netbird up --hostname " + peer.Name + " --disable-dns"
 	if peer.ManagementURL != "" {
 		up += " --management-url " + peer.ManagementURL
@@ -219,10 +226,8 @@ func serverPeerScript(peer serverPeerConfig, joined, page, pageHTTPS bool) strin
 	if page {
 		// The admin page, at the server's name: one peer for both.
 		forwards += fmt.Sprintf("hi box __forward 127.0.0.1:%d unix:/hi-admin/http.sock & hi box __forward 127.0.0.1:80 unix:/hi-admin/http.sock & ", adminPort)
-		if pageHTTPS {
-			// The page at its name under the machine's domain.
-			forwards += "hi box __forward 127.0.0.1:443 unix:/hi-admin/https.sock & "
-		}
+		// The page at its name under the machine's domain, when it has one.
+		forwards += "hi box __forward 127.0.0.1:443 unix:/hi-admin/https.sock & "
 	}
 	return "exec >>/tmp/peer.log 2>&1; " + forwards + "netbird service run --log-file /tmp/netbird.log & nb=$!; sleep 3; " + up + "; wait $nb"
 }
@@ -268,7 +273,7 @@ func serverKeepPeer(dir string, peer serverPeerConfig, progress io.Writer) error
 	}
 	name := serverPeerContainer(peer.ID)
 	page := serverPeerCarriesPage(dir)
-	script := serverPeerScript(peer, joined, page, page && adminHTTPSDomain() != "")
+	script := serverPeerScript(peer, joined, page)
 	if engine.state(name) == "running" && appContainerLabel(engine, name, "hi.peer") == appPeerStamp(script) {
 		return nil
 	}
@@ -420,7 +425,14 @@ type serverPeerName struct {
 	Address string `json:"address"`
 }
 
+//
+// A status without a name or an address is a peer still joining its
+// network (it was just started): the last name stays, as the peer's name
+// doesn't change with a start, and the admin page decides from it.
 func serverWritePeerName(dir string, status serverPeerStatus) {
+	if status.FQDN == "" && status.Address == "" {
+		return
+	}
 	want, _ := json.Marshal(serverPeerName{FQDN: status.FQDN, Address: status.Address})
 	if current, err := os.ReadFile(serverPeerNamePath(dir)); err == nil && bytes.Equal(bytes.TrimSpace(current), want) {
 		return

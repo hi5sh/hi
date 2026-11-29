@@ -4759,7 +4759,7 @@ function renderMachineNetwork() {
   const pIssuer = el("input", { placeholder: "Issuer, https://…", "aria-label": "Issuer" });
   const pClient = el("input", { placeholder: "Client ID", "aria-label": "Client ID" });
   const pSecret = el("input", { type: "password", placeholder: "Client secret (hi never shows it)", "aria-label": "Client secret" });
-  const parts = [...adminPageAddress(n),
+  const parts = [...adminPageAddress(n).filter(Boolean),
     el("h2", {}, "App domain"), el("p", { class: "muted small" }, n.domain ? "Apps can have fixed names under " + n.domain + "." : "NetBird makes up the addresses of the apps. With a domain verified in NetBird, apps get fixed names."),
     el("div", { class: "stack" }, domain, token, el("div", { class: "data-actions" }, el("button", { class: "small", onclick: async () => { await netChange("domain", { name: domain.value.trim(), key: token.value.trim() }); } }, "Save"), n.domain ? el("button", { class: "small", onclick: () => netChange("domain", { name: "off" }) }, "Off") : "")),
     el("h2", {}, "App peers"), apps,

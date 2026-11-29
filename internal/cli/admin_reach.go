@@ -112,14 +112,21 @@ func adminServerPeer(config adminConfig) string {
 	if dir == "" {
 		return ""
 	}
-	if server, err := loadServerConfig(dir); err != nil || server.Peer == nil {
+	server, err := loadServerConfig(dir)
+	if err != nil || server.Peer == nil {
 		return ""
 	}
+	// That the server's peer carries the page is the server's settings';
+	// its name on the network is what NetBird said last, or, before it
+	// said anything, the name it joined with. Never "": a page that took
+	// a peer still joining for no peer dropped its domain, and back.
 	var name serverPeerName
 	if data, err := os.ReadFile(serverPeerNamePath(dir)); err == nil && json.Unmarshal(data, &name) == nil {
-		return firstNonEmpty(name.FQDN, name.Address)
+		if known := firstNonEmpty(name.FQDN, name.Address); known != "" {
+			return known
+		}
 	}
-	return ""
+	return server.Peer.Name
 }
 
 // adminServerTarget is where the server's people reach it, for its

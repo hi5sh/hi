@@ -129,7 +129,7 @@ func useFakePeerStatus(t *testing.T, dir string, status func(id string) (string,
 
 func TestServerPeerScript(t *testing.T) {
 	peer := serverPeerConfig{ID: "ab12cd", Name: "ws1-server"}
-	first := serverPeerScript(peer, false, false, false)
+	first := serverPeerScript(peer, false, false)
 	for _, want := range []string{
 		"hi box __forward 127.0.0.1:7373 unix:/hi-server/client-ab12cd.sock",
 		"hi box __forward 127.0.0.1:7374 unix:/hi-server/instance.sock",
@@ -143,22 +143,24 @@ func TestServerPeerScript(t *testing.T) {
 	if strings.Contains(first, "--management-url") {
 		t.Fatal("a management URL nobody gave")
 	}
-	joined := serverPeerScript(peer, true, false, false)
+	joined := serverPeerScript(peer, true, false)
 	if strings.Contains(joined, "--setup-key-file") || appPeerStamp(joined) == appPeerStamp(first) {
 		t.Fatalf("after joining, the key stays:\n%s", joined)
 	}
 	if strings.Contains(first, "/hi-admin/") {
 		t.Fatal("the page's ports on a peer that doesn't carry it")
 	}
-	page := serverPeerScript(peer, true, true, false)
+	page := serverPeerScript(peer, true, true)
 	if !strings.Contains(page, "hi box __forward 127.0.0.1:1984 unix:/hi-admin/http.sock") || !strings.Contains(page, "hi box __forward 127.0.0.1:80 unix:/hi-admin/http.sock") {
 		t.Fatalf("the page isn't on the server's peer:\n%s", page)
 	}
-	if strings.Contains(page, "443") || !strings.Contains(serverPeerScript(peer, true, true, true), "hi box __forward 127.0.0.1:443 unix:/hi-admin/https.sock") {
-		t.Fatalf("443 for the page's name under the domain:\n%s", serverPeerScript(peer, true, true, true))
+	// 443 for the page's name under the domain, whether it has one yet or
+	// not: the peer must not be made again when the page's domain comes.
+	if !strings.Contains(page, "hi box __forward 127.0.0.1:443 unix:/hi-admin/https.sock") {
+		t.Fatalf("no 443 for the page:\n%s", page)
 	}
 	peer.ManagementURL = "https://netbird.example.net"
-	if !strings.Contains(serverPeerScript(peer, true, false, false), "--management-url https://netbird.example.net") {
+	if !strings.Contains(serverPeerScript(peer, true, false), "--management-url https://netbird.example.net") {
 		t.Fatal("no management URL")
 	}
 	for _, bad := range []string{"https://x.example.net; rm -rf /", "ftp://x", "https://x.example.net/$(id)", "netbird.example.net"} {
@@ -824,5 +826,40 @@ func TestServerPeerCarriesTheAdminPage(t *testing.T) {
 	}
 	if adminServerPeer(adminConfig{Reach: adminReachLocal}) != "" {
 		t.Fatal("a page on this machine only")
+	}
+}
+
+// A peer still joining its network says no name: the last name stays, and
+// the page carried by it keeps its domain (on aiw11 the page dropped its
+// domain whenever the peer started, which made the peer again, every 30 to
+// 60 seconds).
+func TestServerPeerNameStaysThroughAStart(t *testing.T) {
+	ts := newTestServer(t)
+	useFakePeerEngine(t)
+	writeServerConfig(t, ts.dir, map[string]any{"listen": "100.64.0.9:7373"})
+	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
+	os.MkdirAll(adminSocketDir(), 0o700)
+	previous, savedDir := serverPeerCarriesPage, adminOrgDir
+	serverPeerCarriesPage = func(string) bool { return !adminPeerJoined() }
+	adminOrgDir = func() string { return ts.dir }
+	t.Cleanup(func() { serverPeerCarriesPage, adminOrgDir = previous, savedDir })
+	useFakePeerStatus(t, ts.dir, func(string) (string, error) { return testPeerStatus, nil })
+	if _, err := serverNetJoin(ts.dir, serverNetJoinOptions{Key: []byte("KEY")}, "olga", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	config := adminConfig{Reach: adminReachPeer}
+	if got := adminServerPeer(config); got != "ws1-server.example.net" {
+		t.Fatalf("the page's peer: %q", got)
+	}
+	// Started again: NetBird says nothing of its name for a while.
+	serverWritePeerName(ts.dir, serverPeerStatus{})
+	if got := adminServerPeer(config); got != "ws1-server.example.net" {
+		t.Fatalf("after a start: %q", got)
+	}
+	// Before NetBird ever said: the name it joined with, never "".
+	os.Remove(serverPeerNamePath(ts.dir))
+	server, _ := loadServerConfig(ts.dir)
+	if got := adminServerPeer(config); got == "" || got != server.Peer.Name {
+		t.Fatalf("before any status: %q, not %q", got, server.Peer.Name)
 	}
 }

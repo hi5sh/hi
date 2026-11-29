@@ -7017,6 +7017,21 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.291 — The server's peer stops starting over
+
+- [x] The server's NetBird peer, when it carries the admin page, passes
+  443 whether or not the page has a name under the machine's domain yet:
+  its script changed with the page's domain (v2.6.279), and each change
+  made the peer again. On aiw11 that was every 30 to 60 seconds for 18
+  hours: the page, at `<peer>.<domain>`, and the server came and went.
+- [x] A peer still joining its network, which says no name, leaves the
+  name it had: the page took it for no peer, dropped its domain, and so
+  changed the peer's script again.
+- [x] The page takes the server's peer as carrying it from the server's
+  settings, with the name NetBird said last, or the one the peer joined
+  with.
+- [x] The Network view no longer shows "null" under the page's name.
+
 ### v2.6.290 — Name the channels hi makes
 
 - [x] The New app wizard's Channel step on the server's Slack app takes
