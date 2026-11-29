@@ -2222,19 +2222,38 @@ func appWizardServerSlack(stdin io.Reader, stdout io.Writer, styled bool, config
 	appStep(stdout, styled, "3/10 Slack app")
 	appSay(stdout, styled, "The app's bot is the server's Slack app, @"+appServerBotHandle+". Nothing to set up in Slack.")
 	appStep(stdout, styled, "4/10 Channel")
-	appSay(stdout, styled, "The app has two channels: #"+config.Name+" for the people who use and shape it, and #"+config.Name+"-ops,",
-		"private, for incidents, warnings, security, keys, and access.")
-	make, err := appAsk(stdin, stdout, "Make #"+config.Name+" and #"+config.Name+"-ops? [Y/n]", "")
+	appSay(stdout, styled, "The app has two channels: one for the people who use and shape it, and a private ops channel",
+		"for incidents, warnings, security, keys, and access. hi makes them, with the names you give, or you pick channels you made.")
+	answer, err := appAsk(stdin, stdout, "Have hi make them? [Y/n]", "")
 	if err != nil {
 		return err
 	}
-	if answer := strings.ToLower(strings.TrimSpace(make)); answer == "" || answer == "y" || answer == "yes" {
-		main, err := appSlackMakeChannel(token, config.Name, false, nil)
+	if answer = strings.ToLower(strings.TrimSpace(answer)); answer == "" || answer == "y" || answer == "yes" {
+		mainName, err := appAskUntil(stdin, stdout, "App channel's name ["+config.Name+"]", false, func(text string) error {
+			_, err := appSlackChannelName(firstNonEmpty(text, config.Name))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		mainName, _ = appSlackChannelName(firstNonEmpty(mainName, config.Name))
+		opsName, err := appAskUntil(stdin, stdout, "Ops channel's name ["+mainName+"-ops]", false, func(text string) error {
+			name, err := appSlackChannelName(firstNonEmpty(text, mainName+"-ops"))
+			if err == nil && name == mainName {
+				return errors.New("the ops channel needs another name than the app channel")
+			}
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		opsName, _ = appSlackChannelName(firstNonEmpty(opsName, mainName+"-ops"))
+		main, err := appSlackMakeChannel(token, mainName, false, nil)
 		if err == nil {
 			var ops string
-			if ops, err = appSlackMakeChannel(token, config.Name+"-ops", true, nil); err == nil {
+			if ops, err = appSlackMakeChannel(token, opsName, true, nil); err == nil {
 				config.Channel, config.OpsChannel = main, ops
-				appSay(stdout, styled, "Slack: made #"+config.Name+" and the private #"+config.Name+"-ops.")
+				appSay(stdout, styled, "Slack: made #"+mainName+" and the private #"+opsName+".")
 				return nil
 			}
 		}

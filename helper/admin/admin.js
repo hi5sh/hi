@@ -69,7 +69,12 @@ async function api(path, body) {
     showSignin();
     throw new SignIn(data.error || "sign in");
   }
-  if (!response.ok) throw new Error((data && data.error) || response.statusText);
+  if (!response.ok) {
+    const error = new Error((data && data.error) || response.statusText);
+    // A new app's step that half worked: the answers as they are now.
+    if (data && data.draft) error.draft = data.draft;
+    throw error;
+  }
   return data;
 }
 
@@ -2366,6 +2371,7 @@ let draft = null;      // the open new app, as the machine keeps it
 let newStep = 0;       // its step on the page; newSteps().length is the review
 let newHome = null;    // /api/new
 let slackLists = { channels: null, people: null, error: "" };
+let newChannelNames = {}; // what's typed for the channels hi makes, by new app
 let draftPoll = 0;
 
 function openNew(name) {
@@ -2577,23 +2583,41 @@ function renderDraft() {
       const refresh = el("button", { type: "button", class: "small", onclick: async () => { await loadSlack("channels"); fill(); note.textContent = slackLists.error || "The app is in " + (slackLists.channels || []).length + " channels."; } }, "Read again");
       const note = el("p", { class: "muted small" }, slackLists.error || (slackLists.channels ? "The app is in " + slackLists.channels.length + " channels." : "…"));
       if (onServerSlack(d)) {
-        // The server's bot: invite it to both channels, or have hi make them.
+        // The server's bot: hi makes two channels by the names given, or
+        // @hi is invited to channels people have.
+        const names = newChannelNames[d.name] || (newChannelNames[d.name] = { main: d.name, ops: "" });
+        const mainName = input({ value: names.main, placeholder: d.name, maxlength: "80", "aria-label": "Name of the app channel" });
+        const opsName = input({ value: names.ops, placeholder: (names.main.trim().replace(/^#/, "").toLowerCase().split(/\s+/).filter(Boolean).join("-") || d.name) + "-ops", maxlength: "80", "aria-label": "Name of the ops channel" });
+        // As Slack keeps a name: lowercase, dashes for spaces, no #.
+        const slackName = (text) => text.trim().replace(/^#/, "").toLowerCase().split(/\s+/).filter(Boolean).join("-");
+        mainName.addEventListener("input", () => { names.main = mainName.value; opsName.placeholder = (slackName(mainName.value) || d.name) + "-ops"; });
+        opsName.addEventListener("input", () => { names.ops = opsName.value; });
         const privateBox = el("input", { type: "checkbox" });
+        const made = el("p", { class: names.error ? "small error" : "small" }, names.error || "");
         const make = el("button", { type: "button", class: "small", onclick: async () => {
-          make.disabled = true; note.textContent = "hi is making the channels…";
+          make.disabled = true; made.className = "small muted"; made.textContent = "hi is making the channels…";
           try {
-            draft = await api("/api/new", { action: "channels", name: d.name, private: privateBox.checked });
-            await loadSlack("channels");
-            renderDraft();
-          } catch (e) { if (!(e instanceof SignIn)) { note.textContent = e.message; make.disabled = false; } }
-        } }, "Make them for me");
-        body.append(el("p", {}, "The app has two channels. In each channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channels."),
-          el("div", { class: "data-actions" }, refresh, make),
-          el("label", { class: "check small" }, privateBox, " Make #" + d.name + " private too. #" + d.name + "-ops is always private."),
+            draft = await api("/api/new", { action: "channels", name: d.name, private: privateBox.checked, channel_name: mainName.value.trim(), ops_name: opsName.value.trim() });
+            names.error = "";
+          } catch (e) {
+            if (e instanceof SignIn) return;
+            names.error = e.message;
+            if (e.draft) { draft = e.draft; delete draft.errors; }
+          }
+          await loadSlack("channels");
+          renderDraft();
+        } }, "Make the channels");
+        body.append(el("p", {}, "The app has two channels: one for the people who use it, and an ops channel. hi makes them, or you use channels you have."),
+          el("h2", {}, "Make new channels"),
+          field("App channel", mainName), field("Ops channel", opsName, "Empty: the app channel's name with -ops."),
+          el("label", { class: "check small" }, privateBox, " Make the app channel private too"),
           el("ul", { class: "bullets small muted" },
-            el("li", {}, "Make them for me makes #" + d.name + " and #" + d.name + "-ops, and invites you and the owners."),
-            el("li", {}, "If Slack refuses, invite @" + d.handle + " to channels you made.")),
-          note,
+            el("li", {}, "The ops channel is always private."),
+            el("li", {}, "hi invites you and the owners to both.")),
+          el("div", { class: "data-actions" }, make), made,
+          el("h2", {}, "Or use channels you have"),
+          el("p", { class: "small" }, "In each channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channels."),
+          el("div", { class: "data-actions" }, refresh), note,
           field("App channel", main),
           field("Ops channel, for operations and security", ops, "hi sends incidents, warnings, downtime, advisories, key changes and access changes here. Use a private channel for owners and developers."));
       } else {

@@ -7017,6 +7017,16 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.290 — Name the channels hi makes
+
+- [x] The New app wizard's Channel step on the server's Slack app takes
+  the names of the two channels hi makes: the app channel (the app's name
+  by default) and the ops channel (empty: the app channel's with `-ops`),
+  in the page's **Make new channels** and the terminal's questions. A
+  taken name says to type another, or to invite `@hi` to it and pick it;
+  when only the ops channel fails, the app channel stays made and picked,
+  and isn't made again on the next try.
+
 ### v2.6.289 — A lead's channel list on @hi
 
 - [x] On the server's Slack app, `users.conversations` from a lead goes on,

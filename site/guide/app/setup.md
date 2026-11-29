@@ -181,8 +181,9 @@ hi app slack shared payments --ops C0123456789   # or use an ops channel you mad
   api.slack.com when you like.
 - On the admin page: the app's **Slack** section, **Use the server's Slack
   app**. A new app is on it from the start when the server's Slack app is
-  ready: the wizard's Channel step has **Make them for me**, or invite
-  `@hi` and click **Read again**.
+  ready: the wizard's Channel step makes two channels by the names you
+  type (**Make new channels**), or takes channels you have once `@hi` is
+  invited (**Read again**).
 - The lead's box never holds the server's token. Its proxy puts it in,
   and only for the app's two channels.
 

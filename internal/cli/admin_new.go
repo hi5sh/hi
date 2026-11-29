@@ -929,16 +929,28 @@ func adminDraftSlackToken(draft adminDraft) (string, error) {
 	return draft.BotToken, nil
 }
 
-// adminMakeDraftChannels is Make them for me: #<app> and #<app>-ops,
-// made by the server's bot, with the admin and the owners so far in them,
-// and picked for the new app.
-func adminMakeDraftChannels(name string, private bool, admin adminPerson) (adminDraft, error) {
+// adminMakeDraftChannels is Make them for me: the app's channel and its
+// ops channel, named as given (the app's name and <main>-ops when empty),
+// made by the server's bot with the admin and the owners so far in them,
+// and picked for the new app. A channel the draft already has by that
+// name is kept, so trying again after the ops channel failed doesn't
+// make the main one twice.
+func adminMakeDraftChannels(name, mainName, opsName string, private bool, admin adminPerson) (adminDraft, error) {
 	draft, err := loadAdminDraft(name)
 	if err != nil {
 		return draft, err
 	}
 	if !appUsesServerSlack(draft.Answers.appConfig) {
 		return draft, errors.New("hi makes the channels for an app on the server's Slack app; invite this app's own instead")
+	}
+	if mainName, err = appSlackChannelName(firstNonEmpty(strings.TrimSpace(mainName), name)); err != nil {
+		return draft, err
+	}
+	if opsName, err = appSlackChannelName(firstNonEmpty(strings.TrimSpace(opsName), mainName+"-ops")); err != nil {
+		return draft, fmt.Errorf("the ops channel: %w", err)
+	}
+	if opsName == mainName {
+		return draft, errors.New("the ops channel needs another name than the app channel")
 	}
 	token, err := appServerSlackToken()
 	if err != nil {
@@ -948,19 +960,34 @@ func adminMakeDraftChannels(name string, private bool, admin adminPerson) (admin
 	if slackIDPattern.MatchString(admin.Slack) && !slices.Contains(people, admin.Slack) {
 		people = append(people, admin.Slack)
 	}
-	main, err := appSlackMakeChannel(token, name, private, people)
+	makeOne := func(want, have string, private bool) (string, error) {
+		if have != "" {
+			if named, _, err := appSlack.channel(token, have); err == nil && named == want {
+				return have, nil
+			}
+		}
+		return appSlackMakeChannel(token, want, private, people)
+	}
+	main, err := makeOne(mainName, draft.Answers.Channel, private)
 	if main == "" {
 		return draft, err
 	}
-	ops, opsErr := appSlackMakeChannel(token, name+"-ops", true, people)
-	if ops == "" {
-		return draft, opsErr
-	}
-	return adminChangeDraft(name, func(draft *adminDraft) error {
-		draft.Answers.Channel, draft.Answers.OpsChannel = main, ops
-		draft.Done["channel"] = true
+	ops, opsErr := makeOne(opsName, draft.Answers.OpsChannel, true)
+	draft, err = adminChangeDraft(name, func(draft *adminDraft) error {
+		draft.Answers.Channel = main
+		if ops != "" {
+			draft.Answers.OpsChannel = ops
+			draft.Done["channel"] = true
+		}
 		return nil
 	})
+	if err != nil {
+		return draft, err
+	}
+	if ops == "" {
+		return draft, fmt.Errorf("#%s is made and picked; %w", mainName, opsErr)
+	}
+	return draft, nil
 }
 
 // adminSlackChannel and adminSlackPerson are what the pickers offer.
@@ -1262,8 +1289,11 @@ func (s *adminServer) newRoutes(mux *http.ServeMux, reply func(http.ResponseWrit
 			Folder string          `json:"folder"`
 			From   json.RawMessage `json:"from"`
 			Source string          `json:"source"`
-			// Private makes the app's channels private (channels).
-			Private bool `json:"private"`
+			// Private makes the app's channel private, and ChannelName and
+			// OpsName name the two channels hi makes (channels).
+			Private     bool   `json:"private"`
+			ChannelName string `json:"channel_name"`
+			OpsName     string `json:"ops_name"`
 		}
 		var step adminStepInput
 		body, err := readLimited(r, 256<<10)
@@ -1305,7 +1335,7 @@ func (s *adminServer) newRoutes(mux *http.ServeMux, reply func(http.ResponseWrit
 				return nil
 			})
 		case "channels":
-			draft, err = adminMakeDraftChannels(request.Name, request.Private, admin)
+			draft, err = adminMakeDraftChannels(request.Name, request.ChannelName, request.OpsName, request.Private, admin)
 			if err == nil {
 				adminRecord(admin.Name, request.Name, "made the new app's Slack channels")
 			}

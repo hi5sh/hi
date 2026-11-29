@@ -302,7 +302,10 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 	var made, invited []string
 	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
 		made = append(made, fmt.Sprintf("%s %s %v %s", token, name, private, strings.Join(invite, ",")))
-		return map[string]string{"orders": "C0ORDERS", "orders-ops": "C0ORDERSOPS"}[name], nil
+		if name == "taken" {
+			return "", errors.New("#taken is taken in Slack")
+		}
+		return map[string]string{"orders": "C0ORDERS", "orders-ops": "C0ORDERSOPS", "sales-orders": "C0SALES", "sales-ops": "C0SALESOPS"}[name], nil
 	}
 	appSlackInvite = func(token, channel string, people []string) error {
 		invited = append(invited, token+" "+channel+" "+strings.Join(people, ","))
@@ -339,6 +342,34 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 	if code := a.get(t, olga, "/api/new/slack?name=orders&what=channels", &channels); code != http.StatusOK || strings.Join(tokens, ",") != "xoxb-server" {
 		t.Fatalf("channels: %d %v", code, tokens)
 	}
+	// Names of its own: the main one made and kept when the ops one's is
+	// taken, and not made again on the next try.
+	var failed map[string]any
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "channel_name": "#Sales Orders", "ops_name": "taken"}, &failed); code == http.StatusOK ||
+		!strings.Contains(failed["error"].(string), "#sales-orders is made and picked") {
+		t.Fatalf("a taken name: %d %v", code, failed)
+	}
+	if draft, _ := loadAdminDraft("orders"); draft.Answers.Channel != "C0SALES" || draft.Done["channel"] {
+		t.Fatalf("after a taken name: %+v", draft.Answers.appConfig)
+	}
+	appSlack = fakeTeamSlackNamed{fakeTeamSlack{}, map[string]string{"C0SALES": "sales-orders"}}
+	made = nil
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "channel_name": "sales-orders", "ops_name": "sales-ops"}, &view); code != http.StatusOK ||
+		view.Config.Channel != "C0SALES" || view.Config.OpsChannel != "C0SALESOPS" || strings.Join(made, ";") != "xoxb-server sales-ops true U07OWNER1" {
+		t.Fatalf("again: %d %v %+v", code, made, view.Config)
+	}
+	for _, bad := range []map[string]any{{"channel_name": "no/slashes"}, {"channel_name": "same", "ops_name": "same"}} {
+		bad["action"], bad["name"] = "channels", "orders"
+		if code := a.post(t, olga, "/api/new", bad, &failed); code == http.StatusOK {
+			t.Fatalf("took %v", bad)
+		}
+	}
+	appSlack = fakeTeamSlack{}
+	made = nil
+	adminChangeDraft("orders", func(draft *adminDraft) error {
+		draft.Answers.Channel, draft.Answers.OpsChannel, draft.Done["channel"] = "", "", false
+		return nil
+	})
 	// Make them for me: both, the ops one private, with the admin in them.
 	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "private": false}, &view); code != http.StatusOK {
 		t.Fatalf("channels: %d", code)
@@ -383,4 +414,17 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 	if err != nil || !appUsesServerSlack(answers.appConfig) || answers.OpsChannel != "C0ORDERSOPS" || secrets.SlackBotToken != "" {
 		t.Fatalf("--from: %v %+v %+v", err, answers.appConfig, secrets)
 	}
+}
+
+// fakeTeamSlackNamed names some channels.
+type fakeTeamSlackNamed struct {
+	fakeTeamSlack
+	names map[string]string
+}
+
+func (f fakeTeamSlackNamed) channel(token, channel string) (string, bool, error) {
+	if name, ok := f.names[channel]; ok {
+		return name, true, nil
+	}
+	return f.fakeTeamSlack.channel(token, channel)
 }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/slack-go/slack"
@@ -95,11 +96,27 @@ func appSlackIDs(people []string) []string {
 	return ids
 }
 
+// appSlackChannelNamePattern is a channel's name as Slack keeps it.
+var appSlackChannelNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,79}$`)
+
+// appSlackChannelName is a channel's name as Slack keeps it: lowercase,
+// with dashes for spaces, without the #.
+func appSlackChannelName(text string) (string, error) {
+	name := strings.Join(strings.Fields(strings.ToLower(strings.TrimPrefix(strings.TrimSpace(text), "#"))), "-")
+	if !appSlackChannelNamePattern.MatchString(name) {
+		return "", fmt.Errorf("%q isn't a Slack channel name: lowercase letters, digits, - and _, up to 80", text)
+	}
+	return name, nil
+}
+
 // appSlackMakeChannel makes a channel with the server's bot and invites
 // people to it; tests replace it.
 var appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
 	api := slack.New(token)
 	channel, err := api.CreateConversation(slack.CreateConversationParams{ChannelName: name, IsPrivate: private})
+	if err != nil && strings.Contains(err.Error(), "name_taken") {
+		return "", fmt.Errorf("#%s is taken in Slack: type another name, or invite @%s to #%s and pick it", name, appServerBotHandle, name)
+	}
 	if err != nil {
 		return "", fmt.Errorf("Slack didn't make #%s: %w", name, err)
 	}

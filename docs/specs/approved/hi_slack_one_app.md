@@ -313,7 +313,9 @@ server's bot:
   `@hi` is in (`GET /api/new/slack`, now with the server's token). The
   App channel and Ops channel lists come from it.
 - **Make them for me**, a button beside Read again: hi makes `#<app>` and
-  `#<app>-ops`, invites the owners, and picks both in the lists. Private
+  `#<app>-ops`, invites the owners, and picks both in the lists. (Since
+  v2.6.290, **Make new channels** takes both names: the app's name, and
+  the app channel's with `-ops`, by default.) Private
   if the box under it is ticked. When Slack refuses (the name is taken,
   or the workspace doesn't let apps make channels), the page says why,
   and the invite flow still works.
