@@ -24,6 +24,14 @@ func TestLinkTextWaitsForANetwork(t *testing.T) {
 	if strings.Contains(text, guessed) || !strings.Contains(text, "isn't on a network yet") || !strings.Contains(text, "hi app dev payments netbird") {
 		t.Fatalf("before a network:\n%s", text)
 	}
+	// Asked for links (/hi <app>, or the lead's hi app web link): no key
+	// and no DM; the answer says why, and that the lead still answers.
+	b.channel = &fakeTeamChannel{}
+	before := len(loadTeamPeople("payments").Keys)
+	answer, err := b.webLink("U07OWNER1", true)
+	if err != nil || !strings.Contains(answer, "isn't on a network yet") || !strings.Contains(answer, "talk with the lead") || len(loadTeamPeople("payments").Keys) != before {
+		t.Fatalf("links before a network: %v %q %+v", err, answer, loadTeamPeople("payments").Keys)
+	}
 	// On its network, under the name NetBird gave: the links.
 	os.MkdirAll(appDevDir("payments"), 0o700)
 	os.WriteFile(filepath.Join(appDevDir("payments"), "netbird-fqdn"), []byte("payments.corp.example\n"), 0o600)

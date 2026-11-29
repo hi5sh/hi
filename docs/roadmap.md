@@ -7017,6 +7017,14 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.293 — No links to ask for before a network
+
+- [x] Asked for links (`/hi <app>`, or the lead running `hi app web
+  link`) while no address of the app leads anywhere (its peer has joined
+  no network, and none is public), hi makes no key and sends no DM: the
+  answer says the app isn't on a network yet, that the lead still answers
+  in the channel, and how an admin gives it one.
+
 ### v2.6.292 — No dead links before a network
 
 - [x] Before an app's NetBird peer has joined any network, the DM with a

@@ -123,6 +123,39 @@ func (b *appBroker) webUser(config appConfig, key string) (person appPersonKey, 
 	return person, true, false
 }
 
+// noNetwork says no address of the app leads anywhere: its NetBird peer
+// has joined no network, and none of its addresses is a public one,
+// which works without it.
+func (b *appBroker) noNetwork() bool {
+	if appPeerKnownName(b.team) != "" {
+		return false
+	}
+	var links []appPreview
+	for _, slot := range []string{appSlotPreview, appSlotProduction} {
+		if state, ok := loadTeamSlot(b.team, slot); ok {
+			links = append(links, state)
+		}
+	}
+	if page, ok := loadTeamDevPage(b.team); ok {
+		links = append(links, appPreview{URL: page.URL, Expose: page.Expose})
+	}
+	for _, link := range links {
+		if link.URL == "" || appPeerNameGuessed(b.team, link.URL) {
+			continue
+		}
+		if _, exposed := b.exposed(link.Expose); exposed {
+			return false
+		}
+	}
+	return true
+}
+
+// appNoNetworkText says an app has no links while its NetBird peer has
+// joined no network, that the lead still answers, and who gives it one.
+func appNoNetworkText(team string) string {
+	return fmt.Sprintf("The %s app isn't on a network yet, so it has no links: its addresses and dev page work once it is. You can still talk with the lead in the app's channel. An admin of the machine gives it a network: a NetBird setup key in the app's Network on the admin page, or hi app dev %s netbird on the machine. Ask your IT team if you don't have a key.", appBotName(team), team)
+}
+
 // webLink is hi app web link --user <id>: a new key for someone who may
 // ask for work, sent to them in a DM with the links. Their old key ends.
 // The plugin behind /hi runs it with the ID Slack gave; the lead may run it
@@ -151,6 +184,10 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 		return "", fmt.Errorf("the dev page is for the %s app's owners and developers; an owner makes someone a developer", appBotName(b.team))
 	case level == appLevelNone:
 		return fmt.Sprintf("Private links are for the %s app's contributors, developers, and owners; an owner adds contributors on the dev page. The app's own link works for everyone, with help and feedback in its helper.", appBotName(b.team)), nil
+	case b.noNetwork():
+		// Not on any network yet: every address leads nowhere, so no
+		// key and no DM; the person, and the lead, hear why.
+		return appNoNetworkText(b.team), nil
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -279,7 +316,7 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 		text = fmt.Sprintf(":wave: Your private links to the *%s* app, %s. Signed in with them, the helper (the button in the corner) has Report: what you send there becomes a task for the people who build the app, with your name on it.\n", appBotName(b.team), appSlackEscape(key.Name))
 	}
 	if len(lines) == 0 && waits {
-		text += fmt.Sprintf("The app isn't on a network yet, so its addresses lead nowhere. An admin of the machine gives it one: a NetBird setup key in the app's Network on the admin page, or hi app dev %s netbird on the machine (ask your IT team for the key). Then type %s again.\n", b.team, appSlashCommand(b.team))
+		text += appNoNetworkText(b.team) + "\n"
 	} else if len(lines) == 0 {
 		text += "The app has no address right now; this message gets the links when it does.\n"
 	} else {
