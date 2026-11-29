@@ -225,7 +225,10 @@ service, its name in `~/.local/share/hi/apps`, the lead's box, the dev
 box, the app's boxes, and the folder. With `--keep-folder` the folder stays, and `hi app up <folder>`
 brings the app back. Its snapshots, and its settings in the server's
 vault, stay; `--purge` deletes them too (an offsite copy stays). Deleting
-just the folder leaves the service and the name behind. The Slack app and channel, and a GitHub repository, are yours
+just the folder leaves the service and the name behind. A folder left
+behind (kept, moved away, or copied here) is listed in **Bring an app
+back** on the admin page, with **Delete…** to remove it for good, or
+`hi app rm <folder> --purge` on the machine. The Slack app and channel, and a GitHub repository, are yours
 to remove in Slack and GitHub.
 
 `hi app rename` follows a new name for the Slack app: the bot's handle,

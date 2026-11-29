@@ -7017,6 +7017,14 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.295 — Delete a left-behind app for good
+
+- [x] **Bring an app back** on the admin page has **Delete…** beside each
+  folder: after the app's name is typed, hi deletes the folder, the app's
+  settings in the vault, and its snapshots (an offsite copy stays).
+  `hi app rm <folder> [--purge]` does it on the machine, for a folder of
+  an app that isn't one here now, and nothing else.
+
 ### v2.6.294 — The server's NetBird key for apps
 
 - [x] The server keeps one reusable NetBird setup key for its machine's

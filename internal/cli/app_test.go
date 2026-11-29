@@ -1492,3 +1492,33 @@ func TestTeamManifestYAML(t *testing.T) {
 		}
 	}
 }
+
+// hi app rm <folder> deletes the folder of an app that isn't one here
+// now, with its vault settings and snapshots when purged; never an app's
+// that is, nor a folder that isn't an app's.
+func TestAppRemoveLeftFolder(t *testing.T) {
+	dir := setupTeamTest(t)
+	writeTeamForAdmin(t, testTeamConfig())
+	left := filepath.Join(dir, "elsewhere", "app-ledger")
+	os.MkdirAll(left, 0o700)
+	os.WriteFile(filepath.Join(left, appConfigFile), []byte(`{"name": "ledger"}`), 0o600)
+	snapshots := appSnapshotsDir("ledger")
+	os.MkdirAll(snapshots, 0o700)
+	plain := filepath.Join(dir, "elsewhere", "notes")
+	os.MkdirAll(plain, 0o700)
+	for _, bad := range []string{appDir("payments"), plain} {
+		if err := appRemove([]string{bad, "--purge", "--yes"}, strings.NewReader(""), io.Discard); err == nil || !fileExists(bad) {
+			t.Fatalf("deleted %s: %v", bad, err)
+		}
+	}
+	var out bytes.Buffer
+	if err := appRemove([]string{left, "--purge", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err, out.String())
+	}
+	if fileExists(left) || fileExists(snapshots) || !strings.Contains(out.String(), "is deleted") {
+		t.Fatalf("left %v, snapshots %v: %s", fileExists(left), fileExists(snapshots), out.String())
+	}
+	if _, err := loadTeam("payments"); err != nil {
+		t.Fatal("the app here went too:", err)
+	}
+}

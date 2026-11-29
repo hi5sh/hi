@@ -747,6 +747,8 @@ usage:
                                    and folder; without a name, pick it from a list
       [--keep-folder]              keep the folder; hi app up <folder> brings the app back
       [--purge]                    delete its snapshots and its settings in the vault too
+  hi app rm <folder> [--purge]     delete the folder of an app that isn't one here now (removed with
+                                   its folder kept, moved, or copied here), for good
       [--yes]                      don't ask first
   hi app rename <name> <new>       give the app another name, after its Slack app's: its bot,
                                    its /hi-<name> command, its service; memory and snapshots stay
@@ -2881,6 +2883,10 @@ func appRemove(args []string, stdin io.Reader, stdout io.Writer) error {
 			return usageError{"usage: hi app rm [<name>] [--keep-folder] [--purge] [--yes]"}
 		}
 	}
+	if strings.Contains(name, string(os.PathSeparator)) {
+		// The folder of an app that's no longer one here.
+		return appRemoveLeftFolder(name, purge, yes, stdin, stdout)
+	}
 	if name == "" {
 		if !interactive(stdin, stdout) {
 			return usageError{"usage: hi app rm <name> [--keep-folder] [--purge] [--yes]"}
@@ -2985,6 +2991,51 @@ func appRemove(args []string, stdin io.Reader, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "\nIts snapshots stay in %s, with the key to them; hi app rm --purge %s deletes them.", snapshots, name)
 	}
 	fmt.Fprintln(stdout, "\nIts Slack app and channel, and a GitHub repository if it had one, are still there; remove them in Slack and GitHub if you no longer want them.")
+	return nil
+}
+
+// appRemoveLeftFolder deletes the folder of an app that is no longer one
+// on this machine: removed with its folder kept, moved to another
+// machine, or copied here. With purge, its settings in the vault and its
+// snapshots go too, as for hi app rm --purge. Only such a folder: one
+// with an app's app.json, whose name no app here has.
+func appRemoveLeftFolder(path string, purge, yes bool, stdin io.Reader, stdout io.Writer) error {
+	folder, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	back, ok := adminBackFolder(filepath.Clean(folder))
+	if !ok {
+		return fmt.Errorf("%s isn't the folder of an app that's no longer on this machine; an app here goes with hi app rm <name>", folder)
+	}
+	snapshots := appSnapshotsDir(back.Name)
+	fmt.Fprintf(stdout, "Deleting the folder of app %s, which isn't an app here now, deletes:\n", back.Name)
+	fmt.Fprintf(stdout, "  its folder        %s  (the project, its tasks, the channel's log, the lead's memory)\n", back.Folder)
+	if purge {
+		fmt.Fprintf(stdout, "  its settings      in the server's vault, with their history's values\n")
+		if fileExists(snapshots) {
+			fmt.Fprintf(stdout, "  its snapshot key, and its snapshots  %s  (an offsite copy stays)\n", snapshots)
+		}
+	}
+	if err := confirm(stdin, stdout, yes, "Delete it for good? It can't be brought back."); err != nil {
+		return err
+	}
+	if err := appRemoveAll(back.Folder); err != nil {
+		return fmt.Errorf("not all of %s is deleted: %w", back.Folder, err)
+	}
+	if purge {
+		if _, err := vaultPurgeApp(back.Name); err != nil {
+			return fmt.Errorf("the folder is deleted, but its settings stay in the server's vault: %w", err)
+		}
+		if err := os.RemoveAll(snapshots); err != nil {
+			return fmt.Errorf("the folder is deleted, but its snapshots stay: %w", err)
+		}
+	}
+	fmt.Fprintf(stdout, "The folder of app %s is deleted.", back.Name)
+	if !purge && fileExists(snapshots) {
+		fmt.Fprintf(stdout, " Its snapshots stay in %s; hi app rm --purge %s deletes them, and its settings in the vault.", snapshots, back.Folder)
+	}
+	fmt.Fprintln(stdout)
 	return nil
 }
 

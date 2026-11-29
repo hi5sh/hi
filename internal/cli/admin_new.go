@@ -1256,6 +1256,16 @@ func (s *adminServer) adminAppChange(admin adminPerson, action, app, to, folder 
 		}
 		return s.startJob(adminJob{Title: "Bring back " + back.Name, App: back.Name, By: admin.Name, Args: []string{"app", "up", folder},
 			Said: "brought the app back on this machine", Tried: "bring the app back"})
+	case "forget":
+		// Bring an app back's other answer: its folder, settings, and
+		// snapshots deleted for good.
+		folder = filepath.Clean(strings.TrimSpace(folder))
+		back, ok := adminBackFolder(folder)
+		if !filepath.IsAbs(folder) || !ok {
+			return adminJob{}, fmt.Errorf("%s isn't the folder of an app that's missing here", folder)
+		}
+		return s.startJob(adminJob{Title: "Delete " + back.Name + " for good", App: back.Name, By: admin.Name, Args: []string{"app", "rm", folder, "--purge", "--yes"},
+			Said: "deleted the folder of the app, its settings, and its snapshots, for good", Tried: "delete the app's folder"})
 	case "rename":
 		if _, err := loadTeam(app); err != nil {
 			return adminJob{}, err
@@ -1424,7 +1434,7 @@ func (s *adminServer) newRoutes(mux *http.ServeMux, reply func(http.ResponseWrit
 	}))
 	mux.HandleFunc("POST /api/apps", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		var request struct {
-			Action string `json:"action"` // back, rename, or remove
+			Action string `json:"action"` // back, forget, rename, or remove
 			App    string `json:"app"`
 			To     string `json:"to"`
 			Folder string `json:"folder"`

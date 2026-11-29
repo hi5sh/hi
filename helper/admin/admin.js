@@ -2457,7 +2457,8 @@ function renderNewHome() {
   const back = el("ul", { class: "list" });
   for (const b of newHome.back || []) {
     back.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, b.name), el("span", { class: "muted small block" }, b.folder + (b.purpose ? " · " + b.purpose : ""))),
-      el("span", { class: "actions" }, el("button", { onclick: () => bringBack(b.folder, b.name) }, "Bring back"))));
+      el("span", { class: "actions" }, el("button", { onclick: () => bringBack(b.folder, b.name) }, "Bring back"),
+        el("button", { class: "danger", onclick: () => forgetApp(b.folder, b.name) }, "Delete…"))));
   }
   if (!(newHome.back || []).length) back.append(el("li", { class: "plain muted small" }, "None, other than the folders of the apps."));
   parts.push(back);
@@ -2467,6 +2468,13 @@ function renderNewHome() {
   parts.push(backForm);
   box.replaceChildren(...parts);
   name.focus();
+}
+
+// forgetApp deletes a folder in Bring an app back for good: the folder,
+// the app's settings in the vault, and its snapshots.
+async function forgetApp(folder, name) {
+  if (!(await ask({ title: "Delete " + name + " for good?", text: "hi deletes the folder " + folder + ", the settings of the app in the vault, and its snapshots. You cannot bring the app back after this. An offsite copy of the snapshots stays.", ok: "Delete", typed: name }))) return;
+  try { const job = await api("/api/apps", { action: "forget", app: name, folder }); toast("Deleting " + name + ". See the output in Jobs."); followJob(job); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
 }
 
 async function bringBack(folder, name) {

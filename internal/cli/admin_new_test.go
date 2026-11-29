@@ -218,6 +218,13 @@ func TestAdminBringBackRenameRemove(t *testing.T) {
 	if code := a.post(t, olga, "/api/apps", map[string]any{"action": "back", "folder": folder}, &job); code != http.StatusOK || strings.Join(job.Args, " ") != "app up "+folder {
 		t.Fatalf("back: %d %+v", code, job)
 	}
+	// Or deleted for good: only a folder in that list.
+	if code := a.post(t, olga, "/api/apps", map[string]any{"action": "forget", "app": "ledger", "folder": folder}, &job); code != http.StatusOK || strings.Join(job.Args, " ") != "app rm "+folder+" --purge --yes" {
+		t.Fatalf("forget: %d %+v", code, job)
+	}
+	if code := a.post(t, olga, "/api/apps", map[string]any{"action": "forget", "app": "payments", "folder": appDir("payments")}, &job); code != http.StatusBadRequest {
+		t.Fatalf("forgot an app that is one here: %d", code)
+	}
 	if code := a.post(t, olga, "/api/apps", map[string]any{"action": "rename", "app": "payments", "to": "admin"}, &job); code != http.StatusBadRequest {
 		t.Fatalf("renamed to admin: %d", code)
 	}
