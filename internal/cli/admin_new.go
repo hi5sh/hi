@@ -157,6 +157,7 @@ type adminDraftView struct {
 	ChatGPTURL    string            `json:"chatgpt_url,omitempty"`
 	ChatGPTError  string            `json:"chatgpt_error,omitempty"`
 	HasNetBird    bool              `json:"has_netbird"`
+	NetBirdFrom   string            `json:"netbird_from,omitempty"`
 	Heartbeat     string            `json:"heartbeat,omitempty"`
 	MachineBeat   string            `json:"machine_heartbeat,omitempty"`
 	Job           string            `json:"job,omitempty"`
@@ -181,19 +182,21 @@ type adminDraftCode struct {
 
 // adminNewMachine is what this machine offers a new app.
 type adminNewMachine struct {
-	OpenRouter bool               `json:"openrouter"` // Hermes has a key the app can use
-	Claude     bool               `json:"claude"`     // a Claude sign-in boxes can use
-	ChatGPT    bool               `json:"chatgpt"`    // Codex is signed in to ChatGPT
-	CodexKey   bool               `json:"codex_key"`  // Codex is on an API key
-	Heartbeat  bool               `json:"heartbeat"`  // the machine has a heartbeat
-	Shared     []string           `json:"shared"`     // the server's shared keys, by name
-	Domain     string             `json:"domain,omitempty"`
-	Efforts    []string           `json:"efforts"`
-	Templates  []adminNewTemplate `json:"templates"`
-	Peer       string             `json:"peer"` // the app's NetBird name, once it joined
-	GH         bool               `json:"gh"`   // gh is here, for GitHub
-	Glab       bool               `json:"glab"` // glab is here, for GitLab
-	DevName    string             `json:"dev_name,omitempty"`
+	OpenRouter bool     `json:"openrouter"` // Hermes has a key the app can use
+	Claude     bool     `json:"claude"`     // a Claude sign-in boxes can use
+	ChatGPT    bool     `json:"chatgpt"`    // Codex is signed in to ChatGPT
+	CodexKey   bool     `json:"codex_key"`  // Codex is on an API key
+	Heartbeat  bool     `json:"heartbeat"`  // the machine has a heartbeat
+	Shared     []string `json:"shared"`     // the server's shared keys, by name
+	// NetBird says the server keeps a NetBird setup key for apps.
+	NetBird   bool               `json:"netbird"`
+	Domain    string             `json:"domain,omitempty"`
+	Efforts   []string           `json:"efforts"`
+	Templates []adminNewTemplate `json:"templates"`
+	Peer      string             `json:"peer"` // the app's NetBird name, once it joined
+	GH        bool               `json:"gh"`   // gh is here, for GitHub
+	Glab      bool               `json:"glab"` // glab is here, for GitLab
+	DevName   string             `json:"dev_name,omitempty"`
 }
 
 type adminNewTemplate struct {
@@ -215,6 +218,7 @@ func adminNewMachineOf(name string) adminNewMachine {
 		machine.CodexKey = true
 	}
 	_, machine.Heartbeat = loadMachineHeartbeat()
+	machine.NetBird = serverHasNetBirdKey()
 	machine.Shared = appSharedKeyNames()
 	if machine.Shared == nil {
 		machine.Shared = []string{}
@@ -241,7 +245,7 @@ func adminDraftViewOf(draft adminDraft) adminDraftView {
 		Workspace: draft.Workspace, HasBot: draft.BotToken != "", HasApp: draft.AppToken != "",
 		HasOwnKey: draft.OpenRouterKey != "", OwnKey: draft.OwnKey, HasClaude: draft.ClaudeToken != "",
 		ChatGPTSignIn: draft.ChatGPTSignIn, ChatGPTModels: draft.ChatGPTModels, ChatGPTError: draft.ChatGPTError,
-		HasNetBird: draft.Answers.NetBirdKey != "", Heartbeat: draft.Answers.HeartbeatURL, MachineBeat: draft.Answers.MachineHeartbeatURL,
+		HasNetBird: draft.Answers.NetBirdKey != "", NetBirdFrom: draft.Answers.NetBirdFrom, Heartbeat: draft.Answers.HeartbeatURL, MachineBeat: draft.Answers.MachineHeartbeatURL,
 		Job: draft.Job, Look: draft.Look, Machine: adminNewMachineOf(draft.Name)}
 	view.Config.Members = config.Members
 	if draft.ChatGPT != nil {
@@ -342,6 +346,11 @@ func adminStartDraft(name, folder, by string, from json.RawMessage) (adminDraft,
 		draft.Answers.Members = defaultTeamMembers()
 	}
 	draft.Answers.Name = name
+	// The server's NetBird key, when it keeps one, is how the dev box
+	// joins unless another is given.
+	if draft.Answers.NetBirdKey == "" && serverHasNetBirdKey() {
+		draft.Answers.NetBirdFrom = appNetBirdFromServer
+	}
 	// The server's Slack app is the new app's bot when it can be
 	// (hi_slack_one_app.md): no Slack app step.
 	if _, err := appServerSlackReady(); err == nil {
@@ -462,10 +471,13 @@ type adminStepInput struct {
 	Code adminDraftCode `json:"code"`
 
 	NetBirdKey string `json:"netbird_key"`
-	Addresses  string `json:"addresses"` // domain, netbird, names, or host
-	Production string `json:"production"`
-	HTTPS      bool   `json:"https"`
-	Host       string `json:"host"`
+	// NetBirdFrom is how the dev box joins: server (the server's key),
+	// own (NetBirdKey), or later.
+	NetBirdFrom string `json:"netbird_from"`
+	Addresses   string `json:"addresses"` // domain, netbird, names, or host
+	Production  string `json:"production"`
+	HTTPS       bool   `json:"https"`
+	Host        string `json:"host"`
 
 	Heartbeat   string `json:"heartbeat"`
 	Every       string `json:"every"`
@@ -582,8 +594,23 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 		case "code":
 			return adminSaveCode(draft, input.Code)
 		case "network":
-			if key := strings.TrimSpace(input.NetBirdKey); key != "" {
-				answers.NetBirdKey = key
+			switch input.NetBirdFrom {
+			case appNetBirdFromServer:
+				if _, err := serverNetBirdKeyOf(); err != nil {
+					return err
+				}
+				answers.NetBirdFrom, answers.NetBirdKey = appNetBirdFromServer, ""
+			case "later":
+				answers.NetBirdFrom, answers.NetBirdKey = "", ""
+			default:
+				if key := strings.TrimSpace(input.NetBirdKey); key != "" {
+					if !appNetBirdKeyPattern.MatchString(key) {
+						return errors.New("that isn't a NetBird setup key: copy it from NetBird's dashboard, Setup Keys")
+					}
+					answers.NetBirdFrom, answers.NetBirdKey = "", key
+				} else if input.NetBirdFrom == "own" && answers.NetBirdKey == "" {
+					return errors.New("paste the NetBird setup key, or pick the server's or later")
+				}
 			}
 			switch input.Addresses {
 			case appAddressesDomain:

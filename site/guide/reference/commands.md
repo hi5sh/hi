@@ -131,6 +131,7 @@ See [Managed compute for your team](/guide/compute/managed/).
 | `hi server stop <name> \| --user <u> \| --all`                         | Stop instances                                                                         |
 | `hi server audit [--since <d>]`                                      | The audit log                                                                          |
 | `hi server slack setup`, `slack manifest`                            | Connect a Slack app; print its manifest                                                |
+| `hi server netbird [set \| unset]`                                   | The reusable NetBird setup key the machine's apps join with, kept in the vault         |
 | `hi server approvers add <id> --name <user>`                         | Let a Slack member approve and stop; `remove`, `list`                                  |
 | `hi server owner [<Slack ID> --email <addr> [--name <user>]]`        | The server's owner, who owns the machine and its apps too (the one who opens a terminal in an app's boxes); or hand it on |
 | `hi server admins [add <Slack ID> --name <user> [--email <addr>] \| remove <user>]` | The server's admins: they approve, and run the machine's apps on the admin page |

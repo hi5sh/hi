@@ -1060,6 +1060,10 @@ type appAnswers struct {
 	// NetBirdKey is the setup key the dev box joins the team's NetBird
 	// network with, once (app_dev.go).
 	NetBirdKey string `json:"netbird_key,omitempty"`
+	// NetBirdFrom is "server" when the dev box joins with the server's
+	// reusable key (hi server netbird), read when the app is made: an
+	// answers file never holds it.
+	NetBirdFrom string `json:"netbird_from,omitempty"`
 	// HeartbeatURL is the team's heartbeat, kept in its secrets, and
 	// MachineHeartbeatURL this machine's, when it has none yet
 	// (app_heartbeat.go).
@@ -1284,6 +1288,13 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 		}
 	}
 	applyTeamHeartbeats(name, answers, stdout)
+	if answers.NetBirdKey == "" && answers.NetBirdFrom == appNetBirdFromServer {
+		key, err := serverNetBirdKeyOf()
+		if err != nil {
+			fmt.Fprintf(stdout, "The app joins NetBird later: %v. Then: hi app dev %s netbird --server\n", err, name)
+		}
+		answers.NetBirdKey = key
+	}
 	if answers.NetBirdKey != "" {
 		if err := setTeamDevNetBird(name, answers.NetBirdKey); err != nil {
 			fmt.Fprintf(stdout, "The dev box isn't on NetBird: %v\nTry again with: hi app dev %s netbird\n", err, name)
@@ -1816,11 +1827,22 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 	} else {
 		fmt.Fprint(stdout, appDevNetBirdHelp(name))
 	}
-	key, err := appReadSecret(stdin, stdout, "NetBird setup key [Enter: later, with hi app dev "+name+" netbird]")
+	prompt := "NetBird setup key [Enter: later, with hi app dev " + name + " netbird]"
+	if serverHasNetBirdKey() {
+		appSay(stdout, styled, "The server keeps a NetBird setup key for its apps. Press Enter to join with it, give another key for another network, or type later.")
+		prompt = "NetBird setup key [Enter: the server's]"
+	}
+	key, err := appReadSecret(stdin, stdout, prompt)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return answers, secrets, err
 	}
-	answers.NetBirdKey = strings.TrimSpace(key)
+	switch key = strings.TrimSpace(key); {
+	case key == "" && serverHasNetBirdKey():
+		answers.NetBirdFrom = appNetBirdFromServer
+	case strings.EqualFold(key, "later"):
+	default:
+		answers.NetBirdKey = key
+	}
 	// Without a terminal, answers that end before it keep the default.
 	if err := appAskAddresses(stdin, stdout, styled, config); err != nil && !errors.Is(err, io.EOF) {
 		return answers, secrets, err

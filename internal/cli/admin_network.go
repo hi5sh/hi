@@ -61,6 +61,9 @@ type adminAppNetwork struct {
 	Names     *appNames `json:"names,omitempty"`
 	Domain    string    `json:"domain,omitempty"` // the machine's apps' domain, when it has one
 	DomainOn  bool      `json:"domain_on"`
+	// ServerNetBird says the server keeps a NetBird setup key the app can
+	// join with.
+	ServerNetBird bool `json:"server_netbird,omitempty"`
 	// Taken says another machine on the domain, or the IT team, has one of
 	// its names there.
 	Taken     string         `json:"taken,omitempty"`
@@ -91,7 +94,7 @@ func (s *adminServer) appNetwork(name string, admin adminPerson) (adminAppNetwor
 		return adminAppNetwork{}, fmt.Errorf("no app %q on this machine", name)
 	}
 	view := adminAppNetwork{Name: name, Peer: appPeerKnownName(name), Joined: appPeerJoined(name), Addresses: appAddressesWords(config),
-		DomainOn: config.Domain, Taken: hiDomainTakenSaid(appHTTPSTakenFile(name)), AllowIPs: config.AllowIPs, Providers: []string{}, URLs: adminAppOf(name).Addresses,
+		DomainOn: config.Domain, Taken: hiDomainTakenSaid(appHTTPSTakenFile(name)), ServerNetBird: serverHasNetBirdKey(), AllowIPs: config.AllowIPs, Providers: []string{}, URLs: adminAppOf(name).Addresses,
 		SitesCheck: appDevSitesCheckMode(config), SitesPaused: loadTeamDevAccess(name).CheckPaused}
 	if view.AllowIPs == nil {
 		view.AllowIPs = []string{}
@@ -396,6 +399,11 @@ func (s *adminServer) adminChangeNetworkData(admin adminPerson, change adminSett
 	switch change.What {
 	case "netbird":
 		key := strings.TrimSpace(change.Key)
+		// From (the settings' own: a shared key's for env) is "server"
+		// for the server's key.
+		if key == "" && change.From == appNetBirdFromServer {
+			return true, []string{"app", "dev", app, "netbird", "--server"}, "", "gave the dev box the server's NetBird setup key", "", nil
+		}
 		if key == "" {
 			return true, nil, "", "", "", errors.New("paste the NetBird setup key")
 		}

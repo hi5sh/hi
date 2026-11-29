@@ -1803,6 +1803,7 @@ func (s *orgServer) adminHandler() http.Handler {
 	})
 	s.approversHandler(mux)
 	s.slackSetupHandler(mux)
+	s.netBirdKeyRoutes(mux)
 	s.netRoutes(mux)
 	s.peopleAdminRoutes(mux)
 	s.policyAdminRoutes(mux)
@@ -2051,6 +2052,8 @@ func runOrgServer(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return exitCode(orgAuditCommand(rest, stdout, stderr), stderr)
 	case "slack":
 		return exitCode(orgSlackCommand(rest, stdin, stdout, stderr), stderr)
+	case "netbird":
+		return exitCode(orgNetBirdCommand(rest, stdin, stdout), stderr)
 	case "approvers":
 		return exitCode(orgApproversCommand(rest, stdout, stderr), stderr)
 	case "owner":

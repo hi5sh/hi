@@ -115,7 +115,7 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 	for _, s := range []map[string]any{
 		{"step": "models", "own_key": true, "openrouter_key": "sk-or-orders"},
 		{"step": "code", "code": map[string]any{"kind": "adopt", "source": "github.com/ada/pocket-kanban", "ref": "main"}},
-		{"step": "network", "netbird_key": "nb-setup-key", "addresses": "netbird"},
+		{"step": "network", "netbird_key": "NB-SETUP-KEY-0123456789", "addresses": "netbird"},
 		{"step": "heartbeats"},
 	} {
 		if code, err := step(s); code != http.StatusOK {
@@ -131,7 +131,7 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 	}
 	body, _ := io.ReadAll(response.Body)
 	response.Body.Close()
-	for _, secret := range []string{"xoxb-orders", "xapp-orders", "sk-or-orders", "sk-ant-oat-orders", "nb-setup-key"} {
+	for _, secret := range []string{"xoxb-orders", "xapp-orders", "sk-or-orders", "sk-ant-oat-orders", "NB-SETUP-KEY-0123456789"} {
 		if strings.Contains(string(body), secret) {
 			t.Fatalf("the page got %s: %s", secret, body)
 		}
@@ -156,7 +156,7 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 	}
 	var answers appAnswers
 	data, _ := os.ReadFile(launched.Args[6])
-	if err := json.Unmarshal(data, &answers); err != nil || answers.Adopt != "github.com/ada/pocket-kanban" || answers.Channel != "C07ORDERS" || answers.NetBirdKey != "nb-setup-key" || len(answers.Owners) != 2 {
+	if err := json.Unmarshal(data, &answers); err != nil || answers.Adopt != "github.com/ada/pocket-kanban" || answers.Channel != "C07ORDERS" || answers.NetBirdKey != "NB-SETUP-KEY-0123456789" || len(answers.Owners) != 2 {
 		t.Fatalf("answers: %v %+v", err, answers)
 	}
 	if info, _ := os.Stat(launched.Env); info == nil || info.Mode().Perm() != 0o600 {

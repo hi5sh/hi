@@ -67,6 +67,11 @@ func TestAdminNetworkAndDataChanges(t *testing.T) {
 	if files, _ := filepath.Glob(filepath.Join(adminDir(), "netbird-*")); len(files) > 0 {
 		t.Fatalf("a key file is left: %v", files)
 	}
+	// The server's key: the command reads it from the vault itself.
+	runs = nil
+	if code := a.post(t, olga, "/api/app/settings", map[string]any{"app": "payments", "what": "netbird", "from": "server"}, &answer); code != http.StatusOK || len(runs) != 1 || runs[0].args != "app dev payments netbird --server" || runs[0].stdin != "" {
+		t.Fatalf("netbird from the server: %d %+v", code, runs)
+	}
 	// What can't be undone needs the app's name typed.
 	for _, what := range []map[string]any{{"what": "restore", "snapshot": "abc123"}, {"what": "rollback", "version": 2}, {"what": "copy"}} {
 		what["app"] = "payments"

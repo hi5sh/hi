@@ -141,6 +141,7 @@ On the server box:
   hi server audit [--since 7d]         Requests, approvals, starts, and stops
   hi server slack setup                Connect a Slack app
   hi server slack manifest             Print the Slack app's manifest, to create it from
+  hi server netbird [set | unset]      The NetBird setup key the machine's apps join with: reusable, kept in the vault
   hi server approvers add <Slack ID> --name <user>
                                        Let someone approve and stop from Slack
   hi server approvers remove <Slack ID> | list

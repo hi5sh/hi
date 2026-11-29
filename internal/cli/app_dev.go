@@ -854,7 +854,12 @@ func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return appDevStatus(config, stdout)
 	case action == "netbird" && len(args) <= 3:
 		key := ""
-		if len(args) == 3 {
+		if len(args) == 3 && args[2] == "--server" {
+			// The server's reusable key, for the network its apps are on.
+			if key, err = serverNetBirdKeyOf(); err != nil {
+				return err
+			}
+		} else if len(args) == 3 {
 			data, err := os.ReadFile(args[2])
 			if err != nil {
 				return err
@@ -930,7 +935,7 @@ func appExecutable() (string, error) {
 // setTeamDevNetBird keeps a setup key for the dev box to join with, and
 // forgets the peer it had, so it joins again with this one.
 func setTeamDevNetBird(team, key string) error {
-	if !regexp.MustCompile(`^[A-Za-z0-9-]{20,100}$`).MatchString(key) {
+	if !appNetBirdKeyPattern.MatchString(key) {
 		return errors.New("that isn't a NetBird setup key: copy it from NetBird's dashboard, Add Peer → Server")
 	}
 	dev := appDevDir(team)

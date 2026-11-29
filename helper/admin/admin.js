@@ -1903,7 +1903,20 @@ function orgAdmins(s) {
 
 // Keys: the providers' and the server's OpenRouter key, set or not, never shown.
 function orgKeys(s) {
-  const parts = [heading("Compute providers"), el("p", { class: "muted small" }, "The server uses these keys to start machines. hi checks each key with the provider before it keeps it. hi never shows a key again.")];
+  // The NetBird setup key the machine's apps join with.
+  const nbForm = inlineForm([{ name: "key", type: "password", placeholder: "NetBird setup key", required: true }],
+    (v) => orgDo({ what: "netbird", action: "set", key: v.key }, "hi keeps the key. New apps join NetBird with it."), "Save");
+  const nbParts = [heading("NetBird for apps"),
+    el("ul", { class: "bullets small muted" },
+      el("li", {}, "New apps join your NetBird network with this key. You do not need a key for each app."),
+      el("li", {}, "In the NetBird dashboard, go to Setup Keys. Make a reusable key, for as many apps as you need, or unlimited. Do not make it ephemeral."),
+      el("li", {}, "Give it an auto-group, for example hi-apps. Your NetBird policies use that group."),
+      el("li", {}, "An app can still use another key, for another NetBird network.")),
+    el("div", { class: "machine-block" }, el("p", {}, el("span", { class: s.netbird ? "" : "warn" }, s.netbird ? "Set. hi never shows the key again." : "Not set. Each app needs a key of its own.")),
+      el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => { nbForm.hidden = !nbForm.hidden; } }, s.netbird ? "Replace…" : "Set…"),
+        s.netbird ? el("button", { class: "small danger", onclick: async () => { if (await ask({ title: "Remove the NetBird key for apps?", text: "Apps on NetBird stay there. New apps need a key of their own.", ok: "Remove" })) orgDo({ what: "netbird", action: "remove" }, "hi removed the key."); } }, "Remove") : null)),
+    nbForm];
+  const parts = [...nbParts, heading("Compute providers"), el("p", { class: "muted small" }, "The server uses these keys to start machines. hi checks each key with the provider before it keeps it. hi never shows a key again.")];
   const list = el("ul", { class: "list" });
   for (const p of s.providers || []) {
     const form = inlineForm([{ name: "key", type: "password", placeholder: "API key for " + p.name, required: true }], (v) => orgDo({ what: "provider", action: "set", name: p.name, key: v.key }, "hi saved the key for " + p.name + "."), "Check and save");
@@ -2684,6 +2697,11 @@ function renderDraft() {
       break;
     case "network": {
       const nb = input({ id: "s-netbird", type: "password", placeholder: d.has_netbird ? "Saved. Paste a new value to change it." : "NetBird setup key (optional)" });
+      // The server's key, when it keeps one, is the default; another key
+      // is for another NetBird network.
+      let joinWith = m.netbird ? (d.netbird_from === "server" ? "server" : d.has_netbird ? "own" : "later") : "own";
+      const nbBox = el("div", { class: "stack" });
+      const drawNB = () => { nbBox.replaceChildren(); if (joinWith === "own") nbBox.append(field("NetBird setup key", nb)); };
       const current = c.addresses || "";
       const addresses = current === "" ? (m.domain ? "domain" : "netbird") : current === "netbird" || current === "names" ? current : "host";
       let choice = addresses;
@@ -2700,10 +2718,16 @@ function renderDraft() {
       const options = [];
       if (m.domain) options.push(["domain", "The domain of this machine, on https: " + m.domain + " and names like it"]);
       options.push(["names", "A name for each address, kept by your IT team"], ["host", "One name kept by your IT team, with ports"], ["netbird", m.peer ? "The NetBird name, " + m.peer + ", on plain http" : "The NetBird name of the dev box, on plain http"]);
-      body.append(el("p", {}, "The addresses of the app are on your NetBird network. The owners build in the dev box over SSH on that network. The dev box joins NetBird one time, with a setup key from the NetBird dashboard (Setup Keys). If you give no key now, nobody can open the addresses or the dev page until the dev box joins. To join later, give a key in Network of the app, or run hi app dev " + d.name + " netbird."),
-        field("NetBird setup key", nb), el("h2", {}, "Address names"), radios("s-addr", options, choice, (v) => { choice = v; drawExtra(); }), extra);
+      body.append(el("ul", { class: "bullets small" },
+          el("li", {}, "The addresses of the app are on your NetBird network. The owners build in the dev box over SSH there."),
+          el("li", {}, "The dev box joins NetBird one time, with a setup key. " + (m.netbird ? "The server keeps a key for its apps." : "Make one in the NetBird dashboard, Setup Keys.")),
+          el("li", {}, "Until it joins, nobody can open the addresses or the dev page. The lead still answers in Slack."),
+          el("li", {}, "To join later: Network of the app, or hi app dev " + d.name + " netbird.")),
+        m.netbird ? radios("s-nb", [["server", "The NetBird key of the server"], ["own", "Another key, for another NetBird network"], ["later", "Later"]], joinWith, (v) => { joinWith = v; drawNB(); }) : null,
+        nbBox, el("h2", {}, "Address names"), radios("s-addr", options, choice, (v) => { choice = v; drawExtra(); }), extra);
+      drawNB();
       drawExtra();
-      collect = () => ({ netbird_key: nb.value.trim(), addresses: choice, production: production.value.trim(), https: https.checked, host: host.value.trim() });
+      collect = () => ({ netbird_key: joinWith === "own" ? nb.value.trim() : "", netbird_from: m.netbird ? joinWith : "", addresses: choice, production: production.value.trim(), https: https.checked, host: host.value.trim() });
       break;
     }
     case "heartbeats": {
@@ -4584,6 +4608,7 @@ function sectionNetwork(s) {
   const nb = el("input", { type: "password", placeholder: "NetBird setup key", "aria-label": "NetBird setup key", class: "wide-input" });
   parts.push(el("h2", {}, "NetBird"), el("p", { class: "small incident-head" }, el("span", { class: "dot " + (s.joined ? "idle" : "blocked"), "aria-hidden": "true" }), s.joined ? (s.peer ? "The peer " + s.peer + " is on NetBird." : "The dev box is on NetBird.") : "The dev box did not join NetBird."),
     el("pre", { class: "job-output short" }, s.dev),
+    !s.joined && s.server_netbird ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => change("netbird", { from: "server" }, "The dev box joins NetBird within one minute.") }, "Join with the server's key")) : null,
     el("div", { class: "data-actions" }, nb, el("button", { class: "small", onclick: () => change("netbird", { key: nb.value.trim() }, "The dev box joins NetBird within one minute.") }, s.joined ? "Join again" : "Join")),
     el("p", { class: "muted small" }, "In the NetBird dashboard, click Add Peer → Server. Make a one-off key with the auto-group hi-" + s.name + ". hi uses it one time, then deletes it."));
   // Addresses.

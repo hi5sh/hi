@@ -93,6 +93,13 @@ things, one at a time:
    box are on your NetBird network, and only there until an owner makes
    one public (see [Joining NetBird](/guide/app/dev/#joining-netbird)).
    Enter skips it, and `hi app dev <app> netbird` asks again later.
+   When the server keeps a reusable key for its apps (Server → Keys →
+   **NetBird for apps**, or `hi server netbird set`), Enter joins with
+   it instead; another key joins another NetBird network, and `later`
+   skips. An app not on a network yet joins with `hi app dev <app>
+   netbird --server`, or **Join with the server's key** in its Network.
+   Until it joins, `/hi <app>` gives no links and says why; the lead
+   still answers in Slack.
    Then what the addresses are named:
    - **This machine's domain**, when it has one (`hi net domain`):
      `https://payments.dev.example.com/` and the like (see

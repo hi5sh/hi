@@ -7017,6 +7017,20 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.294 — The server's NetBird key for apps
+
+- [x] The server keeps one reusable NetBird setup key for its machine's
+  apps, in the vault with its other keys: Server → Keys → **NetBird for
+  apps** on the admin page, or `hi server netbird set | unset`. hi never
+  shows it again.
+- [x] A new app joins with it by default: the New app wizard's Network
+  step (page and terminal) offers the server's key, another key (for
+  another NetBird network), or later; an answers file says
+  `"netbird_from": "server"`, never the key.
+- [x] An app not on a network yet joins with it: **Join with the
+  server's key** in its Network on the admin page, or `hi app dev <app>
+  netbird --server`.
+
 ### v2.6.293 — No links to ask for before a network
 
 - [x] Asked for links (`/hi <app>`, or the lead running `hi app web

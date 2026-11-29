@@ -167,8 +167,10 @@ type adminOrgSettings struct {
 	Walls     []adminWallView   `json:"walls"`
 	Listen    string            `json:"listen"`
 	// Net is the server's NetBird peer and its addresses (org_peer.go).
-	Net      json.RawMessage `json:"net"`
-	Problems []string        `json:"problems,omitempty"`
+	Net json.RawMessage `json:"net"`
+	// NetBird says the server keeps a NetBird setup key for its apps.
+	NetBird  bool     `json:"netbird"`
+	Problems []string `json:"problems,omitempty"`
 }
 
 type adminProvider struct {
@@ -224,6 +226,12 @@ func adminOrgSettingsOf() (adminOrgSettings, error) {
 		if config.BotToken != "" {
 			settings.Slack.Missing = adminServerSlackMissing(config.BotToken)
 		}
+	}
+	var netbird struct {
+		Set bool `json:"set"`
+	}
+	if adminOrgCall(http.MethodGet, "/admin/netbird", nil, &netbird) == nil {
+		settings.NetBird = netbird.Set
 	}
 	var set []string
 	if err := adminOrgCall(http.MethodGet, "/admin/providers", nil, &set); err != nil {
@@ -301,6 +309,14 @@ func adminOrgDo(admin adminPerson, change adminOrgChange) (any, error) {
 			return call(http.MethodPost, "/admin/users", map[string]string{"as": as, "name": change.Name, "group": change.Group, "key": change.Key})
 		case "remove":
 			return call(http.MethodDelete, "/admin/users/"+escape(change.Name)+"?as="+url.QueryEscape(as), nil)
+		}
+	case "netbird":
+		// The NetBird setup key the machine's apps join with.
+		switch change.Action {
+		case "set":
+			return call(http.MethodPost, "/admin/netbird", map[string]string{"as": as, "key": change.Key})
+		case "remove":
+			return call(http.MethodDelete, "/admin/netbird?as="+url.QueryEscape(as), nil)
 		}
 	case "provider":
 		switch change.Action {
