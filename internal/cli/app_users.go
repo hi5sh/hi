@@ -11,13 +11,17 @@ package cli
 //	X-Hi-Groups  their Slack user groups' handles, comma-separated
 //	X-Hi-Level   owner, developer, contributor, or user
 //
-// Who may sign in: everyone with a level in the app, and, as the owners
-// choose, the members of the app's Slack channel and of Slack user groups.
-// hi checks again as people use the app, so someone who leaves the channel
-// or a group, or loses their level, is out within minutes.
+// Each address, Stage and production, has a rule of its own: no sign-in,
+// or who may sign in: the people with a level in the app (owners,
+// developers, contributors) alone, or they and the members of the app's
+// Slack channel, of chosen Slack user groups, or of the whole Slack
+// workspace (not its guests). hi checks again as people use the app, so
+// someone who leaves the channel or a group, or loses their level, is out
+// within minutes.
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -32,14 +36,98 @@ import (
 	"github.com/slack-go/slack"
 )
 
-// appUsers is who may sign in to the app besides the people with a level;
-// nil in team.json is sign-in off.
+// appUsers is the app's sign-in, a rule for each address; nil in
+// team.json, or no rule for an address, is no sign-in there.
 type appUsers struct {
-	// Channel lets in the members of the app's Slack channel.
-	Channel bool `json:"channel,omitempty"`
-	// Groups lets in the members of these Slack user groups, by handle
-	// (buyers, not @buyers).
+	Preview    *appUsersRule `json:"preview,omitempty"`
+	Production *appUsersRule `json:"production,omitempty"`
+	// Channel and Groups were one rule for both addresses, in hi 2.6.297
+	// to 2.6.299; appUsersRuleFor reads them.
+	Channel bool     `json:"channel,omitempty"`
+	Groups  []string `json:"groups,omitempty"`
+}
+
+// appUsersRule is who may sign in at an address: the people with a level
+// always, and with Who, more of the app's Slack.
+type appUsersRule struct {
+	Who string `json:"who"` // team, channel, groups, or workspace
+	// Groups are the Slack user groups' handles for Who groups (buyers,
+	// not @buyers).
 	Groups []string `json:"groups,omitempty"`
+}
+
+const (
+	appUsersTeam      = "team"      // the people with a level alone
+	appUsersChannel   = "channel"   // and the app's Slack channel
+	appUsersGroups    = "groups"    // and chosen Slack user groups
+	appUsersWorkspace = "workspace" // and the Slack workspace's members
+	appUsersOff       = "off"       // no sign-in, in the commands and the page
+)
+
+// appUsersRuleFor is an address's rule, or nil for no sign-in there.
+func appUsersRuleFor(config appConfig, slot string) *appUsersRule {
+	users := config.Users
+	switch {
+	case users == nil:
+		return nil
+	case users.Preview == nil && users.Production == nil:
+		// hi 2.6.297's one rule, for both addresses.
+		switch {
+		case users.Channel:
+			return &appUsersRule{Who: appUsersChannel}
+		case len(users.Groups) > 0:
+			return &appUsersRule{Who: appUsersGroups, Groups: users.Groups}
+		}
+		return &appUsersRule{Who: appUsersTeam}
+	case slot == appSlotProduction:
+		return users.Production
+	}
+	return users.Preview
+}
+
+// appSetUsersRule sets an address's rule, nil for no sign-in, keeping
+// the other's.
+func appSetUsersRule(config *appConfig, slot string, rule *appUsersRule) {
+	preview, production := appUsersRuleFor(*config, appSlotPreview), appUsersRuleFor(*config, appSlotProduction)
+	if slot == appSlotProduction {
+		production = rule
+	} else {
+		preview = rule
+	}
+	config.Users = nil
+	if preview != nil || production != nil {
+		config.Users = &appUsers{Preview: preview, Production: production}
+	}
+}
+
+// appParseUsersRule reads a rule as people give it: off, team, channel,
+// workspace, or groups with handles.
+func appParseUsersRule(who string, handles []string) (*appUsersRule, error) {
+	switch who {
+	case appUsersOff:
+		return nil, nil
+	case appUsersTeam, appUsersChannel, appUsersWorkspace:
+		return &appUsersRule{Who: who}, nil
+	case appUsersGroups:
+		rule := &appUsersRule{Who: who}
+		for _, handle := range handles {
+			for _, one := range strings.Split(handle, ",") {
+				one = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(one), "@"))
+				if one == "" || slices.Contains(rule.Groups, one) {
+					continue
+				}
+				if !appUsersHandle(one) {
+					return nil, fmt.Errorf("%q isn't a Slack user group's handle, such as buyers", one)
+				}
+				rule.Groups = append(rule.Groups, one)
+			}
+		}
+		if len(rule.Groups) == 0 {
+			return nil, fmt.Errorf("say which Slack user groups, such as buyers")
+		}
+		return rule, nil
+	}
+	return nil, fmt.Errorf("%q isn't who may sign in: off, team, channel, groups, or workspace", who)
 }
 
 const (
@@ -92,8 +180,8 @@ type appUsersSeen struct {
 }
 
 type appUsersActive struct {
-	active bool
-	at     time.Time
+	active, guest bool
+	at            time.Time
 }
 
 // appUsersMemberSource is a Slack connection that lists a channel's
@@ -120,17 +208,18 @@ func (l *liveTeamChannel) memberIDs(channel string) ([]string, error) {
 }
 
 // appUsersActiveSource is a Slack connection that says whether a
-// member's account is active: not deactivated, and not a bot.
+// member's account is active (not deactivated, and not a bot), and
+// whether it is a guest's.
 type appUsersActiveSource interface {
-	userActive(user string) (bool, error)
+	userActive(user string) (active, guest bool, err error)
 }
 
-func (l *liveTeamChannel) userActive(user string) (bool, error) {
+func (l *liveTeamChannel) userActive(user string) (bool, bool, error) {
 	info, err := l.api.GetUserInfo(user)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	return !info.Deleted && !info.IsBot, nil
+	return !info.Deleted && !info.IsBot, info.IsRestricted || info.IsUltraRestricted, nil
 }
 
 // appUsersGroupSource is a Slack connection that lists user groups: the
@@ -175,10 +264,10 @@ func (b *appBroker) usersConfig() (appConfig, bool) {
 	return config, true
 }
 
-// usersOn says whether the app's sign-in is on.
-func (b *appBroker) usersOn() bool {
+// usersOn says whether an address has the app's sign-in.
+func (b *appBroker) usersOn(slot string) bool {
 	config, ok := b.usersConfig()
-	return ok && config.Users != nil
+	return ok && appUsersRuleFor(config, slot) != nil
 }
 
 // inUsersChannel says whether a Slack member is in the app's channel, as
@@ -265,33 +354,34 @@ func (b *appBroker) usersEmail(user string) string {
 	return email
 }
 
-// usersActive says whether a Slack member's account is active, as Slack
-// said within the last minutes: someone deactivated may still be listed
-// in a channel. A connection that can't say lets everyone through.
-func (b *appBroker) usersActive(user string) bool {
+// usersActive says whether a Slack member's account is active, and
+// whether it is a guest's, as Slack said within the last minutes: someone
+// deactivated may still be listed in a channel. A connection that can't
+// say lets everyone through, and calls nobody a guest.
+func (b *appBroker) usersActive(user string) (active, guest bool) {
 	source, ok := b.channel.(appUsersActiveSource)
 	if !ok {
-		return true
+		return true, false
 	}
 	now := time.Now()
 	b.users.mu.Lock()
 	seen, known := b.users.active[user]
 	b.users.mu.Unlock()
 	if known && now.Sub(seen.at) < appUsersSlackFresh {
-		return seen.active
+		return seen.active, seen.guest
 	}
-	active, err := source.userActive(user)
+	active, guest, err := source.userActive(user)
 	if err != nil {
 		// Slack didn't answer: what it said last, for a while.
-		return known && now.Sub(seen.at) < appUsersSlackStale && seen.active
+		return known && now.Sub(seen.at) < appUsersSlackStale && seen.active, seen.guest
 	}
 	b.users.mu.Lock()
 	if b.users.active == nil {
 		b.users.active = map[string]appUsersActive{}
 	}
-	b.users.active[user] = appUsersActive{active: active, at: now}
+	b.users.active[user] = appUsersActive{active: active, guest: guest, at: now}
 	b.users.mu.Unlock()
-	return active
+	return active, guest
 }
 
 // appUsersIDs are every entry the app's lists, the channel, and the
@@ -319,57 +409,76 @@ func appBestLevel(config appConfig, user string) string {
 }
 
 // usersLevel is someone's level in the app, the highest of their
-// entries', or appLevelUser when the sign-in lets them in without one,
-// or "" when it doesn't let them in.
-func (b *appBroker) usersLevel(config appConfig, user string) string {
+// entries', or appLevelUser when an address's rule lets them in without
+// one, or "" when it doesn't let them in. An address with no sign-in lets
+// in only the people with a level, by this: the rest need no link.
+func (b *appBroker) usersLevel(config appConfig, slot, user string) string {
 	if best := appBestLevel(config, user); best != appLevelNone {
 		return best
 	}
-	if config.Users == nil {
+	rule := appUsersRuleFor(config, slot)
+	if rule == nil || rule.Who == appUsersTeam {
 		return ""
 	}
 	for _, id := range appUsersIDs(user) {
 		if !slackIDPattern.MatchString(id) {
 			continue
 		}
-		in := config.Users.Channel && b.inUsersChannel(config.Channel, id)
-		if !in && len(config.Users.Groups) > 0 {
-			in = slices.ContainsFunc(b.userGroups(id), func(handle string) bool { return slices.Contains(config.Users.Groups, handle) })
+		var in bool
+		switch rule.Who {
+		case appUsersChannel:
+			in = b.inUsersChannel(config.Channel, id)
+		case appUsersGroups:
+			in = slices.ContainsFunc(b.userGroups(id), func(handle string) bool { return slices.Contains(rule.Groups, handle) })
+		case appUsersWorkspace:
+			// A member of the app's workspace: Slack knows them by this
+			// ID, below.
+			in = true
 		}
-		if in && b.usersActive(id) {
+		if !in {
+			continue
+		}
+		if active, guest := b.usersActive(id); active && !(guest && rule.Who == appUsersWorkspace) {
 			return appLevelUser
 		}
 	}
 	return ""
 }
 
-// usersMay says whether the sign-in lets someone in: with a level, or as
-// one of the app's users.
-func (b *appBroker) usersMay(config appConfig, user string) bool {
-	return b.usersLevel(config, user) != ""
+// usersMay says whether an address's sign-in lets someone in: with a
+// level, or as one of the app's users.
+func (b *appBroker) usersMay(config appConfig, slot, user string) bool {
+	return b.usersLevel(config, slot, user) != ""
 }
 
-// usersWho is the person a key lets into the app now, for the relay: nobody
-// for a key that ended, or whose person the sign-in no longer lets in.
-func (b *appBroker) usersWho(key string) (netExposeIdentity, bool) {
+// usersMayAny says whether someone may sign in at either address.
+func (b *appBroker) usersMayAny(config appConfig, user string) bool {
+	return b.usersMay(config, appSlotPreview, user) || b.usersMay(config, appSlotProduction, user)
+}
+
+// usersWho is the person a key lets in at an address now, for the relay:
+// nobody for a key that ended, or whose person the address's rule no
+// longer lets in.
+func (b *appBroker) usersWho(slot, key string) (netExposeIdentity, bool) {
 	now := time.Now()
+	seenAs := slot + " " + key
 	b.users.mu.Lock()
-	if seen, ok := b.users.who[key]; ok && now.Sub(seen.at) < appUsersWhoFresh {
+	if seen, ok := b.users.who[seenAs]; ok && now.Sub(seen.at) < appUsersWhoFresh {
 		b.users.mu.Unlock()
 		return seen.identity, seen.ok
 	}
 	b.users.mu.Unlock()
 	config, ok := b.usersConfig()
-	if !ok || config.Users == nil {
+	if !ok || appUsersRuleFor(config, slot) == nil {
 		return netExposeIdentity{}, false
 	}
 	person, ok, _ := b.webUser(config, key)
 	if !ok {
 		return netExposeIdentity{}, false
 	}
-	level := b.usersLevel(config, person.User)
+	level := b.usersLevel(config, slot, person.User)
 	if level == "" {
-		b.usersSeen(key, netExposeIdentity{}, false, now)
+		b.usersSeen(seenAs, netExposeIdentity{}, false, now)
 		return netExposeIdentity{}, false
 	}
 	identity := netExposeIdentity{Name: person.Name, Level: level}
@@ -393,10 +502,10 @@ func (b *appBroker) usersWho(key string) (netExposeIdentity, bool) {
 	if identity.Email == "" {
 		// The app knows people by their email: without one, nobody.
 		b.mailLog("%s may use the %s app, but hi has no email for them: the Slack app needs users:read.email, or hi people link <email> %s", person.Name, b.team, person.User)
-		b.usersSeen(key, netExposeIdentity{}, false, now)
+		b.usersSeen(seenAs, netExposeIdentity{}, false, now)
 		return netExposeIdentity{}, false
 	}
-	b.usersSeen(key, identity, true, now)
+	b.usersSeen(seenAs, identity, true, now)
 	return identity, true
 }
 
@@ -416,77 +525,76 @@ func (b *appBroker) usersSeen(key string, identity netExposeIdentity, ok bool, n
 	b.users.who[key] = appUsersSeen{identity: identity, ok: ok, at: now}
 }
 
-// appUsersText says who may sign in, for people.
-func appUsersText(config appConfig) string {
-	if config.Users == nil {
-		return "off: production and Stage let in everyone who can reach them, and the app isn't told who they are"
+// appUsersRuleText says who an address's rule lets in, for people.
+func appUsersRuleText(rule *appUsersRule) string {
+	if rule == nil {
+		return "no sign-in: everyone who can reach it gets in, and the app isn't told who they are"
 	}
-	who := []string{"the people with a level in the app (owners, developers, contributors)"}
-	if config.Users.Channel {
-		who = append(who, "the members of the app's Slack channel")
+	who := "owners, developers, and contributors"
+	switch rule.Who {
+	case appUsersChannel:
+		who += ", and the members of the app's Slack channel"
+	case appUsersGroups:
+		who += ", and the members of @" + strings.Join(rule.Groups, ", @")
+	case appUsersWorkspace:
+		who += ", and everyone in the app's Slack workspace (not its guests)"
 	}
-	for _, handle := range config.Users.Groups {
-		who = append(who, "@"+handle)
-	}
-	return "on: production and Stage let in only people signed in with their own link, and the app gets who they are (X-Hi-Email, X-Hi-Name, X-Hi-Groups, X-Hi-Level). Who may sign in: " + strings.Join(who, ", ")
+	return "sign-in, for " + who
 }
 
-// appUsersCommand is hi app users <app> [on [--channel] [--group <handle>[,<handle>]] | off],
+// appUsersText says what each address does, for people.
+func appUsersText(config appConfig) string {
+	return "Stage: " + appUsersRuleText(appUsersRuleFor(config, appSlotPreview)) + ". Production: " + appUsersRuleText(appUsersRuleFor(config, appSlotProduction)) + "."
+}
+
+// appUsersSlot reads an address as people give it: stage (or preview),
+// production, or both.
+func appUsersSlot(text string) ([]string, bool) {
+	switch text {
+	case "stage", appSlotPreview:
+		return []string{appSlotPreview}, true
+	case appSlotProduction:
+		return []string{appSlotProduction}, true
+	case "both":
+		return []string{appSlotPreview, appSlotProduction}, true
+	}
+	return nil, false
+}
+
+// appUsersCommand is hi app users <app> [stage|production|both off|team|channel|workspace|groups <handle>[,<handle>]],
 // on the machine.
 func appUsersCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app users <app> [on [--channel] [--group <handle>[,<handle>]] | off]"}
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+	usage := usageError{"usage: hi app users <app> [stage|production|both off|team|channel|workspace|groups <handle>[,<handle>]]"}
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") || len(args) == 2 {
 		return usage
 	}
 	config, err := loadTeam(args[0])
 	if err != nil {
 		return err
 	}
-	if len(args) == 1 {
-		fmt.Fprintf(stdout, "Sign-in for the %s app is %s.\n", args[0], appUsersText(config))
-		return nil
-	}
-	switch args[1] {
-	case "off":
-		if len(args) != 2 {
+	if len(args) > 1 {
+		slots, ok := appUsersSlot(args[1])
+		if !ok {
 			return usage
 		}
-		config.Users = nil
-	case "on":
-		users := &appUsers{}
-		for i := 2; i < len(args); i++ {
-			switch arg := args[i]; {
-			case arg == "--channel":
-				users.Channel = true
-			case arg == "--group" && i+1 < len(args):
-				i++
-				for _, handle := range strings.Split(args[i], ",") {
-					handle = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(handle), "@"))
-					if handle == "" {
-						continue
-					}
-					if !appUsersHandle(handle) {
-						return fmt.Errorf("%q isn't a Slack user group's handle, such as buyers", handle)
-					}
-					if !slices.Contains(users.Groups, handle) {
-						users.Groups = append(users.Groups, handle)
-					}
-				}
-			default:
-				return usage
-			}
+		if args[2] != appUsersGroups && len(args) > 3 {
+			return usage
 		}
-		config.Users = users
-	default:
-		return usage
+		rule, err := appParseUsersRule(args[2], args[3:])
+		if err != nil {
+			return err
+		}
+		for _, slot := range slots {
+			appSetUsersRule(&config, slot, rule)
+		}
+		if err := saveTeam(config); err != nil {
+			return err
+		}
 	}
-	if err := saveTeam(config); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "Sign-in for the %s app is %s.\n", args[0], appUsersText(config))
-	if config.Users != nil {
+	fmt.Fprintf(stdout, "The %s app's sign-in. %s\n", args[0], appUsersText(config))
+	if len(args) > 1 && config.Users != nil {
 		fmt.Fprintf(stdout, "It applies from the next request. People get their link with %s in Slack, or on the sign-in page, by Slack or email.\n", appSlashCommand(args[0]))
-		if len(config.Users.Groups) > 0 {
+		if args[2] == appUsersGroups {
 			fmt.Fprintln(stdout, "Slack user groups need the usergroups:read scope on the app's Slack app (api.slack.com/apps → OAuth & Permissions → Bot Token Scopes, then Reinstall to Workspace).")
 		}
 		if config.Public != nil && (config.Public.Production || config.Public.Preview) {
@@ -509,18 +617,18 @@ func appUsersHandle(handle string) bool {
 	return handle != ""
 }
 
-// usersWhoByEmail is who someone signing in with an email is in the app:
-// the entry of its lists that is theirs, as appWhoByEmail finds it, or,
-// with the sign-in on, their Slack account when the channel or a group
-// lets them in. who is "" when the app doesn't let them in.
-func (b *appBroker) usersWhoByEmail(config appConfig, email string) (who, name string) {
+// usersWhoByEmail is who someone signing in with an email at an address
+// is in the app: the entry of its lists that is theirs, as appWhoByEmail
+// finds it, or their Slack account when the address's rule lets them in.
+// who is "" when the address doesn't let them in.
+func (b *appBroker) usersWhoByEmail(config appConfig, slot, email string) (who, name string) {
 	who, name = appWhoByEmail(config, email)
-	if who != "" || config.Users == nil {
+	if who != "" || appUsersRuleFor(config, slot) == nil {
 		return who, name
 	}
 	if person, ok := loadMachinePeople().person(email); ok {
 		for _, id := range person.Slack {
-			if b.usersMay(config, id) {
+			if b.usersMay(config, slot, id) {
 				return id, firstNonEmpty(person.Name, name)
 			}
 		}
@@ -530,7 +638,7 @@ func (b *appBroker) usersWhoByEmail(config appConfig, email string) (who, name s
 		return "", name
 	}
 	id, slackName := appSlackUserByEmail(secrets.SlackBotToken, email)
-	if id == "" || !b.usersMay(config, id) {
+	if id == "" || !b.usersMay(config, slot, id) {
 		return "", name
 	}
 	return id, firstNonEmpty(slackName, name)
@@ -543,13 +651,13 @@ func (b *appBroker) usersSignInPage(slot string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		next := appUsersNext(r.URL.Query().Get("next"))
 		config, ok := b.usersConfig()
-		if !ok || config.Users == nil {
+		if !ok || appUsersRuleFor(config, slot) == nil {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
 		// Signed in already, by the key's cookie for this path: on to the
 		// page.
-		if person, ok, _ := b.webUser(config, r.Header.Get(netExposeUserHeader)); ok && b.usersMay(config, person.User) {
+		if person, ok, _ := b.webUser(config, r.Header.Get(netExposeUserHeader)); ok && b.usersMay(config, slot, person.User) {
 			w.Header().Set("Cache-Control", "no-store")
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
@@ -718,10 +826,9 @@ func (l *liveTeamChannel) userGroupList() ([]appUsersGroup, error) {
 
 // appUsersView is the dev page's Sign-in panel.
 type appUsersView struct {
-	On      bool            `json:"on"`
-	Channel bool            `json:"channel"`
-	Groups  []string        `json:"groups"`
-	Slack   []appUsersGroup `json:"slack"` // the workspace's user groups
+	Preview    appUsersPick    `json:"preview"`
+	Production appUsersPick    `json:"production"`
+	Slack      []appUsersGroup `json:"slack"` // the workspace's user groups
 	// SlackError says why Slack's groups aren't listed, such as a missing
 	// usergroups:read.
 	SlackError string `json:"slack_error,omitempty"`
@@ -731,12 +838,23 @@ type appUsersView struct {
 	Command string `json:"command"`
 }
 
-func (b *appBroker) usersView(config appConfig) appUsersView {
-	view := appUsersView{Groups: []string{}, Slack: []appUsersGroup{}, Command: appSlashCommand(b.team)}
-	if config.Users != nil {
-		view.On, view.Channel = true, config.Users.Channel
-		view.Groups = append(view.Groups, config.Users.Groups...)
+// appUsersPick is an address's rule as the page shows it: who is off,
+// team, channel, groups, or workspace.
+type appUsersPick struct {
+	Who    string   `json:"who"`
+	Groups []string `json:"groups"`
+}
+
+func appUsersPickOf(rule *appUsersRule) appUsersPick {
+	if rule == nil {
+		return appUsersPick{Who: appUsersOff, Groups: []string{}}
 	}
+	return appUsersPick{Who: rule.Who, Groups: append([]string{}, rule.Groups...)}
+}
+
+func (b *appBroker) usersView(config appConfig) appUsersView {
+	view := appUsersView{Preview: appUsersPickOf(appUsersRuleFor(config, appSlotPreview)), Production: appUsersPickOf(appUsersRuleFor(config, appSlotProduction)),
+		Slack: []appUsersGroup{}, Command: appSlashCommand(b.team)}
 	view.Public = config.Public != nil && (config.Public.Production || config.Public.Preview)
 	lister, ok := b.channel.(appUsersGroupLister)
 	switch {
@@ -778,11 +896,20 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 			return
 		}
 		var request struct {
-			On      bool     `json:"on"`
-			Channel bool     `json:"channel"`
-			Groups  []string `json:"groups"`
+			Slot   string   `json:"slot"`
+			Who    string   `json:"who"`
+			Groups []string `json:"groups"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&request); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		if request.Slot != appSlotPreview && request.Slot != appSlotProduction {
+			failure(w, http.StatusBadRequest, errors.New("say which address: preview or production"))
+			return
+		}
+		rule, err := appParseUsersRule(request.Who, request.Groups)
+		if err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -791,23 +918,8 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 			failure(w, http.StatusInternalServerError, err)
 			return
 		}
-		was := appUsersText(config)
-		config.Users = nil
-		if request.On {
-			users := &appUsers{Channel: request.Channel}
-			for _, handle := range request.Groups {
-				handle = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(handle), "@"))
-				if handle == "" || slices.Contains(users.Groups, handle) {
-					continue
-				}
-				if !appUsersHandle(handle) {
-					failure(w, http.StatusBadRequest, fmt.Errorf("%q isn't a Slack user group's handle, such as buyers", handle))
-					return
-				}
-				users.Groups = append(users.Groups, handle)
-			}
-			config.Users = users
-		}
+		was := appUsersRuleText(appUsersRuleFor(config, request.Slot))
+		appSetUsersRule(&config, request.Slot, rule)
 		if err := saveTeam(config); err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -816,12 +928,11 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 		b.users.mu.Lock()
 		b.users.who = nil
 		b.users.mu.Unlock()
-		message := "Sign-in is off. Everyone who can reach production and Stage gets in."
-		if config.Users != nil {
-			message = "Sign-in is on. Production and Stage let in only people signed in with their own link."
-		}
-		if now := appUsersText(config); b.channel != nil && now != was {
-			b.channel.post(config.opsChannel(), fmt.Sprintf(":shield: %s changed the %s app's sign-in. It is %s.", appMention(person.User), appBotName(b.team), now))
+		where := appAddressLabel(request.Slot)
+		now := appUsersRuleText(rule)
+		message := where + ": " + now + "."
+		if b.channel != nil && now != was {
+			b.channel.post(config.opsChannel(), fmt.Sprintf(":shield: %s changed the %s app's sign-in. %s: %s.", appMention(person.User), appBotName(b.team), where, now))
 		}
 		reply(w, http.StatusOK, map[string]any{"message": message, "view": b.usersView(config)})
 	})

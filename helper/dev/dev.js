@@ -1967,63 +1967,94 @@
   }
   $("people-search").addEventListener("input", function () { if (people) renderPeople(people); });
 
-  // ---- Sign-in: who must sign in to production and Stage, and who may
+  // ---- Sign-in: who may open Stage and production, each its own choice
   // (hi app users; the owners').
+  var SIGNIN_WHO = [
+    ["off", "No sign-in. Everyone who can reach it gets in."],
+    ["team", "Owners, developers, and contributors"],
+    ["channel", "Members of the app's Slack channel"],
+    ["groups", "Members of Slack user groups"],
+    ["workspace", "Anyone in the app's Slack workspace"],
+  ];
+  var signin = null;
   function refreshSignIn() {
-    api("GET", "signin").then(renderSignIn).catch(function (error) { $("signin-now").textContent = error.message; });
+    api("GET", "signin").then(renderSignIn).catch(function (error) { $("signin-note").textContent = error.message; });
   }
   function renderSignIn(view) {
-    $("signin-on").checked = view.on;
-    $("signin-now").textContent = view.on ? "On. Production and Stage let in only people who signed in." :
-      "Off. Everyone who can reach production and Stage gets in. The app does not know who they are.";
-    $("signin-who").hidden = !view.on;
-    $("signin-channel").checked = view.channel;
+    signin = view;
     $("signin-command").textContent = view.command;
-    var box = $("signin-groups");
+    var box = $("signin-addresses");
     box.textContent = "";
-    var groups = (view.slack || []).slice();
-    // A group chosen that Slack doesn't list (gone, or Slack can't say)
-    // still shows, so an owner can take it away.
-    (view.groups || []).forEach(function (handle) {
-      if (!groups.some(function (group) { return group.handle === handle; })) groups.push({ handle: handle, name: "", members: -1 });
-    });
-    groups.forEach(function (group) {
-      var input = el("input", { type: "checkbox", "data-handle": group.handle });
-      input.checked = view.groups.indexOf(group.handle) >= 0;
-      input.addEventListener("change", function () { saveSignIn(""); });
-      var size = group.members < 0 ? (view.slack_error ? "" : "not in Slack") : group.members + (group.members === 1 ? " person" : " people");
-      box.appendChild(el("label", { class: "check" }, [input, document.createTextNode("@" + group.handle + (group.name && group.name !== group.handle ? " (" + group.name + ")" : "")),
-        size ? el("span", { class: "muted small", text: size }) : null]));
+    [["preview", "Stage"], ["production", "Production"]].forEach(function (address) {
+      box.appendChild(signInAddress(view, address[0], address[1]));
     });
     var notes = [];
     if (view.slack_error) notes.push(view.slack_error);
     if (view.public) notes.push("The app also has a public address. It does not sign in yet: people with its link get in without signing in.");
     $("signin-note").textContent = notes.join(" ");
   }
-  function saveSignIn(add) {
-    var groups = [].map.call(document.querySelectorAll("#signin-groups input:checked"), function (input) { return input.dataset.handle; });
-    if (add) groups.push(add);
-    return api("POST", "signin", { on: $("signin-on").checked, channel: $("signin-channel").checked, groups: groups }).then(function (result) {
-      toast(result.message);
-      renderSignIn(result.view);
-      return true;
-    }).catch(function (error) { toast(error.message); refreshSignIn(); return false; });
-  }
-  $("signin-on").addEventListener("change", function () {
-    var on = $("signin-on").checked;
-    ask(on ? "Turn on sign-in? People must sign in to production and Stage. The app gets who they are with each request. The channel gets a message." :
-      "Turn off sign-in? Everyone who can reach production and Stage gets in. The app does not know who they are. The channel gets a message.").then(function (answer) {
-      if (answer === null) { $("signin-on").checked = !on; return; }
-      saveSignIn("");
+  function signInAddress(view, slot, label) {
+    var pick = view[slot];
+    var set = el("fieldset", { class: "signin-address" }, [el("legend", { text: label })]);
+    var groups = el("div", { class: "signin-groups" });
+    groups.hidden = pick.who !== "groups";
+    SIGNIN_WHO.forEach(function (option) {
+      var radio = el("input", { type: "radio", name: "signin-" + slot, value: option[0], "aria-label": label + ": " + option[1] });
+      radio.checked = pick.who === option[0];
+      radio.addEventListener("change", function () {
+        if (option[0] === "groups") {
+          // Groups first: the choice saves once one is ticked.
+          groups.hidden = false;
+          if (!pick.groups.length) { toast("Tick or add a Slack user group for " + label + "."); return; }
+        }
+        saveSignIn(slot, label, option[0], option[0] === "groups" ? pick.groups : [], pick.who);
+      });
+      set.appendChild(el("label", { class: "check" }, [radio, document.createTextNode(option[1])]));
+      if (option[0] === "groups") set.appendChild(groups);
     });
-  });
-  $("signin-channel").addEventListener("change", function () { saveSignIn(""); });
-  $("signin-group-form").addEventListener("submit", function (event) {
-    event.preventDefault();
-    var handle = $("signin-group").value.trim();
-    if (!handle) return;
-    saveSignIn(handle).then(function (saved) { if (saved) $("signin-group").value = ""; });
-  });
+    // Slack's groups, and the ones chosen that Slack doesn't list (gone,
+    // or Slack can't say), so an owner can take them away.
+    var all = (view.slack || []).slice();
+    pick.groups.forEach(function (handle) {
+      if (!all.some(function (group) { return group.handle === handle; })) all.push({ handle: handle, name: "", members: -1 });
+    });
+    function chosen() {
+      return [].map.call(groups.querySelectorAll("input[type=checkbox]:checked"), function (input) { return input.dataset.handle; });
+    }
+    all.forEach(function (group) {
+      var input = el("input", { type: "checkbox", "data-handle": group.handle });
+      input.checked = pick.groups.indexOf(group.handle) >= 0;
+      input.addEventListener("change", function () {
+        var handles = chosen();
+        if (!handles.length) { toast("Pick at least one group, or another choice."); input.checked = true; return; }
+        saveSignIn(slot, label, "groups", handles, pick.who);
+      });
+      var size = group.members < 0 ? (view.slack_error ? "" : "not in Slack") : group.members + (group.members === 1 ? " person" : " people");
+      groups.appendChild(el("label", { class: "check" }, [input, document.createTextNode("@" + group.handle + (group.name && group.name !== group.handle ? " (" + group.name + ")" : "")),
+        size ? el("span", { class: "muted small", text: size }) : null]));
+    });
+    var add = el("input", { placeholder: "A Slack user group, for example buyers", "aria-label": label + ": a Slack user group's handle", spellcheck: "false" });
+    var form = el("form", { class: "signin-add", autocomplete: "off" }, [add, el("button", { type: "submit", text: "Add" })]);
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var handle = add.value.trim();
+      if (handle) saveSignIn(slot, label, "groups", chosen().concat([handle]), pick.who);
+    });
+    groups.appendChild(form);
+    return set;
+  }
+  function saveSignIn(slot, label, who, groups, was) {
+    var turning = (was === "off") !== (who === "off");
+    var question = who === "off" ? "Turn off sign-in for " + label + "? Everyone who can reach it gets in. The app does not know who they are. The channel gets a message." :
+      "Turn on sign-in for " + label + "? People must sign in. The app gets who they are with each request. The channel gets a message.";
+    (turning ? ask(question) : Promise.resolve("")).then(function (answer) {
+      if (answer === null) { renderSignIn(signin); return; }
+      api("POST", "signin", { slot: slot, who: who, groups: groups }).then(function (result) {
+        toast(result.message);
+        renderSignIn(result.view);
+      }).catch(function (error) { toast(error.message); refreshSignIn(); });
+    });
+  }
 
   function openRelease() {
     var next = ((state.status || {}).production || 0) + 1;
@@ -2183,11 +2214,23 @@
     { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["system", "System"]] },
   ];
   var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "editor", "git", "logs", "data", "system"];
-  var viewMode = { mode: "vibe", hides: VIBE_HIDES.slice() };
+  // MODE_KEYS are the parts there are now; known, kept with the mode, the
+  // parts there were when the person last chose. A part added since (such
+  // as Sign-in, hi 2.6.300) starts hidden in Vibe mode, as for everyone.
+  var MODE_KEYS = [];
+  MODE_PARTS.forEach(function (part) { part.items.forEach(function (item) { MODE_KEYS.push(item[0]); }); });
+  var viewMode = { mode: "vibe", hides: VIBE_HIDES.slice(), known: MODE_KEYS.slice() };
   try {
     var keptMode = JSON.parse(localStorage.getItem("hi-dev-mode") || "null");
     if (keptMode && (keptMode.mode === "vibe" || keptMode.mode === "pro")) viewMode.mode = keptMode.mode;
-    if (keptMode && Array.isArray(keptMode.hides)) viewMode.hides = keptMode.hides;
+    if (keptMode && Array.isArray(keptMode.hides)) {
+      viewMode.hides = keptMode.hides;
+      // Kept before hi 2.6.300, when the parts weren't: all but Sign-in.
+      var known = Array.isArray(keptMode.known) ? keptMode.known : MODE_KEYS.filter(function (key) { return key !== "signin"; });
+      VIBE_HIDES.forEach(function (key) {
+        if (known.indexOf(key) < 0 && viewMode.hides.indexOf(key) < 0) viewMode.hides.push(key);
+      });
+    }
   } catch (e) { /* private window */ }
   function keepMode() {
     try { localStorage.setItem("hi-dev-mode", JSON.stringify(viewMode)); } catch (e) { /* private window: this page only */ }

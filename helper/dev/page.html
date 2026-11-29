@@ -203,27 +203,20 @@
             <div class="keys-box">
                 <section id="signin-box" class="owners-only">
                   <h2>Sign-in</h2>
-                  <p id="signin-now" class="small"></p>
-                  <label class="check"><input type="checkbox" id="signin-on"> People must sign in to production and Stage</label>
-                  <div id="signin-who" class="signin-who">
-                    <h3>Who may sign in</h3>
-                    <label class="check"><input type="checkbox" checked disabled> Owners, developers, and contributors</label>
-                    <label class="check"><input type="checkbox" id="signin-channel"> The members of the app's Slack channel</label>
-                    <div id="signin-groups" class="signin-groups"></div>
-                    <form id="signin-group-form" class="signin-add" autocomplete="off">
-                      <input id="signin-group" placeholder="A Slack user group, for example buyers" aria-label="A Slack user group's handle" spellcheck="false">
-                      <button type="submit">Add</button>
-                    </form>
-                    <p id="signin-note" class="muted small"></p>
-                  </div>
+                  <p class="muted small">Who can open each address of the app.</p>
+                  <div id="signin-addresses" class="signin-addresses"></div>
+                  <p id="signin-note" class="muted small"></p>
                   <div class="how muted small">
                     <h3>How it works</h3>
                     <ul>
+                      <li>Each address has its own choice: Stage and production.</li>
+                      <li>Owners, developers, and contributors can always sign in.</li>
                       <li>A person who is not signed in sees a sign-in page. They type their email and get a link in Slack or by email.</li>
                       <li>They can also type <code id="signin-command">/hi</code> in Slack to get their links.</li>
                       <li>The app does not need a login of its own. With each request, the app gets who the person is: <code>X-Hi-Email</code>, <code>X-Hi-Name</code>, <code>X-Hi-Groups</code>, and <code>X-Hi-Level</code>.</li>
                       <li>A link to <code>/__hi/sign-out</code> in the app signs the person out.</li>
-                      <li>hi asks Slack again every few minutes. A person who leaves the channel or the group cannot get in after that.</li>
+                      <li>Guests of the Slack workspace cannot sign in with "Anyone in the Slack workspace".</li>
+                      <li>hi asks Slack again every few minutes. A person who leaves the channel, a group, or the workspace cannot get in after that.</li>
                       <li>The app's channel gets a message for each change here.</li>
                     </ul>
                   </div>

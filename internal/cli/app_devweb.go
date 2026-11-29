@@ -234,7 +234,7 @@ func printTeamDevWeb(view appDevWebView, now time.Time, w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "How the addresses are reached: "+view.Reached)
 	if view.SignIn != "" {
-		fmt.Fprintln(w, "\nhi's sign-in is "+view.SignIn+". The hi-dev-web skill says how the app reads them.")
+		fmt.Fprintln(w, "\nhi's sign-in, in front of the app. "+view.SignIn+" The hi-dev-web skill says how the app reads who is signed in.")
 	}
 	if len(view.Addresses) == 0 {
 		fmt.Fprintln(w, "\nThe app has no addresses yet: it isn't up.")

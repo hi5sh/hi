@@ -182,7 +182,7 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 	switch {
 	case dev && !appBuilds(config, user):
 		return "", fmt.Errorf("the dev page is for the %s app's owners and developers; an owner makes someone a developer", appBotName(b.team))
-	case level == appLevelNone && config.Users != nil && b.usersMay(config, user):
+	case level == appLevelNone && config.Users != nil && b.usersMayAny(config, user):
 		// One of the app's users, whom its sign-in lets in (app_users.go).
 	case level == appLevelNone && config.Users != nil:
 		return fmt.Sprintf("The %s app lets in only the people its owners chose, and you aren't one of them yet. Ask its owners.", appBotName(b.team)), nil
@@ -277,9 +277,13 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	// An address on the NetBird name hi would ask for, before the app's
 	// peer has joined any network, leads nowhere: it isn't a link yet.
 	waits := false
+	// One of the app's users, whom a sign-in lets in without a level
+	// (app_users.go), gets the links of the addresses that let them in.
+	config, configErr := loadTeam(b.team)
+	user := configErr == nil && appBestLevel(config, key.User) == appLevelNone
 	for _, slot := range []string{appSlotPreview, appSlotProduction} {
 		state, ok := loadTeamSlot(b.team, slot)
-		if !ok || state.URL == "" {
+		if !ok || state.URL == "" || user && !b.usersMay(config, slot, key.User) {
 			continue
 		}
 		if appPeerNameGuessed(b.team, state.URL) {
@@ -316,10 +320,6 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 		}
 	}
 	text := fmt.Sprintf(":wave: Your private links for the *%s* app, %s: its dev page, where you build, and the app.\n", appBotName(b.team), appSlackEscape(key.Name))
-	user := false
-	if config, err := loadTeam(b.team); err == nil && appBestLevel(config, key.User) == appLevelNone {
-		user = true
-	}
 	switch {
 	case user:
 		text = fmt.Sprintf(":wave: Your links to the *%s* app, %s. They sign you in.\n", appBotName(b.team), appSlackEscape(key.Name))

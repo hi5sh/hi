@@ -49,8 +49,9 @@ browser (an address of its own, `/__hi/dev/`):
   `/__hi/` for itself. The app never sees a link's key. Don't build
   routes under `/__hi/`.
 - **hi's sign-in** (when the owners turn it on in the dev page's
-  Sign-in panel, the shield; `hi dev web` says so): production and Stage let in only people signed in
-  with their own link from hi, and the relay tells the app who each one
+  Sign-in panel, the shield, for Stage, production, or both; `hi dev
+  web` says which and for whom): the address lets in only people signed
+  in with their own link from hi, and the relay tells the app who each one
   is, on every request, in headers it sets itself and removes from what
   browsers send:
   - `X-Hi-Email`: their email, lowercase.

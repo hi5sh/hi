@@ -888,8 +888,8 @@ usage:
                                    --keep default follows the server's plan
       [--show-key]                 the key they are encrypted with; keep a copy elsewhere
   hi app helper <name>             whether the app's pages have the helper, help and feedback
-  hi app users <name>              whether people must sign in to production and Stage, and who may
-      [on [--channel] [--group <handle>[,<handle>]] | off]  the app's channel, Slack user groups;
+  hi app users <name>              who may open Stage and production: sign-in, each its own rule
+      [stage|production|both off|team|channel|workspace|groups <handle>[,<handle>]]
                                    the app gets X-Hi-Email, X-Hi-Name, X-Hi-Groups, X-Hi-Level
       [stage|production on|off]    turn it on or off for an address, from the next page load
   hi app models <name> [on|off]    whether its developers pick the dev page chat's model and effort

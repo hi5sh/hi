@@ -7017,6 +7017,18 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.300 — Sign-in: a rule for each address
+
+- [x] Stage and production each have their own rule, picked with radio
+  buttons on the dev page's Sign-in panel or with `hi app users <app>
+  stage|production|both <rule>`: no sign-in; owners, developers, and
+  contributors; and the app's Slack channel, chosen Slack user groups,
+  or anyone in the Slack workspace (not its guests).
+- [x] `/hi` and the sign-in page send someone without a level the links
+  of the addresses their rule lets them into.
+- [x] Sign-in's shield is hidden in Vibe mode, also for people whose Vibe
+  mode was kept before it came.
+
 ### v2.6.299 — Sign-in on the dev page
 
 - [x] **Sign-in**, a shield in the dev page's left panel, for the

@@ -599,11 +599,11 @@ func (b *appBroker) slotMailFlow(slot string) mailSigninFlow {
 			if err != nil {
 				return "", ""
 			}
-			return b.usersWhoByEmail(config, email)
+			return b.usersWhoByEmail(config, slot, email)
 		},
 		done: func(w http.ResponseWriter, r *http.Request, entry mailSignin) (string, error) {
 			config, err := loadTeam(b.team)
-			if err != nil || !b.usersMay(config, entry.Who) {
+			if err != nil || !b.usersMay(config, slot, entry.Who) {
 				return "", errors.New("you may not sign in to this app any more; ask its owners")
 			}
 			key, err := b.mailSignedIn(config, entry, appAddressLabel(slot))
@@ -649,7 +649,7 @@ func (b *appBroker) mailSignedIn(config appConfig, entry mailSignin, where strin
 	if entry.Slack {
 		how = "with a link hi sent their Slack"
 	}
-	if b.usersLevel(config, entry.Who) == appLevelUser {
+	if appBestLevel(config, entry.Who) == appLevelNone {
 		// One of the app's users (app_users.go): the machine's people are
 		// the ones with a level, so the list stays theirs.
 		b.mailLog("%s signed in %s to the %s, as one of the app's users", entry.Email, how, where)
