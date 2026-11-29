@@ -7017,6 +7017,15 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.292 — No dead links before a network
+
+- [x] Before an app's NetBird peer has joined any network, the DM with a
+  person's links gave the NetBird name hi would ask for
+  (`<app>.netbird.cloud`), which leads nowhere. It says the app isn't on
+  a network yet, how an admin gives it one (a setup key in the app's
+  Network on the admin page, or `hi app dev <app> netbird`), and to ask
+  for the links again then.
+
 ### v2.6.291 — The server's peer stops starting over
 
 - [x] The server's NetBird peer, when it carries the admin page, passes

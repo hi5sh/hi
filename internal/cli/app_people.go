@@ -233,9 +233,16 @@ func (b *appBroker) devPageLinkFor(user string) (string, error) {
 // each with their key.
 func (b *appBroker) appLinkText(key appPersonKey) string {
 	var lines []string
+	// An address on the NetBird name hi would ask for, before the app's
+	// peer has joined any network, leads nowhere: it isn't a link yet.
+	waits := false
 	for _, slot := range []string{appSlotPreview, appSlotProduction} {
 		state, ok := loadTeamSlot(b.team, slot)
 		if !ok || state.URL == "" {
+			continue
+		}
+		if appPeerNameGuessed(b.team, state.URL) {
+			waits = true
 			continue
 		}
 		if _, exposed := b.exposed(state.Expose); !exposed {
@@ -259,7 +266,9 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	builds := false
 	if config, err := loadTeam(b.team); err == nil && appBuilds(config, key.User) {
 		builds = true
-		if page, ok := loadTeamDevPage(b.team); ok {
+		if page, ok := loadTeamDevPage(b.team); ok && appPeerNameGuessed(b.team, page.URL) {
+			waits = true
+		} else if ok {
 			if _, exposed := b.exposed(page.Expose); exposed {
 				lines = append(lines, fmt.Sprintf("• Dev page: <%s|herdr, the tasks, and Release> (owners and developers only)", appDevPageLink(page, key.Key)))
 			}
@@ -269,7 +278,9 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	if !builds {
 		text = fmt.Sprintf(":wave: Your private links to the *%s* app, %s. Signed in with them, the helper (the button in the corner) has Report: what you send there becomes a task for the people who build the app, with your name on it.\n", appBotName(b.team), appSlackEscape(key.Name))
 	}
-	if len(lines) == 0 {
+	if len(lines) == 0 && waits {
+		text += fmt.Sprintf("The app isn't on a network yet, so its addresses lead nowhere. An admin of the machine gives it one: a NetBird setup key in the app's Network on the admin page, or hi app dev %s netbird on the machine (ask your IT team for the key). Then type %s again.\n", b.team, appSlashCommand(b.team))
+	} else if len(lines) == 0 {
 		text += "The app has no address right now; this message gets the links when it does.\n"
 	} else {
 		text += strings.Join(lines, "\n") + "\n"
