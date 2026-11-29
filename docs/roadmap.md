@@ -7017,6 +7017,12 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.296 — The list follows Delete and Bring back
+
+- [x] Once Delete… or Bring back has run, the New app screen draws its
+  list again, without a reload: a folder deleted or brought back leaves
+  Bring an app back.
+
 ### v2.6.295 — Delete a left-behind app for good
 
 - [x] **Bring an app back** on the admin page has **Delete…** beside each

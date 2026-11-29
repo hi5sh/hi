@@ -1324,6 +1324,26 @@ async function refreshJobs() {
   if (jobOpen) refreshJob();
 }
 
+// afterJob runs then once a job has ended, done or failed: whatever the
+// Jobs view shows meanwhile, and on a phone, where it may be shut.
+function afterJob(id, then) {
+  const started = Date.now();
+  const check = async () => {
+    try {
+      const answer = await api("/api/job?id=" + encodeURIComponent(id) + "&from=999999999");
+      if (answer.job.state !== "running") { then(answer.job); return; }
+    } catch (e) { if (e instanceof SignIn) return; }
+    if (Date.now() - started < 60 * 60 * 1000) setTimeout(check, 2000);
+  };
+  setTimeout(check, 1500);
+}
+
+// The New app screen drawn again, when it is the one open: a folder
+// brought back or deleted leaves its list.
+function refreshNewHome() {
+  if (middle === ":new") loadNewHome();
+}
+
 function followJob(job) {
   if (!hasView("jobs")) openView("");
   refreshState();
@@ -2474,12 +2494,12 @@ function renderNewHome() {
 // the app's settings in the vault, and its snapshots.
 async function forgetApp(folder, name) {
   if (!(await ask({ title: "Delete " + name + " for good?", text: "hi deletes the folder " + folder + ", the settings of the app in the vault, and its snapshots. You cannot bring the app back after this. An offsite copy of the snapshots stays.", ok: "Delete", typed: name }))) return;
-  try { const job = await api("/api/apps", { action: "forget", app: name, folder }); toast("Deleting " + name + ". See the output in Jobs."); followJob(job); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
+  try { const job = await api("/api/apps", { action: "forget", app: name, folder }); toast("Deleting " + name + ". See the output in Jobs."); followJob(job); afterJob(job.id, refreshNewHome); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
 }
 
 async function bringBack(folder, name) {
   if (!(await ask({ title: "Bring back " + (name || "the app in " + folder) + "?", text: "hi makes it an app on this machine again, with the same name, and starts it. This is the same as hi app up " + folder + ".", ok: "Bring back" }))) return;
-  try { const job = await api("/api/apps", { action: "back", folder }); toast("Bringing the app back. See the output in Jobs."); followJob(job); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
+  try { const job = await api("/api/apps", { action: "back", folder }); toast("Bringing the app back. See the output in Jobs."); followJob(job); afterJob(job.id, refreshNewHome); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
 }
 
 async function loadDraft(name, first) {
