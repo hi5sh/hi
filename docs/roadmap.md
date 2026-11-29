@@ -7017,6 +7017,23 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.297 — The app knows who is signed in
+
+Approved spec: [hi_app_users.md](specs/approved/hi_app_users.md).
+
+- [x] `hi app users <app> on [--channel] [--group <handle>]`: production
+  and Stage let in only people signed in with their own link from hi,
+  by Slack or email; `off` lets everyone in again.
+- [x] The relay tells the app who each person is, in `X-Hi-Email`,
+  `X-Hi-Name`, `X-Hi-Groups` (Slack user groups), and `X-Hi-Level`, and
+  removes those headers from what browsers send, on every relay.
+- [x] Who may sign in: the people with a level, and the app's channel or
+  Slack user groups as the owners chose, checked again within minutes.
+- [x] A page load without a sign-in goes to **Sign in to <app>**, which
+  sends a link and a code by Slack or email; anything else gets 401.
+- [x] `/hi <app>` sends the app's users their links; `hi dev web` and the
+  hi-dev-web skill tell the agents how the app reads the headers.
+
 ### v2.6.296 — The list follows Delete and Bring back
 
 - [x] Once Delete… or Bring back has run, the New app screen draws its

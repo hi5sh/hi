@@ -74,6 +74,9 @@ type appConfig struct {
 	// Helper turns the helper, help and feedback in the app, off for an
 	// address (preview, production); on unless set (app_helper.go).
 	Helper map[string]bool `json:"helper,omitempty"`
+	// Users is the app's own sign-in, who may sign in to production and
+	// Stage besides the people with a level; nil is off (app_users.go).
+	Users *appUsers `json:"users,omitempty"`
 	// Public says which addresses (production, preview, dev) are public
 	// too, through hi net expose; the rest are on the team's NetBird
 	// network only. A team made before hi 2.5 has none: all public, until
@@ -668,6 +671,8 @@ func runTeam(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runTeamLeadAPI(rest, stderr)
 	case "helper":
 		err = appHelperCommand(rest, stdout)
+	case "users":
+		err = appUsersCommand(rest, stdout)
 	case "models":
 		err = appModelsCommand(rest, stdout)
 	case "domain":
@@ -883,6 +888,9 @@ usage:
                                    --keep default follows the server's plan
       [--show-key]                 the key they are encrypted with; keep a copy elsewhere
   hi app helper <name>             whether the app's pages have the helper, help and feedback
+  hi app users <name>              whether people must sign in to production and Stage, and who may
+      [on [--channel] [--group <handle>[,<handle>]] | off]  the app's channel, Slack user groups;
+                                   the app gets X-Hi-Email, X-Hi-Name, X-Hi-Groups, X-Hi-Level
       [stage|production on|off]    turn it on or off for an address, from the next page load
   hi app models <name> [on|off]    whether its developers pick the dev page chat's model and effort
   hi app addresses <name>          what its addresses on NetBird are named: this machine's domain

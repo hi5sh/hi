@@ -599,12 +599,12 @@ func (b *appBroker) slotMailFlow(slot string) mailSigninFlow {
 			if err != nil {
 				return "", ""
 			}
-			return appWhoByEmail(config, email)
+			return b.usersWhoByEmail(config, email)
 		},
 		done: func(w http.ResponseWriter, r *http.Request, entry mailSignin) (string, error) {
 			config, err := loadTeam(b.team)
-			if err != nil || appLevel(config, entry.Who) == appLevelNone {
-				return "", errors.New("you have no level in this app any more; an owner gives you one")
+			if err != nil || !b.usersMay(config, entry.Who) {
+				return "", errors.New("you may not sign in to this app any more; ask its owners")
 			}
 			key, err := b.mailSignedIn(config, entry, appAddressLabel(slot))
 			if err != nil {
@@ -645,6 +645,16 @@ func (b *appBroker) mailSignedIn(config appConfig, entry mailSignin, where strin
 	if err != nil {
 		return key, err
 	}
+	how := "by email"
+	if entry.Slack {
+		how = "with a link hi sent their Slack"
+	}
+	if b.usersLevel(config, entry.Who) == appLevelUser {
+		// One of the app's users (app_users.go): the machine's people are
+		// the ones with a level, so the list stays theirs.
+		b.mailLog("%s signed in %s to the %s, as one of the app's users", entry.Email, how, where)
+		return key, nil
+	}
 	first := false
 	changeMachinePeople(func(m *machinePeople) error {
 		slackID := ""
@@ -657,10 +667,6 @@ func (b *appBroker) mailSignedIn(config appConfig, entry mailSignin, where strin
 		m.People[i].SignedIn = now
 		return nil
 	})
-	how := "by email"
-	if entry.Slack {
-		how = "with a link hi sent their Slack"
-	}
 	b.mailLog("%s signed in %s to the %s", entry.Email, how, where)
 	if first && b.channel != nil && !entry.Slack {
 		b.channel.post(config.opsChannel(), fmt.Sprintf(":email: %s signed in by email for the first time (%s), to the %s, as %s. If that isn't them, take their level away.",

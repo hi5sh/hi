@@ -169,9 +169,9 @@ type appBroker struct {
 	// devQueueStop ends the loop that sends them.
 	devQueued    appDevQueueState
 	devQueueStop <-chan struct{}
-	team     string
-	repo     string
-	hi       string // this hi binary
+	team         string
+	repo         string
+	hi           string // this hi binary
 	// httpsCerts is the machine's domain's certificate, for the dev page on
 	// https (app_https.go); peerRestart replaces restartPeer in tests.
 	httpsCerts  appHTTPSCerts
@@ -258,6 +258,9 @@ type appBroker struct {
 	// the limits (app_feedback.go).
 	help   func(ctx context.Context, team string, messages []appHelpTurn, delta func(string)) (string, error)
 	counts appWebCounts
+	// users is the app's sign-in's memory of team.json and Slack
+	// (app_users.go).
+	users appUsersState
 	// mcp keeps the app's MCP sessions, for the lead (app_mcp.go).
 	mcp appMCPApps
 }

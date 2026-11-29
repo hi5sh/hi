@@ -48,6 +48,23 @@ browser (an address of its own, `/__hi/dev/`):
   may, adds the help button (the helper) to the app's pages, and keeps
   `/__hi/` for itself. The app never sees a link's key. Don't build
   routes under `/__hi/`.
+- **hi's sign-in** (when the owners turn it on with `hi app users`; `hi
+  dev web` says so): production and Stage let in only people signed in
+  with their own link from hi, and the relay tells the app who each one
+  is, on every request, in headers it sets itself and removes from what
+  browsers send:
+  - `X-Hi-Email`: their email, lowercase.
+  - `X-Hi-Name`: their name, URL-encoded (`decodeURIComponent`).
+  - `X-Hi-Groups`: their Slack user groups' handles, comma-separated
+    (`buyers,quality`), or empty.
+  - `X-Hi-Level`: `owner`, `developer`, `contributor`, or `user`.
+
+  Read them on the server, never in the browser. Use the email as the
+  person's ID in the app's data. With sign-in on, answer 401 to a request
+  with no `X-Hi-Email` rather than guess: it didn't come through hi.
+  Decide in the app what each group or level may do. The app needs no
+  login page, passwords, or sessions of its own for this. Locally (`make
+  run`) there is no relay: set the headers yourself in tests and curl.
 - **In front of hi** there may be more, which the organisation's IT team
   keeps: names of their own for each address, their reverse proxy
   (NetBird's or another), ending TLS and often asking people to **sign

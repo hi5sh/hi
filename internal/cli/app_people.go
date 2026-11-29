@@ -182,6 +182,10 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 	switch {
 	case dev && !appBuilds(config, user):
 		return "", fmt.Errorf("the dev page is for the %s app's owners and developers; an owner makes someone a developer", appBotName(b.team))
+	case level == appLevelNone && config.Users != nil && b.usersMay(config, user):
+		// One of the app's users, whom its sign-in lets in (app_users.go).
+	case level == appLevelNone && config.Users != nil:
+		return fmt.Sprintf("The %s app lets in only the people its owners chose, and you aren't one of them yet. Ask its owners.", appBotName(b.team)), nil
 	case level == appLevelNone:
 		return fmt.Sprintf("Private links are for the %s app's contributors, developers, and owners; an owner adds contributors on the dev page. The app's own link works for everyone, with help and feedback in its helper.", appBotName(b.team)), nil
 	case b.noNetwork():
@@ -312,7 +316,14 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 		}
 	}
 	text := fmt.Sprintf(":wave: Your private links for the *%s* app, %s: its dev page, where you build, and the app.\n", appBotName(b.team), appSlackEscape(key.Name))
-	if !builds {
+	user := false
+	if config, err := loadTeam(b.team); err == nil && appLevel(config, key.User) == appLevelNone {
+		user = true
+	}
+	switch {
+	case user:
+		text = fmt.Sprintf(":wave: Your links to the *%s* app, %s. They sign you in.\n", appBotName(b.team), appSlackEscape(key.Name))
+	case !builds:
 		text = fmt.Sprintf(":wave: Your private links to the *%s* app, %s. Signed in with them, the helper (the button in the corner) has Report: what you send there becomes a task for the people who build the app, with your name on it.\n", appBotName(b.team), appSlackEscape(key.Name))
 	}
 	if len(lines) == 0 && waits {
@@ -323,6 +334,9 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 		text += strings.Join(lines, "\n") + "\n"
 	}
 	keep := "whoever opens them reports as you"
+	if user {
+		keep = "whoever opens them is signed in as you"
+	}
 	if builds {
 		keep = "whoever opens the dev page can build as you"
 	}

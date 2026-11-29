@@ -250,6 +250,12 @@ func appInternalHelper(team, address string) *netExposeHelper {
 			{Prefix: appLLMsPath, Socket: appWebSocket(team, address), Always: true},
 			{Prefix: appLLMsFullPath, Socket: appWebSocket(team, address), Always: true},
 			{Prefix: appReturnPrefix, Socket: appWebSocket(team, address), Always: true},
+			// The app's sign-in (app_users.go), with the helper off too:
+			// its page, and the link by Slack or email it asks for.
+			{Prefix: netExposeSignInPath, Socket: appWebSocket(team, address), Always: true},
+			{Prefix: appHelperPrefix + "api/email", Socket: appWebSocket(team, address), Always: true},
+			{Prefix: appHelperPrefix + "api/email/", Socket: appWebSocket(team, address), Always: true},
+			{Prefix: appHelperPrefix + "email", Socket: appWebSocket(team, address), Always: true},
 			// The script and its pictures for a page in the dev page's
 			// Preview, the helper on or not.
 			{Prefix: appHelperPrefix + "helper.js", Socket: appWebSocket(team, address), Always: true},
@@ -276,7 +282,12 @@ func (b *appBroker) listenInternal(ctx context.Context, log io.Writer) ([]func()
 	var serves []func() error
 	relays := map[string]http.Handler{}
 	for _, address := range []string{appSlotProduction, appSlotPreview, appAddressDev} {
-		relays[address] = newNetExposeRelayTo(appInternalTarget(b.team, address), "", time.Time{}, io.Discard, appInternalHelper(b.team, address), nil)
+		helper := appInternalHelper(b.team, address)
+		if address != appAddressDev {
+			// The app's sign-in, while hi app users has it on.
+			helper.Users, helper.Who = b.usersOn, b.usersWho
+		}
+		relays[address] = newNetExposeRelayTo(appInternalTarget(b.team, address), "", time.Time{}, io.Discard, helper, nil)
 	}
 	config, _ := loadTeam(b.team)
 	for _, address := range []string{appSlotProduction, appSlotPreview, appAddressDev} {

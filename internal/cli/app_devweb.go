@@ -53,6 +53,9 @@ type appDevWebView struct {
 	Addresses []appDevWebAddress `json:"addresses"`
 	Frames    []string           `json:"frames"` // the origins the dev page's Preview may show
 	Blocked   *appDevFrameBlock  `json:"blocked,omitempty"`
+	// SignIn is the app's own sign-in, who may sign in and what the app
+	// is told, while hi app users has it on (app_users.go).
+	SignIn string `json:"sign_in,omitempty"`
 }
 
 // appDevFrameBlocks are each app's last block the dev page saw, until
@@ -162,6 +165,9 @@ func (b *appBroker) devWeb(ctx context.Context) (appDevWebView, error) {
 		return appDevWebView{}, err
 	}
 	view := appDevWebView{Reached: appDevReached(config), Frames: []string{}}
+	if config.Users != nil {
+		view.SignIn = appUsersText(config)
+	}
 	if slot, ok := loadTeamSlot(b.team, appSlotProduction); ok && slot.URL != "" {
 		view.Addresses = append(view.Addresses, appDevWebAddress{Name: "production", URL: slot.URL, Label: slot.Label})
 	}
@@ -227,6 +233,9 @@ func printTeamDevWeb(view appDevWebView, now time.Time, w io.Writer) {
 	fmt.Fprintln(w, "inside the page, in a frame; ↗ there opens it in a tab of its own.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "How the addresses are reached: "+view.Reached)
+	if view.SignIn != "" {
+		fmt.Fprintln(w, "\nhi's sign-in is "+view.SignIn+". The hi-dev-web skill says how the app reads them.")
+	}
 	if len(view.Addresses) == 0 {
 		fmt.Fprintln(w, "\nThe app has no addresses yet: it isn't up.")
 	}

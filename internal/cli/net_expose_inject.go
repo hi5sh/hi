@@ -73,6 +73,10 @@ type netExposeHelper struct {
 	// Plain is a relay on plain HTTP, a team's internal one: its cookies
 	// aren't Secure, or the browser wouldn't keep them.
 	Plain bool
+	// Users says the app's sign-in is on, and Who is the person a key
+	// lets in, for the app (hi app users; signIn).
+	Users func() bool
+	Who   func(key string) (netExposeIdentity, bool)
 	log   func(format string, args ...any)
 }
 
@@ -110,13 +114,20 @@ func (h *netExposeHelper) on() bool {
 }
 
 // signIn handles a link's hi_user: the key goes into a cookie for each
-// route, and the browser on to the address without it. It says whether it
-// answered the request.
+// route, and one for the whole address, and the browser on to the address
+// without it. While the app's sign-in is on (Users), a request for the
+// app needs a key that still lets its person in: the app gets who they
+// are, and anyone else the sign-in page. It says whether it answered the
+// request.
 func (h *netExposeHelper) signIn(w http.ResponseWriter, r *http.Request) bool {
-	// Only the relay says who someone is, and only to the routes.
+	// Only the relay says who someone is: to the routes, the key, and to
+	// the app, the person.
 	r.Header.Del(netExposeUserHeader)
 	r.Header.Del(netExposeVisitorHeader)
 	r.Header.Del(netExposePlainHeader)
+	for _, header := range netExposeIdentityHeaders {
+		r.Header.Del(header)
+	}
 	if h == nil || len(h.Routes) == 0 {
 		return false
 	}
@@ -130,26 +141,88 @@ func (h *netExposeHelper) signIn(w http.ResponseWriter, r *http.Request) bool {
 		}
 		netExposeDropCookie(r, cookieName)
 	}
+	appKey := ""
+	if cookie, err := r.Cookie(netExposeAppCookie); err == nil && netExposeUserKey.MatchString(cookie.Value) {
+		appKey = cookie.Value
+	}
+	netExposeDropCookie(r, netExposeAppCookie)
 	query := r.URL.Query()
-	if !query.Has(netExposeUserParam) {
+	if query.Has(netExposeUserParam) {
+		if key := query.Get(netExposeUserParam); netExposeUserKey.MatchString(key) {
+			for _, route := range h.Routes {
+				http.SetCookie(w, &http.Cookie{Name: netExposeUserCookie, Value: key, Path: route.Prefix, MaxAge: int(netExposeUserLasts / time.Second),
+					Secure: !h.Plain, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			}
+			if h.Users != nil {
+				// The app's, on a relay that signs in to it: Lax, so a link
+				// to a page from Slack or an email opens signed in.
+				http.SetCookie(w, &http.Cookie{Name: netExposeAppCookie, Value: key, Path: "/", MaxAge: int(netExposeUserLasts / time.Second),
+					Secure: !h.Plain, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+				appKey = key
+			}
+		}
+		query.Del(netExposeUserParam)
+		clean := *r.URL
+		clean.RawQuery = query.Encode()
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, netExposeLocalTarget(clean), http.StatusSeeOther)
+			return true
+		}
+		r.URL = &clean
+	}
+	if served || h.Users == nil || !h.Users() {
 		return false
 	}
-	if key := query.Get(netExposeUserParam); netExposeUserKey.MatchString(key) {
-		for _, route := range h.Routes {
-			http.SetCookie(w, &http.Cookie{Name: netExposeUserCookie, Value: key, Path: route.Prefix, MaxAge: int(netExposeUserLasts / time.Second),
-				Secure: !h.Plain, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	return h.gate(w, r, appKey)
+}
+
+// The app's sign-in (docs/specs/approved/hi_app_users.md): the cookie
+// with the person's key for the whole address, and the headers that tell
+// the app who they are. The relay removes these headers from every
+// request it gets, so only it sets them.
+const (
+	netExposeAppCookie    = "hi_app"
+	netExposeEmailHeader  = "X-Hi-Email"
+	netExposeNameHeader   = "X-Hi-Name" // URL-encoded UTF-8
+	netExposeGroupsHeader = "X-Hi-Groups"
+	netExposeLevelHeader  = "X-Hi-Level"
+	netExposeSignInPath   = appHelperPrefix + "sign-in"
+)
+
+var netExposeIdentityHeaders = []string{netExposeEmailHeader, netExposeNameHeader, netExposeGroupsHeader, netExposeLevelHeader}
+
+// netExposeIdentity is who a key's person is, for the app.
+type netExposeIdentity struct {
+	Email  string
+	Name   string
+	Groups []string // their Slack user groups' handles
+	Level  string   // owner, developer, contributor, or user
+}
+
+// gate lets a request through to the app with its person's identity, or
+// answers it: a page load goes to the sign-in page, anything else gets
+// 401.
+func (h *netExposeHelper) gate(w http.ResponseWriter, r *http.Request, key string) bool {
+	if key != "" && h.Who != nil {
+		if who, ok := h.Who(key); ok {
+			r.Header.Set(netExposeEmailHeader, who.Email)
+			r.Header.Set(netExposeNameHeader, url.PathEscape(who.Name))
+			r.Header.Set(netExposeGroupsHeader, strings.Join(who.Groups, ","))
+			r.Header.Set(netExposeLevelHeader, who.Level)
+			return false
 		}
 	}
-	query.Del(netExposeUserParam)
-	clean := *r.URL
-	clean.RawQuery = query.Encode()
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		r.URL = &clean
-		return false
-	}
-	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, netExposeLocalTarget(clean), http.StatusSeeOther)
+	if netExposePageLoad(r) || netExposeFrameLoad(r) {
+		http.Redirect(w, r, netExposeSignInPath+"?"+url.Values{"next": {netExposeLocalTarget(*r.URL)}}.Encode(), http.StatusSeeOther)
+		return true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Hi-Sign-In", netExposeSignInPath)
+	w.WriteHeader(http.StatusUnauthorized)
+	io.WriteString(w, `{"error":"sign in first: open the app's address in a browser"}`+"\n")
 	return true
 }
 
