@@ -17,6 +17,7 @@ package cli
 // or a group, or loses their level, is out within minutes.
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
@@ -686,3 +687,142 @@ code.addEventListener("submit", async (event) => {
 });
 </script></body></html>
 `))
+
+// appUsersGroup is a Slack user group the dev page's Sign-in offers.
+type appUsersGroup struct {
+	Handle  string `json:"handle"`
+	Name    string `json:"name"`
+	Members int    `json:"members"`
+}
+
+// appUsersGroupLister is a Slack connection that lists the workspace's
+// user groups with their names; the live one.
+type appUsersGroupLister interface {
+	userGroupList() ([]appUsersGroup, error)
+}
+
+func (l *liveTeamChannel) userGroupList() ([]appUsersGroup, error) {
+	groups, err := l.api.GetUserGroups(slack.GetUserGroupsOptionIncludeUsers(true))
+	if err != nil {
+		return nil, err
+	}
+	var all []appUsersGroup
+	for _, group := range groups {
+		if group.Handle != "" && group.DateDelete.Time().IsZero() {
+			all = append(all, appUsersGroup{Handle: strings.ToLower(group.Handle), Name: group.Name, Members: len(group.Users)})
+		}
+	}
+	slices.SortFunc(all, func(a, b appUsersGroup) int { return strings.Compare(a.Handle, b.Handle) })
+	return all, nil
+}
+
+// appUsersView is the dev page's Sign-in panel.
+type appUsersView struct {
+	On      bool            `json:"on"`
+	Channel bool            `json:"channel"`
+	Groups  []string        `json:"groups"`
+	Slack   []appUsersGroup `json:"slack"` // the workspace's user groups
+	// SlackError says why Slack's groups aren't listed, such as a missing
+	// usergroups:read.
+	SlackError string `json:"slack_error,omitempty"`
+	// Public says production or Stage is also on a public address, which
+	// doesn't sign in yet.
+	Public  bool   `json:"public,omitempty"`
+	Command string `json:"command"`
+}
+
+func (b *appBroker) usersView(config appConfig) appUsersView {
+	view := appUsersView{Groups: []string{}, Slack: []appUsersGroup{}, Command: appSlashCommand(b.team)}
+	if config.Users != nil {
+		view.On, view.Channel = true, config.Users.Channel
+		view.Groups = append(view.Groups, config.Users.Groups...)
+	}
+	view.Public = config.Public != nil && (config.Public.Production || config.Public.Preview)
+	lister, ok := b.channel.(appUsersGroupLister)
+	switch {
+	case b.channel == nil:
+		view.SlackError = "hi isn't connected to Slack, so it can't list the user groups."
+	case !ok:
+	default:
+		groups, err := lister.userGroupList()
+		if err != nil {
+			view.SlackError = "Slack didn't list the user groups (" + err.Error() + ")."
+			if strings.Contains(err.Error(), "missing_scope") {
+				view.SlackError = "The app's Slack app can't read user groups yet. An admin adds the usergroups:read scope at api.slack.com/apps (OAuth & Permissions), then reinstalls the app."
+			}
+		} else {
+			view.Slack = append(view.Slack, groups...)
+		}
+	}
+	return view
+}
+
+// devUsersRoutes are the dev page's Sign-in panel, the owners' alone
+// (appDevDeveloperRoutes doesn't have them).
+func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.ResponseWriter, *http.Request) (appPersonKey, bool),
+	reply func(http.ResponseWriter, int, any), failure func(http.ResponseWriter, int, error)) {
+	mux.HandleFunc("GET "+appDevPagePrefix+"api/signin", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := builder(w, r); !ok {
+			return
+		}
+		config, err := loadTeam(b.team)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		reply(w, http.StatusOK, b.usersView(config))
+	})
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/signin", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var request struct {
+			On      bool     `json:"on"`
+			Channel bool     `json:"channel"`
+			Groups  []string `json:"groups"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&request); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		config, err := loadTeam(b.team)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		was := appUsersText(config)
+		config.Users = nil
+		if request.On {
+			users := &appUsers{Channel: request.Channel}
+			for _, handle := range request.Groups {
+				handle = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(handle), "@"))
+				if handle == "" || slices.Contains(users.Groups, handle) {
+					continue
+				}
+				if !appUsersHandle(handle) {
+					failure(w, http.StatusBadRequest, fmt.Errorf("%q isn't a Slack user group's handle, such as buyers", handle))
+					return
+				}
+				users.Groups = append(users.Groups, handle)
+			}
+			config.Users = users
+		}
+		if err := saveTeam(config); err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		// Who gets in changes from the next request.
+		b.users.mu.Lock()
+		b.users.who = nil
+		b.users.mu.Unlock()
+		message := "Sign-in is off. Everyone who can reach production and Stage gets in."
+		if config.Users != nil {
+			message = "Sign-in is on. Production and Stage let in only people signed in with their own link."
+		}
+		if now := appUsersText(config); b.channel != nil && now != was {
+			b.channel.post(config.opsChannel(), fmt.Sprintf(":shield: %s changed the %s app's sign-in. It is %s.", appMention(person.User), appBotName(b.team), now))
+		}
+		reply(w, http.StatusOK, map[string]any{"message": message, "view": b.usersView(config)})
+	})
+}

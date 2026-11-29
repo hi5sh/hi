@@ -1967,6 +1967,64 @@
   }
   $("people-search").addEventListener("input", function () { if (people) renderPeople(people); });
 
+  // ---- Sign-in: who must sign in to production and Stage, and who may
+  // (hi app users; the owners').
+  function refreshSignIn() {
+    api("GET", "signin").then(renderSignIn).catch(function (error) { $("signin-now").textContent = error.message; });
+  }
+  function renderSignIn(view) {
+    $("signin-on").checked = view.on;
+    $("signin-now").textContent = view.on ? "On. Production and Stage let in only people who signed in." :
+      "Off. Everyone who can reach production and Stage gets in. The app does not know who they are.";
+    $("signin-who").hidden = !view.on;
+    $("signin-channel").checked = view.channel;
+    $("signin-command").textContent = view.command;
+    var box = $("signin-groups");
+    box.textContent = "";
+    var groups = (view.slack || []).slice();
+    // A group chosen that Slack doesn't list (gone, or Slack can't say)
+    // still shows, so an owner can take it away.
+    (view.groups || []).forEach(function (handle) {
+      if (!groups.some(function (group) { return group.handle === handle; })) groups.push({ handle: handle, name: "", members: -1 });
+    });
+    groups.forEach(function (group) {
+      var input = el("input", { type: "checkbox", "data-handle": group.handle });
+      input.checked = view.groups.indexOf(group.handle) >= 0;
+      input.addEventListener("change", function () { saveSignIn(""); });
+      var size = group.members < 0 ? (view.slack_error ? "" : "not in Slack") : group.members + (group.members === 1 ? " person" : " people");
+      box.appendChild(el("label", { class: "check" }, [input, document.createTextNode("@" + group.handle + (group.name && group.name !== group.handle ? " (" + group.name + ")" : "")),
+        size ? el("span", { class: "muted small", text: size }) : null]));
+    });
+    var notes = [];
+    if (view.slack_error) notes.push(view.slack_error);
+    if (view.public) notes.push("The app also has a public address. It does not sign in yet: people with its link get in without signing in.");
+    $("signin-note").textContent = notes.join(" ");
+  }
+  function saveSignIn(add) {
+    var groups = [].map.call(document.querySelectorAll("#signin-groups input:checked"), function (input) { return input.dataset.handle; });
+    if (add) groups.push(add);
+    return api("POST", "signin", { on: $("signin-on").checked, channel: $("signin-channel").checked, groups: groups }).then(function (result) {
+      toast(result.message);
+      renderSignIn(result.view);
+      return true;
+    }).catch(function (error) { toast(error.message); refreshSignIn(); return false; });
+  }
+  $("signin-on").addEventListener("change", function () {
+    var on = $("signin-on").checked;
+    ask(on ? "Turn on sign-in? People must sign in to production and Stage. The app gets who they are with each request. The channel gets a message." :
+      "Turn off sign-in? Everyone who can reach production and Stage gets in. The app does not know who they are. The channel gets a message.").then(function (answer) {
+      if (answer === null) { $("signin-on").checked = !on; return; }
+      saveSignIn("");
+    });
+  });
+  $("signin-channel").addEventListener("change", function () { saveSignIn(""); });
+  $("signin-group-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var handle = $("signin-group").value.trim();
+    if (!handle) return;
+    saveSignIn(handle).then(function (saved) { if (saved) $("signin-group").value = ""; });
+  });
+
   function openRelease() {
     var next = ((state.status || {}).production || 0) + 1;
     $("release-title").textContent = "Publish v" + next;
@@ -2037,6 +2095,7 @@
       document.querySelectorAll(".owners-control").forEach(function (control) { control.disabled = developer(); });
       if (developer() && panes.right.view === "data") setSide("release", null);
       if (developer() && panes[paneOf("people")].view === "people") setSide("security", null);
+      if (developer() && panes[paneOf("signin")].view === "signin") setSide("security", null);
       showKeys(keysPart);
       renderSSHKey();
       // agy, when the app has its sign-in (app_devagy.go).
@@ -2119,11 +2178,11 @@
   // the work, the preview, and publishing; what more, they choose
   // (Customize Vibe mode). Pro shows everything.
   var MODE_PARTS = [
-    { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["security", "Keys"]] },
+    { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"]] },
     { group: "The middle", items: [["terminal", "Terminal"], ["editor", "Editor ↗"]] },
     { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["system", "System"]] },
   ];
-  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "security", "editor", "git", "logs", "data", "system"];
+  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "editor", "git", "logs", "data", "system"];
   var viewMode = { mode: "vibe", hides: VIBE_HIDES.slice() };
   try {
     var keptMode = JSON.parse(localStorage.getItem("hi-dev-mode") || "null");
@@ -2246,7 +2305,7 @@
     openModeDialog();
   });
   var paneViews = {
-    left: ["tasks", "spaces", "files", "search", "checks", "decisions", "people", "security"],
+    left: ["tasks", "spaces", "files", "search", "checks", "decisions", "people", "signin", "security"],
     right: ["git", "logs", "preview", "release", "data", "system"],
   };
   var paneIds = {
@@ -2280,7 +2339,7 @@
     document.body.classList.toggle("layout-one", !!one);
     var everything = "The panel: tasks, workspaces, preview, publish, and all other views";
     $("side-toggle").title = one === "right" ? everything : "Rewind, source control, logs, preview, publish, data, and system";
-    $("left-toggle").title = one === "left" ? everything : "Tasks, workspaces, files, search, checks, decisions, users, and keys";
+    $("left-toggle").title = one === "left" ? everything : "Tasks, workspaces, files, search, checks, decisions, users, sign-in, and keys";
   }
   placeLayout();
   // setLayout switches it; the views open stay open, in their new panels.
@@ -4342,6 +4401,7 @@
     if (view === "decisions") refreshDecisions();
     if (view === "data") refreshData();
     if (view === "people" && !developer()) refreshPeople();
+    if (view === "signin" && !developer()) refreshSignIn();
   }
   // setSide opens a view in its panel, or with view null, shows or hides
   // the panel which. On a narrow screen, opening one hides the other.

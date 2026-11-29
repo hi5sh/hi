@@ -1,7 +1,8 @@
 # `hi app users`: the app knows who is signed in
 
 Status: Approved (2026-11-29), built in v2.6.297; v2.6.298 put hi's own
-paths behind it and added signing out.
+paths behind it and added signing out; v2.6.299 the dev page's Sign-in
+panel.
 
 Dependencies: [hi_app_helper_signin.md](hi_app_helper_signin.md) (a
 person's own link and key, from `/hi` in Slack), [hi_people.md](hi_people.md)
@@ -113,6 +114,25 @@ the sign-in made is never replaced by one in `next`.
 - `hi dev web` says when sign-in is on, and the hi-dev-web skill tells the
   agents how the app reads the headers.
 
+## On the dev page
+
+**Sign-in**, the shield in the left panel, the owners' (a developer gets
+403, as for Users):
+
+- **People must sign in to production and Stage**: on or off, asked
+  first.
+- **Who may sign in**: owners, developers, and contributors always (shown,
+  not changed here); **the members of the app's Slack channel**; and a
+  box for each of the workspace's Slack user groups, with its name and
+  how many people are in it. A group typed into **Add** that Slack
+  doesn't list shows "not in Slack", so an owner sees the typo.
+- Each change applies at once, and the app's ops channel hears who
+  changed what.
+- Without `usergroups:read`, the panel says what an admin adds, and a
+  group can still be typed in.
+- "How it works" says, in short sentences, what people see and what the
+  app gets.
+
 ## Commands
 
 ```text
@@ -126,8 +146,7 @@ hi app users <app> off
 - **Public addresses** (`hi net expose`, a process of its own) keep their
   link key and send no `X-Hi-*` headers. `on` says so when the app has
   one.
-- **The dev page and the admin page** don't show or change the setting
-  yet.
+- **The admin page** doesn't show or change the setting yet.
 - **Scripts calling the app's API** without a browser: they need tokens
   of their own, later.
 - **The organisation's sign-in** (Keycloak, through `hi app sso`) can

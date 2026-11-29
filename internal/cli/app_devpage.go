@@ -1373,6 +1373,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		}
 	})
 	b.devPeopleRoutes(mux, builder, reply, failure)
+	b.devUsersRoutes(mux, builder, reply, failure)
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/tickets", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := builder(w, r); !ok {
 			return

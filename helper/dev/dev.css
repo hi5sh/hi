@@ -971,6 +971,12 @@ button.busy::before {
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .facts dd ul { margin: 2px 0 0; padding-left: 16px; }
 .check { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.signin-who { margin-top: 14px; }
+.signin-who[hidden] { display: none; }
+.signin-who h3 { font-size: 13px; margin: 0 0 4px; }
+.signin-groups .check .muted { margin-left: auto; }
+.signin-add { display: flex; gap: 6px; margin-top: 6px; }
+.signin-add input { flex: 1; min-width: 0; }
 .list li details { margin-top: 4px; }
 .list li details pre { white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; background: var(--raised); padding: 8px 10px; border-radius: var(--r-sm); margin: 4px 0 0; }
 button.danger { color: var(--bad); }

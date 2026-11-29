@@ -7017,6 +7017,14 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.299 — Sign-in on the dev page
+
+- [x] **Sign-in**, a shield in the dev page's left panel, for the
+  owners: turn sign-in on or off, and choose who may sign in: the app's
+  channel, and Slack user groups picked from a list (or typed in).
+- [x] Each change applies from the next request, and the app's channel
+  hears it.
+
 ### v2.6.298 — Sign-in: hi's paths too, and signing out
 
 - [x] With `hi app users` on, hi's own paths (the helper, `/docs/`,

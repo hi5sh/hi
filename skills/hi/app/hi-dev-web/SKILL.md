@@ -48,8 +48,8 @@ browser (an address of its own, `/__hi/dev/`):
   may, adds the help button (the helper) to the app's pages, and keeps
   `/__hi/` for itself. The app never sees a link's key. Don't build
   routes under `/__hi/`.
-- **hi's sign-in** (when the owners turn it on with `hi app users`; `hi
-  dev web` says so): production and Stage let in only people signed in
+- **hi's sign-in** (when the owners turn it on in the dev page's
+  Sign-in panel, the shield; `hi dev web` says so): production and Stage let in only people signed in
   with their own link from hi, and the relay tells the app who each one
   is, on every request, in headers it sets itself and removes from what
   browsers send:

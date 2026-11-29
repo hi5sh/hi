@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -470,5 +471,72 @@ func TestAppUsersByEmail(t *testing.T) {
 	}
 	if _, known := loadMachinePeople().person("anna@example.com"); known {
 		t.Fatal("one of the app's users joined the machine's people")
+	}
+}
+
+// groupsTestChannel lists Slack's user groups for the dev page's Sign-in,
+// or fails as Slack does without usergroups:read.
+type groupsTestChannel struct {
+	*fakeTeamChannel
+	missing bool
+}
+
+func (c *groupsTestChannel) userGroupList() ([]appUsersGroup, error) {
+	if c.missing {
+		return nil, errors.New("missing_scope")
+	}
+	return []appUsersGroup{{Handle: "buyers", Name: "Buyers", Members: 15}, {Handle: "quality", Name: "Quality", Members: 7}}, nil
+}
+
+// The dev page's Sign-in: the owners', with Slack's groups to pick from;
+// a change applies at once and the channel hears it.
+func TestAppUsersDevPage(t *testing.T) {
+	b := appTestDevPageWithDeveloper(t)
+	b.running = func(string) bool { return true }
+	channel := &groupsTestChannel{fakeTeamChannel: &fakeTeamChannel{}}
+	b.channel = channel
+	saveTeamSecrets("payments", appSecrets{})
+	handler := b.devPageHandler()
+	for _, route := range []string{"GET api/signin", "POST api/signin"} {
+		method, path, _ := strings.Cut(route, " ")
+		if appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] {
+			t.Errorf("%s is a developer's", route)
+		}
+		if code, _ := appTestDevPageCall(t, handler, appTestDeveloperKey, method, path, map[string]any{"on": true}); code != http.StatusForbidden {
+			t.Errorf("%s for a developer: %d", route, code)
+		}
+	}
+	code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "GET", "api/signin", nil)
+	if code != 200 || !strings.Contains(body, `"on":false`) || !strings.Contains(body, `{"handle":"buyers","name":"Buyers","members":15}`) || !strings.Contains(body, `"command":"/hi-payments"`) {
+		t.Fatal(code, body)
+	}
+	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"on": true, "channel": true, "groups": []string{"@Buyers", "buyers", " quality "}})
+	if code != 200 || !strings.Contains(body, "Sign-in is on") || !strings.Contains(body, `"groups":["buyers","quality"]`) {
+		t.Fatal(code, body)
+	}
+	if config, _ := loadTeam("payments"); config.Users == nil || !config.Users.Channel || strings.Join(config.Users.Groups, ",") != "buyers,quality" {
+		t.Fatalf("%+v", config.Users)
+	}
+	if !b.usersOn() {
+		t.Fatal("the relay doesn't see it on")
+	}
+	if posted := channel.calls[len(channel.calls)-1]; !strings.Contains(posted, ":shield:") || !strings.Contains(posted, "@buyers, @quality") {
+		t.Fatal(posted)
+	}
+	if code, _ := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"on": true, "groups": []string{"two words"}}); code != http.StatusBadRequest {
+		t.Fatal("a handle with a space:", code)
+	}
+	calls := len(channel.calls)
+	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"on": false})
+	if code != 200 || !strings.Contains(body, "Sign-in is off") || len(channel.calls) != calls+1 {
+		t.Fatal(code, body)
+	}
+	if config, _ := loadTeam("payments"); config.Users != nil {
+		t.Fatal("still on")
+	}
+	// Without usergroups:read, the page says what an admin does.
+	channel.missing = true
+	if _, body := appTestDevPageCall(t, handler, appTestOwnerKey, "GET", "api/signin", nil); !strings.Contains(body, "usergroups:read") {
+		t.Fatal(body)
 	}
 }
