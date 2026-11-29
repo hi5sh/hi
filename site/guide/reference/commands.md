@@ -371,6 +371,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app sso provider rm <name>` | Forget a provider no app uses |
 | `hi app models <name> [on|off]` | Whether the developers pick the dev page chat's model and effort; off, the picker isn't there and sessions keep what they start with |
 | `hi app helper <name> [stage|production on|off]` | Whether the app's pages have the helper, help and feedback beside the page, or turn it on or off for an address from the next page load |
+| `hi app users <name> [on [--channel] [--group <handle>] \| off]` | Whether people must sign in to production and Stage with their own link from hi (Slack or email), and who may: the people with a level, plus the app's channel or Slack user groups. The app gets `X-Hi-Email`, `X-Hi-Name`, `X-Hi-Groups`, and `X-Hi-Level`; `/__hi/sign-out` signs out |
 | `hi app snapshot <name>`                 | Take a snapshot now of the lead's memory, the app's record, and production's data; the app keeps running. It takes one daily and before every release too |
 | `hi app snapshots <name>`                | List the snapshots: when, why, their size, and whether they are offsite |
 | `hi app budget <name> --monthly <usd>\|off [--daily <usd>\|off]` | The app's model budget: at it, hi stops its calls that cost money (a plan's go on); its ops channel hears at 80% and 100% |

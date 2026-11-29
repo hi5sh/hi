@@ -47,6 +47,10 @@ const (
 	appUsersSlackFresh = 5 * time.Minute
 	// appUsersRetry is how soon hi asks Slack again after it failed.
 	appUsersRetry = time.Minute
+	// appUsersSlackStale is how long hi goes on with what Slack last said
+	// while it can't ask again; after that, only the people with a level
+	// get in until Slack answers.
+	appUsersSlackStale = time.Hour
 	// appUsersWhoFresh is how long a key's person is kept, for the
 	// requests of one page.
 	appUsersWhoFresh = 30 * time.Second
@@ -75,12 +79,57 @@ type appUsersState struct {
 
 	emails map[string]string // Slack member ID: email
 
+	active map[string]appUsersActive // Slack member ID: whether their account is
+
 	who map[string]appUsersSeen // key: who it is
 }
 
 type appUsersSeen struct {
 	identity netExposeIdentity
+	ok       bool
 	at       time.Time
+}
+
+type appUsersActive struct {
+	active bool
+	at     time.Time
+}
+
+// appUsersMemberSource is a Slack connection that lists a channel's
+// member IDs alone, without asking about each person; the live one.
+type appUsersMemberSource interface {
+	memberIDs(channel string) ([]string, error)
+}
+
+func (l *liveTeamChannel) memberIDs(channel string) ([]string, error) {
+	var all []string
+	cursor := ""
+	for page := 0; page < 50; page++ {
+		members, next, err := l.api.GetUsersInConversation(&slack.GetUsersInConversationParameters{ChannelID: channel, Cursor: cursor, Limit: 1000})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, members...)
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	return all, nil
+}
+
+// appUsersActiveSource is a Slack connection that says whether a
+// member's account is active: not deactivated, and not a bot.
+type appUsersActiveSource interface {
+	userActive(user string) (bool, error)
+}
+
+func (l *liveTeamChannel) userActive(user string) (bool, error) {
+	info, err := l.api.GetUserInfo(user)
+	if err != nil {
+		return false, err
+	}
+	return !info.Deleted && !info.IsBot, nil
 }
 
 // appUsersGroupSource is a Slack connection that lists user groups: the
@@ -142,7 +191,14 @@ func (b *appBroker) inUsersChannel(channel, user string) bool {
 	now := time.Now()
 	stale := b.users.channel != channel || now.Sub(b.users.membersAt) > appUsersSlackFresh
 	if stale && now.Sub(b.users.membersFailed) > appUsersRetry {
-		if members, err := b.channel.members(channel); err == nil {
+		list := b.channel.members
+		if source, ok := b.channel.(appUsersMemberSource); ok {
+			// The IDs alone: members asks Slack about each one, which a
+			// big channel's limits don't allow. usersActive asks about
+			// the one person instead.
+			list = source.memberIDs
+		}
+		if members, err := list(channel); err == nil {
 			b.users.members, b.users.membersAt, b.users.channel = map[string]bool{}, now, channel
 			for _, id := range members {
 				b.users.members[id] = true
@@ -151,7 +207,7 @@ func (b *appBroker) inUsersChannel(channel, user string) bool {
 			b.users.membersFailed = now
 		}
 	}
-	return b.users.channel == channel && b.users.members[user]
+	return b.users.channel == channel && now.Sub(b.users.membersAt) < appUsersSlackStale && b.users.members[user]
 }
 
 // userGroups are the handles of the Slack user groups a member is in, as
@@ -170,6 +226,9 @@ func (b *appBroker) userGroups(user string) []string {
 		} else {
 			b.users.groupsFailed = now
 		}
+	}
+	if now.Sub(b.users.groupsAt) >= appUsersSlackStale {
+		return nil
 	}
 	var handles []string
 	for handle, members := range b.users.groups {
@@ -205,6 +264,35 @@ func (b *appBroker) usersEmail(user string) string {
 	return email
 }
 
+// usersActive says whether a Slack member's account is active, as Slack
+// said within the last minutes: someone deactivated may still be listed
+// in a channel. A connection that can't say lets everyone through.
+func (b *appBroker) usersActive(user string) bool {
+	source, ok := b.channel.(appUsersActiveSource)
+	if !ok {
+		return true
+	}
+	now := time.Now()
+	b.users.mu.Lock()
+	seen, known := b.users.active[user]
+	b.users.mu.Unlock()
+	if known && now.Sub(seen.at) < appUsersSlackFresh {
+		return seen.active
+	}
+	active, err := source.userActive(user)
+	if err != nil {
+		// Slack didn't answer: what it said last, for a while.
+		return known && now.Sub(seen.at) < appUsersSlackStale && seen.active
+	}
+	b.users.mu.Lock()
+	if b.users.active == nil {
+		b.users.active = map[string]appUsersActive{}
+	}
+	b.users.active[user] = appUsersActive{active: active, at: now}
+	b.users.mu.Unlock()
+	return active
+}
+
 // appUsersIDs are every entry the app's lists, the channel, and the
 // groups may have for someone: their email and their Slack member IDs.
 func appUsersIDs(user string) []string {
@@ -214,13 +302,11 @@ func appUsersIDs(user string) []string {
 	return []string{user}
 }
 
-// usersLevel is someone's level in the app, the highest of their
-// entries', or appLevelUser when the sign-in lets them in without one,
-// or "" when it doesn't let them in.
-func (b *appBroker) usersLevel(config appConfig, user string) string {
-	ids := appUsersIDs(user)
+// appBestLevel is someone's level in the app, the highest of their
+// entries' (their email's and each Slack account's).
+func appBestLevel(config appConfig, user string) string {
 	best := appLevelNone
-	for _, id := range ids {
+	for _, id := range appUsersIDs(user) {
 		switch level := appLevel(config, id); {
 		case level == appLevelOwner:
 			return level
@@ -228,25 +314,29 @@ func (b *appBroker) usersLevel(config appConfig, user string) string {
 			best = level
 		}
 	}
-	if best != appLevelNone {
+	return best
+}
+
+// usersLevel is someone's level in the app, the highest of their
+// entries', or appLevelUser when the sign-in lets them in without one,
+// or "" when it doesn't let them in.
+func (b *appBroker) usersLevel(config appConfig, user string) string {
+	if best := appBestLevel(config, user); best != appLevelNone {
 		return best
 	}
 	if config.Users == nil {
 		return ""
 	}
-	for _, id := range ids {
+	for _, id := range appUsersIDs(user) {
 		if !slackIDPattern.MatchString(id) {
 			continue
 		}
-		if config.Users.Channel && b.inUsersChannel(config.Channel, id) {
-			return appLevelUser
+		in := config.Users.Channel && b.inUsersChannel(config.Channel, id)
+		if !in && len(config.Users.Groups) > 0 {
+			in = slices.ContainsFunc(b.userGroups(id), func(handle string) bool { return slices.Contains(config.Users.Groups, handle) })
 		}
-		if len(config.Users.Groups) > 0 {
-			for _, handle := range b.userGroups(id) {
-				if slices.Contains(config.Users.Groups, handle) {
-					return appLevelUser
-				}
-			}
+		if in && b.usersActive(id) {
+			return appLevelUser
 		}
 	}
 	return ""
@@ -265,7 +355,7 @@ func (b *appBroker) usersWho(key string) (netExposeIdentity, bool) {
 	b.users.mu.Lock()
 	if seen, ok := b.users.who[key]; ok && now.Sub(seen.at) < appUsersWhoFresh {
 		b.users.mu.Unlock()
-		return seen.identity, true
+		return seen.identity, seen.ok
 	}
 	b.users.mu.Unlock()
 	config, ok := b.usersConfig()
@@ -278,6 +368,7 @@ func (b *appBroker) usersWho(key string) (netExposeIdentity, bool) {
 	}
 	level := b.usersLevel(config, person.User)
 	if level == "" {
+		b.usersSeen(key, netExposeIdentity{}, false, now)
 		return netExposeIdentity{}, false
 	}
 	identity := netExposeIdentity{Name: person.Name, Level: level}
@@ -298,7 +389,21 @@ func (b *appBroker) usersWho(key string) (netExposeIdentity, bool) {
 		slackID = known.Slack[0]
 	}
 	identity.Groups = b.userGroups(slackID)
+	if identity.Email == "" {
+		// The app knows people by their email: without one, nobody.
+		b.mailLog("%s may use the %s app, but hi has no email for them: the Slack app needs users:read.email, or hi people link <email> %s", person.Name, b.team, person.User)
+		b.usersSeen(key, netExposeIdentity{}, false, now)
+		return netExposeIdentity{}, false
+	}
+	b.usersSeen(key, identity, true, now)
+	return identity, true
+}
+
+// usersSeen keeps what usersWho found for a key, for the next requests:
+// only keys hi made, so nobody fills it with made-up ones.
+func (b *appBroker) usersSeen(key string, identity netExposeIdentity, ok bool, now time.Time) {
 	b.users.mu.Lock()
+	defer b.users.mu.Unlock()
 	if b.users.who == nil {
 		b.users.who = map[string]appUsersSeen{}
 	}
@@ -307,9 +412,7 @@ func (b *appBroker) usersWho(key string) (netExposeIdentity, bool) {
 			delete(b.users.who, old)
 		}
 	}
-	b.users.who[key] = appUsersSeen{identity: identity, at: now}
-	b.users.mu.Unlock()
-	return identity, true
+	b.users.who[key] = appUsersSeen{identity: identity, ok: ok, at: now}
 }
 
 // appUsersText says who may sign in, for people.
@@ -437,27 +540,68 @@ func (b *appBroker) usersWhoByEmail(config appConfig, email string) (who, name s
 // types its code here, or opens the link.
 func (b *appBroker) usersSignInPage(slot string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		next := r.URL.Query().Get("next")
-		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
-			next = "/"
-		}
-		if !b.usersOn() {
+		next := appUsersNext(r.URL.Query().Get("next"))
+		config, ok := b.usersConfig()
+		if !ok || config.Users == nil {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
+		// Signed in already, by the key's cookie for this path: on to the
+		// page.
+		if person, ok, _ := b.webUser(config, r.Header.Get(netExposeUserHeader)); ok && b.usersMay(config, person.User) {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		// The dev page's Preview shows it in a frame.
+		ancestors := append([]string{"'self'"}, appDevPageOrigins(b.team)...)
 		nonce := mailRandom()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; connect-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; connect-src 'self'; form-action 'self'; frame-ancestors "+strings.Join(ancestors, " ")+"; base-uri 'none'")
 		appUsersSignInTemplate.Execute(w, map[string]any{
 			"What":    appBotName(b.team) + " (" + appAddressLabel(slot) + ")",
 			"App":     appBotName(b.team),
 			"Command": appSlashCommand(b.team),
 			"Next":    next,
 			"Nonce":   nonce,
+			"Out":     r.URL.Query().Has("out"),
 		})
+	}
+}
+
+// appUsersNext is where the sign-in goes on to: a page of this address,
+// and never the sign-in's own pages.
+func appUsersNext(next string) string {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
+		strings.HasPrefix(next, netExposeSignInPath) || strings.HasPrefix(next, netExposeSignOutPath) {
+		return "/"
+	}
+	return next
+}
+
+// usersSignOut is /__hi/sign-out: this browser forgets the person's key,
+// the app's cookie and hi's, and goes to the sign-in page. Other
+// devices, and the links in their DM, keep working. A link from another
+// site can't sign someone out.
+func (b *appBroker) usersSignOut(slot string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+			http.Error(w, "Sign out from the app's own page.", http.StatusForbidden)
+			return
+		}
+		plain := r.Header.Get(netExposePlainHeader) != ""
+		forget := func(name, path string) {
+			http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: path, MaxAge: -1, Secure: !plain, HttpOnly: true})
+		}
+		forget(netExposeAppCookie, "/")
+		for _, route := range appInternalHelper(b.team, slot).Routes {
+			forget(netExposeUserCookie, route.Prefix)
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, netExposeSignInPath+"?out=1", http.StatusSeeOther)
 	}
 }
 
@@ -484,7 +628,7 @@ ul { margin: 1.25rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: 
 </style></head>
 <body><main>
 <h1>Sign in to {{.What}}</h1>
-<p>This app needs to know who you are.</p>
+{{if .Out}}<p>You signed out. Sign in again here.</p>{{else}}<p>This app needs to know who you are.</p>{{end}}
 <form id="ask">
 <label for="email">Your work email</label>
 <input id="email" type="email" autocomplete="email" required>
@@ -534,7 +678,8 @@ code.addEventListener("submit", async (event) => {
     const answer = await post("/__hi/api/email/code", {request, code: document.getElementById("digits").value.trim()});
     const target = new URL(answer.go, location.href), wanted = new URL(next, location.href);
     target.pathname = wanted.pathname;
-    wanted.searchParams.forEach((value, name) => target.searchParams.set(name, value));
+    // The key is the one hi just made: never one the page was sent with.
+    wanted.searchParams.forEach((value, name) => { if (name !== "hi_user") target.searchParams.set(name, value); });
     target.hash = wanted.hash;
     location.href = target.href;
   } catch (error) { say(error.message, true); }

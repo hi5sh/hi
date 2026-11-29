@@ -17,8 +17,10 @@ import (
 // usersTestChannel is the fake channel with Slack user groups.
 type usersTestChannel struct {
 	*fakeTeamChannel
-	groups map[string][]string
-	asked  atomic.Int32
+	groups   map[string][]string
+	asked    atomic.Int32
+	inactive map[string]bool // deactivated, still listed in the channel
+	listed   atomic.Int32
 }
 
 func (c *usersTestChannel) userGroups() (map[string][]string, error) {
@@ -26,9 +28,19 @@ func (c *usersTestChannel) userGroups() (map[string][]string, error) {
 	return c.groups, nil
 }
 
+func (c *usersTestChannel) memberIDs(channel string) ([]string, error) {
+	c.listed.Add(1)
+	return []string{"U1", "U2", "U07ANNA01", "U07GONE01"}, nil
+}
+
+func (c *usersTestChannel) userActive(user string) (bool, error) {
+	return !c.inactive[user], nil
+}
+
 // relayWithUsers is a team's internal relay with the app's sign-in: on
-// while *on, letting in the keys in who.
-func relayWithUsers(t *testing.T, on *atomic.Bool, who map[string]netExposeIdentity) *httptest.Server {
+// while *on, letting in the keys in who. The helper is on while the file
+// it returns exists; it starts off.
+func relayWithUsers(t *testing.T, on *atomic.Bool, who map[string]netExposeIdentity) (*httptest.Server, string) {
 	t.Helper()
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "app "+r.URL.Path+" email="+r.Header.Get(netExposeEmailHeader)+" name="+r.Header.Get(netExposeNameHeader)+
@@ -50,6 +62,8 @@ func relayWithUsers(t *testing.T, on *atomic.Bool, who map[string]netExposeIdent
 		Routes: []netExposeRoute{
 			{Prefix: appHelperPrefix, Socket: socket},
 			{Prefix: netExposeSignInPath, Socket: socket, Always: true},
+			{Prefix: netExposeSignOutPath, Socket: socket, Always: true},
+			{Prefix: appDocsPrefix, Socket: socket, Always: true},
 			{Prefix: appHelperPrefix + "api/email", Socket: socket, Always: true},
 			{Prefix: appHelperPrefix + "api/email/", Socket: socket, Always: true},
 		},
@@ -62,14 +76,14 @@ func relayWithUsers(t *testing.T, on *atomic.Bool, who map[string]netExposeIdent
 	}
 	relay := httptest.NewServer(newNetExposeRelayTo(func() string { return app.URL }, "", time.Time{}, io.Discard, helper, nil))
 	t.Cleanup(relay.Close)
-	return relay
+	return relay, helperOn
 }
 
 func TestAppUsersRelayGate(t *testing.T) {
 	key := "abcdefghijklmnopqrstuvwxyz0123456789_-ANNA1"
 	ended := "abcdefghijklmnopqrstuvwxyz0123456789_-ENDED"
 	var on atomic.Bool
-	relay := relayWithUsers(t, &on, map[string]netExposeIdentity{
+	relay, helperOn := relayWithUsers(t, &on, map[string]netExposeIdentity{
 		key: {Email: "anna@example.com", Name: "Anna Öberg", Groups: []string{"buyers", "quality"}, Level: appLevelUser},
 	})
 
@@ -104,10 +118,29 @@ func TestAppUsersRelayGate(t *testing.T) {
 	if _, body := fetchPage(t, relay.URL+"/__hi/api/email/code", "empty"); body != "helper /__hi/api/email/code email= user=" {
 		t.Fatal("the code:", body)
 	}
-	// The rest of /__hi/ is the app's while the helper is off, so it signs in.
+	if _, body := fetchPage(t, relay.URL+"/__hi/sign-out", "document"); body != "helper /__hi/sign-out email= user=" {
+		t.Fatal("signing out:", body)
+	}
+	// The rest of /__hi/ is the app's while the helper is off, so it signs
+	// in; hi's own paths, the helper's and /docs/, sign in too.
 	if response, _ := fetchPage(t, relay.URL+"/__hi/api/status", "empty"); response.StatusCode != http.StatusUnauthorized {
 		t.Fatal("/__hi/api/status with the helper off:", response.Status)
 	}
+	writeTestFile(t, helperOn, "", 0o600)
+	for _, path := range []string{"/__hi/api/status", "/__hi/api/help", "/docs/"} {
+		if response, body := fetchPage(t, relay.URL+path, "empty"); response.StatusCode != http.StatusUnauthorized {
+			t.Fatal(path, "without a sign-in:", response.Status, body)
+		}
+	}
+	if response, _ := fetchPage(t, relay.URL+"/docs/", "document"); response.StatusCode != http.StatusSeeOther {
+		t.Fatal("/docs/ page load without a sign-in:", response.Status)
+	}
+	// Signed in, they answer, and hi's routes know the person by the
+	// app's cookie alone.
+	if _, body := fetchPage(t, relay.URL+"/__hi/api/status", "empty", "Cookie", netExposeAppCookie+"="+key); body != "helper /__hi/api/status email=anna@example.com user="+key {
+		t.Fatal("the helper, signed in:", body)
+	}
+	os.Remove(helperOn)
 
 	// The link's key signs in: a cookie for the whole address, Lax, and
 	// one for hi's routes, as before.
@@ -189,6 +222,14 @@ func TestAppUsersWhoMay(t *testing.T) {
 	if level := b.usersLevel(config, "U07ANNA01"); level != appLevelUser {
 		t.Fatal("the channel's member:", level)
 	}
+	// Someone deactivated in Slack is out, though the channel lists them.
+	channel.inactive = map[string]bool{"U07GONE01": true}
+	if level := b.usersLevel(config, "U07GONE01"); level != "" {
+		t.Fatal("a deactivated member:", level)
+	}
+	if listed := channel.listed.Load(); listed != 1 {
+		t.Fatal("the channel's members listed", listed, "times")
+	}
 	if level := b.usersLevel(config, "U07GROUP1"); level != "" {
 		t.Fatal("no groups chosen:", level)
 	}
@@ -246,6 +287,12 @@ func TestAppUsersWho(t *testing.T) {
 	}
 	if _, ok := b.usersWho("nobody-made-this-key-0123456789"); ok {
 		t.Fatal("an unknown key let in")
+	}
+	// Without an email the app can't know them: nobody.
+	appSlackUserEmail = func(token, id string) (string, string) { return "", "" }
+	b.users = appUsersState{}
+	if who, ok := b.usersWho(key); ok {
+		t.Fatalf("let in with no email: %+v", who)
 	}
 }
 
@@ -333,10 +380,60 @@ func TestAppUsersSignInPage(t *testing.T) {
 		!strings.Contains(body, `const next = "/orders?tab=2";`) || !strings.Contains(response.Header().Get("Content-Security-Policy"), "script-src 'nonce-") {
 		t.Fatal(response.Code, body)
 	}
-	for _, next := range []string{"https://evil.example/", "//evil.example/", "/\\evil.example"} {
+	if !strings.Contains(body, `if (name !== "hi_user")`) {
+		t.Fatal("a next with a key would replace the new one:", body)
+	}
+	os.MkdirAll(filepath.Dir(appDevPageStatePath("payments")), 0o700)
+	writeTestFile(t, appDevPageStatePath("payments"), `{"url":"https://payments-dev.example.net/?hi_key=K"}`, 0o600)
+	if policy := get("/__hi/sign-in").Header().Get("Content-Security-Policy"); !strings.Contains(policy, "frame-ancestors 'self' ") || !strings.Contains(policy, " https://payments-dev.example.net") {
+		t.Fatal("the dev page's Preview can't show it:", policy)
+	}
+	// Someone signed in already goes on to the page.
+	key := "abcdefghijklmnopqrstuvwxyz0123456789_-OWNER"
+	now := time.Now().UTC()
+	saveTeamPeople("payments", appPeopleFile{Keys: []appPersonKey{{Key: key, User: "U07OWNER1", Name: "Owner", Made: now, Ends: now.Add(time.Hour)}}})
+	request := httptest.NewRequest(http.MethodGet, "/__hi/sign-in?next=%2Forders", nil)
+	request.Header.Set(netExposeUserHeader, key)
+	signedIn := httptest.NewRecorder()
+	page(signedIn, request)
+	if signedIn.Code != http.StatusSeeOther || signedIn.Header().Get("Location") != "/orders" {
+		t.Fatal("signed in:", signedIn.Code, signedIn.Header())
+	}
+	for _, next := range []string{"https://evil.example/", "//evil.example/", "/\\evil.example", "/__hi/sign-in?next=/x", "/__hi/sign-out"} {
 		if body := get("/__hi/sign-in?next=" + url.QueryEscape(next)).Body.String(); !strings.Contains(body, `const next = "/";`) {
 			t.Fatal(next, body)
 		}
+	}
+}
+
+// Signing out forgets the key in this browser, the app's cookie and hi's
+// routes', and a page on another site can't do it.
+func TestAppUsersSignOut(t *testing.T) {
+	setupTeamTest(t)
+	b := newTeamTestBroker(t)
+	out := b.usersSignOut(appSlotProduction)
+	request := httptest.NewRequest(http.MethodPost, "/__hi/sign-out", nil)
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
+	request.Header.Set(netExposePlainHeader, "1")
+	response := httptest.NewRecorder()
+	out(response, request)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/__hi/sign-in?out=1" {
+		t.Fatal(response.Code, response.Header())
+	}
+	forgot := map[string]bool{}
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.MaxAge < 0 && !cookie.Secure {
+			forgot[cookie.Name+" "+cookie.Path] = true
+		}
+	}
+	if !forgot["hi_app /"] || !forgot["hi_user /__hi/"] || !forgot["hi_user /__hi/sign-in"] {
+		t.Fatal(forgot)
+	}
+	request.Header.Set("Sec-Fetch-Site", "cross-site")
+	response = httptest.NewRecorder()
+	out(response, request)
+	if response.Code != http.StatusForbidden || len(response.Result().Cookies()) != 0 {
+		t.Fatal("a page on another site signed someone out:", response.Code)
 	}
 }
 

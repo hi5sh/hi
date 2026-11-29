@@ -7017,6 +7017,19 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.298 — Sign-in: hi's paths too, and signing out
+
+- [x] With `hi app users` on, hi's own paths (the helper, `/docs/`,
+  `/llms.txt`) need the sign-in too; only the sign-in's own answer
+  without it.
+- [x] `/__hi/sign-out` signs this browser out.
+- [x] Someone let in by the channel or a group needs an active Slack
+  account; the channel's members are listed without asking Slack about
+  each one; Slack's last answer counts for an hour at most.
+- [x] Nobody gets in without an email for the app; the sign-in page shows
+  in the dev page's Preview, sends someone signed in on, and never takes
+  a key from the page it goes back to.
+
 ### v2.6.297 — The app knows who is signed in
 
 Approved spec: [hi_app_users.md](specs/approved/hi_app_users.md).

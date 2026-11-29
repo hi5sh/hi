@@ -144,6 +144,10 @@ func (h *netExposeHelper) signIn(w http.ResponseWriter, r *http.Request) bool {
 	appKey := ""
 	if cookie, err := r.Cookie(netExposeAppCookie); err == nil && netExposeUserKey.MatchString(cookie.Value) {
 		appKey = cookie.Value
+		if served && h.Users != nil && r.Header.Get(netExposeUserHeader) == "" {
+			// The same person's key: hi's routes know them by it too.
+			r.Header.Set(netExposeUserHeader, appKey)
+		}
 	}
 	netExposeDropCookie(r, netExposeAppCookie)
 	query := r.URL.Query()
@@ -172,10 +176,23 @@ func (h *netExposeHelper) signIn(w http.ResponseWriter, r *http.Request) bool {
 		}
 		r.URL = &clean
 	}
-	if served || h.Users == nil || !h.Users() {
+	// With the sign-in on, hi's own paths (the helper, /docs/) are behind
+	// it too, all but the sign-in's.
+	if h.Users == nil || !h.Users() || netExposeSignInRoute(r.URL.Path) {
 		return false
 	}
 	return h.gate(w, r, appKey)
+}
+
+// netExposeSignInRoute says a path is the sign-in's own, which answers
+// people not signed in: its page, signing out, and the link by Slack or
+// email it asks for.
+func netExposeSignInRoute(path string) bool {
+	switch {
+	case path == netExposeSignInPath, path == netExposeSignOutPath, path == appHelperPrefix+"api/email", path == appHelperPrefix+"email":
+		return true
+	}
+	return strings.HasPrefix(path, appHelperPrefix+"api/email/")
 }
 
 // The app's sign-in (docs/specs/approved/hi_app_users.md): the cookie
@@ -189,6 +206,7 @@ const (
 	netExposeGroupsHeader = "X-Hi-Groups"
 	netExposeLevelHeader  = "X-Hi-Level"
 	netExposeSignInPath   = appHelperPrefix + "sign-in"
+	netExposeSignOutPath  = appHelperPrefix + "sign-out"
 )
 
 var netExposeIdentityHeaders = []string{netExposeEmailHeader, netExposeNameHeader, netExposeGroupsHeader, netExposeLevelHeader}

@@ -63,7 +63,8 @@ browser (an address of its own, `/__hi/dev/`):
   person's ID in the app's data. With sign-in on, answer 401 to a request
   with no `X-Hi-Email` rather than guess: it didn't come through hi.
   Decide in the app what each group or level may do. The app needs no
-  login page, passwords, or sessions of its own for this. Locally (`make
+  login page, passwords, or sessions of its own for this. For signing
+  out, link to `/__hi/sign-out` (same page, not another site). Locally (`make
   run`) there is no relay: set the headers yourself in tests and curl.
 - **In front of hi** there may be more, which the organisation's IT team
   keeps: names of their own for each address, their reverse proxy

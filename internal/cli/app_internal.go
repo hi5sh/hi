@@ -253,6 +253,7 @@ func appInternalHelper(team, address string) *netExposeHelper {
 			// The app's sign-in (app_users.go), with the helper off too:
 			// its page, and the link by Slack or email it asks for.
 			{Prefix: netExposeSignInPath, Socket: appWebSocket(team, address), Always: true},
+			{Prefix: netExposeSignOutPath, Socket: appWebSocket(team, address), Always: true},
 			{Prefix: appHelperPrefix + "api/email", Socket: appWebSocket(team, address), Always: true},
 			{Prefix: appHelperPrefix + "api/email/", Socket: appWebSocket(team, address), Always: true},
 			{Prefix: appHelperPrefix + "email", Socket: appWebSocket(team, address), Always: true},

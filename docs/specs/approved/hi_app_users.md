@@ -1,6 +1,7 @@
 # `hi app users`: the app knows who is signed in
 
-Status: Approved (2026-11-29), built in v2.6.297.
+Status: Approved (2026-11-29), built in v2.6.297; v2.6.298 put hi's own
+paths behind it and added signing out.
 
 Dependencies: [hi_app_helper_signin.md](hi_app_helper_signin.md) (a
 person's own link and key, from `/hi` in Slack), [hi_people.md](hi_people.md)
@@ -30,6 +31,10 @@ are.
   links in a DM.
 - The link signs them in for 14 days, as the links do now. They land on
   the page they asked for.
+- `/__hi/sign-out` (a link or a button in the app) signs this browser
+  out and shows the sign-in page. Other devices, and the links in the
+  person's DM, keep working. A page on another site can't sign someone
+  out.
 - Someone the app doesn't let in gets nothing sent ("If … may sign in
   here, a link is on its way"), and `/hi <app>` tells them to ask the
   owners.
@@ -45,7 +50,17 @@ are.
 hi checks again while people use the app: what Slack says about the
 channel and the groups is at most 5 minutes old, and a key's person at
 most 30 seconds. Someone who leaves the channel or a group, or loses their
-level, is out within minutes, link or not.
+level, is out within minutes, link or not. Someone let in by the channel
+or a group must also have an active Slack account: Slack can list a
+deactivated person in a channel. hi lists the channel's member IDs alone
+and asks about the one person signing in, so a big channel doesn't hit
+Slack's limits. While Slack doesn't answer, hi goes on with what it said
+last for up to an hour; after that, only the people with a level get in
+until it answers.
+
+The app knows people by their email, so someone hi has no email for
+(the Slack app lacks `users:read.email`, and the machine doesn't know
+them) isn't let in, and the service's log says why.
 
 People who sign in only as users (no level) aren't added to the machine's
 People list; that list stays the people with a level.
@@ -66,9 +81,14 @@ relay, sign-in on or not, so only it sets them. The app's ports listen on
 127.0.0.1 only, so nothing on the network reaches the app without the
 relay. The app never sees the key or its cookie.
 
-A request without a sign-in never reaches the app: a page load (or a page
-in the dev page's Preview) is sent to `/__hi/sign-in?next=<page>`, and
-anything else gets 401 with `X-Hi-Sign-In: /__hi/sign-in`.
+A request without a sign-in never reaches the app, nor hi's own paths
+there (the helper, `/docs/`, `/llms.txt`): a page load (or a page in the
+dev page's Preview, which may frame the sign-in page) is sent to
+`/__hi/sign-in?next=<page>`, and anything else gets 401 with
+`X-Hi-Sign-In: /__hi/sign-in`. Only the sign-in's own paths answer
+without one: its page, `/__hi/sign-out`, and the link by Slack or email.
+`next` is a page of the same address, never the sign-in's, and the key
+the sign-in made is never replaced by one in `next`.
 
 ## How it works
 
@@ -83,8 +103,10 @@ anything else gets 401 with `X-Hi-Sign-In: /__hi/sign-in`.
   not ended (`people.json`), and its person must still be let in (above).
   The email comes from the machine's people, else from Slack
   (`users:read.email`).
-- The sign-in page, `/__hi/api/email`, `/__hi/api/email/code`, and
-  `/__hi/email` are served with the helper off too.
+- The sign-in page, `/__hi/sign-out`, `/__hi/api/email`,
+  `/__hi/api/email/code`, and `/__hi/email` are served with the helper
+  off too. hi's routes know a person by the app's cookie as well as by
+  their own.
 - The email and Slack sign-in, and `/hi`, let in the app's users as well
   as the people with a level. Their DM says the links sign them in; it
   has no Report and no dev page.

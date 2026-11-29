@@ -317,7 +317,7 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	}
 	text := fmt.Sprintf(":wave: Your private links for the *%s* app, %s: its dev page, where you build, and the app.\n", appBotName(b.team), appSlackEscape(key.Name))
 	user := false
-	if config, err := loadTeam(b.team); err == nil && appLevel(config, key.User) == appLevelNone {
+	if config, err := loadTeam(b.team); err == nil && appBestLevel(config, key.User) == appLevelNone {
 		user = true
 	}
 	switch {

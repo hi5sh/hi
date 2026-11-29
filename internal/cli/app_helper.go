@@ -515,6 +515,8 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	mailRoutes(mux, appHelperPrefix, b.slotMailFlow(slot))
 	// The app's own sign-in's page (app_users.go).
 	mux.HandleFunc("GET "+netExposeSignInPath, b.usersSignInPage(slot))
+	mux.HandleFunc("GET "+netExposeSignOutPath, b.usersSignOut(slot))
+	mux.HandleFunc("POST "+netExposeSignOutPath, b.usersSignOut(slot))
 	// Back to the dev page, after a sign-in in front of the address.
 	mux.HandleFunc("GET "+appReturnPrefix, b.returnToPage)
 	mux.HandleFunc("GET "+appHelperPrefix+"helper.js", func(w http.ResponseWriter, r *http.Request) {
