@@ -140,17 +140,15 @@ func TestTeamOpsPermissions(t *testing.T) {
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/people", map[string]string{"user": "U07ASKER1", "level": "contributor"}); code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
+	// A contributor made is routine, and not said (hi_slack_one_ops_channel.md).
 	b.announceOps(config, ":warning: a snapshot's problem")
-	if len(channel.calls) != 2 {
+	if len(channel.calls) != 1 {
 		t.Fatal(channel.calls)
 	}
 	for _, call := range channel.calls {
 		if !strings.HasPrefix(call, "post C07PAYOPS ") {
 			t.Fatal(channel.calls)
 		}
-	}
-	if !strings.Contains(channel.calls[0], "made <@U07ASKER1>") {
-		t.Fatal(channel.calls)
 	}
 	if !strings.Contains(appSkill(config), "Changes to permissions are said only in the ops channel") {
 		t.Fatal("the lead isn't told")

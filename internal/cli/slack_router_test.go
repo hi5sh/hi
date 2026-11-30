@@ -53,6 +53,10 @@ func TestSlackRouterRoutes(t *testing.T) {
 func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	ts := newTestServer(t)
 	fake := withSlack(t, ts)
+	// The server's ops channel is a channel of its own, not an app's.
+	ts.server.slack.mu.Lock()
+	ts.server.slack.config.Channel = "C0OPS"
+	ts.server.slack.mu.Unlock()
 	config := testTeamConfig()
 	config.Name, config.Channel, config.OpsChannel, config.Slack = "patman", "C1", "C2", appSlackServer
 	os.MkdirAll(appDir("patman"), 0o700)

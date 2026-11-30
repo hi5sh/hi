@@ -327,8 +327,9 @@ func TestAdminJobTellsTheApp(t *testing.T) {
 	adminTellApp(adminJob{App: "payments", By: "Olga", Said: "stopped the app", Tried: "stop the app", State: "failed"})
 	adminTellApp(adminJob{App: "payments", By: "Olga", Said: "made themselves an owner of the app", Main: true, State: "done"})
 	adminTellApp(adminJob{App: "payments", By: "Olga", State: "done"}) // the broker says freezes itself
+	// A job that worked is in Activity alone, unless the app's own
+	// channel should hear it.
 	want := []string{
-		"xoxb-payments C07PAYMENTS :gear: Olga restarted the app, from the admin page.",
 		"xoxb-payments C07PAYMENTS :warning: Olga tried to stop the app from the admin page, and it failed. Its output is in the admin page's Jobs.",
 		"xoxb-payments C07PAYMENTS :gear: Olga made themselves an owner of the app, from the admin page.",
 	}

@@ -25,7 +25,7 @@ const appServerBotHandle = "hi"
 var appSlackLeadScopes = []string{"app_mentions:read", "channels:history", "groups:history", "files:read", "files:write", "reactions:read", "reactions:write"}
 
 const appSlackUsage = "usage: hi app slack <name>                           which Slack app the app's bot is\n" +
-	"       hi app slack shared <name> [--ops <channel ID> | --make-ops]\n" +
+	"       hi app slack shared <name>\n" +
 	"                                                    the server's Slack app, @hi, for the app"
 
 func appSlackCommand(args []string, stdout io.Writer) error {
@@ -41,20 +41,8 @@ func appSlackCommand(args []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "App %s has a Slack app of its own, @%s. To use the server's instead: hi app slack shared %s\n", config.Name, appBotHandle(config), config.Name)
 		}
 		return nil
-	case len(args) >= 2 && args[0] == "shared":
-		ops, makeOps := "", false
-		for i := 2; i < len(args); i++ {
-			switch {
-			case args[i] == "--ops" && i+1 < len(args):
-				ops = args[i+1]
-				i++
-			case args[i] == "--make-ops":
-				makeOps = true
-			default:
-				return usageError{appSlackUsage}
-			}
-		}
-		return appSlackShare(args[1], ops, makeOps, stdout)
+	case len(args) == 2 && args[0] == "shared":
+		return appSlackShare(args[1], stdout)
 	}
 	return usageError{appSlackUsage}
 }
@@ -129,7 +117,7 @@ var appSlackMakeChannel = func(token, name string, private bool, invite []string
 }
 
 // appSlackShare moves an app onto the server's Slack app.
-func appSlackShare(name, ops string, makeOps bool, stdout io.Writer) error {
+func appSlackShare(name string, stdout io.Writer) error {
 	config, err := loadTeam(name)
 	if err != nil {
 		return err
@@ -142,32 +130,14 @@ func appSlackShare(name, ops string, makeOps bool, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Both channels, with @hi in each (decided, 8).
-	if ops != "" && makeOps {
-		return usageError{appSlackUsage}
+	// Its own channel, and the server's ops channel, the one for every
+	// app's operations (hi_slack_one_ops_channel.md); @hi in each.
+	opsChannel := appServerOpsFeed()
+	if opsChannel == "" {
+		return errors.New("the server's Slack app has no ops channel: Server → Slack on the admin page, or hi server slack ops <channel ID>")
 	}
-	opsChannel := config.OpsChannel
 	if opsChannel == config.Channel {
-		opsChannel = ""
-	}
-	switch {
-	case ops != "":
-		if ops == config.Channel {
-			return fmt.Errorf("%s is the app's main channel; the ops channel is a second one", ops)
-		}
-		opsChannel = ops
-	case makeOps && opsChannel == "":
-		id, err := appSlackMakeChannel(token, name+"-ops", true, appSlackIDs(config.Owners))
-		if id == "" {
-			return err
-		}
-		if err != nil {
-			fmt.Fprintf(stdout, "%v\n", err)
-		}
-		opsChannel = id
-		fmt.Fprintf(stdout, "Made the private channel #%s-ops, with the owners in it.\n", name)
-	case opsChannel == "":
-		return fmt.Errorf("an app on the server's Slack app has two channels, and %s has one: invite @%s to a second one and give its ID with --ops, or make #%s-ops with --make-ops", name, appServerBotHandle, name)
+		return fmt.Errorf("the app's channel, %s, is the server's ops channel; give the app a channel of its own first", config.Channel)
 	}
 	var missing []string
 	for _, channel := range []string{config.Channel, opsChannel} {
@@ -181,6 +151,9 @@ func appSlackShare(name, ops string, makeOps bool, stdout io.Writer) error {
 	config.OpsChannel, config.Slack = opsChannel, appSlackServer
 	if err := saveTeam(config); err != nil {
 		return err
+	}
+	if err := appSlackInvite(token, opsChannel, appSlackIDs(config.Owners)); err != nil {
+		fmt.Fprintf(stdout, "Slack didn't invite the owners to the ops channel: %v\n", err)
 	}
 	// The app's own tokens go: the server's bot speaks for it now.
 	if err := updateTeamSecretsFile(name, func(secrets *appSecrets) error {

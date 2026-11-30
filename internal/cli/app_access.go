@@ -404,13 +404,11 @@ func (b *appBroker) devPeopleRoutes(mux *http.ServeMux, builder func(http.Respon
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		// A level is a grant of power: the channel hears who gave it.
-		if now := appLevel(config, request.User); b.channel != nil && was != now {
-			text := fmt.Sprintf(":busts_in_silhouette: %s made %s %s.", appMention(person.User), appMention(request.User), appLevelWords(now))
-			if now == appLevelNone {
-				text = fmt.Sprintf(":busts_in_silhouette: %s took away %s's level: no reports, and the lead doesn't take their requests.", appMention(person.User), appMention(request.User))
-			}
-			b.channel.post(config.opsChannel(), text)
+		// Making an owner is a grant of all the app's power: the ops
+		// channel hears who gave it. Other levels are routine
+		// (hi_slack_one_ops_channel.md).
+		if now := appLevel(config, request.User); b.channel != nil && was != now && now == appLevelOwner {
+			b.channel.post(config.opsChannel(), fmt.Sprintf(":busts_in_silhouette: %s made %s %s.", appMention(person.User), appMention(request.User), appLevelWords(now)))
 		}
 		reply(w, http.StatusOK, map[string]string{"message": text})
 	})

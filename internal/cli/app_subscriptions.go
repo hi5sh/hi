@@ -795,6 +795,10 @@ func (b *appBroker) tellSubscriptions(config appConfig, now time.Time) {
 	}
 	changed := false
 	secrets, _ := loadTeamSecrets(b.team)
+	// In the server's ops channel the admin page says it once for every
+	// app on the sign-in, and again when it works (admin_signin_health.go):
+	// the app keeps count, and stays quiet (hi_slack_one_ops_channel.md).
+	quiet := appOnOpsFeed(config)
 	again := func(roles []string, signedIn time.Time, seen *time.Time, what string) {
 		if signedIn.IsZero() || !signedIn.After(*seen) {
 			return
@@ -807,7 +811,7 @@ func (b *appBroker) tellSubscriptions(config appConfig, now time.Time) {
 					delete(state.Warned, role)
 				}
 			}
-			if len(back) > 0 {
+			if len(back) > 0 && !quiet {
 				b.channel.post(config.opsChannel(), fmt.Sprintf(":white_check_mark: %s is signed in again; %s %s back on it.",
 					what, strings.Join(back, " and "), map[bool]string{true: "are", false: "is"}[len(back) > 1]))
 			}
@@ -855,6 +859,10 @@ func (b *appBroker) tellSubscriptions(config appConfig, now time.Time) {
 			continue
 		}
 		if _, ok := config.Members[role]; !ok {
+			continue
+		}
+		if quiet {
+			state.Warned[role], changed = now.UTC(), true
 			continue
 		}
 		if _, err := b.channel.post(config.opsChannel(), appFallbackMessage(config, secrets, role, refusals[role])); err == nil {

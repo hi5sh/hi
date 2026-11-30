@@ -2031,32 +2031,34 @@ function orgSlack(s) {
       el("li", {}, "Click Reinstall to Workspace when Slack asks. The tokens stay the same.")),
     el("div", { class: "data-actions" }, el("button", { type: "button", class: "small", onclick: () => copyText(sl.manifest) }, "Copy the manifest")),
     el("details", { class: "small" }, el("summary", { class: "muted" }, "The manifest"), el("pre", { class: "job-output manifest" }, sl.manifest || ""))));
-  if (sl.set) slack.append(el("p", { class: "small" }, "hi sends approvals to the channel ", el("code", {}, sl.channel || "?"), ". Each person's Home tab in Slack shows their apps, with links."),
-    owns && !slackSetup ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => { slackSetup = {}; renderOrgSection(); } }, "Change tokens or channel…")) : null);
+  if (sl.set) slack.append(el("p", { class: "small" }, "Each person's Home tab in Slack shows their apps, with links."),
+    owns && !slackSetup ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => { slackSetup = {}; renderOrgSection(); } }, "Change tokens…")) : null);
   else slack.append(el("p", { class: "warn small" }, "Slack is not set up. Approvals are only here and on the machine." + (owns ? " Set it up below." : " The server owner can set it up here, or on the machine with "), owns ? null : el("code", {}, "hi server slack setup")));
   const approvers = Object.entries(s.approvers || {}).sort((a, b) => a[1].localeCompare(b[1]));
   if (approvers.length) slack.append(el("p", { class: "muted small" }, "Approvers: " + approvers.map(([id, name]) => name).join(", ") + ". The owner and admins approve. To add a person who only approves, run ", el("code", {}, "hi server approvers add"), "."));
-  const parts = [el("p", { class: "purpose" }, "The Slack app of the server. hi sends approvals, warnings and reports to it."), slack];
+  const parts = [el("p", { class: "purpose" }, "The Slack app of the server. hi sends approvals, incidents and warnings to one ops channel."), slack];
   if (sl.set && !slackSetup) parts.push(...opsFeedSection(sl, owns));
   if (owns && (!sl.set || slackSetup)) parts.push(slackSetupForm(sl));
   return parts;
 }
 
-// The ops feed: one channel for the operations of every app on @hi
-// (hi_slack_ops_feed.md). The channels to pick from are read on a click,
-// and kept while the page draws again.
+// The ops channel: one channel for the admins, the server's approvals and
+// warnings, and the operations of every app on @hi
+// (hi_slack_one_ops_channel.md). The channels to pick from are read on a
+// click, and kept while the page draws again.
 let opsFeedPick = null;
 
 function opsFeedSection(sl, owns) {
   const channels = (opsFeedPick && opsFeedPick.channels) || [];
   const nameOf = (id) => { const ch = channels.find((c) => c.id === id); return ch ? (ch.private ? "🔒 " : "#") + ch.name : id; };
   const box = el("div", { class: "machine-block" });
-  box.append(el("p", { class: "small" }, sl.ops_channel ? ["The ops feed is ", el("code", {}, nameOf(sl.ops_channel)), ". New apps send their operations there."] : "No ops feed. Each app has an ops channel of its own."),
+  box.append(el("p", { class: "small" }, "The ops channel is ", el("code", {}, nameOf(sl.channel || "?")), "."),
     el("ul", { class: "bullets small muted" },
-      el("li", {}, "One channel for the incidents, warnings, downtime, keys and access of all apps."),
-      el("li", {}, "Each warning is one short line with the app's name. The details are in its thread."),
+      el("li", {}, "One channel for the admins and the people who run the apps."),
+      el("li", {}, "hi sends approvals, incidents, breakage, stuck work and security warnings here. Routine changes are not sent."),
+      el("li", {}, "Each app warning is one short line with the app's name. The details are in its thread."),
       el("li", {}, "To talk to an app's lead, answer in the thread. Or start a message with @hi and the app's name."),
-      el("li", {}, "In the new app wizard, the ops feed is picked. You can pick another channel.")));
+      el("li", {}, "Every app on @hi uses this channel. Change it here only.")));
   if (owns) {
     const error = el("p", { class: "error small" }, (opsFeedPick && opsFeedPick.error) || "");
     if (!opsFeedPick || !opsFeedPick.channels) {
@@ -2067,43 +2069,23 @@ function opsFeedSection(sl, owns) {
           opsFeedPick = { channels: a.channels || [], error: a.channels ? "" : (a.channels_problem || "Slack did not list the channels.") };
         } catch (e) { if (!(e instanceof SignIn)) opsFeedPick = { channels: null, error: e.message }; }
         renderOrgSection();
-      } }, sl.ops_channel ? "Change the ops feed…" : "Pick an ops feed…");
+      } }, "Change the ops channel…");
       box.append(el("div", { class: "data-actions" }, read), error);
     } else {
-      const pick = el("select", { "aria-label": "Ops feed" }, el("option", { value: "" }, "Choose a channel"),
-        ...channels.map((ch) => el("option", { value: ch.id, selected: ch.id === sl.ops_channel }, (ch.private ? "🔒 " : "#") + ch.name)));
+      const pick = el("select", { "aria-label": "Ops channel" }, el("option", { value: "" }, "Choose a channel"),
+        ...channels.map((ch) => el("option", { value: ch.id, selected: ch.id === sl.channel }, (ch.private ? "🔒 " : "#") + ch.name)));
       const save = el("button", { type: "button", class: "primary small", onclick: async () => {
         if (!pick.value) { error.textContent = "Choose the channel. Type /invite @hi in it first."; return; }
         const a = await orgDo({ what: "slack", action: "ops", channel: pick.value });
-        if (a) { toast(a.text || "The ops feed is set."); opsFeedPick = null; renderOrgSection(); }
+        if (a) { toast(a.text || "The ops channel is set."); opsFeedPick = null; renderOrgSection(); }
       } }, "Save");
-      const off = sl.ops_channel ? el("button", { type: "button", class: "small", onclick: async () => {
-        if (!(await ask({ title: "Turn the ops feed off?", text: "New apps then get an ops channel of their own. Apps that use the feed must move first.", ok: "Turn off" }))) return;
-        const a = await orgDo({ what: "slack", action: "ops", channel: "off" });
-        if (a) { toast(a.text || "The ops feed is off."); opsFeedPick = null; renderOrgSection(); }
-      } }, "Turn off") : null;
-      box.append(field("Ops feed", pick, "Use a private channel for the owners and developers. Type /invite @hi in it first. Apps on the old feed move with it."),
-        el("div", { class: "data-actions" }, save, off, el("button", { type: "button", class: "small", onclick: () => { opsFeedPick = null; renderOrgSection(); } }, "Cancel")), error);
+      box.append(field("Ops channel", pick, "Use a private channel for the admins and operations people. Type /invite @hi in it first. All apps move with it."),
+        el("div", { class: "data-actions" }, save, el("button", { type: "button", class: "small", onclick: () => { opsFeedPick = null; renderOrgSection(); } }, "Cancel")), error);
     }
   }
   const apps = sl.apps || [];
-  if (apps.length) {
-    const list = el("ul", { class: "list" });
-    for (const a of apps) {
-      const onFeed = !!sl.ops_channel && a.ops_channel === sl.ops_channel;
-      list.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, a.name), el("span", { class: "muted small block" }, onFeed ? "Ops: the ops feed" : "Ops: its own channel, " + nameOf(a.ops_channel || "none"))),
-        el("span", { class: "actions" }, sl.ops_channel && !onFeed ? el("button", { class: "small", onclick: async () => {
-          if (!(await ask({ title: "Send the operations of " + a.name + " to the ops feed?", text: "The app stops posting in its own ops channel. Its lead restarts. The app stays up.", ok: "Use the feed" }))) return;
-          try {
-            const answer = await api("/api/app/settings", { app: a.name, what: "ops", channel: "feed" });
-            if (answer.job) { toast("Moving " + a.name + ". See the output in Jobs.", true); followJob(answer.job); } else toast(firstLine(answer.text) || "Done.", true);
-            await refreshOrgSettings();
-          } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
-        } }, "Use the feed") : null)));
-    }
-    box.append(el("p", { class: "small" }, el("strong", {}, "Apps on @hi")), list);
-  }
-  return [el("h2", {}, "Ops feed"), box];
+  if (apps.length) box.append(el("p", { class: "small" }, el("strong", {}, "Apps on @hi: "), apps.map((a) => a.name).join(", ")));
+  return [el("h2", {}, "Ops channel"), box];
 }
 
 function slackSetupForm(sl) {
@@ -2123,12 +2105,12 @@ function slackSetupForm(sl) {
     renderOrgSection();
   } }, st.checked ? (st.channels ? "Read the channels again" : "Check again") : "Check the tokens");
   box.append(el("h2", {}, sl.set ? "Change the Slack app" : "Set up the Slack app"),
-    el("p", {}, "The server has its own Slack app. hi writes the manifest for it. hi sends approvals, warnings and reports to one private channel. Approvers act from that channel."),
+    el("p", {}, "The server has its own Slack app. hi writes the manifest for it. hi sends approvals, incidents and warnings to one private ops channel. Approvers act from that channel."),
     el("ol", { class: "how" },
       el("li", {}, "Click ", el("a", { class: "button-like rainbow", href: sl.manifest_url, target: "_blank", rel: "noopener noreferrer" }, "Create the Slack app ↗"), ". Slack opens with the manifest filled in. Pick the workspace, then click ", el("strong", {}, "Create"), "."),
       el("li", {}, "On the page that Slack opens, go to ", el("strong", {}, "Basic Information → App-Level Tokens"), ". Generate an app token with the connections:write scope (xapp-…)."),
       el("li", {}, "Click ", el("strong", {}, "Install to Workspace"), ", and allow it. Copy the bot token from ", el("strong", {}, "OAuth & Permissions"), " (xoxb-…)."),
-      el("li", {}, "Make a private channel for approvals. Invite the app with ", el("code", {}, "/invite @" + (st.user || "hi")), " in the channel. Then check the tokens and pick the channel.")),
+      el("li", {}, "Make a private ops channel for the admins. Invite the app with ", el("code", {}, "/invite @" + (st.user || "hi")), " in the channel. Then check the tokens and pick the channel.")),
     el("details", { class: "small" }, el("summary", { class: "muted" }, "Manifest to paste by hand (api.slack.com/apps → Create New App → From a manifest → JSON)"),
       el("div", { class: "data-actions" }, el("button", { type: "button", class: "small", onclick: () => copyText(sl.manifest) }, "Copy the manifest")),
       el("pre", { class: "job-output manifest" }, sl.manifest || "")),
@@ -2137,17 +2119,17 @@ function slackSetupForm(sl) {
     // Without channels:read and groups:read the app can't list them: its ID, then.
     let pick;
     if (st.channels) {
-      pick = el("select", { "aria-label": "Approvals channel" }, el("option", { value: "" }, "Choose a channel"),
+      pick = el("select", { "aria-label": "Ops channel" }, el("option", { value: "" }, "Choose a channel"),
         ...st.channels.map((ch) => el("option", { value: ch.id, selected: ch.id === st.channel }, (ch.private ? "🔒 " : "#") + ch.name)));
       if (st.channel && !st.channels.some((ch) => ch.id === st.channel)) pick.append(el("option", { value: st.channel, selected: true }, st.channel));
       pick.addEventListener("change", () => { st.channel = pick.value; });
     } else {
-      pick = input({ placeholder: "C0123456789", "aria-label": "Approvals channel ID", maxlength: "20" });
+      pick = input({ placeholder: "C0123456789", "aria-label": "Ops channel ID", maxlength: "20" });
       pick.value = st.channel || "";
       pick.addEventListener("input", () => { st.channel = pick.value.trim(); });
     }
     const connect = el("button", { type: "button", class: "primary", onclick: async () => {
-      if (!st.channel) { error.textContent = st.channels ? "Choose the channel for approvals." : "Type the channel ID, for example C0123456789."; return; }
+      if (!st.channel) { error.textContent = st.channels ? "Choose the ops channel." : "Type the channel ID, for example C0123456789."; return; }
       connect.disabled = true; error.textContent = "";
       try {
         const a = (await api("/api/org", Object.assign({ what: "slack", action: "set", channel: st.channel }, tokens()))).answer || {};
@@ -2159,7 +2141,7 @@ function slackSetupForm(sl) {
     box.append(el("p", { class: "muted small" }, "Both tokens work, in the workspace " + (st.team || "?") + " as @" + (st.user || "?") + ". " +
       (!st.channels ? "" : st.channels.length ? "The app is in " + st.channels.length + " channels." : "The app is in no channel yet. Invite it, then read the channels again.")),
       st.problem ? el("p", { class: "warn small" }, st.problem) : null,
-      field(st.channels ? "Approvals channel" : "Approvals channel ID", pick, (st.channels ? "" : "Find the ID at the bottom of the channel details in Slack. ") + "Connect posts a message in the channel. After that, the server sends its approvals there."),
+      field(st.channels ? "Ops channel" : "Ops channel ID", pick, (st.channels ? "" : "Find the ID at the bottom of the channel details in Slack. ") + "Connect posts a message in the channel. After that, the server sends approvals, incidents and warnings there."),
       el("div", { class: "data-actions" }, connect, sl.set ? el("button", { type: "button", onclick: () => { slackSetup = null; renderOrgSection(); } }, "Cancel") : null));
   }
   box.append(error);
@@ -2679,8 +2661,8 @@ function renderDraft() {
       const ops = el("select", { id: "s-ops", "aria-label": "Ops channel" });
       const fill = () => {
         const list = slackLists.channels || [];
-        // The server's ops feed is every app's ops channel (hi_slack_ops_feed.md).
-        const label = (ch) => (ch.private ? "🔒 " : "#") + ch.name + (d.ops_feed && ch.id === d.ops_feed ? " (the ops feed of all apps)" : "");
+        // The server's ops channel is every app's (hi_slack_one_ops_channel.md).
+        const label = (ch) => (ch.private ? "🔒 " : "#") + ch.name + (d.ops_feed && ch.id === d.ops_feed ? " (the ops channel of all apps)" : "");
         const options = (value, none, skip) => [none ? el("option", { value: "" }, none) : el("option", { value: "" }, "Choose a channel"), ...list.filter((ch) => ch.id !== skip).map((ch) => el("option", { value: ch.id, selected: ch.id === value }, label(ch)))];
         main.replaceChildren(...options(c.channel, "", d.ops_feed));
         ops.replaceChildren(...options(c.ops_channel, onServerSlack(d) ? "" : "None. All messages go to the main channel."));
@@ -2691,29 +2673,18 @@ function renderDraft() {
       const refresh = el("button", { type: "button", class: "small", onclick: async () => { await loadSlack("channels"); fill(); note.textContent = slackLists.error || "The app is in " + (slackLists.channels || []).length + " channels."; } }, "Read again");
       const note = el("p", { class: "muted small" }, slackLists.error || (slackLists.channels ? "The app is in " + slackLists.channels.length + " channels." : "…"));
       if (onServerSlack(d)) {
-        // The server's bot: hi makes two channels by the names given, or
-        // @hi is invited to channels people have.
-        const names = newChannelNames[d.name] || (newChannelNames[d.name] = { main: d.name, ops: "", feed: !!d.ops_feed });
-        if (!d.ops_feed) names.feed = false;
+        // The server's bot: hi makes the app's channel, or @hi is invited
+        // to one people have. Operations go to the server's ops channel
+        // (hi_slack_one_ops_channel.md).
+        const names = newChannelNames[d.name] || (newChannelNames[d.name] = { main: d.name });
         const mainName = input({ value: names.main, placeholder: d.name, maxlength: "80", "aria-label": "Name of the app channel" });
-        const opsName = input({ value: names.ops, placeholder: (names.main.trim().replace(/^#/, "").toLowerCase().split(/\s+/).filter(Boolean).join("-") || d.name) + "-ops", maxlength: "80", "aria-label": "Name of the ops channel" });
-        // As Slack keeps a name: lowercase, dashes for spaces, no #.
-        const slackName = (text) => text.trim().replace(/^#/, "").toLowerCase().split(/\s+/).filter(Boolean).join("-");
-        mainName.addEventListener("input", () => { names.main = mainName.value; opsName.placeholder = (slackName(mainName.value) || d.name) + "-ops"; });
-        opsName.addEventListener("input", () => { names.ops = opsName.value; });
-        // With the ops feed, hi makes the app channel only.
-        const feedBox = el("input", { type: "checkbox" });
-        feedBox.checked = names.feed;
-        const opsField = field("Ops channel", opsName, "Empty: the app channel's name with -ops.");
-        const showOps = () => { opsField.hidden = feedBox.checked; };
-        feedBox.addEventListener("change", () => { names.feed = feedBox.checked; showOps(); make.textContent = names.feed ? "Make the channel" : "Make the channels"; });
-        showOps();
+        mainName.addEventListener("input", () => { names.main = mainName.value; });
         const privateBox = el("input", { type: "checkbox" });
         const made = el("p", { class: names.error ? "small error" : "small" }, names.error || "");
         const make = el("button", { type: "button", class: "small", onclick: async () => {
-          make.disabled = true; made.className = "small muted"; made.textContent = "hi is making the channels…";
+          make.disabled = true; made.className = "small muted"; made.textContent = "hi is making the channel…";
           try {
-            draft = await api("/api/new", { action: "channels", name: d.name, private: privateBox.checked, channel_name: mainName.value.trim(), ops_name: feedBox.checked ? "" : opsName.value.trim(), feed: feedBox.checked });
+            draft = await api("/api/new", { action: "channels", name: d.name, private: privateBox.checked, channel_name: mainName.value.trim(), ops_name: "", feed: true });
             names.error = "";
           } catch (e) {
             if (e instanceof SignIn) return;
@@ -2722,24 +2693,20 @@ function renderDraft() {
           }
           await loadSlack("channels");
           renderDraft();
-        } }, names.feed ? "Make the channel" : "Make the channels");
+        } }, "Make the channel");
         const feedName = (slackLists.channels || []).find((ch) => ch.id === d.ops_feed);
-        body.append(el("p", {}, d.ops_feed ? "The app has a channel for the people who use it. Its operations go to the ops feed of all apps, or to an ops channel of its own." : "The app has two channels: one for the people who use it, and an ops channel. hi makes them, or you use channels you have."),
-          el("h2", {}, "Make new channels"),
+        ops.hidden = true;
+        body.append(el("p", {}, "The app has a channel for the people who use it. Its incidents and warnings go to the server's ops channel" + (feedName ? ", #" + feedName.name : "") + "."),
+          el("h2", {}, "Make a new channel"),
           field("App channel", mainName),
-          d.ops_feed ? el("label", { class: "check small" }, feedBox, " Use the ops feed of all apps" + (feedName ? ", #" + feedName.name : "") + ", for operations") : null,
-          opsField,
-          el("label", { class: "check small" }, privateBox, " Make the app channel private too"),
+          el("label", { class: "check small" }, privateBox, " Make the app channel private"),
           el("ul", { class: "bullets small muted" },
-            d.ops_feed ? el("li", {}, "In the ops feed, each warning is one short line. The details are in its thread.") : null,
-            el("li", {}, "The ops channel is always private."),
-            el("li", {}, "hi invites you and the owners to " + (d.ops_feed ? "the channels." : "both."))),
+            el("li", {}, "hi invites you and the owners to the app channel and the ops channel.")),
           el("div", { class: "data-actions" }, make), made,
-          el("h2", {}, "Or use channels you have"),
-          el("p", { class: "small" }, "In each channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channels."),
+          el("h2", {}, "Or use a channel you have"),
+          el("p", { class: "small" }, "In the channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channel."),
           el("div", { class: "data-actions" }, refresh), note,
-          field("App channel", main),
-          field("Ops channel, for operations and security", ops, (d.ops_feed ? "The ops feed of all apps is picked. You can pick another channel. " : "") + "hi sends incidents, warnings, downtime, advisories, key changes and access changes here. Use a private channel for owners and developers."));
+          field("App channel", main));
       } else {
         body.append(el("p", {}, "First, invite the Slack app to the app channel. In the channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channel."),
           el("div", { class: "data-actions" }, refresh), note,
@@ -3527,18 +3494,12 @@ function useServerSlack(s) {
       el("li", {}, "Not yet: " + s.server_slack + ".")));
     return parts;
   }
-  const twoChannels = s.ops_channel && s.ops_channel !== s.channel;
-  const ops = el("input", { value: twoChannels ? s.ops_channel : "", placeholder: "C… of the ops channel", "aria-label": "Ops channel ID", class: "small-input wide-input" });
-  const make = el("input", { type: "checkbox" });
-  make.checked = !twoChannels;
   parts.push(el("ul", { class: "bullets small muted" },
-      el("li", {}, "People write to @hi in the app's channels. Nobody DMs the lead."),
-      el("li", {}, "The app keeps two channels. Type /invite @hi in each first."),
+      el("li", {}, "People write to @hi in the app's channel. Nobody DMs the lead."),
+      el("li", {}, "The app's incidents and warnings go to the server's ops channel. Type /invite @hi in the app's channel first."),
       el("li", {}, "The app's own Slack app is not used after that. You can delete it at api.slack.com.")),
-    twoChannels ? null : el("label", { class: "check small" }, make, " Make a private #" + s.name + "-ops, with the owners"),
-    twoChannels ? null : field("Or an ops channel you made", ops),
     el("div", { class: "data-actions" }, el("button", { class: "small", onclick: async () => {
-      const channel = twoChannels ? "" : (ops.value.trim() || (make.checked ? "make" : ""));
+      const channel = "";
       if (!(await ask({ title: "Use the server's Slack app for " + s.name + "?", text: "The lead restarts on @hi. Nobody can DM the lead after that.", ok: "Use @hi" }))) return;
       change("slack-shared", { channel }, "The app uses @hi now. The lead restarts.");
     } }, "Use the server's Slack app")));
@@ -3548,17 +3509,12 @@ function useServerSlack(s) {
 // An app on the server's Slack app: its two channels, and nothing else to
 // keep.
 function sectionServerSlack(s) {
-  const onFeed = !!s.ops_feed && s.ops_channel === s.ops_feed;
-  const ops = el("input", { value: onFeed ? "" : s.ops_channel || "", placeholder: "C…", "aria-label": "Ops channel ID", class: "small-input wide-input" });
   return [
-    el("dl", { class: "facts" }, el("dt", {}, "Bot"), el("dd", {}, "@" + s.handle + ", the server's Slack app · " + s.slash), el("dt", {}, "Channel"), el("dd", {}, s.channel), el("dt", {}, "Ops channel"), el("dd", {}, onFeed ? s.ops_channel + ", the ops feed of all apps" : s.ops_channel || "?")),
+    el("dl", { class: "facts" }, el("dt", {}, "Bot"), el("dd", {}, "@" + s.handle + ", the server's Slack app · " + s.slash), el("dt", {}, "Channel"), el("dd", {}, s.channel), el("dt", {}, "Ops channel"), el("dd", {}, (s.ops_channel || "?") + ", the server's ops channel")),
     el("ul", { class: "bullets small muted" },
-      el("li", {}, "People write to @hi in the app's channels. Nobody DMs the lead."),
-      onFeed ? el("li", {}, "In the ops feed, each warning is one short line with the app's name. The details are in its thread. Answer in the thread to talk to the lead.") : null,
-      el("li", {}, "The server's owner keeps the Slack app and the ops feed: Server → Slack.")),
-    el("h2", {}, "Ops channel"), el("p", { class: "muted small" }, (onFeed ? "To use a channel of the app's own instead, give its ID." : "Another channel for incidents, warnings, security, keys and access.") + " First type /invite @hi in that channel."),
-    el("div", { class: "data-actions" }, ops, el("button", { class: "small", onclick: () => { if (ops.value.trim()) change("ops", { channel: ops.value.trim() }); } }, "Save"),
-      s.ops_feed && !onFeed ? el("button", { class: "small", onclick: () => change("ops", { channel: "feed" }, "The app uses the ops feed now. The lead restarts.") }, "Use the ops feed") : null),
+      el("li", {}, "People write to @hi in the app's channel. Nobody DMs the lead."),
+      el("li", {}, "The app's incidents and warnings go to the server's ops channel, one short line each. The details are in its thread. Answer in the thread to talk to the lead."),
+      el("li", {}, "The server's owner keeps the Slack app and the ops channel: Server → Slack.")),
     el("h2", {}, "Name"), el("div", { class: "data-actions" }, el("button", { onclick: () => renameApp(s.name) }, "Rename…"))];
 }
 

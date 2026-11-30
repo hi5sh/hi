@@ -487,6 +487,39 @@ func TestTeamTellsTheChannelOncePerRole(t *testing.T) {
 	}
 }
 
+// In the server's ops channel the server's sign-in news says it once for
+// all apps: an app there keeps count, and posts nothing of its own.
+func TestTeamOnTheOpsChannelLeavesSigninNewsToTheServer(t *testing.T) {
+	setupTeamTest(t)
+	b := newTeamTestBroker(t)
+	channel := &fakeTeamChannel{}
+	b.channel = channel
+	previousFeed := appServerOpsFeed
+	t.Cleanup(func() { appServerOpsFeed = previousFeed })
+	appServerOpsFeed = func() string { return "C07OPS0001" }
+	config := testTeamConfig()
+	config.Slack, config.OpsChannel = appSlackServer, "C07OPS0001"
+	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
+	saveTeam(config)
+	now := time.Now().UTC()
+	grant := appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: now.Add(-time.Hour)}
+	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	logPath := appNetworkLogPath("payments")
+	os.MkdirAll(filepath.Dir(logPath), 0o700)
+	b.tellSubscriptions(config, now)
+	os.WriteFile(logPath, []byte(now.Format(time.RFC3339)+" chatgpt-refused 401:signin\n"), 0o600)
+	b.tellSubscriptions(config, now)
+	grant.SignedIn = now
+	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	b.tellSubscriptions(config, now)
+	if len(channel.calls) != 0 {
+		t.Fatal(channel.calls)
+	}
+	if state := loadTeamSubscriptions("payments"); !state.SignedIn.Equal(now) {
+		t.Fatalf("not kept count: %+v", state)
+	}
+}
+
 func TestTeamFallbackMessageWithoutAKey(t *testing.T) {
 	dir := setupTeamTest(t)
 	newTeamTestBroker(t)

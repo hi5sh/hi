@@ -38,7 +38,7 @@ func appChannelLogDir(team string, config appConfig, channel string) string {
 
 // appOpsCommand is hi app ops <name> [<channel ID>|off].
 func appOpsCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app ops <name> [<channel ID>|feed|off]"}
+	usage := usageError{"usage: hi app ops <name> [<channel ID>|off]"}
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -53,28 +53,29 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 			return nil
 		}
 		if appOnOpsFeed(config) {
-			fmt.Fprintf(stdout, "App %s: releases, ideas, and the app in %s; incidents, warnings, security, keys, and access in the server's ops feed, %s: a short line each, the rest in its thread.\n", name, config.Channel, config.OpsChannel)
+			fmt.Fprintf(stdout, "App %s: releases, ideas, and the app in %s; incidents, breakage, and security in the server's ops channel, %s: a short line each, the rest in its thread.\n", name, config.Channel, config.OpsChannel)
 			return nil
 		}
 		fmt.Fprintf(stdout, "App %s: releases, ideas, and the app in %s; incidents, warnings, security, keys, and access in %s.\n", name, config.Channel, config.OpsChannel)
-		if feed := appServerOpsFeed(); feed != "" && appUsesServerSlack(config) {
-			fmt.Fprintf(stdout, "To use the server's ops feed instead: hi app ops %s feed\n", name)
-		}
 		return nil
 	}
 	id := args[1]
-	if id == "feed" || (id != "off" && id == appServerOpsFeed()) {
-		// The server's ops feed (app_ops_feed.go).
-		if !appUsesServerSlack(config) {
-			return errors.New("the server's ops feed is for apps on the server's Slack app, @" + appServerBotHandle + ": hi app slack shared " + name + " first")
+	if appUsesServerSlack(config) {
+		// One ops channel for the server and all its apps
+		// (hi_slack_one_ops_channel.md).
+		feed := appServerOpsFeed()
+		if feed == "" || (id != "feed" && id != feed) {
+			return fmt.Errorf("app %s is on the server's Slack app, @%s, and posts its operations in the server's ops channel; to move that channel for all apps: hi server slack ops <channel ID>", name, appServerBotHandle)
 		}
-		if id = appServerOpsFeed(); id == "" {
-			return errors.New("the server has no ops feed: Server → Slack on the admin page, or hi server slack ops <channel ID>")
+		if config.OpsChannel == feed {
+			fmt.Fprintf(stdout, "App %s posts its operations in the server's ops channel, %s.\n", name, feed)
+			return nil
 		}
+		id = feed
+	} else if id == "feed" {
+		return errors.New("the server's ops channel is for apps on the server's Slack app, @" + appServerBotHandle + ": hi app slack shared " + name + " first")
 	}
 	switch {
-	case id == "off" && appUsesServerSlack(config):
-		return errors.New("an app on the server's Slack app keeps two channels; give another ops channel's ID instead")
 	case id == "off":
 		if config.OpsChannel == "" {
 			fmt.Fprintf(stdout, "App %s has no ops channel.\n", name)
@@ -96,7 +97,7 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 		}
 		config.OpsChannel = id
 		if appOnOpsFeed(config) {
-			fmt.Fprintf(stdout, "App %s posts incidents, warnings, security, keys, and access in the server's ops feed, #%s, now: a short line each, the rest in its thread. Releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)
+			fmt.Fprintf(stdout, "App %s posts incidents, breakage, and security in the server's ops channel, #%s, now: a short line each, the rest in its thread. Releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)
 			if err := appSlackInvite(secrets.SlackBotToken, id, appSlackIDs(config.Owners)); err != nil {
 				fmt.Fprintf(stdout, "Slack didn't invite the owners to #%s: %v\n", channel, err)
 			}

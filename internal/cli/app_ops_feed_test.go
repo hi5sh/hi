@@ -172,9 +172,9 @@ func appFeedTestTS(n int) string {
 	return fmt.Sprintf("%d.%06d", time.Now().Truncate(24*time.Hour).Unix(), n)
 }
 
-// The ops feed is set on the server: apps on the old feed move with it,
-// the router takes it at once, and it can't go off while apps use it.
-func TestSetOpsFeed(t *testing.T) {
+// The ops channel is set on the server: every app on its Slack app moves
+// with it, the router takes it at once, and it can't go off.
+func TestSetOpsChannel(t *testing.T) {
 	ts := newTestServer(t)
 	withSlack(t, ts)
 	previousSlack, previousInvite := appSlack, appSlackInvite
@@ -193,31 +193,47 @@ func TestSetOpsFeed(t *testing.T) {
 	router := newSlackRouter(ts.server.slack)
 	ts.server.slack.router = router
 	t.Cleanup(router.close)
-	if _, err := ts.server.setOpsFeed("C0MECH"); err == nil || !strings.Contains(err.Error(), "app channel of mech") {
+	if _, err := ts.server.setOpsChannel("C0MECH"); err == nil || !strings.Contains(err.Error(), "app channel of mech") {
 		t.Fatal(err)
 	}
-	// patman's ops channel becomes the feed: it is on it at once.
-	if _, err := ts.server.setOpsFeed("C0FEED"); err != nil {
-		t.Fatal(err)
+	if _, err := ts.server.setOpsChannel("off"); err == nil {
+		t.Fatal("the ops channel went off")
 	}
-	env, _ := os.ReadFile(filepath.Join(appKeysDir("patman"), boxSlackEnv))
-	if router.feed != "C0FEED" || strings.Join(router.feedApps, ",") != "patman" || !strings.Contains(string(env), boxSlackFeedKey+"=C0FEED") {
+	// Every app on @hi moves to it, mech from its own ops channel too.
+	text, err := ts.server.setOpsChannel("C0FEED")
+	if err != nil || !strings.Contains(text, "mech moved") {
+		t.Fatal(text, err)
+	}
+	env, _ := os.ReadFile(filepath.Join(appKeysDir("mech"), boxSlackEnv))
+	if router.feed != "C0FEED" || strings.Join(router.feedApps, ",") != "mech,patman" || !strings.Contains(string(env), boxSlackFeedKey+"=C0FEED") {
 		t.Fatalf("router %q %v, env %s", router.feed, router.feedApps, env)
 	}
-	// Another feed: patman moves with it; mech keeps its own.
-	text, err := ts.server.setOpsFeed("C0NEWFEED")
-	if err != nil || !strings.Contains(text, "patman moved") {
+	if config, _ := loadSlackConfig(ts.dir); config.Channel != "C0FEED" || config.OpsChannel != "" || ts.server.slack.channel() != "C0FEED" {
+		t.Fatal(config, ts.server.slack.channel())
+	}
+	text, err = ts.server.setOpsChannel("C0NEWOPS")
+	if err != nil || !strings.Contains(text, "mech, patman moved") {
 		t.Fatal(text, err)
 	}
 	patman, _ := loadTeam("patman")
 	mech, _ := loadTeam("mech")
-	if patman.OpsChannel != "C0NEWFEED" || mech.OpsChannel != "C0MECHOPS" || router.feed != "C0NEWFEED" {
+	if patman.OpsChannel != "C0NEWOPS" || mech.OpsChannel != "C0NEWOPS" || router.feed != "C0NEWOPS" {
 		t.Fatal(patman.OpsChannel, mech.OpsChannel, router.feed)
 	}
-	if _, err := ts.server.setOpsFeed("off"); err == nil || !strings.Contains(err.Error(), "patman use the ops feed") {
+}
+
+// A server with the two channels of before, approvals and the ops feed,
+// keeps the feed alone.
+func TestSlackConfigOneChannel(t *testing.T) {
+	ts := newTestServer(t)
+	if err := saveSlackConfig(ts.dir, slackConfig{BotToken: "xoxb", AppToken: "xapp", Channel: "C0ADMIN", OpsChannel: "C0OPS"}); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadSlackConfig(ts.dir); config.OpsChannel != "C0NEWFEED" {
-		t.Fatal(config.OpsChannel)
+	config, err := loadSlackConfig(ts.dir)
+	if err != nil || config.Channel != "C0OPS" || config.OpsChannel != "" {
+		t.Fatal(config, err)
+	}
+	if appServerOpsFeed := config.Channel; appServerOpsFeed != "C0OPS" {
+		t.Fatal(appServerOpsFeed)
 	}
 }

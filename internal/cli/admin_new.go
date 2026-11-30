@@ -362,11 +362,9 @@ func adminStartDraft(name, folder, by string, from json.RawMessage) (adminDraft,
 	if _, err := appServerSlackReady(); err == nil {
 		draft.Answers.Slack = appSlackServer
 		draft.Done["slack"] = true
-		// Its operations go to the server's ops feed, unless the Channel
-		// step picks another (app_ops_feed.go).
-		if draft.Answers.OpsChannel == "" {
-			draft.Answers.OpsChannel = appServerOpsFeed()
-		}
+		// Its operations go to the server's ops channel, the one for all
+		// apps (hi_slack_one_ops_channel.md).
+		draft.Answers.OpsChannel = appServerOpsFeed()
 	} else if draft.Answers.Slack == appSlackServer {
 		draft.Answers.Slack = ""
 	}
@@ -546,11 +544,14 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 			if _, err := appCheckChannel(handle, token, channel); err != nil {
 				return err
 			}
-			if feed := appServerOpsFeed(); feed != "" && channel == feed && appUsesServerSlack(*config) {
-				return errors.New("that's the server's ops feed, every app's ops channel; the app channel is the app's own")
-			}
-			if ops == "" && appUsesServerSlack(*config) {
-				return errors.New("pick the ops channel too: an app has two channels")
+			if appUsesServerSlack(*config) {
+				// The server's ops channel, always (hi_slack_one_ops_channel.md).
+				if ops = appServerOpsFeed(); ops == "" {
+					return errors.New("the server's Slack app has no ops channel: Server → Slack")
+				}
+				if channel == ops {
+					return errors.New("that's the server's ops channel, every app's; the app channel is the app's own")
+				}
 			}
 			if ops != "" {
 				if ops == channel {
@@ -990,10 +991,13 @@ func adminMakeDraftChannels(name, mainName, opsName string, private, feed bool, 
 	if mainName, err = appSlackChannelName(firstNonEmpty(strings.TrimSpace(mainName), name)); err != nil {
 		return draft, err
 	}
+	// The app's operations go to the server's ops channel: hi makes the
+	// app's own channel alone (hi_slack_one_ops_channel.md).
+	feed = true
 	feedChannel := ""
 	if feed {
 		if feedChannel = appServerOpsFeed(); feedChannel == "" {
-			return draft, errors.New("the server has no ops feed: name the ops channel to make")
+			return draft, errors.New("the server's Slack app has no ops channel: Server → Slack")
 		}
 	} else {
 		if opsName, err = appSlackChannelName(firstNonEmpty(strings.TrimSpace(opsName), mainName+"-ops")); err != nil {
@@ -1314,7 +1318,6 @@ func (s *adminServer) adminAppChange(admin adminPerson, action, app, to, folder 
 		if _, err := os.Lstat(filepath.Join(appsDir(), to)); err == nil {
 			return adminJob{}, fmt.Errorf("there is already an app named %s on this machine", to)
 		}
-		adminTell(app, false, fmt.Sprintf(":pencil2: %s is renaming the app to %s, from the admin page. It stops while it's done, and starts again.", admin.Name, to))
 		return s.startJob(adminJob{Title: "Rename " + app + " to " + to, App: to, By: admin.Name, Args: []string{"app", "rename", app, to, "--yes"},
 			Said: "renamed the app from " + app, Tried: "rename the app from " + app})
 	case "remove":

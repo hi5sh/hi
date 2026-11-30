@@ -7017,6 +7017,20 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.310 — One ops channel per server
+
+- [x] The approvals channel and the ops feed are one channel, the
+  server's ops channel: approvals, the server's warnings, and every app's
+  ops lines. Set on Server → Slack or with `hi server slack ops`; every
+  app on `@hi` uses it, and moves with it. A server with both keeps the
+  feed.
+- [x] One breakage, one post: apps on the ops channel leave their sign-in
+  fallback lines to the server's sign-in news.
+- [x] The channel hears incidents, breakage, stuck work, and security
+  that matters. Routine changes (settings, jobs that worked, terminals,
+  sign-in rules, levels below owner) stay in Activity
+  ([hi_slack_one_ops_channel.md](specs/approved/hi_slack_one_ops_channel.md)).
+
 ### v2.6.309 — hi renews the machine's ChatGPT sign-in
 
 - [x] Apps on the machine's ChatGPT sign-in renew it three days before

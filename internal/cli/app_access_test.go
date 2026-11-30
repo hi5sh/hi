@@ -249,8 +249,8 @@ func TestTeamDevPagePeople(t *testing.T) {
 	}
 	appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/people", map[string]string{"user": "U07ANNA01", "level": "contributor"})
 	appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/people", map[string]string{"user": "U07ANNA01", "level": "none"})
-	calls := strings.Join(channel.calls, "\n")
-	if !strings.Contains(calls, "made <@U07ANNA01> a developer.") || !strings.Contains(calls, "made <@U07ANNA01> a contributor.") || !strings.Contains(calls, "took away <@U07ANNA01>'s level") {
+	// Routine: the ops channel doesn't hear it.
+	if calls := strings.Join(channel.calls, "\n"); strings.Contains(calls, "a developer.") || strings.Contains(calls, "a contributor.") || strings.Contains(calls, "took away") {
 		t.Fatalf("%q", channel.calls)
 	}
 	if code, _ := appTestDevPageCall(t, handler, appTestDeveloperKey, "POST", "api/people", map[string]string{"user": "U2", "level": "developer"}); code != http.StatusForbidden {

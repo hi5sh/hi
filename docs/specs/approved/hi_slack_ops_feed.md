@@ -1,6 +1,8 @@
 # One ops feed for all apps
 
-Status: Approved (2026-11-30).
+Status: Approved (2026-11-30). The feed and the approvals channel are one
+channel since [hi_slack_one_ops_channel.md](hi_slack_one_ops_channel.md),
+and an app on `@hi` has no ops channel of its own.
 
 Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md) (one Slack
 app, `@hi`, for every app on a server; the router; the lead's proxy),

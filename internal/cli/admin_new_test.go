@@ -237,7 +237,7 @@ func TestAdminBringBackRenameRemove(t *testing.T) {
 	a.mu.Lock()
 	posts := strings.Join(*a.posts, "\n")
 	a.mu.Unlock()
-	if !strings.Contains(posts, "Olga is renaming the app to billing") || !strings.Contains(posts, "Olga is removing the app from this machine; its folder stays") {
+	if strings.Contains(posts, "renaming") || !strings.Contains(posts, "Olga is removing the app from this machine; its folder stays") {
 		t.Fatalf("posts: %s", posts)
 	}
 }
@@ -305,6 +305,9 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 		appServerSlackToken, appSlack, appSlackMakeChannel, appSlackInvite, adminSlackChannels = previousToken, previousSlack, previousMake, previousInvite, previousChannels
 	})
 	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
+	previousFeed := appServerOpsFeed
+	t.Cleanup(func() { appServerOpsFeed = previousFeed })
+	appServerOpsFeed = func() string { return "C0FEED" }
 	appSlack = fakeTeamSlack{}
 	var made, invited []string
 	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
@@ -340,56 +343,41 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 		}
 		return code, ""
 	}
-	// Two channels: one isn't enough.
-	if code, err := step(map[string]any{"step": "channel", "channel": "C0ORDERS"}); code == http.StatusOK || !strings.Contains(err, "ops channel") {
-		t.Fatalf("one channel: %d %s", code, err)
+	// Its operations go to the server's ops channel, whatever is asked.
+	if code, err := step(map[string]any{"step": "channel", "channel": "C0ORDERS", "ops_channel": "C0ORDERSOPS"}); code != http.StatusOK {
+		t.Fatalf("the channel: %d %s", code, err)
+	}
+	if draft, _ := loadAdminDraft("orders"); draft.Answers.Channel != "C0ORDERS" || draft.Answers.OpsChannel != "C0FEED" {
+		t.Fatalf("the channels: %+v", draft.Answers.appConfig)
 	}
 	// The pickers read Slack with the server's token.
 	var channels []adminSlackChannel
 	if code := a.get(t, olga, "/api/new/slack?name=orders&what=channels", &channels); code != http.StatusOK || strings.Join(tokens, ",") != "xoxb-server" {
 		t.Fatalf("channels: %d %v", code, tokens)
 	}
-	// Names of its own: the main one made and kept when the ops one's is
-	// taken, and not made again on the next try.
 	var failed map[string]any
-	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "channel_name": "#Sales Orders", "ops_name": "taken"}, &failed); code == http.StatusOK ||
-		!strings.Contains(failed["error"].(string), "#sales-orders is made and picked") {
-		t.Fatalf("a taken name: %d %v", code, failed)
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "channel_name": "no/slashes"}, &failed); code == http.StatusOK {
+		t.Fatal("took no/slashes")
 	}
-	if draft, _ := loadAdminDraft("orders"); draft.Answers.Channel != "C0SALES" || draft.Done["channel"] {
-		t.Fatalf("after a taken name: %+v", draft.Answers.appConfig)
-	}
-	appSlack = fakeTeamSlackNamed{fakeTeamSlack{}, map[string]string{"C0SALES": "sales-orders"}}
-	made = nil
-	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "channel_name": "sales-orders", "ops_name": "sales-ops"}, &view); code != http.StatusOK ||
-		view.Config.Channel != "C0SALES" || view.Config.OpsChannel != "C0SALESOPS" || strings.Join(made, ";") != "xoxb-server sales-ops true U07OWNER1" {
-		t.Fatalf("again: %d %v %+v", code, made, view.Config)
-	}
-	for _, bad := range []map[string]any{{"channel_name": "no/slashes"}, {"channel_name": "same", "ops_name": "same"}} {
-		bad["action"], bad["name"] = "channels", "orders"
-		if code := a.post(t, olga, "/api/new", bad, &failed); code == http.StatusOK {
-			t.Fatalf("took %v", bad)
-		}
-	}
-	appSlack = fakeTeamSlack{}
-	made = nil
 	adminChangeDraft("orders", func(draft *adminDraft) error {
 		draft.Answers.Channel, draft.Answers.OpsChannel, draft.Done["channel"] = "", "", false
 		return nil
 	})
-	// Make them for me: both, the ops one private, with the admin in them.
-	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "private": false}, &view); code != http.StatusOK {
+	// Make it for me: the app's channel alone, by its name, with the admin
+	// in it; the admin is invited to the ops channel.
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "channel_name": "#Sales Orders", "ops_name": "sales-ops"}, &view); code != http.StatusOK {
 		t.Fatalf("channels: %d", code)
 	}
-	if view.Config.Channel != "C0ORDERS" || view.Config.OpsChannel != "C0ORDERSOPS" || !view.Done["channel"] ||
-		strings.Join(made, ";") != "xoxb-server orders false U07OWNER1;xoxb-server orders-ops true U07OWNER1" {
-		t.Fatalf("made %v, draft %+v", made, view.Config)
+	if view.Config.Channel != "C0SALES" || view.Config.OpsChannel != "C0FEED" || !view.Done["channel"] ||
+		strings.Join(made, ";") != "xoxb-server sales-orders false U07OWNER1" || strings.Join(invited, ";") != "xoxb-server C0FEED U07OWNER1" {
+		t.Fatalf("made %v, invited %v, draft %+v", made, invited, view.Config)
 	}
 	// The owners are invited to both.
+	invited = nil
 	if code, err := step(map[string]any{"step": "people", "owners": []string{"U07OWNER1", "U07SAM"}}); code != http.StatusOK {
 		t.Fatal(err)
 	}
-	if strings.Join(invited, ";") != "xoxb-server C0ORDERS U07OWNER1,U07SAM;xoxb-server C0ORDERSOPS U07OWNER1,U07SAM" {
+	if strings.Join(invited, ";") != "xoxb-server C0SALES U07OWNER1,U07SAM;xoxb-server C0FEED U07OWNER1,U07SAM" {
 		t.Fatalf("invited: %v", invited)
 	}
 	for _, s := range []map[string]any{
@@ -418,7 +406,7 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 		t.Fatalf("the job got Slack tokens: %v", env)
 	}
 	answers, secrets, err := appAnswersFromFile("orders", launched.Args[6])
-	if err != nil || !appUsesServerSlack(answers.appConfig) || answers.OpsChannel != "C0ORDERSOPS" || secrets.SlackBotToken != "" {
+	if err != nil || !appUsesServerSlack(answers.appConfig) || answers.OpsChannel != "C0FEED" || secrets.SlackBotToken != "" {
 		t.Fatalf("--from: %v %+v %+v", err, answers.appConfig, secrets)
 	}
 }
@@ -471,16 +459,16 @@ func TestAdminNewAppTakesTheOpsFeed(t *testing.T) {
 		strings.Join(made, ",") != "orders" || strings.Join(invited, ";") != "C0FEED U07OWNER1" {
 		t.Fatalf("made %v, invited %v, draft %+v", made, invited, view.Config)
 	}
-	// An ops channel of its own, made instead.
+	// No ops channel of its own: asked for one, it gets the server's.
 	made = nil
-	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders"}, &view); code != http.StatusOK ||
-		view.Config.OpsChannel != "C0ORDERSOPS" || strings.Join(made, ",") != "orders,orders-ops" {
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "ops_name": "orders-ops"}, &view); code != http.StatusOK ||
+		view.Config.OpsChannel != "C0FEED" || strings.Join(made, ",") != "orders" {
 		t.Fatalf("own: %d %v %+v", code, made, view.Config)
 	}
-	// The feed can't be the app's own channel.
+	// The ops channel can't be the app's own channel.
 	var failed map[string]any
 	if code := a.post(t, olga, "/api/new", map[string]any{"action": "step", "name": "orders", "step": "channel", "channel": "C0FEED", "ops_channel": "C0ORDERSOPS"}, &failed); code == http.StatusOK ||
-		!strings.Contains(failed["error"].(string), "ops feed") {
+		!strings.Contains(failed["error"].(string), "ops channel") {
 		t.Fatalf("the feed as the app channel: %d %v", code, failed)
 	}
 }

@@ -403,6 +403,13 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 			said = "made " + name(change.Person) + " " + adminLevelWords[change.Level]
 		}
 		s.adminSaid(admin, app, said)
+		if change.Level == "owner" {
+			// All the app's power: the ops channel hears who gave it
+			// (hi_slack_one_ops_channel.md).
+			if err := adminTell(app, false, fmt.Sprintf(":busts_in_silhouette: %s %s, from the admin page.", admin.Name, said)); err != nil {
+				s.logf("telling app %s's channel: %v", app, err)
+			}
+		}
 		return map[string]any{"text": out}, nil
 	case "sshkey":
 		person := strings.Trim(change.Person, "<@>")
@@ -510,14 +517,9 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 			said = "turned the ops channel off: all of it goes to the main channel"
 		}
 	case "slack-shared":
-		// Onto the server's Slack app, with an ops channel or one hi makes.
+		// Onto the server's Slack app; its operations go to the server's
+		// ops channel (hi_slack_one_ops_channel.md).
 		args = []string{"app", "slack", "shared", app}
-		switch ops := strings.TrimSpace(change.Channel); {
-		case ops == "make":
-			args = append(args, "--make-ops")
-		case ops != "":
-			args = append(args, "--ops", ops)
-		}
 		said = "moved the app to the server's Slack app, @" + appServerBotHandle
 	case "slack":
 		if strings.TrimSpace(change.Bot) == "" && strings.TrimSpace(change.AppKey) == "" {
@@ -632,10 +634,9 @@ func (s *adminServer) adminSaid(admin adminPerson, app, said string) {
 	if said == "" {
 		return
 	}
+	// Activity keeps it; the ops channel hears only what breaks or needs
+	// someone (hi_slack_one_ops_channel.md).
 	adminRecord(admin.Name, app, said)
-	if err := adminTell(app, false, fmt.Sprintf(":gear: %s %s, from the admin page.", admin.Name, said)); err != nil {
-		s.logf("telling app %s's channel: %v", app, err)
-	}
 }
 
 // ---------------------------------------------------------------------------

@@ -100,18 +100,16 @@ func TestAdminTerminalInAnAppsBox(t *testing.T) {
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		a.mu.Lock()
-		said := strings.Join(*a.posts, "\n")
-		a.mu.Unlock()
-		if strings.Contains(said, "closed the terminal") {
+		if activity := adminActivities(10); len(activity) > 0 && strings.Contains(activity[0].What, "closed the terminal") {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	// Activity keeps it; the ops channel doesn't hear it.
 	a.mu.Lock()
 	said := strings.Join(*a.posts, "\n")
 	a.mu.Unlock()
-	if !strings.Contains(said, "Olga opened a terminal in payments's lead's box, from the admin page") || !strings.Contains(said, "Olga closed the terminal in payments's lead's box") {
+	if strings.Contains(said, "terminal") {
 		t.Fatalf("the ops channel: %s", said)
 	}
 	if ended != "hi-box-app-payments" {

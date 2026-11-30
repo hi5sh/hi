@@ -580,8 +580,10 @@ func TestAppUsersDevPage(t *testing.T) {
 	if !b.usersOn(appSlotProduction) || b.usersOn(appSlotPreview) {
 		t.Fatal("the relay doesn't see production's alone on")
 	}
-	if posted := channel.calls[len(channel.calls)-1]; !strings.Contains(posted, ":shield:") || !strings.Contains(posted, "Production:") || !strings.Contains(posted, "Slack workspace") {
-		t.Fatal(posted)
+	// A sign-in rule is routine: the ops channel hears only of one
+	// turned off.
+	if len(channel.calls) != 0 {
+		t.Fatal(channel.calls)
 	}
 	for _, bad := range []map[string]any{{"slot": "production", "who": "groups"}, {"slot": "dev", "who": "team"}, {"slot": "production", "who": "everyone"}} {
 		if code, _ := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", bad); code != http.StatusBadRequest {
@@ -594,8 +596,8 @@ func TestAppUsersDevPage(t *testing.T) {
 	}
 	calls := len(channel.calls)
 	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"slot": "production", "who": "off"})
-	if code != 200 || !strings.Contains(body, "Production: no sign-in") || len(channel.calls) != calls+1 {
-		t.Fatal(code, body)
+	if code != 200 || !strings.Contains(body, "Production: no sign-in") || len(channel.calls) != calls+1 || !strings.Contains(channel.calls[calls], "turned the") {
+		t.Fatal(code, body, channel.calls)
 	}
 	if config, _ := loadTeam("payments"); appUsersRuleFor(config, appSlotProduction) != nil || appUsersRuleFor(config, appSlotPreview) == nil {
 		t.Fatalf("%+v", config.Users)

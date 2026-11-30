@@ -105,9 +105,9 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 	if data, err := os.ReadFile(appWatchWantPath(b.team)); err == nil {
 		var want appWatchWant
 		if json.Unmarshal(data, &want) == nil && want.Action != "" {
-			do := w.wantLocked(team, want.Action, want.By, want.Because, now)
-			posts = append(posts, fmt.Sprintf(":octagonal_sign: %s asked the app to %s%s (%s). It does within a minute.",
-				appSlackEscape(want.By), want.Action, map[bool]string{true: ": " + appSlackEscape(want.Because), false: ""}[want.Because != ""], do.ID))
+			// The ops channel hears when it's done, with who and why
+			// (app_watch_stop.go): one line, not three.
+			w.wantLocked(team, want.Action, want.By, want.Because, now)
 		}
 		os.Remove(appWatchWantPath(b.team))
 	}
@@ -129,9 +129,7 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 	due := team.Bom != "" && (asked || now.Sub(team.Matched) >= advisoryMatchEvery && now.Sub(team.MatchTried) >= time.Hour)
 	w.saveLocked()
 	w.mu.Unlock()
-	if confirmed != "" {
-		posts = append(posts, ":white_check_mark: "+confirmed)
-	}
+	_ = confirmed // said by the stop's own line (app_watch_stop.go)
 	if weekly != "" {
 		posts = append(posts, weekly)
 	}

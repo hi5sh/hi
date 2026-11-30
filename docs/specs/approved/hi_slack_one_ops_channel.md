@@ -1,0 +1,81 @@
+# One ops channel per server
+
+Status: Approved (2026-11-30).
+
+Dependencies: [hi_slack_ops_feed.md](hi_slack_ops_feed.md) (the ops
+feed, its short lines and threads), [hi_slack_one_app.md](hi_slack_one_app.md)
+(`@hi`, the server's Slack app), [hi_app_signin_health.md](hi_app_signin_health.md)
+(the server's sign-in news).
+
+## Goal
+
+A server with `@hi` had two channels for its admins: the approvals
+channel (requests, the server's warnings, sign-in news) and the ops feed
+(every app's operations). The same people read both, and one breakage
+was posted in each: "ChatGPT stopped working for …" in one, "The lead's
+ChatGPT sign-in doesn't work …" for each app in the other. Routine
+changes ("X changed the app's sign-in") filled the feed between them.
+
+- **One channel.** The server's ops channel is for the admins and the
+  people who run the apps. Approvals, the server's warnings, and every
+  app's ops lines go there.
+- **One place sets it:** Server → Slack on the admin page, or `hi server
+  slack ops <channel ID>`. Every app on `@hi` uses it; an app has no ops
+  channel of its own there.
+- **Only what needs someone.** Incidents, something broken or stuck, and
+  security that matters. Routine changes stay in the admin page's
+  Activity.
+
+## The design
+
+### The setting
+
+- `slack.json` keeps one channel, `channel`. A file with `ops_channel`
+  (the old feed) makes the feed the channel and drops `ops_channel`; the
+  server writes it so at its next start. Open requests' cards are posted
+  again in the new channel, since Slack updates a message only in its own.
+- `hi server slack ops <channel ID>` and the admin page's **Ops channel**
+  move it. It can't be turned off. Every app on `@hi` moves with it, and
+  its owners are invited.
+- The server puts every app on `@hi` on it: at its start, when an app
+  comes onto `@hi`, and when the channel moves. An app whose own channel
+  is the ops channel is left, and the server's log says so.
+- `hi app ops <app> <channel ID>` is refused for an app on `@hi`. The new
+  app wizard and `hi app slack shared` don't ask for an ops channel. An
+  app with a Slack app of its own keeps its own ops channel, as before.
+
+### One post for one breakage
+
+- An app on the ops channel no longer posts its own "The lead's … sign-in
+  doesn't work, so it uses OpenRouter" or "… is signed in again". The
+  server's sign-in news says it once for every app on the sign-in, and
+  again when it works. The app still keeps count, so it doesn't post the
+  old ones later.
+
+### What the channel hears
+
+Kept: incidents and their threads, production down, stuck jobs, failed
+snapshots, budgets, the Vault source, the server unreachable, sign-in news
+(stopped, limit, low, about to end, works again), pushes to production,
+first email sign-ins, the dev box's site asks, freezes and pauses (one
+line, with who and why), restores, data copies, failed admin page jobs,
+an address made public, sign-in turned off on an address, someone made an
+owner, server admins changed, shared keys spent outside hi.
+
+Dropped (Activity keeps the admin page's):
+
+- Admin page settings saved, jobs that worked, terminals opened and
+  closed, renames started.
+- An app's sign-in rule changed (unless turned off), levels other than
+  owner, an address made internal again.
+- "X asked the app to freeze" and "App X did freeze": the freeze's own
+  line says it.
+
+## Considered and rejected
+
+- **Keep the approvals channel, move the apps' lines there.** The apps
+  already post in the feed and its threads are theirs; moving the
+  approvals is one card per open request.
+- **A filter on the channel's side (a level per notice).** Each post's
+  site knows what it is; dropping it there is simpler than a level on
+  every notice.

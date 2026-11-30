@@ -346,13 +346,11 @@ func (b *appBroker) devPagePublic(address string, on bool, by string) error {
 	if err != nil {
 		return err
 	}
-	if b.channel != nil {
-		what := "internal only, on the app's NetBird network"
-		if on {
-			what = "public too"
-		}
+	// An address made public is worth the ops channel's eye; one made
+	// internal again is routine (hi_slack_one_ops_channel.md).
+	if b.channel != nil && on {
 		name := map[string]string{appSlotProduction: "Production", appSlotPreview: "The preview", appAddressDev: "The dev page"}[address]
-		b.channel.post(config.opsChannel(), fmt.Sprintf(":lock: %s is %s now, as %s chose.", name, what, appSlackEscape(by)))
+		b.channel.post(config.opsChannel(), fmt.Sprintf(":lock: %s is public too now, as %s chose.", name, appSlackEscape(by)))
 	}
 	switch address {
 	case appAddressDev:

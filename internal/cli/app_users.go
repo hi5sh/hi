@@ -851,8 +851,11 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 		where := appAddressLabel(request.Slot)
 		now := appUsersRuleText(rule)
 		message := where + ": " + now + "."
-		if b.channel != nil && now != was {
-			b.channel.post(config.opsChannel(), fmt.Sprintf(":shield: %s changed the %s app's sign-in. %s: %s.", appMention(person.User), appBotName(b.team), where, now))
+		// The ops channel hears only of an address left open to everyone
+		// who can reach it (hi_slack_one_ops_channel.md); the rest is
+		// routine.
+		if b.channel != nil && now != was && rule == nil {
+			b.channel.post(config.opsChannel(), fmt.Sprintf(":shield: %s turned the %s app's sign-in off. %s: %s.", appMention(person.User), appBotName(b.team), where, now))
 		}
 		reply(w, http.StatusOK, map[string]any{"message": message, "view": b.usersView(config)})
 	})

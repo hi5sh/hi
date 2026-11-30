@@ -109,13 +109,9 @@ var adminTermEnd = func(container, mark string) {
 	exec.Command(engine.bin, "exec", container, "sh", "-c", script).Run()
 }
 
-// adminTermTell says in Activity and the app's ops channel that a
-// terminal opened or closed.
+// adminTermTell says in Activity that a terminal opened or closed.
 func adminTermTell(admin adminPerson, app, what string) {
 	adminRecord(admin.Name, app, what)
-	if err := adminTell(app, false, fmt.Sprintf(":computer: %s %s, from the admin page.", admin.Name, what)); err != nil {
-		fmt.Fprintf(os.Stderr, "hi: telling app %s's channel: %v\n", app, err)
-	}
 }
 
 // terminal is one browser's terminal in a box: a shell under a terminal

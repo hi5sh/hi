@@ -1,8 +1,10 @@
 package cli
 
-// The server's ops feed (hi_slack_ops_feed.md): one Slack channel for the
-// operations and security of every app on the server's Slack app, set
-// once on the server (Server → Slack, or hi server slack ops). An app on
+// The server's ops channel (hi_slack_ops_feed.md,
+// hi_slack_one_ops_channel.md): one Slack channel for admins, the server's
+// approvals and warnings, and the operations of every app on the server's
+// Slack app, set once on the server (Server → Slack, or hi server slack
+// ops). An app on
 // it posts each notice there as one short line, "*app* · …", and the rest
 // in that line's thread. hi keeps the line's timestamp in the app's keys
 // (ops-threads), so the server hands the app the replies in its threads
@@ -32,7 +34,8 @@ const (
 	appOpsHeadMax = 140
 )
 
-// appServerOpsFeed is the server's ops feed, or "" when it has none.
+// appServerOpsFeed is the server's ops channel, or "" when the server has
+// no Slack app.
 // Tests replace it.
 var appServerOpsFeed = func() string {
 	dir := adminOrgDir()
@@ -43,7 +46,7 @@ var appServerOpsFeed = func() string {
 	if err != nil || config == nil {
 		return ""
 	}
-	return config.OpsChannel
+	return config.Channel
 }
 
 // appOnOpsFeed says the app's ops channel is the server's ops feed.

@@ -40,8 +40,7 @@ func TestAdminAppSettingsRunTheCommands(t *testing.T) {
 		{map[string]any{"what": "limit", "usd": "$3"}, "app limit payments preview 3", ""},
 		{map[string]any{"what": "memory", "box": "dev", "size": "24g"}, "app limit payments memory dev 24g", ""},
 		{map[string]any{"what": "ops", "channel": ""}, "app ops payments off", ""},
-		{map[string]any{"what": "slack-shared", "channel": "make"}, "app slack shared payments --make-ops", ""},
-		{map[string]any{"what": "slack-shared", "channel": "C07OPS"}, "app slack shared payments --ops C07OPS", ""},
+		{map[string]any{"what": "slack-shared"}, "app slack shared payments", ""},
 		// hi app key slack asks for the App-Level Token first (v2.6.99).
 		{map[string]any{"what": "slack", "bot": "xoxb-NEW", "app_token": ""}, "app key payments slack", "\nxoxb-NEW\n"},
 		{map[string]any{"what": "slack", "bot": "xoxb-NEW", "app_token": "xapp-NEW"}, "app key payments slack", "xapp-NEW\nxoxb-NEW\n"},
@@ -65,12 +64,21 @@ func TestAdminAppSettingsRunTheCommands(t *testing.T) {
 			t.Fatalf("a secret in the arguments: %s", runs[0].args)
 		}
 	}
+	// Activity keeps what changed; the ops channel hears of a new owner
+	// alone.
 	a.mu.Lock()
 	posts := strings.Join(*a.posts, "\n")
 	a.mu.Unlock()
-	for _, want := range []string{"Olga made <@U07SAM> a developer, from the admin page", "Olga gave the app an OpenRouter key of its own", "Olga set STRIPE_KEY, production's own"} {
-		if !strings.Contains(posts, want) {
-			t.Errorf("the channel didn't hear %q:\n%s", want, posts)
+	if !strings.Contains(posts, "Olga made <@U07NEW> an owner") || strings.Count(posts, ":busts_in_silhouette:") != 1 || strings.Contains(posts, ":gear:") {
+		t.Errorf("the channel heard:\n%s", posts)
+	}
+	var said []string
+	for _, activity := range adminActivities(50) {
+		said = append(said, activity.What)
+	}
+	for _, want := range []string{"made <@U07SAM> a developer", "gave the app an OpenRouter key of its own", "set STRIPE_KEY, production's own"} {
+		if !strings.Contains(strings.Join(said, "\n"), want) {
+			t.Errorf("Activity hasn't %q:\n%s", want, said)
 		}
 	}
 	if strings.Contains(posts, "SECRET") {

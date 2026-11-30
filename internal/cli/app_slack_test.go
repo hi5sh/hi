@@ -23,46 +23,51 @@ func TestAppSlackShared(t *testing.T) {
 	if err := saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-own", SlackAppToken: "xapp-own", OpenRouterAPIKey: "sk-or-1"}); err != nil {
 		t.Fatal(err)
 	}
-	previousToken, previousSlack, previousMake := appServerSlackToken, appSlack, appSlackMakeChannel
+	previousToken, previousSlack, previousInvite, previousFeed := appServerSlackToken, appSlack, appSlackInvite, appServerOpsFeed
 	t.Cleanup(func() {
-		appServerSlackToken, appSlack, appSlackMakeChannel = previousToken, previousSlack, previousMake
+		appServerSlackToken, appSlack, appSlackInvite, appServerOpsFeed = previousToken, previousSlack, previousInvite, previousFeed
 	})
 	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
 	appSlack = fakeTeamSlack{}
-	var made []string
-	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
-		made = append(made, token+" "+name+" "+strings.Join(invite, ",")+map[bool]string{true: " private"}[private])
-		return "C0PAYOPS", nil
+	var invited []string
+	appSlackInvite = func(token, channel string, people []string) error {
+		invited = append(invited, token+" "+channel+" "+strings.Join(people, ","))
+		return nil
 	}
 
 	var out bytes.Buffer
 	if err := appSlackCommand([]string{"payments"}, &out); err != nil || !strings.Contains(out.String(), "a Slack app of its own") {
 		t.Fatal(err, out.String())
 	}
-	// Two channels: one isn't enough.
-	if err := appSlackCommand([]string{"shared", "payments"}, io.Discard); err == nil || !strings.Contains(err.Error(), "--make-ops") {
+	// The server's ops channel first.
+	appServerOpsFeed = func() string { return "" }
+	if err := appSlackCommand([]string{"shared", "payments"}, io.Discard); err == nil || !strings.Contains(err.Error(), "no ops channel") {
 		t.Fatal(err)
 	}
-	// @hi must be in both.
+	appServerOpsFeed = func() string { return "C07OPS0001" }
+	if err := appSlackCommand([]string{"shared", "payments", "--make-ops"}, io.Discard); err == nil {
+		t.Fatal("took --make-ops")
+	}
+	// @hi must be in its channel.
 	appSlack = fakeTeamSlack{notMember: true}
-	if err := appSlackCommand([]string{"shared", "payments", "--ops", "C0OTHER"}, io.Discard); err == nil || !strings.Contains(err.Error(), "/invite @hi") {
+	if err := appSlackCommand([]string{"shared", "payments"}, io.Discard); err == nil || !strings.Contains(err.Error(), "/invite @hi") {
 		t.Fatal(err)
 	}
 	// An older server's Slack app, without the leads' scopes.
 	appSlack = fakeTeamSlack{fewScopes: true}
-	if err := appSlackCommand([]string{"shared", "payments", "--make-ops"}, io.Discard); err == nil || !strings.Contains(err.Error(), "new manifest") {
+	if err := appSlackCommand([]string{"shared", "payments"}, io.Discard); err == nil || !strings.Contains(err.Error(), "new manifest") {
 		t.Fatal(err)
 	}
 	appSlack = fakeTeamSlack{}
 	out.Reset()
-	if err := appSlackCommand([]string{"shared", "payments", "--make-ops"}, &out); err != nil {
+	if err := appSlackCommand([]string{"shared", "payments"}, &out); err != nil {
 		t.Fatal(err, out.String())
 	}
-	if strings.Join(made, ";") != "xoxb-server payments-ops U07OWNER1 private" || !strings.Contains(out.String(), "@hi") {
-		t.Fatal(made, out.String())
+	if strings.Join(invited, ";") != "xoxb-server C07OPS0001 U07OWNER1" || !strings.Contains(out.String(), "@hi") {
+		t.Fatal(invited, out.String())
 	}
 	config, _ = loadTeam("payments")
-	if !appUsesServerSlack(config) || config.OpsChannel != "C0PAYOPS" {
+	if !appUsesServerSlack(config) || config.OpsChannel != "C07OPS0001" {
 		t.Fatalf("%+v", config)
 	}
 
@@ -108,7 +113,7 @@ func TestAppSlackShared(t *testing.T) {
 		t.Fatal(err)
 	}
 	env, _ := os.ReadFile(filepath.Join(appDir("payments"), "lead", ".env"))
-	for _, want := range []string{"SLACK_DISABLE_DMS=true\n", "SLACK_APP_TOKEN=" + boxSlackAppPlacehold + "\n", "SLACK_ALLOWED_CHANNELS=C07PAYMENTS,C0PAYOPS\n"} {
+	for _, want := range []string{"SLACK_DISABLE_DMS=true\n", "SLACK_APP_TOKEN=" + boxSlackAppPlacehold + "\n", "SLACK_ALLOWED_CHANNELS=C07PAYMENTS,C07OPS0001\n"} {
 		if !strings.Contains(string(env), want) {
 			t.Fatalf("missing %q:\n%s", want, env)
 		}
@@ -128,7 +133,7 @@ func TestAppSlackShared(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	slackEnv, _ := os.ReadFile(filepath.Join(keys, boxSlackEnv))
-	if string(slackEnv) != "SLACK_BOT_TOKEN=xoxb-server\nHI_SLACK_SHARED=1\nHI_SLACK_CHANNELS=C07PAYMENTS,C0PAYOPS\n" {
+	if string(slackEnv) != "SLACK_BOT_TOKEN=xoxb-server\nHI_SLACK_SHARED=1\nHI_SLACK_CHANNELS=C07PAYMENTS,C07OPS0001\n" {
 		t.Fatal(string(slackEnv))
 	}
 

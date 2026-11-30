@@ -234,7 +234,7 @@ func adminOrgSettingsOf() (adminOrgSettings, error) {
 	settings.Slack = adminOrgSlack{Manifest: slackManifest, ManifestURL: slackManifestURL(slackManifest)}
 	if config, err := loadSlackConfig(dir); err == nil && config != nil {
 		settings.Slack.Set, settings.Slack.Channel, settings.Slack.HasApp = config.BotToken != "", config.Channel, config.AppToken != ""
-		settings.Slack.OpsChannel = config.OpsChannel
+		settings.Slack.OpsChannel = config.Channel
 		for _, name := range adminAppNames() {
 			if app, err := loadTeam(name); err == nil && appUsesServerSlack(app) {
 				settings.Slack.Apps = append(settings.Slack.Apps, adminOrgSlackApp{Name: name, Channel: app.Channel, OpsChannel: app.OpsChannel})

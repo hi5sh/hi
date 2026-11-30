@@ -282,14 +282,20 @@ func adminQuoteArgs(args []string) []string {
 	return quoted
 }
 
-// adminTellApp says in the app's channel what the job did, and who did it.
+// adminTellApp says in the app's channel that a job failed, and who ran
+// it. A job that worked is in Activity alone: the ops channel hears what
+// breaks (hi_slack_one_ops_channel.md), and the app's channel what its
+// people should know (job.Main).
 func adminTellApp(job adminJob) {
 	if job.App == "" || job.Said == "" {
 		return
 	}
 	text := fmt.Sprintf(":gear: %s %s, from the admin page.", job.By, job.Said)
-	if job.State != "done" {
+	switch {
+	case job.State != "done":
 		text = fmt.Sprintf(":warning: %s tried to %s from the admin page, and it failed. Its output is in the admin page's Jobs.", job.By, job.Tried)
+	case !job.Main:
+		return
 	}
 	if err := adminTell(job.App, job.Main, text); err != nil {
 		fmt.Fprintf(os.Stderr, "hi: telling app %s's channel: %v\n", job.App, err)
