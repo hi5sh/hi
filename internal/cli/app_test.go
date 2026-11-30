@@ -57,6 +57,9 @@ func setupTeamTest(t *testing.T) string {
 	savedServerSlack := appServerSlackToken
 	appServerSlackToken = func() (string, error) { return "", errors.New("no server's Slack app in tests") }
 	t.Cleanup(func() { appServerSlackToken = savedServerSlack })
+	savedOpsFeed := appServerOpsFeed
+	appServerOpsFeed = func() string { return "" }
+	t.Cleanup(func() { appServerOpsFeed = savedOpsFeed })
 	savedNetBird := serverNetBirdKeyOf
 	serverNetBirdKeyOf = func() (string, error) { return "", errors.New("no server's NetBird key in tests") }
 	t.Cleanup(func() { serverNetBirdKeyOf = savedNetBird })

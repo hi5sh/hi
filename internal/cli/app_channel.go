@@ -116,10 +116,38 @@ type liveTeamChannel struct {
 	// server's, whose DM with a person every app shares
 	// (hi_slack_one_app.md).
 	dmApp string
+	// app is the app whose bot this is, when known: its ops channel's
+	// notices are a short line and a thread, and in the server's ops feed
+	// they name the app (app_ops_feed.go).
+	app string
 }
 
 func newLiveTeamChannel(botToken string) *liveTeamChannel {
 	return &liveTeamChannel{api: slack.New(botToken), token: botToken, names: map[string]string{}, bots: map[string]bool{}}
+}
+
+// appLiveChannel is an app's Slack, as its bot.
+func appLiveChannel(config appConfig, botToken string) *liveTeamChannel {
+	l := newLiveTeamChannel(botToken)
+	l.app = config.Name
+	if appUsesServerSlack(config) {
+		l.dmApp = config.Name
+	}
+	return l
+}
+
+// opsOf says whether channel is the app's ops channel, and the server's
+// ops feed; read at each post, as either can change while the broker
+// runs.
+func (l *liveTeamChannel) opsOf(channel string) (ops, feed bool) {
+	if l.app == "" {
+		return false, false
+	}
+	config, err := loadTeam(l.app)
+	if err != nil || config.OpsChannel == "" || config.OpsChannel == config.Channel || channel != config.OpsChannel {
+		return false, false
+	}
+	return true, appOnOpsFeed(config)
 }
 
 func (l *liveTeamChannel) history(channel, oldest string) ([]slack.Message, error) {
@@ -185,6 +213,19 @@ func (l *liveTeamChannel) isBot(id string) bool {
 func (l *liveTeamChannel) download(url string, w io.Writer) error { return l.api.GetFile(url, w) }
 
 func (l *liveTeamChannel) post(channel, text string) (string, error) {
+	if ops, feed := l.opsOf(channel); ops {
+		return appPostOps(appOpsPoster{
+			post: func(text string) (string, error) { return l.postRaw(channel, text) },
+			postIn: func(thread, text string) error {
+				_, err := l.postIn(channel, thread, text)
+				return err
+			},
+		}, l.app, feed, text)
+	}
+	return l.postRaw(channel, text)
+}
+
+func (l *liveTeamChannel) postRaw(channel, text string) (string, error) {
 	_, ts, err := l.api.PostMessage(channel, slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl())
 	return ts, err
 }
@@ -232,11 +273,21 @@ type appSlackButton struct {
 }
 
 func (l *liveTeamChannel) postButtons(channel, text string, buttons []appSlackButton) (string, error) {
+	_, feed := l.opsOf(channel)
+	if feed {
+		text = appOpsHead(l.app, text)
+	}
 	_, ts, err := l.api.PostMessage(channel, slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl(), slackButtonBlocks(text, buttons))
+	if err == nil && feed {
+		appNoteOpsThread(l.app, ts)
+	}
 	return ts, err
 }
 
 func (l *liveTeamChannel) redraw(channel, ts, text string, buttons []appSlackButton) error {
+	if _, feed := l.opsOf(channel); feed {
+		text = appOpsHead(l.app, text)
+	}
 	_, _, _, err := l.api.UpdateMessage(channel, ts, slack.MsgOptionText(text, false), slackButtonBlocks(text, buttons))
 	return err
 }
@@ -259,6 +310,9 @@ func slackButtonBlocks(text string, buttons []appSlackButton) slack.MsgOption {
 }
 
 func (l *liveTeamChannel) settle(channel, ts, text string) error {
+	if _, feed := l.opsOf(channel); feed {
+		text = appOpsHead(l.app, text)
+	}
 	_, _, _, err := l.api.UpdateMessage(channel, ts, slack.MsgOptionText(text, false), slack.MsgOptionBlocks(slack.NewSectionBlock(slackText(text), nil, nil)))
 	return err
 }
@@ -365,6 +419,17 @@ func appPollChannel(team, channel string, source appChannelSource, now time.Time
 	messages, err := source.history(channel, oldest)
 	if err != nil {
 		return err
+	}
+	if channel == config.OpsChannel && appOnOpsFeed(config) {
+		// The server's ops feed: the app's own threads, not other apps'.
+		own := readOpsThreads(appOpsThreadsPath(team), now)
+		kept := messages[:0]
+		for _, message := range messages {
+			if own[message.Timestamp] || own[message.ThreadTimestamp] {
+				kept = append(kept, message)
+			}
+		}
+		messages = kept
 	}
 	sort.Slice(messages, func(i, j int) bool { return appTSBefore(messages[i].Timestamp, messages[j].Timestamp) })
 	var logged []appChannelMessage

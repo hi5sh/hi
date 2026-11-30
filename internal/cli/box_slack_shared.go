@@ -21,8 +21,10 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +36,8 @@ const (
 	// In slack.env: the app is on the server's Slack app, and its channels.
 	boxSlackSharedKey   = "HI_SLACK_SHARED"
 	boxSlackChannelsKey = "HI_SLACK_CHANNELS"
+	// boxSlackFeedKey is the one of them that is the server's ops feed.
+	boxSlackFeedKey = "HI_SLACK_OPS_FEED"
 	// boxSlackSocket is the server's socket for the app, in its keys.
 	boxSlackSocket = "slack.sock"
 	// boxSlackSocketPath is the websocket the proxy gives Hermes.
@@ -52,11 +56,155 @@ var (
 type boxSlackShared struct {
 	mu    sync.Mutex
 	files map[string]time.Time
+	// seen are the messages in the ops feed the lead was given or posted,
+	// which it may react to, update, or delete.
+	seen map[string]time.Time
+}
+
+// noteSeen keeps a message in the ops feed as the lead's to touch.
+func (s *boxSlackSwap) noteSeen(stamps ...string) {
+	s.files.mu.Lock()
+	defer s.files.mu.Unlock()
+	if s.files.seen == nil {
+		s.files.seen = map[string]time.Time{}
+	}
+	for _, ts := range stamps {
+		if ts != "" {
+			s.files.seen[ts] = time.Now()
+		}
+	}
+	for ts, at := range s.files.seen {
+		if time.Since(at) > 7*24*time.Hour {
+			delete(s.files.seen, ts)
+		}
+	}
+}
+
+func (s *boxSlackSwap) wasSeen(ts string) bool {
+	s.files.mu.Lock()
+	defer s.files.mu.Unlock()
+	_, ok := s.files.seen[ts]
+	return ok
+}
+
+// ownsThread says a thread in the ops feed is the app's: hi keeps them in
+// the app's keys (app_ops_feed.go).
+func (s *boxSlackSwap) ownsThread(ts string) bool {
+	return ts != "" && readOpsThreads(filepath.Join(filepath.Dir(s.env), appOpsThreadsFile), time.Now())[ts]
+}
+
+// noteFeedFrame keeps the messages of an event in the ops feed.
+func (s *boxSlackSwap) noteFeedFrame(frame []byte) {
+	feed := s.feed()
+	if feed == "" || !bytes.Contains(frame, []byte(feed)) {
+		return
+	}
+	var envelope struct {
+		Payload struct {
+			Event struct {
+				Channel string `json:"channel"`
+				TS      string `json:"ts"`
+			} `json:"event"`
+		} `json:"payload"`
+	}
+	if json.Unmarshal(frame, &envelope) == nil && envelope.Payload.Event.Channel == feed {
+		s.noteSeen(envelope.Payload.Event.TS)
+	}
+}
+
+// noteFeedPost keeps what the lead posted in the ops feed.
+func (s *boxSlackSwap) noteFeedPost(body []byte) {
+	feed := s.feed()
+	if feed == "" {
+		return
+	}
+	var answer struct {
+		OK      bool   `json:"ok"`
+		Channel string `json:"channel"`
+		TS      string `json:"ts"`
+	}
+	if json.Unmarshal(body, &answer) == nil && answer.OK && answer.Channel == feed {
+		s.noteSeen(answer.TS)
+	}
+}
+
+// boxSlackFeedFree are the calls a lead may make in the ops feed that
+// name no message: what the channel is, and who is in it.
+var boxSlackFeedFree = map[string]bool{"conversations.info": true, "conversations.members": true, "conversations.mark": true}
+
+// refuseInFeed says why a lead's call in the ops feed can't go on, or "":
+// every app's operations are there, and a lead reaches its own threads
+// alone. It answers in them, and starts none.
+func (s *boxSlackSwap) refuseInFeed(method string, params url.Values) string {
+	if boxSlackFeedFree[method] {
+		return ""
+	}
+	if thread := params.Get("thread_ts"); thread != "" {
+		if !s.ownsThread(thread) {
+			return method + " in another app's thread of the ops feed"
+		}
+		return ""
+	}
+	named := false
+	for _, key := range []string{"ts", "timestamp", "message_ts"} {
+		ts := params.Get(key)
+		if ts == "" {
+			continue
+		}
+		named = true
+		if !s.ownsThread(ts) && !s.wasSeen(ts) {
+			return method + " of a message in the ops feed that isn't the app's"
+		}
+	}
+	if !named || method == "conversations.history" || strings.HasPrefix(method, "pins.") {
+		return method + " in the ops feed: the lead answers in its own threads there"
+	}
+	return ""
 }
 
 func (s *boxSlackSwap) shared() bool {
 	value, _ := readDotEnvValue(s.env, boxSlackSharedKey)
 	return value == "1"
+}
+
+// boxSlackSharedChannels are slack.env's lines for the app's channels.
+func boxSlackSharedChannels(channels []string, feed string) string {
+	lines := boxSlackChannelsKey + "=" + strings.Join(channels, ",") + "\n"
+	if feed != "" && containsString(channels, feed) {
+		lines += boxSlackFeedKey + "=" + feed + "\n"
+	}
+	return lines
+}
+
+// boxSlackSetChannels puts the app's channels in its slack.env, which the
+// proxy reads at each call: an app that moves to or from the ops feed
+// takes it at once.
+func boxSlackSetChannels(keysDir string, channels []string, feed string) error {
+	path := filepath.Join(keysDir, boxSlackEnv)
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var kept []string
+	for _, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+		if strings.HasPrefix(line, boxSlackChannelsKey+"=") || strings.HasPrefix(line, boxSlackFeedKey+"=") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if !slices.Contains(kept, boxSlackSharedKey+"=1") {
+		return nil // the lead has the app's own Slack app
+	}
+	return writeFileAtomic(path, []byte(strings.Join(kept, "\n")+"\n"+boxSlackSharedChannels(channels, feed)), 0o600)
+}
+
+// feed is the server's ops feed, when it is one of the app's channels.
+func (s *boxSlackSwap) feed() string {
+	value, _ := readDotEnvValue(s.env, boxSlackFeedKey)
+	return strings.TrimSpace(value)
 }
 
 func (s *boxSlackSwap) channels() []string {
@@ -156,6 +304,7 @@ func (s *boxSlackSwap) socket(w http.ResponseWriter, r *http.Request) {
 		for lines.Scan() {
 			frame := lines.Bytes()
 			s.noteFiles(frame)
+			s.noteFeedFrame(frame)
 			write.Lock()
 			err := ws.WriteMessage(websocket.TextMessage, frame)
 			write.Unlock()
@@ -192,7 +341,9 @@ var boxSlackFreeMethods = map[string]bool{
 }
 
 // boxSlackReadAnswers are the calls whose answers the proxy reads.
-var boxSlackReadAnswers = map[string]bool{"/api/files.completeUploadExternal": true, "/api/users.conversations": true}
+var boxSlackReadAnswers = map[string]bool{"/api/files.completeUploadExternal": true, "/api/users.conversations": true,
+	// What the lead posts in the ops feed, it may change (noteFeedPost).
+	"/api/chat.postMessage": true, "/api/chat.startStream": true}
 
 // onlyAppChannels keeps the app's channels in a users.conversations
 // answer: @hi is in every app's, and a lead hears of its own alone.
@@ -286,6 +437,9 @@ func (s *boxSlackSwap) refuse(host string, r *http.Request) string {
 		if !containsString(mine, channel) {
 			return method + " in " + channel + ", not the app's"
 		}
+	}
+	if feed := s.feed(); feed != "" && containsString(named, feed) {
+		return s.refuseInFeed(method, params)
 	}
 	return ""
 }

@@ -135,10 +135,14 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	// proxy swaps for the real ones (box_slack.go).
 	trustDir, boxSecrets := filepath.Join(dir, "run", "trust"), secrets
 	var sharedChannels []string
+	feed := ""
 	if appUsesServerSlack(config) {
 		sharedChannels = config.appChannels()
+		if appOnOpsFeed(config) {
+			feed = config.OpsChannel
+		}
 	}
-	swapSlack, err := prepareTeamSlackSwap(appKeysDir(name), trustDir, secrets, sharedChannels)
+	swapSlack, err := prepareTeamSlackSwap(appKeysDir(name), trustDir, secrets, sharedChannels, feed)
 	if err != nil {
 		return fmt.Errorf("the lead's Slack tokens: %w", err)
 	}
@@ -184,10 +188,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	clearWorkersYields(name)
 	broker := newTeamBroker(name, hi)
 	appNoteServeStart(name)
-	slackChannel := newLiveTeamChannel(secrets.SlackBotToken)
-	if appUsesServerSlack(config) {
-		slackChannel.dmApp = name
-	}
+	slackChannel := appLiveChannel(config, secrets.SlackBotToken)
 	broker.channel = slackChannel
 	serveBroker, err := broker.listen(ctx, filepath.Join(brokerDir, appSocketName))
 	if err != nil {

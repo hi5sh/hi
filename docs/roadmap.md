@@ -7017,6 +7017,22 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.304 — One ops feed for all apps
+
+- [x] The server has one ops feed: Server → Slack on the admin page, or
+  `hi server slack ops <channel ID>`. New apps take it as their ops
+  channel; the wizard picks it, makes the app's channel alone, and lets
+  a person pick or make another ops channel instead
+  ([hi_slack_ops_feed.md](specs/approved/hi_slack_ops_feed.md)).
+- [x] Each notice in an ops channel is one short line, and the detail is
+  in its thread. In the feed, the line starts with the app's name.
+- [x] A reply in a notice's thread, a reaction or a button on it, or a
+  new message `@hi <app> …`, reaches that app's lead only. Other
+  messages to `@hi` there hear how.
+- [x] A lead answers in its own threads in the feed, and reads or
+  touches nothing else there. Changing the feed moves the apps on it;
+  `hi app ops <app> feed` moves one.
+
 ### v2.6.303 — A release is one line in the channel
 
 - [x] A new release is one line: `New PROD version (v4) :rocket: -> App:

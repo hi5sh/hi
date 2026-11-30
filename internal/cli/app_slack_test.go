@@ -123,7 +123,7 @@ func TestAppSlackShared(t *testing.T) {
 	// The proxy's keys: the server's token, the channels, and no box ever
 	// holds the token.
 	keys, trust := filepath.Join(t.TempDir(), "keys"), filepath.Join(t.TempDir(), "trust")
-	ok, err := prepareTeamSlackSwap(keys, trust, appSecrets{SlackBotToken: "xoxb-server"}, config.appChannels())
+	ok, err := prepareTeamSlackSwap(keys, trust, appSecrets{SlackBotToken: "xoxb-server"}, config.appChannels(), "")
 	if !ok || err != nil {
 		t.Fatal(ok, err)
 	}

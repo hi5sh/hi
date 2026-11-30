@@ -67,8 +67,10 @@ var boxSystemCABundles = []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/pk
 // On the server's Slack app (hi_slack_one_app.md), channels are the app's:
 // the proxy then holds the server's bot token, answers Socket Mode itself
 // (box_slack_shared.go), and lets the lead reach those channels only. The
-// box never gets that token: without a bundle, it's an error.
-func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets, channels []string) (bool, error) {
+// box never gets that token: without a bundle, it's an error. feed is the
+// one of them that is the server's ops feed, where the lead reaches its
+// own threads alone (app_ops_feed.go).
+func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets, channels []string, feed string) (bool, error) {
 	roots, err := readSystemCABundle()
 	if len(channels) > 0 {
 		switch {
@@ -98,7 +100,7 @@ func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets, channels
 	}
 	env := "SLACK_BOT_TOKEN=" + secrets.SlackBotToken + "\nSLACK_APP_TOKEN=" + secrets.SlackAppToken + "\n"
 	if len(channels) > 0 {
-		env = "SLACK_BOT_TOKEN=" + secrets.SlackBotToken + "\n" + boxSlackSharedKey + "=1\n" + boxSlackChannelsKey + "=" + strings.Join(channels, ",") + "\n"
+		env = "SLACK_BOT_TOKEN=" + secrets.SlackBotToken + "\n" + boxSlackSharedKey + "=1\n" + boxSlackSharedChannels(channels, feed)
 	}
 	if err := os.WriteFile(filepath.Join(keysDir, boxSlackEnv), []byte(env), 0o600); err != nil {
 		return false, err
@@ -304,6 +306,8 @@ func (s *boxSlackSwap) handler(host string) http.Handler {
 			case "/api/users.conversations":
 				// The channels @hi is in, as far as the lead's own go.
 				body = s.onlyAppChannels(body)
+			case "/api/chat.postMessage", "/api/chat.startStream":
+				s.noteFeedPost(body)
 			}
 			response.Body = io.NopCloser(bytes.NewReader(body))
 			response.ContentLength = int64(len(body))

@@ -189,6 +189,17 @@ type adminOrgSlack struct {
 	// Missing are the scopes the manifest asks for that the bot token
 	// lacks: an app from an older manifest (hi_slack_one_app.md).
 	Missing []string `json:"missing,omitempty"`
+	// OpsChannel is the ops feed, every app's ops channel
+	// (app_ops_feed.go); Apps are the apps on the server's Slack app, and
+	// where their operations go.
+	OpsChannel string             `json:"ops_channel,omitempty"`
+	Apps       []adminOrgSlackApp `json:"apps,omitempty"`
+}
+
+type adminOrgSlackApp struct {
+	Name       string `json:"name"`
+	Channel    string `json:"channel"`
+	OpsChannel string `json:"ops_channel"`
 }
 
 // adminServerSlackMissing is slackMissingScopes for the server's bot,
@@ -223,6 +234,12 @@ func adminOrgSettingsOf() (adminOrgSettings, error) {
 	settings.Slack = adminOrgSlack{Manifest: slackManifest, ManifestURL: slackManifestURL(slackManifest)}
 	if config, err := loadSlackConfig(dir); err == nil && config != nil {
 		settings.Slack.Set, settings.Slack.Channel, settings.Slack.HasApp = config.BotToken != "", config.Channel, config.AppToken != ""
+		settings.Slack.OpsChannel = config.OpsChannel
+		for _, name := range adminAppNames() {
+			if app, err := loadTeam(name); err == nil && appUsesServerSlack(app) {
+				settings.Slack.Apps = append(settings.Slack.Apps, adminOrgSlackApp{Name: name, Channel: app.Channel, OpsChannel: app.OpsChannel})
+			}
+		}
 		if config.BotToken != "" {
 			settings.Slack.Missing = adminServerSlackMissing(config.BotToken)
 		}
@@ -438,6 +455,15 @@ func adminOrgDo(admin adminPerson, change adminOrgChange) (any, error) {
 		switch change.Action {
 		case "check":
 			return call(http.MethodPost, "/admin/slack/check", input)
+		case "ops":
+			var answer struct {
+				Text string `json:"text"`
+			}
+			if err := adminOrgCall(http.MethodPost, "/admin/slack/ops", input, &answer); err != nil {
+				return nil, err
+			}
+			adminRecord(admin.Name, "", "set the server's ops feed")
+			return map[string]string{"text": answer.Text}, nil
 		case "set":
 			var answer struct {
 				Text    string `json:"text"`

@@ -54,11 +54,14 @@ type adminAppSettings struct {
 
 	Channel    string `json:"channel"`
 	OpsChannel string `json:"ops_channel,omitempty"`
-	Handle     string `json:"handle"`
-	Slash      string `json:"slash"`
-	Manifest   string `json:"manifest"`
-	HasBot     bool   `json:"has_bot"`
-	HasApp     bool   `json:"has_app"`
+	// OpsFeed is the server's ops feed, which the app may use as its ops
+	// channel (app_ops_feed.go).
+	OpsFeed  string `json:"ops_feed,omitempty"`
+	Handle   string `json:"handle"`
+	Slash    string `json:"slash"`
+	Manifest string `json:"manifest"`
+	HasBot   bool   `json:"has_bot"`
+	HasApp   bool   `json:"has_app"`
 	// OnServerSlack says the app's bot is the server's Slack app;
 	// ServerSlack is why it can't be yet, or "" when it can
 	// (hi_slack_one_app.md).
@@ -183,6 +186,9 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 		Remote:        config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Models: !config.LockModels,
 		Heartbeat: appHeartbeatURL(config) != "", Every: config.HeartbeatEvery,
 		Helper: map[string]bool{appSlotPreview: appHelperOn(config, appSlotPreview), appSlotProduction: appHelperOn(config, appSlotProduction)}}
+	if view.OnServerSlack {
+		view.OpsFeed = appServerOpsFeed()
+	}
 	if !view.OnServerSlack {
 		if _, err := appServerSlackReady(); err != nil {
 			view.ServerSlack = err.Error()

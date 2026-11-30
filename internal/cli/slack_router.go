@@ -41,6 +41,10 @@ type slackRouter struct {
 	hubs     map[string]*slackAppHub // by app
 	channels map[string]string       // channel ID → app
 	noticed  map[string]time.Time    // channel ID → when it last heard its lead is down
+	// feed is the server's ops feed, every app's ops channel at once
+	// (app_ops_feed.go): its events go by thread, to feedApps' leads.
+	feed     string
+	feedApps []string
 }
 
 // slackAppHub is one app's socket and the leads' connections to it.
@@ -86,11 +90,20 @@ func slackSharedApps() map[string][]string {
 // closes those of apps that left it, and maps their channels.
 func (r *slackRouter) refresh() {
 	apps := slackSharedApps()
+	feed := ""
+	if r.bridge != nil {
+		feed = r.bridge.opsFeed()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.channels = map[string]string{}
+	r.feed, r.feedApps = feed, nil
 	for app, channels := range apps {
 		for _, channel := range channels {
+			if channel == feed {
+				r.feedApps = append(r.feedApps, app)
+				continue
+			}
 			if other, taken := r.channels[channel]; taken {
 				fmt.Fprintf(r.bridge.server.log, "slack: %s is the channel of %s and %s; it goes to %s\n", channel, other, app, min(other, app))
 				app = min(other, app)
@@ -290,9 +303,9 @@ func slackAppWords(text string) bool {
 // "" when it is the server's.
 func (r *slackRouter) route(request socketmode.Request) (string, []byte) {
 	r.mu.Lock()
-	channels := r.channels
+	channels, feed := r.channels, r.feed
 	r.mu.Unlock()
-	if len(channels) == 0 {
+	if len(channels) == 0 && feed == "" {
 		return "", nil
 	}
 	frame := slackFrame{EnvelopeID: request.EnvelopeID, Type: request.Type, Payload: request.Payload,
@@ -301,19 +314,19 @@ func (r *slackRouter) route(request socketmode.Request) (string, []byte) {
 	switch request.Type {
 	case "events_api":
 		var payload struct {
-			Event struct {
-				Type    string `json:"type"`
-				Channel string `json:"channel"`
-				Item    struct {
-					Channel string `json:"channel"`
-				} `json:"item"`
-			} `json:"event"`
+			Event slackFeedEvent `json:"event"`
 		}
 		json.Unmarshal(request.Payload, &payload)
-		if payload.Event.Type == "app_home_opened" {
+		event := payload.Event
+		if event.Type == "app_home_opened" {
 			return "", nil
 		}
-		app = channels[firstNonEmpty(payload.Event.Channel, payload.Event.Item.Channel)]
+		channel := firstNonEmpty(event.Channel, event.Item.Channel)
+		if feed != "" && channel == feed {
+			app = r.feedEventApp(event)
+		} else {
+			app = channels[channel]
+		}
 	case "interactive":
 		var payload struct {
 			Type    string `json:"type"`
@@ -322,11 +335,23 @@ func (r *slackRouter) route(request socketmode.Request) (string, []byte) {
 			} `json:"channel"`
 			Container struct {
 				ChannelID string `json:"channel_id"`
+				MessageTS string `json:"message_ts"`
+				ThreadTS  string `json:"thread_ts"`
 			} `json:"container"`
+			Message struct {
+				TS       string `json:"ts"`
+				ThreadTS string `json:"thread_ts"`
+			} `json:"message"`
 		}
 		json.Unmarshal(request.Payload, &payload)
 		if payload.Type == "block_actions" {
-			app = channels[firstNonEmpty(payload.Channel.ID, payload.Container.ChannelID)]
+			channel := firstNonEmpty(payload.Channel.ID, payload.Container.ChannelID)
+			if feed != "" && channel == feed {
+				// A button in the feed is its thread's app's.
+				app = r.feedThreadApp(payload.Container.ThreadTS, payload.Message.ThreadTS, payload.Container.MessageTS, payload.Message.TS)
+			} else {
+				app = channels[channel]
+			}
 		}
 	case "slash_commands":
 		var payload map[string]any
@@ -412,12 +437,14 @@ func (r *slackRouter) noticeDown(app string, raw json.RawMessage) {
 	if json.Unmarshal(raw, &payload) != nil || payload.Event.Type != "app_mention" || payload.Event.BotID != "" {
 		return
 	}
+	// In the ops feed, each app's lead is down on its own.
+	key := payload.Event.Channel + " " + app
 	r.mu.Lock()
-	if time.Since(r.noticed[payload.Event.Channel]) < slackDownNoticeEvery {
+	if time.Since(r.noticed[key]) < slackDownNoticeEvery {
 		r.mu.Unlock()
 		return
 	}
-	r.noticed[payload.Event.Channel] = time.Now()
+	r.noticed[key] = time.Now()
 	r.mu.Unlock()
 	thread := firstNonEmpty(payload.Event.ThreadTS, payload.Event.TS)
 	r.bridge.enqueue(func() {
@@ -437,4 +464,118 @@ func (r *slackRouter) apps() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// slackFeedEvent is what routing reads of an event.
+type slackFeedEvent struct {
+	Type     string `json:"type"`
+	Subtype  string `json:"subtype"`
+	Channel  string `json:"channel"`
+	TS       string `json:"ts"`
+	ThreadTS string `json:"thread_ts"`
+	Text     string `json:"text"`
+	BotID    string `json:"bot_id"`
+	Item     struct {
+		Channel string `json:"channel"`
+		TS      string `json:"ts"`
+	} `json:"item"`
+}
+
+// feedThreadApp is the app whose thread in the ops feed one of these
+// timestamps is, or "".
+func (r *slackRouter) feedThreadApp(stamps ...string) string {
+	r.mu.Lock()
+	apps := r.feedApps
+	r.mu.Unlock()
+	for _, ts := range stamps {
+		if ts == "" {
+			continue
+		}
+		for _, app := range apps {
+			if appOwnsOpsThread(app, ts) {
+				return app
+			}
+		}
+	}
+	return ""
+}
+
+// feedEventApp is the app an event in the ops feed is for: the app whose
+// thread it is in, or, for a new message to @hi that starts with an
+// app's name ("@hi patman why is it slow?"), that app, whose thread it
+// becomes.
+func (r *slackRouter) feedEventApp(event slackFeedEvent) string {
+	if app := r.feedThreadApp(event.ThreadTS, event.Item.TS); app != "" {
+		return app
+	}
+	if event.ThreadTS != "" || event.BotID != "" || (event.Type != "message" && event.Type != "app_mention") {
+		return ""
+	}
+	app := r.feedNamedApp(event.Text)
+	if app != "" && event.Type == "app_mention" {
+		appNoteOpsThread(app, event.TS)
+	}
+	return app
+}
+
+// feedNamedApp is the app a message to @hi names first, after the
+// mention: "<@U0HI> patman: …" is patman's.
+func (r *slackRouter) feedNamedApp(text string) string {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, "<@") {
+		return ""
+	}
+	end := strings.Index(text, ">")
+	if end < 0 {
+		return ""
+	}
+	words := strings.Fields(text[end+1:])
+	if len(words) == 0 {
+		return ""
+	}
+	name := strings.ToLower(strings.TrimRight(words[0], ":,.!?"))
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, app := range r.feedApps {
+		if app == name {
+			return app
+		}
+	}
+	return ""
+}
+
+// feedHelp answers a message to @hi in the ops feed that no app took: in
+// its thread, how to reach an app's lead there.
+func (r *slackRouter) feedHelp(request socketmode.Request) {
+	if request.Type != "events_api" || r.bridge == nil {
+		return
+	}
+	var payload struct {
+		Event slackFeedEvent `json:"event"`
+	}
+	if json.Unmarshal(request.Payload, &payload) != nil {
+		return
+	}
+	event := payload.Event
+	r.mu.Lock()
+	feed, apps := r.feed, append([]string(nil), r.feedApps...)
+	r.mu.Unlock()
+	if feed == "" || event.Channel != feed || event.Type != "app_mention" || event.BotID != "" {
+		return
+	}
+	sort.Strings(apps)
+	example := "patman"
+	if len(apps) > 0 {
+		example = apps[0]
+	}
+	text := fmt.Sprintf("This channel is the ops feed of every app on this server. To reach an app's lead, answer in the thread of that app's post, or start a new message with the app's name: @%s %s why is it slow?", appServerBotHandle, example)
+	if len(apps) > 0 {
+		text += " Apps here: " + strings.Join(apps, ", ") + "."
+	}
+	thread := firstNonEmpty(event.ThreadTS, event.TS)
+	r.bridge.enqueue(func() {
+		if _, _, err := r.bridge.api.PostMessage(event.Channel, slack.MsgOptionText(text, false), slack.MsgOptionTS(thread)); err != nil {
+			fmt.Fprintf(r.bridge.server.log, "slack: answering in the ops feed: %v\n", err)
+		}
+	})
 }

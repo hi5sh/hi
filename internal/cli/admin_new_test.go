@@ -435,3 +435,52 @@ func (f fakeTeamSlackNamed) channel(token, channel string) (string, bool, error)
 	}
 	return f.fakeTeamSlack.channel(token, channel)
 }
+
+// With the server's ops feed, a new app takes it as its ops channel: hi
+// makes the app's channel alone, and another ops channel can still be
+// picked.
+func TestAdminNewAppTakesTheOpsFeed(t *testing.T) {
+	a, olga := newAppTest(t)
+	previousToken, previousSlack, previousMake, previousInvite, previousFeed := appServerSlackToken, appSlack, appSlackMakeChannel, appSlackInvite, appServerOpsFeed
+	t.Cleanup(func() {
+		appServerSlackToken, appSlack, appSlackMakeChannel, appSlackInvite, appServerOpsFeed = previousToken, previousSlack, previousMake, previousInvite, previousFeed
+	})
+	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
+	appServerOpsFeed = func() string { return "C0FEED" }
+	appSlack = fakeTeamSlack{}
+	var made, invited []string
+	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
+		made = append(made, name)
+		return map[string]string{"orders": "C0ORDERS", "orders-ops": "C0ORDERSOPS"}[name], nil
+	}
+	appSlackInvite = func(token, channel string, people []string) error {
+		invited = append(invited, channel+" "+strings.Join(people, ","))
+		return nil
+	}
+	var view adminDraftView
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "start", "name": "orders"}, &view); code != http.StatusOK {
+		t.Fatalf("start: %d", code)
+	}
+	if view.Config.OpsChannel != "C0FEED" || view.OpsFeed != "C0FEED" {
+		t.Fatalf("draft: %+v", view.Config)
+	}
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "feed": true}, &view); code != http.StatusOK {
+		t.Fatalf("channels: %d", code)
+	}
+	if view.Config.Channel != "C0ORDERS" || view.Config.OpsChannel != "C0FEED" || !view.Done["channel"] ||
+		strings.Join(made, ",") != "orders" || strings.Join(invited, ";") != "C0FEED U07OWNER1" {
+		t.Fatalf("made %v, invited %v, draft %+v", made, invited, view.Config)
+	}
+	// An ops channel of its own, made instead.
+	made = nil
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders"}, &view); code != http.StatusOK ||
+		view.Config.OpsChannel != "C0ORDERSOPS" || strings.Join(made, ",") != "orders,orders-ops" {
+		t.Fatalf("own: %d %v %+v", code, made, view.Config)
+	}
+	// The feed can't be the app's own channel.
+	var failed map[string]any
+	if code := a.post(t, olga, "/api/new", map[string]any{"action": "step", "name": "orders", "step": "channel", "channel": "C0FEED", "ops_channel": "C0ORDERSOPS"}, &failed); code == http.StatusOK ||
+		!strings.Contains(failed["error"].(string), "ops feed") {
+		t.Fatalf("the feed as the app channel: %d %v", code, failed)
+	}
+}

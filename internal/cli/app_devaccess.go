@@ -824,8 +824,10 @@ func appDevAllowAdmin(team string, args []string, stdout io.Writer) error {
 	usage := usageError{"usage: hi app dev <app> allow [<site> [--why <what for>] | --remove <site>]"}
 	b := &appBroker{team: team}
 	// The answer goes in the ask's thread, as from the dev page.
-	if secrets, err := loadTeamSecrets(team); err == nil && secrets.SlackBotToken != "" {
-		b.channel = newLiveTeamChannel(secrets.SlackBotToken)
+	if config, err := loadTeam(team); err == nil {
+		if secrets, err := loadTeamSecrets(team); err == nil && secrets.SlackBotToken != "" {
+			b.channel = appLiveChannel(config, secrets.SlackBotToken)
+		}
 	}
 	switch {
 	case len(args) == 0:

@@ -1125,7 +1125,7 @@ var (
 		if err != nil {
 			return err
 		}
-		_, err = newLiveTeamChannel(secrets.SlackBotToken).post(config.opsChannel(), text)
+		_, err = appLiveChannel(config, secrets.SlackBotToken).post(config.opsChannel(), text)
 		return err
 	}
 )

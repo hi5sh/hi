@@ -62,6 +62,10 @@ type slackConfig struct {
 	BotToken string `json:"bot_token"`
 	AppToken string `json:"app_token"`
 	Channel  string `json:"channel"`
+	// OpsChannel is the server's ops feed: one channel for the operations
+	// and security of every app on the server's Slack app
+	// (hi_slack_ops_feed.md). New apps take it as their ops channel.
+	OpsChannel string `json:"ops_channel,omitempty"`
 	// Approvers maps Slack member IDs to hi user names, so nobody can
 	// approve their own request from Slack either.
 	Approvers map[string]string `json:"approvers"`
@@ -162,6 +166,13 @@ func (b *slackBridge) channel() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.config.Channel
+}
+
+// opsFeed is the server's ops feed (app_ops_feed.go), or "".
+func (b *slackBridge) opsFeed() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.config.OpsChannel
 }
 
 // ---------------------------------------------------------------------------
@@ -904,6 +915,9 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 			go b.router.forward(app, request, frame, ack)
 			return
 		}
+		// A message to @hi in the ops feed that no app took is told how.
+		request := *event.Request
+		go b.router.feedHelp(request)
 	}
 	switch event.Type {
 	case socketmode.EventTypeInteractive:
@@ -988,9 +1002,11 @@ func orgSlackCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) e
 	case len(positional) == 1 && positional[0] == "manifest":
 		fmt.Fprintln(stdout, slackManifest)
 		return nil
+	case len(positional) >= 1 && len(positional) <= 2 && positional[0] == "ops":
+		return orgSlackOpsCommand(*dirFlag, positional[1:], stdout)
 	case len(positional) == 1 && positional[0] == "setup":
 	default:
-		return usageError{"usage: hi server slack setup | manifest"}
+		return usageError{"usage: hi server slack setup | manifest | ops [<channel ID>|off]"}
 	}
 	dir, err := orgDirectory(*dirFlag)
 	if err != nil {
@@ -1227,6 +1243,21 @@ func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
 		s.slack.router.refresh()
 		writeJSON(w, http.StatusOK, map[string]any{"apps": s.slack.router.apps()})
 	})
+	// The ops feed (app_ops_feed.go): one channel for every app's
+	// operations. The apps on the old one move with it.
+	mux.HandleFunc("POST /admin/slack/ops", func(w http.ResponseWriter, r *http.Request) {
+		var input slackSetupInput
+		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		s.slackSetup.Lock()
+		defer s.slackSetup.Unlock()
+		text, err := s.setOpsFeed(strings.TrimSpace(input.Channel))
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		s.audit(input.As, "set the ops feed", firstNonEmpty(input.Channel, "off"), "")
+		writeJSON(w, http.StatusOK, map[string]any{"text": text})
+	})
 	merge := func(input slackSetupInput) (slackConfig, error) {
 		config := slackConfig{Approvers: map[string]string{}}
 		existing, err := loadSlackConfig(s.dir)
@@ -1332,6 +1363,131 @@ func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"text": text, "restart": restart})
 	})
+}
+
+// setOpsFeed makes channel the server's ops feed, or none when it is ""
+// or "off". The apps on the old feed move to the new one; with none, it
+// waits until they have ops channels of their own.
+func (s *orgServer) setOpsFeed(channel string) (string, error) {
+	config, err := loadSlackConfig(s.dir)
+	if err != nil {
+		return "", err
+	}
+	if config == nil || config.BotToken == "" {
+		return "", errors.New("set up the server's Slack app first")
+	}
+	if channel == "off" {
+		channel = ""
+	}
+	old := config.OpsChannel
+	if channel == old {
+		if channel == "" {
+			return "The server has no ops feed.", nil
+		}
+		return "The ops feed stays as it is.", nil
+	}
+	var onFeed, already []appConfig
+	for _, name := range adminAppNames() {
+		app, err := loadTeam(name)
+		if err != nil || !appUsesServerSlack(app) {
+			continue
+		}
+		if channel != "" && app.Channel == channel {
+			return "", fmt.Errorf("that is the app channel of %s; the ops feed is a channel of its own", name)
+		}
+		if old != "" && app.OpsChannel == old {
+			onFeed = append(onFeed, app)
+		}
+		if channel != "" && app.OpsChannel == channel {
+			// Its ops channel becomes the feed: its lead reaches its own
+			// threads there alone from now.
+			already = append(already, app)
+		}
+	}
+	name := ""
+	if channel != "" {
+		if name, err = appCheckChannel(appServerBotHandle, config.BotToken, channel); err != nil {
+			return "", err
+		}
+	} else if len(onFeed) > 0 {
+		var names []string
+		for _, app := range onFeed {
+			names = append(names, app.Name)
+		}
+		return "", fmt.Errorf("%s use the ops feed: give each an ops channel of its own first (hi app ops <app> <channel ID>), or pick another feed", strings.Join(names, ", "))
+	}
+	config.OpsChannel = channel
+	if err := saveSlackConfig(s.dir, *config); err != nil {
+		return "", err
+	}
+	if s.slack != nil {
+		s.slack.mu.Lock()
+		s.slack.config.OpsChannel = channel
+		s.slack.mu.Unlock()
+	}
+	for _, app := range already {
+		boxSlackSetChannels(appKeysDir(app.Name), app.appChannels(), channel)
+	}
+	var moved []string
+	for _, app := range onFeed {
+		app.OpsChannel = channel
+		if err := saveTeam(app); err != nil {
+			fmt.Fprintf(s.log, "slack: moving %s to the new ops feed: %v\n", app.Name, err)
+			continue
+		}
+		boxSlackSetChannels(appKeysDir(app.Name), app.appChannels(), channel)
+		appSlackInvite(config.BotToken, channel, appSlackIDs(app.Owners))
+		moved = append(moved, app.Name)
+	}
+	if s.slack != nil && s.slack.router != nil {
+		s.slack.router.refresh()
+	}
+	if channel == "" {
+		return "The server has no ops feed now. New apps get an ops channel of their own.", nil
+	}
+	text := "The ops feed is #" + name + ". New apps post their operations there."
+	if len(moved) > 0 {
+		text += " " + strings.Join(moved, ", ") + " moved to it, from the old feed."
+	}
+	return text, nil
+}
+
+// orgSlackOpsCommand is hi server slack ops: the server's ops feed, one
+// channel for the operations of every app on its Slack app.
+func orgSlackOpsCommand(dirFlag string, args []string, stdout io.Writer) error {
+	if len(args) == 0 {
+		dir, err := orgDirectory(dirFlag)
+		if err != nil {
+			return err
+		}
+		config, err := loadSlackConfig(dir)
+		if err != nil {
+			return err
+		}
+		if config == nil || config.OpsChannel == "" {
+			fmt.Fprintln(stdout, "The server has no ops feed: each app has an ops channel of its own. To have one for all apps: hi server slack ops <channel ID>")
+			return nil
+		}
+		var on []string
+		for _, name := range adminAppNames() {
+			if app, err := loadTeam(name); err == nil && appUsesServerSlack(app) && app.OpsChannel == config.OpsChannel {
+				on = append(on, name)
+			}
+		}
+		fmt.Fprintf(stdout, "The ops feed is %s. New apps post their operations there.\n", config.OpsChannel)
+		if len(on) > 0 {
+			fmt.Fprintf(stdout, "Apps on it: %s. To move another: hi app ops <app> feed\n", strings.Join(on, ", "))
+		}
+		return nil
+	}
+	var answer struct {
+		Text string `json:"text"`
+	}
+	if err := adminOrgCall(http.MethodPost, "/admin/slack/ops", slackSetupInput{As: currentUserName(), Channel: args[0]}, &answer); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, answer.Text)
+	return nil
 }
 
 // slackWhoAmI is the bot token's workspace and the bot's name. Tests

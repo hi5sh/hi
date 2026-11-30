@@ -176,7 +176,7 @@ func TestPrepareTeamSlackSwap(t *testing.T) {
 	boxSystemCABundles = []string{filepath.Join(dir, "missing.pem"), roots}
 	secrets := appSecrets{SlackBotToken: "xoxb-real", SlackAppToken: "xapp-real"}
 
-	if ok, err := prepareTeamSlackSwap(keys, trust, secrets, nil); !ok || err != nil {
+	if ok, err := prepareTeamSlackSwap(keys, trust, secrets, nil, ""); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if env, _ := os.ReadFile(filepath.Join(keys, boxSlackEnv)); string(env) != "SLACK_BOT_TOKEN=xoxb-real\nSLACK_APP_TOKEN=xapp-real\n" {
@@ -202,7 +202,7 @@ func TestPrepareTeamSlackSwap(t *testing.T) {
 	// Without public roots to add to, the box keeps the real tokens, so
 	// the proxy must not swap.
 	boxSystemCABundles = []string{filepath.Join(dir, "missing.pem")}
-	if ok, err := prepareTeamSlackSwap(keys, trust, secrets, nil); ok || err != nil {
+	if ok, err := prepareTeamSlackSwap(keys, trust, secrets, nil, ""); ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if fileExists(filepath.Join(keys, boxSlackEnv)) || fileExists(filepath.Join(trust, boxSlackBundle)) {

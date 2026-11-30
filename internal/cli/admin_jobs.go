@@ -307,11 +307,35 @@ func adminTell(app string, main bool, text string) error {
 	if err != nil || secrets.SlackBotToken == "" {
 		return errors.New("the app has no Slack bot token")
 	}
-	channel := config.opsChannel()
 	if main {
-		channel = config.Channel
+		return adminPost(secrets.SlackBotToken, config.Channel, text)
 	}
-	return adminPost(secrets.SlackBotToken, channel, text)
+	// A short line in the ops channel, and the rest in its thread
+	// (app_ops_feed.go).
+	channel := config.opsChannel()
+	feed := appOnOpsFeed(config)
+	if !feed && channel == config.Channel {
+		return adminPost(secrets.SlackBotToken, channel, text)
+	}
+	_, err = appPostOps(appOpsPoster{
+		post: func(text string) (string, error) { return adminPostLine(secrets.SlackBotToken, channel, "", text) },
+		postIn: func(thread, text string) error {
+			_, err := adminPostLine(secrets.SlackBotToken, channel, thread, text)
+			return err
+		},
+	}, app, feed, text)
+	return err
+}
+
+// adminPostLine posts as a bot, in a thread when given one, and returns
+// the message's timestamp. Tests replace it.
+var adminPostLine = func(token, channel, thread, text string) (string, error) {
+	options := []slack.MsgOption{slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl()}
+	if thread != "" {
+		options = append(options, slack.MsgOptionTS(thread))
+	}
+	_, ts, err := slack.New(token).PostMessage(channel, options...)
+	return ts, err
 }
 
 // adminPost and adminDM are Slack's, as a bot; tests replace them.

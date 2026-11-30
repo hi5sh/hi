@@ -188,7 +188,7 @@ func appHeartbeatDown(config appConfig, stdout io.Writer) {
 	text := fmt.Sprintf("App %s's heartbeat to %s stops with it, so its check will alert: pause it there until the app is up again.", config.Name, heartbeatHost(target))
 	fmt.Fprintln(stdout, text)
 	if secrets, err := loadTeamSecrets(config.Name); err == nil && secrets.SlackBotToken != "" {
-		newLiveTeamChannel(secrets.SlackBotToken).post(config.opsChannel(), ":double_vertical_bar: "+text)
+		appLiveChannel(config, secrets.SlackBotToken).post(config.opsChannel(), ":double_vertical_bar: "+text)
 	}
 }
 
@@ -428,6 +428,6 @@ func appServerGoneCheck(config appConfig) string {
 // appOpsSay posts to the app's ops channel with its own Slack token.
 var appOpsSay = func(config appConfig, text string) {
 	if secrets, err := loadTeamSecrets(config.Name); err == nil && secrets.SlackBotToken != "" {
-		newLiveTeamChannel(secrets.SlackBotToken).post(config.opsChannel(), text)
+		appLiveChannel(config, secrets.SlackBotToken).post(config.opsChannel(), text)
 	}
 }
