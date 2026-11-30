@@ -316,7 +316,16 @@ func (b *appBroker) release(request appReleaseRequest) (appReleaseResult, error)
 		}
 	}
 	if configErr == nil {
-		b.announceInThread(config, appReleaseHeadline(result, app, docs), announcement)
+		headline := appReleaseHeadline(result, app, docs)
+		if appReleaseOneLine(result, docs) {
+			// A plain release is its one line: what it brings is on the
+			// changelog page, which the line links to, not in a thread.
+			if b.channel != nil {
+				b.channel.post(config.Channel, headline)
+			}
+		} else {
+			b.announceInThread(config, headline, announcement)
+		}
 	}
 	// The preview runs production's code now, and gets its data too.
 	if preview, done, err := b.previewAfterRelease(); err != nil {
@@ -330,8 +339,17 @@ func (b *appBroker) release(request appReleaseRequest) (appReleaseResult, error)
 	return result, nil
 }
 
-// appReleaseHeadline is the release's one line in the channel; what it
-// brings goes in the line's thread.
+// appReleaseOneLine says a release is its headline alone, with a link to
+// the changelog for what it brings: a new version, on an address with the
+// docs. A rollback, a release again, or one that moved data keeps its
+// thread: what it says there (the snapshot to go back with) isn't on the
+// changelog.
+func appReleaseOneLine(result appReleaseResult, docs string) bool {
+	return docs != "" && !result.Back && !result.Again && result.DataFrom == "" && result.PreviewData == 0
+}
+
+// appReleaseHeadline is the release's one line in the channel, with the
+// app's, the docs', and the changelog's links.
 func appReleaseHeadline(result appReleaseResult, app, docs string) string {
 	version := result.Release.Version
 	var text string
@@ -355,6 +373,9 @@ func appSlotLinks(app, docs string) string {
 	text := fmt.Sprintf(" -> App: <%s|link>", app)
 	if docs != "" {
 		text += fmt.Sprintf(" - Docs: <%s|link>", docs)
+		if changelog := appDocsPageLink(docs, "tech/changelog"); changelog != "" {
+			text += fmt.Sprintf(" - Changelog: <%s|link>", changelog)
+		}
 	}
 	return text
 }

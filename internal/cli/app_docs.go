@@ -86,6 +86,17 @@ func appDocsLink(link string) string {
 	return parsed.String()
 }
 
+// appDocsPageLink is a page of the docs, from the docs' link: its query
+// (a link's key) stays.
+func appDocsPageLink(docs, page string) string {
+	parsed, err := url.Parse(docs)
+	if err != nil {
+		return ""
+	}
+	parsed.Path = appDocsPrefix + page
+	return parsed.String()
+}
+
 // appDocsVersion is the docs of one commit: their files and pages. A
 // commit's files never change, so it is read once.
 type appDocsVersion struct {
@@ -487,6 +498,10 @@ func appDocsChangelog(team, slot string) string {
 		text.WriteString("\n\n")
 		if notes := strings.TrimSpace(release.Notes); notes != "" {
 			text.WriteString(appDocsMarkdownLine(notes) + "\n\n")
+		}
+		if release.Approval != nil && release.Approval.Name != "" {
+			// Who said yes: the release's post in Slack is one line now.
+			fmt.Fprintf(&text, "Released by %s.\n\n", appDocsMarkdownLine(release.Approval.Name))
 		}
 		for _, change := range release.Changes {
 			fmt.Fprintf(&text, "- %s\n", appDocsMarkdownLine(change))

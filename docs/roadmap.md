@@ -7017,6 +7017,15 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.303 — A release is one line in the channel
+
+- [x] A new release is one line: `New PROD version (v4) :rocket: -> App:
+  link - Docs: link - Changelog: link`, with no thread under it; what it
+  brings is on the docs' changelog page, which now also says who released
+  it. A rollback, a release again, or one that moved data keeps its
+  thread (the snapshot to go back with), as does an address without the
+  docs.
+
 ### v2.6.302 — A leftover production box goes by itself
 
 - [x] When production has waited 5 minutes for its workers, and the box

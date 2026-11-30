@@ -83,7 +83,8 @@ func TestTeamVersions(t *testing.T) {
 	if result.Release.Version != 1 || boxGit(b.repo, "rev-parse", "production") != head || boxGit(b.repo, "rev-parse", "release-1^{commit}") != head {
 		t.Fatalf("%+v", result)
 	}
-	// One line in the channel; what it brings in its thread.
+	// One line in the channel; what it brings in its thread, where the
+	// address has no docs to link the changelog from.
 	headline := channel.calls[len(channel.calls)-2]
 	if !strings.HasPrefix(headline, "post C07PAYMENTS New PROD version (v1) :rocket:") ||
 		!strings.HasPrefix(posted(), "postIn C07PAYMENTS ") || !strings.Contains(posted(), " :rocket: *Production v1 is out*, the first release, approved by Olga.\n\n- A list of suppliers") {

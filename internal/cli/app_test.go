@@ -1116,8 +1116,16 @@ func TestTeamProductionLink(t *testing.T) {
 		t.Fatalf("the app's address file has %q", address())
 	}
 	calls := strings.Join(channel.calls, "\n")
-	if !strings.Contains(calls, "*Production v1* is at <"+first.URL+"|this link>") || !strings.Contains(calls, "post C07PAYMENTS New PROD version (v1) :rocket: -> App: <"+first.URL+"|link> - Docs: <"+appDocsLink(first.URL)+"|link>") {
+	if !strings.Contains(calls, "*Production v1* is at <"+first.URL+"|this link>") || !strings.Contains(calls, "post C07PAYMENTS New PROD version (v1) :rocket: -> App: <"+first.URL+"|link> - Docs: <"+appDocsLink(first.URL)+"|link> - Changelog: <"+appDocsPageLink(appDocsLink(first.URL), "tech/changelog")+"|link>") || !strings.Contains(calls, "/docs/tech/changelog?hi_key=k|link>") {
 		t.Fatal(calls)
+	}
+	// One line: what the release brings is on the changelog, not in a
+	// thread.
+	if strings.Contains(calls, "*Production v1 is out*") {
+		t.Fatalf("a thread under the release's line:\n%s", calls)
+	}
+	if changelog := appDocsChangelog("payments", appSlotProduction); !strings.Contains(changelog, "## v1, ") || !strings.Contains(changelog, "Released by Olga.") {
+		t.Fatal(changelog)
 	}
 
 	// The next release shows on the same link; hi edits its message.
