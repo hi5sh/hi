@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,7 +206,7 @@ func TestSetOpsChannel(t *testing.T) {
 		t.Fatal(text, err)
 	}
 	env, _ := os.ReadFile(filepath.Join(appKeysDir("mech"), boxSlackEnv))
-	if router.feed != "C0FEED" || strings.Join(router.feedApps, ",") != "mech,patman" || !strings.Contains(string(env), boxSlackFeedKey+"=C0FEED") {
+	if router.feed != "C0FEED" || strings.Join(slices.Sorted(slices.Values(router.feedApps)), ",") != "mech,patman" || !strings.Contains(string(env), boxSlackFeedKey+"=C0FEED") {
 		t.Fatalf("router %q %v, env %s", router.feed, router.feedApps, env)
 	}
 	if config, _ := loadSlackConfig(ts.dir); config.Channel != "C0FEED" || config.OpsChannel != "" || ts.server.slack.channel() != "C0FEED" {
