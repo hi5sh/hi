@@ -50,14 +50,14 @@ func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
 	saved := appCheckOpenRouterKey
 	appCheckOpenRouterKey = func(string) error { return nil }
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
-	signIns := fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6.1-sol": true, "anthropic/claude-opus-5.5": true, "openai/gpt-5.5": true})
+	signIns := fakeChatGPTChoices(t, map[string]bool{"~openai/gpt-sol-latest": true, "anthropic/claude-opus-5.5": true, "openai/gpt-5.5": true})
 	answers := strings.Join([]string{
 		"", // the lead's name: the team's
 		"xapp-app", "xoxb-bot", "C07PAYMENTS", "", "U07OWNER1",
 		"", // the lead: Hermes, as offered
 		"chatgpt",
 		"",                              // the team's own sign-in
-		"",                              // the plan's first model
+		"",                              // the newest Sol, as offered
 		"",                              // its effort
 		"", "", "", "codex:gpt-5.5", "", // the coder, its Claude sign-in and effort as offered, a reviewer model
 		"", // this machine's OpenRouter key
@@ -69,8 +69,8 @@ func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
 	}
 	config, _ := loadTeam("payments")
 	lead := config.Members["lead"]
-	if lead.Agent != "hermes" || lead.Provider != "chatgpt" || lead.Model != "gpt-6.1-sol" || lead.Fallback != "" ||
-		appLeadOpenRouterModel(config) != "openai/gpt-6.1-sol" {
+	if lead.Agent != "hermes" || lead.Provider != "chatgpt" || lead.Model != "gpt-sol-latest" || lead.Fallback != "" ||
+		appLeadOpenRouterModel(config) != "~openai/gpt-sol-latest" {
 		t.Fatalf("%+v", lead)
 	}
 	secrets, _ := loadTeamSecrets("payments")
@@ -78,9 +78,9 @@ func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
 		t.Fatalf("%d sign-ins, %+v", *signIns, secrets.ChatGPT)
 	}
 	text := out.String()
-	for _, want := range []string{"Signed in: ChatGPT Team plan.", "The plan offers gpt-6.1-sol, gpt-6-luna",
-		"Fallback: openai/gpt-6.1-sol on OpenRouter.", "OpenRouter is what the roles on ChatGPT fall back on",
-		"Hermes, gpt-6.1-sol on ChatGPT, falling back to openai/gpt-6.1-sol on OpenRouter"} {
+	for _, want := range []string{"Signed in: ChatGPT Team plan.", "The plan offers gpt-sol-latest, gpt-6.1-sol, gpt-6-luna",
+		"Fallback: ~openai/gpt-sol-latest on OpenRouter.", "OpenRouter is what the roles on ChatGPT fall back on",
+		"Hermes, gpt-sol-latest on ChatGPT, falling back to ~openai/gpt-sol-latest on OpenRouter"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}
@@ -89,7 +89,7 @@ func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
 
 func TestTeamWizardAsksAFallbackOpenRouterLacks(t *testing.T) {
 	setupTeamTest(t)
-	fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6.1-sol": true})
+	fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6.1-sol": true, "~openai/gpt-sol-latest": true})
 	member := appMember{Agent: "hermes"}
 	var secrets appSecrets
 	signIn := ""
@@ -145,8 +145,13 @@ func TestTeamLeadModelSettings(t *testing.T) {
 	setupTeamTest(t)
 	config := testTeamConfig()
 	openRouter := appLeadModelSettings(config, "10.234.5.2")
-	if !strings.Contains(openRouter, "  default: qwen/qwen3.8-max\n  provider: custom\n  base_url: http://10.234.5.2:") || strings.Contains(openRouter, "fallback") {
+	if !strings.Contains(openRouter, "  default: ~openai/gpt-sol-latest\n  provider: custom\n  base_url: http://10.234.5.2:") || strings.Contains(openRouter, "fallback") {
 		t.Fatal(openRouter)
+	}
+	// An app made before the lead had a model of its own runs the machine's.
+	config.Members["lead"] = appMember{Agent: "hermes"}
+	if machine := appLeadModelSettings(config, "10.234.5.2"); !strings.Contains(machine, "  default: qwen/qwen3.8-max\n") {
+		t.Fatal(machine)
 	}
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
 	chatGPT := appLeadModelSettings(config, "10.234.5.2")
@@ -228,6 +233,91 @@ func TestBoxChatGPTInjector(t *testing.T) {
 	logged.Reset()
 	call("/backend-api/codex/responses")
 	if got.Get("Authorization") != "Bearer "+boxClaudePlacehold || !strings.Contains(logged.String(), "chatgpt-sign-in-problem") {
+		t.Fatal(got, logged.String())
+	}
+}
+
+func TestOpenAIModelNames(t *testing.T) {
+	for model, want := range map[string]string{
+		"gpt-6.2-sol": "openai/gpt-6.2-sol", "gpt-sol-latest": "~openai/gpt-sol-latest",
+		"openai/gpt-6.2-sol": "openai/gpt-6.2-sol", "~openai/gpt-sol-latest": "~openai/gpt-sol-latest",
+		"google/gemini-3.8-flash": "google/gemini-3.8-flash", "opus": "opus", "": "",
+	} {
+		if got := openAIOnOpenRouter(model); got != want {
+			t.Errorf("%q on OpenRouter: %q, want %q", model, got, want)
+		}
+		if want != "" && strings.Contains(want, "openai/") {
+			if got := openAIOnChatGPT(want); got != model && "openai/"+got != model && "~openai/"+got != model {
+				t.Errorf("%q on ChatGPT: %q", want, got)
+			}
+		}
+	}
+	if !agentModelName.MatchString("~openai/gpt-sol-latest") || agentModelName.MatchString("~~x") || agentModelName.MatchString("~") {
+		t.Fatal("agentModelName")
+	}
+	plan := []string{"gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol-pro", "gpt-6-sol", "gpt-6.10-sol", "gpt-5.6-sol", "gpt-6-luna"}
+	for model, want := range map[string]string{"gpt-sol-latest": "gpt-6.10-sol", "gpt-luna-latest": "gpt-6-luna", "gpt-6.1-sol": "gpt-6.1-sol"} {
+		if got, ok := chatGPTRunModel(model, plan); got != want || !ok {
+			t.Errorf("%s runs %s (%v), want %s", model, got, ok, want)
+		}
+	}
+	for _, model := range []string{"gpt-terra-latest", "gpt-6.2-sol", "gpt-sol-pro-latest"} {
+		if got, ok := chatGPTRunModel(model, plan); ok || got != model {
+			t.Errorf("%s runs %s (%v) on a plan without it", model, got, ok)
+		}
+	}
+	lead := appMember{Agent: "hermes", Provider: appProviderChatGPT, Model: appDefaultLeadModel}
+	if got := appFallbackModel(lead); got != "~openai/gpt-sol-latest" {
+		t.Fatal(got)
+	}
+}
+
+// The plan refuses gpt-sol-latest, so the proxy sends its newest Sol.
+func TestBoxChatGPTInjectorLatest(t *testing.T) {
+	saved := chatGPTModels
+	defer func() { chatGPTModels = saved }()
+	plan, reads := []string{"gpt-6.1-sol", "gpt-6.2-sol"}, 0
+	chatGPTModels = func(appChatGPTGrant) ([]string, error) {
+		reads++
+		return plan, nil
+	}
+	var model string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var fields struct {
+			Model string `json:"model"`
+			Input string `json:"input"`
+		}
+		json.NewDecoder(r.Body).Decode(&fields)
+		model = fields.Model + " " + fields.Input
+		io.WriteString(w, "{}")
+	}))
+	defer upstream.Close()
+	tokenFile := filepath.Join(t.TempDir(), "chatgpt.json")
+	os.WriteFile(tokenFile, []byte(`{"access_token":"token","account_id":"acct"}`), 0o600)
+	var logged bytes.Buffer
+	proxy := httptest.NewServer(newBoxChatGPTInjector(tokenFile, upstream.URL, "", &boxNetworkLog{file: &logged}))
+	defer proxy.Close()
+	call := func(name string) string {
+		request, _ := http.NewRequest("POST", proxy.URL+"/backend-api/codex/responses", strings.NewReader(`{"model":"`+name+`","input":"hello"}`))
+		request.Header.Set("Authorization", "Bearer "+boxClaudePlacehold)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return model
+	}
+	if got := call("gpt-sol-latest"); got != "gpt-6.2-sol hello" {
+		t.Fatal(got)
+	}
+	if got := call("gpt-6.1-sol"); got != "gpt-6.1-sol hello" {
+		t.Fatal(got)
+	}
+	plan = []string{"gpt-6.3-sol"}
+	if got := call("gpt-sol-latest"); got != "gpt-6.2-sol hello" || reads != 1 {
+		t.Fatal(got, reads) // read once an hour
+	}
+	if got := call("gpt-terra-latest"); got != "gpt-terra-latest hello" || !strings.Contains(logged.String(), "chatgpt-model gpt-terra-latest:none") {
 		t.Fatal(got, logged.String())
 	}
 }

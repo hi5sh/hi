@@ -159,7 +159,11 @@ Every role fails over, with the same model, on OpenRouter:
   answers again; the proxy tries it again every 15 minutes.
 - **The model's name:** the wizard finds each role's OpenRouter name when
   the role is set (`gpt-6.1-sol` → `openai/gpt-6.1-sol`, `opus` →
-  `anthropic/claude-opus-…`) and checks it against OpenRouter's list. A
+  `anthropic/claude-opus-…`, `gpt-sol-latest` → `~openai/gpt-sol-latest`,
+  OpenRouter's alias for the newest Sol) and checks it against
+  OpenRouter's list. On ChatGPT, which refuses an alias, the proxy runs
+  `gpt-<family>-latest` on the plan's newest `gpt-<version>-<family>`,
+  reading the plan's models each hour (v2.6.314). A
   model only the subscription has (`gpt-5.3-codex-spark`) gets a fallback
   the person picks. `team.json` keeps it as the member's `fallback`.
 - **Spend:** OpenRouter calls count against the team's model limit, as

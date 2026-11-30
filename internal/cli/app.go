@@ -281,9 +281,8 @@ const (
 // orbit, 2026-10-23, a coder without one built Chromium by hand); and
 // the data bundle, DuckDB and charts, for the files the app works with.
 func defaultTeamMembers() map[string]appMember {
-	lead := readHermesModelConfig(filepath.Join(hermesHome(), "config.yaml")).Default
 	return map[string]appMember{
-		"lead":     {Agent: "hermes", Model: lead},
+		"lead":     {Agent: "hermes", Model: appDefaultLeadModel},
 		"coder":    {Agent: "claude", Model: "opus", Bundle: "web,data"},
 		"reviewer": {Agent: "codex", Bundle: "web,data"},
 	}
@@ -1431,7 +1430,11 @@ func appAskChatGPTSignIn(stdin io.Reader, stdout io.Writer, secrets *appSecrets,
 // appAskChatGPTModel asks a Hermes member's model from the plan's, and
 // checks its fallback.
 func appAskChatGPTModel(stdin io.Reader, stdout io.Writer, member *appMember, models []string) error {
-	offered := member.Model
+	if chatGPTOffers(models, appDefaultLeadModel) {
+		// The newest Sol, as the plan has it at each call.
+		models = append([]string{appDefaultLeadModel}, models...)
+	}
+	offered := openAIOnChatGPT(member.Model)
 	if !containsString(models, offered) && len(models) > 0 {
 		offered = models[0]
 	}

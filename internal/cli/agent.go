@@ -1173,7 +1173,7 @@ func containerSeconds(engine boxEngine, container string) int {
 // --effort, Codex's model_reasoning_effort, Hermes' reasoning_effort.
 var agentEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
-var agentModelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,99}$`)
+var agentModelName = regexp.MustCompile(`^~?[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,99}$`)
 
 // defaultAgentModel is the model a box's agent uses without --model: the
 // one in your own settings, so a box behaves like the agent on this

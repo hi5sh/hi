@@ -18,8 +18,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -111,16 +113,77 @@ func appLeadOpenRouterModel(config appConfig) string {
 	if appProvider(lead) != appProviderOpenRouter {
 		return firstNonEmpty(lead.Fallback, appFallbackModel(lead))
 	}
-	return firstNonEmpty(lead.Model, readHermesModelConfig(filepath.Join(hermesHome(), "config.yaml")).Default)
+	return openAIOnOpenRouter(firstNonEmpty(lead.Model, readHermesModelConfig(filepath.Join(hermesHome(), "config.yaml")).Default))
 }
 
 // appFallbackModel is the OpenRouter name of a subscription model, the
 // same model billed per token there.
 func appFallbackModel(member appMember) string {
-	if appProvider(member) == appProviderChatGPT && member.Model != "" && !strings.Contains(member.Model, "/") {
-		return "openai/" + member.Model
+	if appProvider(member) == appProviderChatGPT {
+		return openAIOnOpenRouter(member.Model)
 	}
 	return member.Model
+}
+
+// appDefaultLeadModel is the lead's model in a new app: the newest GPT Sol,
+// whichever pays (openAIOnOpenRouter, chatGPTRunModel).
+const appDefaultLeadModel = "gpt-sol-latest"
+
+// openAILatest is a name that follows the newest model of a family, such
+// as gpt-sol-latest. ChatGPT's plan doesn't take one (chatGPTRunModel);
+// OpenRouter keeps them under "~", as ~openai/gpt-sol-latest.
+var openAILatest = regexp.MustCompile(`^gpt-([a-z]+)-latest$`)
+
+// openAIOnOpenRouter is an OpenAI model's name on OpenRouter: gpt-6.2-sol
+// is openai/gpt-6.2-sol, and gpt-sol-latest ~openai/gpt-sol-latest. A name
+// with a provider already, or no gpt- one, stays.
+func openAIOnOpenRouter(model string) string {
+	switch {
+	case strings.Contains(model, "/") || !strings.HasPrefix(model, "gpt-"):
+		return model
+	case openAILatest.MatchString(model):
+		return "~openai/" + model
+	}
+	return "openai/" + model
+}
+
+// openAIOnChatGPT is an OpenAI model's name on ChatGPT's plan, without
+// OpenRouter's openai/ or ~openai/.
+func openAIOnChatGPT(model string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(model, "~"), "openai/")
+}
+
+// chatGPTRunModel is the plan's model a name runs: gpt-sol-latest is the
+// newest gpt-<version>-sol of models, the plan's; any other name is
+// itself. ok says the plan offers it.
+func chatGPTRunModel(model string, models []string) (string, bool) {
+	latest := openAILatest.FindStringSubmatch(model)
+	if latest == nil {
+		return model, slices.Contains(models, model)
+	}
+	family := regexp.MustCompile(`^gpt-([0-9]+(?:\.[0-9]+)*)-` + latest[1] + `$`)
+	best, bestVersion := "", []int(nil)
+	for _, name := range models {
+		match := family.FindStringSubmatch(name)
+		if match == nil {
+			continue
+		}
+		var version []int
+		for _, part := range strings.Split(match[1], ".") {
+			n, _ := strconv.Atoi(part)
+			version = append(version, n)
+		}
+		if best == "" || slices.Compare(version, bestVersion) > 0 {
+			best, bestVersion = name, version
+		}
+	}
+	return firstNonEmpty(best, model), best != ""
+}
+
+// chatGPTOffers says whether the plan runs a name, an alias among them.
+func chatGPTOffers(models []string, model string) bool {
+	_, ok := chatGPTRunModel(model, models)
+	return ok
 }
 
 // ---------------------------------------------------------------------------
@@ -1294,7 +1357,7 @@ func appMemberCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		if member.Model == "" && len(models) > 0 && member.Agent == "hermes" {
 			member.Model = models[0]
 		}
-		if member.Model != "" && len(models) > 0 && !containsString(models, member.Model) {
+		if member.Model = openAIOnChatGPT(member.Model); member.Model != "" && len(models) > 0 && !chatGPTOffers(models, member.Model) {
 			return fmt.Errorf("the account's ChatGPT plan doesn't offer %q; it offers %s", member.Model, strings.Join(models, ", "))
 		}
 		if fallback := firstNonEmpty(member.Fallback, appFallbackModel(member)); fallback != "" {

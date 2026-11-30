@@ -446,7 +446,7 @@ func appLeadModelSettings(config appConfig, proxyIP string) string {
 	openRouter := fmt.Sprintf("http://%s:%d/api/v1", proxyIP, boxInjectPort)
 	apiMode := firstNonEmpty(host.APIMode, "chat_completions")
 	if appProvider(lead) == appProviderChatGPT {
-		return "model:\n  default: " + lead.Model + "\n  provider: custom:hi-chatgpt\n" +
+		return "model:\n  default: " + openAIOnChatGPT(lead.Model) + "\n  provider: custom:hi-chatgpt\n" +
 			"providers:\n" +
 			fmt.Sprintf("  hi-chatgpt:\n    api: http://%s:%d%s\n    api_key: %s\n    transport: codex_responses\n    discover_models: false\n",
 				proxyIP, boxInjectPort, strings.TrimSuffix(chatGPTPath, "/"), boxClaudePlacehold) +
@@ -457,7 +457,7 @@ func appLeadModelSettings(config appConfig, proxyIP string) string {
 			fmt.Sprintf("    base_url: %s\n    api_key: %s\n    api_mode: %s\n", openRouter, boxClaudePlacehold, apiMode)
 	}
 	settings := "model:\n"
-	if model := firstNonEmpty(lead.Model, host.Default); model != "" {
+	if model := openAIOnOpenRouter(firstNonEmpty(lead.Model, host.Default)); model != "" {
 		settings += "  default: " + model + "\n"
 	}
 	return settings + fmt.Sprintf("  provider: custom\n  base_url: %s\n  api_key: %s\n  api_mode: %s\n", openRouter, boxClaudePlacehold, apiMode)

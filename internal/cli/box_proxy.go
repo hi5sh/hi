@@ -575,6 +575,7 @@ const boxOriginatorEnv = "HI_BOX_ORIGINATOR"
 // as chatgpt-refused <status>:signin or :limit, which the server tells
 // the channel about (app_subscriptions.go).
 func newBoxChatGPTInjector(tokenFile, upstream, originator string, log *boxNetworkLog) http.Handler {
+	latest := &boxChatGPTLatest{}
 	target, _ := url.Parse(upstream)
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = -1
@@ -592,6 +593,7 @@ func newBoxChatGPTInjector(tokenFile, upstream, originator string, log *boxNetwo
 			for name, value := range chatGPTHeaders(key.AccessToken, key.AccountID) {
 				r.Header.Set(name, value)
 			}
+			latest.rewrite(r, appChatGPTGrant{AccessToken: key.AccessToken, AccountID: key.AccountID}, log)
 		}
 		// The harness names itself to OpenAI: the lead as Hermes does on
 		// its own; Codex already does.
@@ -616,6 +618,60 @@ func newBoxChatGPTInjector(tokenFile, upstream, originator string, log *boxNetwo
 		return nil
 	}
 	return proxy
+}
+
+// boxChatGPTLatest runs a call that names an alias, such as
+// gpt-sol-latest, on the plan's newest model of its family: ChatGPT's plan
+// refuses the alias itself (2026-11-30). The plan's models are read again
+// each hour, so a new model is taken the hour it comes.
+type boxChatGPTLatest struct {
+	mu     sync.Mutex
+	models []string
+	read   time.Time
+}
+
+const boxChatGPTModelsEvery = time.Hour
+
+func (l *boxChatGPTLatest) rewrite(r *http.Request, grant appChatGPTGrant, log *boxNetworkLog) {
+	if r.Method != http.MethodPost || r.Body == nil || !strings.HasSuffix(r.URL.Path, "/responses") {
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<20))
+	r.Body.Close()
+	defer func() {
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+	}()
+	if err != nil || !bytes.Contains(body, []byte("-latest")) {
+		return
+	}
+	var fields map[string]json.RawMessage
+	var model string
+	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields["model"], &model) != nil || !openAILatest.MatchString(model) {
+		return
+	}
+	run, ok := chatGPTRunModel(model, l.plan(grant))
+	if !ok {
+		log.record("chatgpt-model", model+":none")
+		return // ChatGPT refuses it, and the role falls back
+	}
+	fields["model"], _ = json.Marshal(run)
+	if changed, err := json.Marshal(fields); err == nil {
+		body = changed
+	}
+}
+
+// plan is the plan's models, read at most once an hour; a failed read
+// keeps the last.
+func (l *boxChatGPTLatest) plan(grant appChatGPTGrant) []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if time.Since(l.read) > boxChatGPTModelsEvery {
+		if models, err := chatGPTModels(grant); err == nil {
+			l.models = models
+		}
+		l.read = time.Now()
+	}
+	return l.models
 }
 
 // boxChatGPTRefusal says what a refused call means for the role: "signin"

@@ -8004,6 +8004,22 @@ Spec: [hi_app_signin_health.md](specs/approved/hi_app_signin_health.md).
   which DMed the member ID kept for the admin and said it had sent when
   another workspace couldn't find it, is gone.
 
+### v2.6.314 — The lead runs the newest GPT Sol
+
+- [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on
+  OpenRouter or a ChatGPT plan; it was this machine's Hermes model. An
+  app with no lead model still runs the machine's.
+- [x] On a ChatGPT plan the proxy runs `gpt-<family>-latest` on the
+  plan's newest `gpt-<version>-<family>`, read from the plan each hour:
+  the plan refuses the alias itself. The wizard, the admin page and
+  `hi app member` accept it when the plan has that family; the terminal
+  wizard offers `gpt-sol-latest` first.
+- [x] Its fallback, and the lead on OpenRouter, is
+  `~openai/gpt-sol-latest`: OpenRouter keeps its `-latest` aliases under
+  `~`. The admin page said OpenRouter had no `openai/gpt-sol-latest`.
+  A bare `gpt-…` name on OpenRouter gets `openai/`, and a model name may
+  start with `~`.
+
 ### v2.6.313 — The bill of materials reads every common lockfile
 
 - [x] The bill reads `yarn.lock` (Yarn 1 and 2+), `pnpm-lock.yaml`,

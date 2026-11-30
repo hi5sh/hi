@@ -705,7 +705,7 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 		member.Agent, member.Model = strings.TrimSpace(given.Agent), strings.TrimSpace(given.Model)
 		member.Provider, member.Fallback = "", strings.TrimSpace(given.Fallback)
 		if member.Agent == "hermes" && given.Provider == appProviderChatGPT {
-			member.Provider = appProviderChatGPT
+			member.Provider, member.Model = appProviderChatGPT, openAIOnChatGPT(member.Model)
 		}
 		member.Effort = ""
 		if given.Effort != "" && given.Effort != appDefaultEffort {
@@ -814,7 +814,7 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 		usual := ""
 		switch {
 		case member.Agent == "hermes" && member.Provider == appProviderChatGPT:
-			if len(draft.ChatGPTModels) > 0 && draft.ChatGPTSignIn == "app" && !slices.Contains(draft.ChatGPTModels, member.Model) {
+			if len(draft.ChatGPTModels) > 0 && draft.ChatGPTSignIn == "app" && !chatGPTOffers(draft.ChatGPTModels, member.Model) {
 				return fmt.Errorf("%s: the ChatGPT plan offers %s", role, strings.Join(draft.ChatGPTModels, ", "))
 			}
 			usual = appFallbackModel(member)

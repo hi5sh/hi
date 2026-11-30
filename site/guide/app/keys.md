@@ -40,6 +40,7 @@ asks who pays for it; for an app that exists:
 hi app signin payments chatgpt                  # a code to type on any device
 hi app member payments lead --provider chatgpt  # the plan's best model
 hi app member payments lead --provider chatgpt --model gpt-6-luna
+hi app member payments lead --model gpt-sol-latest  # the newest Sol, always
 ```
 
 The sign-in is the app's own, apart from Codex's on the machine, so
