@@ -217,7 +217,6 @@ func TestTeamWizard(t *testing.T) {
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
 	answers := strings.Join([]string{
 		"Åsa Berg", // the lead's name
-		"Track supplier payments for the finance admins",
 		"xapp-app", "xoxb-bot",
 		"\x1b[201~C07PAYMENTS", // the end of a pasted token's marker, left over
 		"C07PAYOPS",            // the ops channel
@@ -281,7 +280,7 @@ func TestTeamWizard(t *testing.T) {
 	if !strings.Contains(agents, "make check") || !strings.Contains(agents, "bun:sqlite") || !strings.Contains(agents, "with coding agents in the") {
 		t.Error(agents)
 	}
-	if readme := readTestFile(t, filepath.Join(repo, "README.md")); !strings.HasPrefix(readme, "# Payments\n\nTrack supplier payments for the finance admins\n\nA web app on Bun") {
+	if readme := readTestFile(t, filepath.Join(repo, "README.md")); !strings.HasPrefix(readme, "# Payments\n\nA web app on Bun") {
 		t.Error(readme)
 	}
 	if !strings.Contains(readTestFile(t, filepath.Join(repo, "docs/specs/README.md")), "The lead keeps one file per feature") ||
@@ -846,7 +845,7 @@ func TestTeamMovedFolder(t *testing.T) {
 
 func TestTeamWizardRefusesAWrongAnswer(t *testing.T) {
 	setupTeamTest(t)
-	answers := "\nx\nxapp-app\nxoxb-bot\n#payments\n"
+	answers := "\nxapp-app\nxoxb-bot\n#payments\n"
 	var out bytes.Buffer
 	err := appNew([]string{"payments"}, strings.NewReader(answers), &out)
 	if err == nil || !strings.Contains(err.Error(), `a channel ID looks like C07ABC123, not "#payments"`) {

@@ -63,7 +63,7 @@ func TestAppSlackShared(t *testing.T) {
 	if err := appSlackCommand([]string{"shared", "payments"}, &out); err != nil {
 		t.Fatal(err, out.String())
 	}
-	if strings.Join(invited, ";") != "xoxb-server C07OPS0001 U07OWNER1" || !strings.Contains(out.String(), "@hi") {
+	if len(invited) != 0 || !strings.Contains(out.String(), "@hi") {
 		t.Fatal(invited, out.String())
 	}
 	config, _ = loadTeam("payments")

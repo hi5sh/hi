@@ -1619,39 +1619,44 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		config.Slack = appSlackServer
 	}
 
-	appStep(stdout, styled, "1/10 Lead")
-	appSay(stdout, styled, "The lead talks with the people in the app's Slack channel. Give it a name of its own, such as a",
-		"person's, or press Enter to call it "+name+".")
-	leadName, err := appAskUntil(stdin, stdout, "Lead's name ["+name+"]", false, appCheckLeadName)
-	if err != nil {
-		return answers, secrets, err
+	// The steps: on @hi the lead has no name or Slack app of its own to
+	// give, and the purpose is no step (the GitHub description, when
+	// adopted, or none).
+	total, n := 9, 0
+	if serverErr == nil {
+		total = 7
 	}
-	if leadName != "" && leadName != name {
-		lead := config.Members["lead"]
-		lead.Name = leadName
-		config.Members["lead"] = lead
+	step := func(title string) {
+		n++
+		appStep(stdout, styled, fmt.Sprintf("%d/%d %s", n, total, title))
+	}
+	if adopt != nil {
+		config.Purpose = adopt.summary.Description
 	}
 	handle := appBotHandle(*config)
 	if serverErr != nil {
+		step("Lead")
+		appSay(stdout, styled, "The lead talks with the people in the app's Slack channel. Its name is the Slack app's name.",
+			"Give it a name of its own, such as a person's, or press Enter to call it "+name+".")
+		leadName, err := appAskUntil(stdin, stdout, "Lead's name ["+name+"]", false, appCheckLeadName)
+		if err != nil {
+			return answers, secrets, err
+		}
+		if leadName != "" && leadName != name {
+			lead := config.Members["lead"]
+			lead.Name = leadName
+			config.Members["lead"] = lead
+		}
+		handle = appBotHandle(*config)
 		appSay(stdout, styled, "In Slack it's @"+handle+".")
 	}
 
-	appStep(stdout, styled, "2/10 Purpose")
-	appSay(stdout, styled, "In one sentence, what is this app for? The lead starts from it.")
-	offered := ""
-	if adopt != nil {
-		offered = adopt.summary.Description
-	}
-	if config.Purpose, err = appAsk(stdin, stdout, "Purpose", offered); err != nil {
-		return answers, secrets, err
-	}
-
 	if serverErr == nil {
-		if err := appWizardServerSlack(stdin, stdout, styled, config, serverToken); err != nil {
+		if err := appWizardServerSlack(stdin, stdout, styled, config, serverToken, step); err != nil {
 			return answers, secrets, err
 		}
 	} else {
-		appStep(stdout, styled, "3/10 Slack app")
+		step("Slack app")
 		appSay(stdout, styled, "Each app has a Slack app of its own. Create it from this manifest:",
 			"  api.slack.com/apps → Create New App → From a manifest → YAML → paste it → Create.")
 		if err := appShowManifest(stdin, stdout, styled, *config); err != nil {
@@ -1672,7 +1677,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		}
 		appSay(stdout, styled, fmt.Sprintf("Slack: both tokens work, in workspace %s.", workspace))
 
-		appStep(stdout, styled, "4/10 Channel")
+		step("Channel")
 		appSay(stdout, styled, "Invite the Slack app to the app's channel first: /invite @"+handle,
 			"Then copy the channel's ID: click the channel's name; the ID is at the bottom (C…).")
 		channel := ""
@@ -1703,7 +1708,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		}
 	}
 
-	appStep(stdout, styled, "5/10 People")
+	step("People")
 	appSay(stdout, styled, "Owners build the app in the dev box and release it from the dev page. Give Slack member IDs,",
 		"separated by commas: a person's profile → ⋯ → Copy member ID (U…).")
 	owners, err := appAskUntil(stdin, stdout, "Owners", false, appCheckPeople)
@@ -1712,15 +1717,14 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 	}
 	config.Owners = splitList(owners)
 	if appUsesServerSlack(*config) {
-		// The owners into both channels (hi_slack_one_app.md).
-		for _, channel := range config.appChannels() {
-			if err := appSlackInvite(serverToken, channel, appSlackIDs(config.Owners)); err != nil {
-				appSay(stdout, styled, fmt.Sprintf("Slack didn't invite the owners to %s: %v. Invite them there yourself.", channel, err))
-			}
+		// The owners into the app's channel (hi_slack_one_app.md); the
+		// server's admins add people to the ops channel themselves.
+		if err := appSlackInvite(serverToken, config.Channel, appSlackIDs(config.Owners)); err != nil {
+			appSay(stdout, styled, fmt.Sprintf("Slack didn't invite the owners to %s: %v. Invite them there yourself.", config.Channel, err))
 		}
 	}
 
-	appStep(stdout, styled, "6/10 Members")
+	step("Members")
 	if styled {
 		appSay(stdout, styled, "Each role's agent and model, and for Hermes who pays: OpenRouter, or a ChatGPT plan (falling",
 			"back to OpenRouter), and how hard it thinks. Enter keeps what's offered.")
@@ -1769,7 +1773,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		config.Members[role] = member
 	}
 
-	appStep(stdout, styled, "7/10 Models")
+	step("Models")
 	if appUsesChatGPT(*config) {
 		appSay(stdout, styled, "OpenRouter is what the roles on ChatGPT fall back on, and the lead's memory and the app itself",
 			"use it. Give the app a key of its")
@@ -1807,7 +1811,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		return answers, secrets, err
 	}
 
-	appStep(stdout, styled, "8/10 Code")
+	step("Code")
 	appSay(stdout, styled, "The app keeps its own copy of the project in "+filepath.Join(dir, "repo")+".")
 	if adopt != nil {
 		if adopt.local != "" {
@@ -1854,7 +1858,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		}
 	}
 
-	appStep(stdout, styled, "9/10 Network")
+	step("Network")
 	appSay(stdout, styled, "The app's addresses are on your NetBird network, and the owners build in its dev box over SSH there.")
 	if styled {
 		appSay(stdout, styled, strings.Split(strings.TrimRight(appDevNetBirdHelp(name), "\n"), "\n")...)
@@ -1882,7 +1886,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		return answers, secrets, err
 	}
 
-	appStep(stdout, styled, "10/10 Heartbeats")
+	step("Heartbeats")
 	if err := appAskHeartbeats(stdin, stdout, styled, &answers); err != nil && !errors.Is(err, io.EOF) {
 		return answers, secrets, err
 	}
@@ -2271,30 +2275,19 @@ func appReadSecret(stdin io.Reader, stdout io.Writer, label string) (string, err
 	return strings.TrimSpace(stripTerminalCodes(value)), nil
 }
 
-// appWizardServerSlack is the wizard's steps 3 and 4 on the server's
-// Slack app: nothing to set up in Slack, and two channels, made by hi or
-// picked after /invite @hi.
-func appWizardServerSlack(stdin io.Reader, stdout io.Writer, styled bool, config *appConfig, token string) error {
-	appStep(stdout, styled, "3/10 Slack app")
-	appSay(stdout, styled, "The app's bot is the server's Slack app, @"+appServerBotHandle+". Nothing to set up in Slack.")
-	appStep(stdout, styled, "4/10 Channel")
-	appSay(stdout, styled, "The app has two channels: one for the people who use and shape it, and a private ops channel",
-		"for incidents, warnings, security, keys, and access. hi makes them, with the names you give, or you pick channels you made.")
-	// The server's ops feed is every app's ops channel, unless the app
-	// wants one of its own (app_ops_feed.go).
+// appWizardServerSlack is the wizard's channel step on the server's Slack
+// app: the app's channel, made by hi or picked after /invite @hi. Its
+// operations go to the server's ops channel (hi_slack_one_ops_channel.md).
+func appWizardServerSlack(stdin io.Reader, stdout io.Writer, styled bool, config *appConfig, token string, step func(string)) error {
 	feed := appServerOpsFeed()
-	if feed != "" {
-		answer, err := appAsk(stdin, stdout, "Post its operations in the server's ops feed ("+feed+"), with the other apps? [Y/n]", "")
-		if err != nil {
-			return err
-		}
-		if answer = strings.ToLower(strings.TrimSpace(answer)); answer == "" || answer == "y" || answer == "yes" {
-			config.OpsChannel = feed
-		} else {
-			feed = ""
-		}
+	if feed == "" {
+		return errors.New("the server's Slack app has no ops channel; set it first: hi server slack ops <channel ID>")
 	}
-	answer, err := appAsk(stdin, stdout, map[bool]string{true: "Have hi make the app's channel? [Y/n]", false: "Have hi make them? [Y/n]"}[feed != ""], "")
+	config.OpsChannel = feed
+	step("Channel")
+	appSay(stdout, styled, "The app's bot is the server's Slack app, @"+appServerBotHandle+". The app's channel is for the people",
+		"who use and shape it. Its operations go to the server's ops channel ("+feed+"), with the other apps.")
+	answer, err := appAsk(stdin, stdout, "Have hi make the app's channel? [Y/n]", "")
 	if err != nil {
 		return err
 	}
@@ -2307,51 +2300,27 @@ func appWizardServerSlack(stdin io.Reader, stdout io.Writer, styled bool, config
 			return err
 		}
 		mainName, _ = appSlackChannelName(firstNonEmpty(mainName, config.Name))
-		if feed != "" {
-			main, err := appSlackMakeChannel(token, mainName, false, nil)
-			if err == nil {
-				config.Channel = main
-				appSay(stdout, styled, "Slack: made #"+mainName+"; operations go to the server's ops feed.")
-				return nil
-			}
-			appSay(stdout, styled, fmt.Sprintf("%v. Use a channel you made instead.", err))
-			return appWizardPickChannels(stdin, stdout, styled, config, token, feed)
-		}
-		opsName, err := appAskUntil(stdin, stdout, "Ops channel's name ["+mainName+"-ops]", false, func(text string) error {
-			name, err := appSlackChannelName(firstNonEmpty(text, mainName+"-ops"))
-			if err == nil && name == mainName {
-				return errors.New("the ops channel needs another name than the app channel")
-			}
-			return err
-		})
-		if err != nil {
-			return err
-		}
-		opsName, _ = appSlackChannelName(firstNonEmpty(opsName, mainName+"-ops"))
 		main, err := appSlackMakeChannel(token, mainName, false, nil)
 		if err == nil {
-			var ops string
-			if ops, err = appSlackMakeChannel(token, opsName, true, nil); err == nil {
-				config.Channel, config.OpsChannel = main, ops
-				appSay(stdout, styled, "Slack: made #"+mainName+" and the private #"+opsName+".")
-				return nil
-			}
+			config.Channel = main
+			appSay(stdout, styled, "Slack: made #"+mainName+".")
+			return nil
 		}
-		appSay(stdout, styled, fmt.Sprintf("%v. Use channels you made instead.", err))
+		appSay(stdout, styled, fmt.Sprintf("%v. Use a channel you made instead.", err))
 	}
-	return appWizardPickChannels(stdin, stdout, styled, config, token, feed)
+	return appWizardPickChannel(stdin, stdout, styled, config, token, feed)
 }
 
-// appWizardPickChannels asks for channels made before, with @hi in them:
-// the app's, and its ops channel unless that is the server's ops feed.
-func appWizardPickChannels(stdin io.Reader, stdout io.Writer, styled bool, config *appConfig, token, feed string) error {
+// appWizardPickChannel asks for the app's channel, made before, with @hi
+// in it.
+func appWizardPickChannel(stdin io.Reader, stdout io.Writer, styled bool, config *appConfig, token, feed string) error {
 	var err error
-	appSay(stdout, styled, "Invite the bot to each channel first: /invite @"+appServerBotHandle,
-		"Then copy each channel's ID: click the channel's name; the ID is at the bottom (C…).")
+	appSay(stdout, styled, "Invite the bot to the channel first: /invite @"+appServerBotHandle,
+		"Then copy the channel's ID: click the channel's name; the ID is at the bottom (C…).")
 	var channel string
 	if config.Channel, err = appAskUntil(stdin, stdout, "Channel ID", false, func(id string) error {
-		if server := appServerOpsFeed(); server != "" && id == server {
-			return errors.New("that's the server's ops feed; the app channel is the app's own")
+		if id == feed {
+			return errors.New("that's the server's ops channel; the app channel is the app's own")
 		}
 		channel, err = appCheckChannel(appServerBotHandle, token, id)
 		return err
@@ -2359,20 +2328,6 @@ func appWizardPickChannels(stdin io.Reader, stdout io.Writer, styled bool, confi
 		return err
 	}
 	appSay(stdout, styled, fmt.Sprintf("Slack: @%s is in #%s.", appServerBotHandle, channel))
-	if feed != "" {
-		config.OpsChannel = feed
-		return nil
-	}
-	if config.OpsChannel, err = appAskUntil(stdin, stdout, "Ops channel ID", false, func(id string) error {
-		if id == config.Channel {
-			return errors.New("that's the main channel; the ops channel is a second one")
-		}
-		channel, err = appCheckChannel(appServerBotHandle, token, id)
-		return err
-	}); err != nil {
-		return err
-	}
-	appSay(stdout, styled, fmt.Sprintf("Slack: @%s is in #%s, for operations.", appServerBotHandle, channel))
 	return nil
 }
 
@@ -2557,7 +2512,7 @@ func newTeamRepo(config appConfig, repo string, empty bool) error {
 	var entries []initEntry
 	if empty {
 		files := map[string]string{
-			"README.md":                 "# " + config.Name + "\n\n" + config.Purpose + "\n",
+			"README.md":                 strings.TrimRight("# "+config.Name+"\n\n"+config.Purpose, "\n") + "\n",
 			"AGENTS.md":                 appAgentsFile,
 			appSpecsPath + "/README.md": appSpecsReadme(config),
 		}
@@ -2601,7 +2556,11 @@ func hiAppEntries(config appConfig) ([]initEntry, error) {
 	composed.Skills = nil
 	readme := string(composed.Files["README.md"])
 	_, rest, _ := strings.Cut(readme, "\n\n")
-	composed.Files["README.md"] = []byte("# " + titleName(config.Name) + "\n\n" + config.Purpose + "\n\n" + rest)
+	head := "# " + titleName(config.Name) + "\n\n"
+	if config.Purpose != "" {
+		head += config.Purpose + "\n\n"
+	}
+	composed.Files["README.md"] = []byte(head + rest)
 	composed.Files["AGENTS.md"] = append(composed.Files["AGENTS.md"], "\n"+appAgentsFile...)
 	composed.Files[appSpecsPath+"/README.md"] = []byte(appSpecsReadme(config))
 	entries, skillSources, err := templateEntries(catalog, composed)

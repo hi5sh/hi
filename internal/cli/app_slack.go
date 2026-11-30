@@ -152,9 +152,6 @@ func appSlackShare(name string, stdout io.Writer) error {
 	if err := saveTeam(config); err != nil {
 		return err
 	}
-	if err := appSlackInvite(token, opsChannel, appSlackIDs(config.Owners)); err != nil {
-		fmt.Fprintf(stdout, "Slack didn't invite the owners to the ops channel: %v\n", err)
-	}
 	// The app's own tokens go: the server's bot speaks for it now.
 	if err := updateTeamSecretsFile(name, func(secrets *appSecrets) error {
 		secrets.SlackBotToken, secrets.SlackAppToken = "", ""

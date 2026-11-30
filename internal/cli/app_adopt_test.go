@@ -173,22 +173,22 @@ func TestTeamAdoptInTheWizard(t *testing.T) {
 	fakeAdoptGitHub(t, upstream, appRepoInfo{Description: "A kanban board for small teams", DefaultBranch: "main"}, false)
 	wizard := []string{"xapp-app", "xoxb-bot", "C07PAYMENTS", "", "U07OWNER1", "", "", "", "", "", "", "", "", ""} // the members, their providers, sign-ins, and efforts as offered
 
-	// hi app adopt asks before the wizard, and offers the description as
+	// hi app adopt asks before the wizard, and takes the description as
 	// the purpose.
-	answers := strings.Join(append(append([]string{"", "", ""}, wizard...), ""), "\n") + "\n"
+	answers := strings.Join(append(append([]string{"", ""}, wizard...), ""), "\n") + "\n"
 	var out bytes.Buffer
 	if err := appAdoptCommand([]string{"payments", "ada/pocket-kanban"}, strings.NewReader(answers), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	config, _ := loadTeam("payments")
-	if config.Adopted == nil || config.Purpose != "A kanban board for small teams" || !strings.Contains(out.String(), "Purpose [A kanban board for small teams]") ||
+	if config.Adopted == nil || config.Purpose != "A kanban board for small teams" ||
 		!strings.Contains(out.String(), "It's ada/pocket-kanban, adopted") || !strings.Contains(out.String(), "Keep the app's copy on GitHub too?") {
 		t.Fatalf("%+v\n%s", config, out.String())
 	}
 
 	// In hi app new, a project's address in the code step adopts it; no
 	// is asked again, and with no terminal, ends the setup.
-	answers = strings.Join(append(append([]string{"", "Track work"}, wizard...), "github.com/ada/pocket-kanban", "n"), "\n") + "\n"
+	answers = strings.Join(append(append([]string{""}, wizard...), "github.com/ada/pocket-kanban", "n"), "\n") + "\n"
 	out.Reset()
 	if err := appNew([]string{"sales"}, strings.NewReader(answers), &out); err == nil || !strings.Contains(err.Error(), "not adopted") {
 		t.Fatalf("%v\n%s", err, out.String())
@@ -196,12 +196,12 @@ func TestTeamAdoptInTheWizard(t *testing.T) {
 	if fileExists("team-sales") || fileExists("team-sales.adopting") {
 		t.Fatal("a refused adoption left folders")
 	}
-	answers = strings.Join(append(append([]string{"", "Track work"}, wizard...), "github.com/ada/pocket-kanban", "y", ""), "\n") + "\n"
+	answers = strings.Join(append(append([]string{""}, wizard...), "github.com/ada/pocket-kanban", "y", ""), "\n") + "\n"
 	out.Reset()
 	if err := appNew([]string{"sales"}, strings.NewReader(answers), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if config, _ := loadTeam("sales"); config.Adopted == nil || config.Purpose != "Track work" || config.Remote != "" {
+	if config, _ := loadTeam("sales"); config.Adopted == nil || config.Purpose != "A kanban board for small teams" || config.Remote != "" {
 		t.Fatalf("%+v", config)
 	}
 }

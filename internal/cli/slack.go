@@ -1488,9 +1488,6 @@ func (s *orgServer) alignAppsOps(config slackConfig) []string {
 			continue
 		}
 		boxSlackSetChannels(appKeysDir(name), app.appChannels(), config.Channel)
-		if config.BotToken != "" {
-			appSlackInvite(config.BotToken, config.Channel, appSlackIDs(app.Owners))
-		}
 		moved = append(moved, name)
 	}
 	if s.slack != nil && s.slack.router != nil {

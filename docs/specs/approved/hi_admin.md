@@ -440,13 +440,16 @@ from the admin page", without the password.
 
 ## New app
 
-`hi app new`'s ten steps, as pages with **Back** and **Next**. Each
+`hi app new`'s steps, as pages with **Back** and **Next**. Each
 answer is checked as it's given, and what's done is kept, so a reload
 or a closed laptop loses nothing. The command line asks for IDs. The
 page asks for what people know:
 
-1. **Lead:** its name; it shows the bot's handle as it will be.
-2. **Purpose:** one sentence.
+1. **Lead:** its name; it shows the bot's handle as it will be. An app
+   on `@hi` has no lead step: in Slack its lead is `@hi`, its command
+   `/hi <app>`, so a name would change nothing there.
+2. **Purpose:** no step since v2.6.312. An adopted project's GitHub
+   description is the purpose; otherwise there is none.
 3. **Slack app:** **Create the Slack app** opens Slack with the manifest
    filled in (`https://api.slack.com/apps?new_app=1&manifest_json=…`,
    Slack's own link for sharing a manifest), and the page says the two
@@ -457,11 +460,17 @@ page asks for what people know:
    the channels the bot is in (it has `channels:read` and
    `groups:read`) to pick from, and the ops channel the same way.
 5. **People:** the owners, picked by name from the workspace's people
-   (`users:read`), not member IDs.
+   (`users:read`), not member IDs. They are invited to the app's channel,
+   never to the server's ops channel: the server's admins add people
+   there themselves.
 6. **Members:** each role's agent, model, and effort, as lists. A
    ChatGPT sign-in shows its code and link on the page; a Claude token
-   is pasted from `claude setup-token`, with the command to copy.
-7. **Models:** the app's own OpenRouter key, or the machine's.
+   is pasted from `claude setup-token`, with the command to copy. A
+   shared key in the vault named `claude` is picked first, before the
+   machine's sign-in, until the step is saved.
+7. **Models:** the app's own OpenRouter key, a shared key, or the
+   machine's. A shared key named `openrouter` is picked first, in the
+   list too, until the step is saved.
 8. **Code:** a new web app, an empty repository, a clone, a project on
    GitHub to adopt (its URL, and a look at it before going on), or a
    folder on this machine (its path, typed); GitHub or not.

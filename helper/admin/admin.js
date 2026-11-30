@@ -2440,13 +2440,13 @@ function renderHomeOrg() {
 // whether it has one.
 
 const allNewSteps = [
-  ["lead", "Lead"], ["purpose", "Purpose"], ["slack", "Slack app"], ["channel", "Channel"], ["people", "People"],
+  ["lead", "Lead"], ["slack", "Slack app"], ["channel", "Channel"], ["people", "People"],
   ["members", "Members"], ["models", "Models"], ["code", "Code"], ["network", "Network"], ["heartbeats", "Heartbeats"],
 ];
 // A new app on the server's Slack app, @hi, has no Slack app step
-// (hi_slack_one_app.md).
+// (hi_slack_one_app.md), and no lead step: its lead is @hi in Slack.
 const onServerSlack = (d) => !!(d && d.config && d.config.slack === "server");
-function newSteps() { return onServerSlack(draft) ? allNewSteps.filter(([key]) => key !== "slack") : allNewSteps; }
+function newSteps() { return onServerSlack(draft) ? allNewSteps.filter(([key]) => key !== "slack" && key !== "lead") : allNewSteps; }
 let draft = null;      // the open new app, as the machine keeps it
 let newStep = 0;       // its step on the page; newSteps().length is the review
 let newHome = null;    // /api/new
@@ -2473,7 +2473,7 @@ async function loadNewHome() {
 function renderNewHome() {
   const box = $("newapp");
   const parts = [el("div", { class: "admin-head" }, el("h1", { class: "admin-title" }, "New app"))];
-  parts.push(el("p", { class: "purpose" }, "An app serves the people in one Slack channel. It has a lead, members and a project. There are ten steps, the same as in hi app new. hi saves each step, so you can stop and continue later."));
+  parts.push(el("p", { class: "purpose" }, "An app serves the people in one Slack channel. It has a lead, members and a project. The steps are the same as in hi app new. hi saves each step, so you can stop and continue later."));
   const name = el("input", { id: "new-name", required: true, maxlength: "20", pattern: "[a-z][a-z0-9-]*", placeholder: "App name, for example payments", "aria-label": "App name", autocomplete: "off" });
   const folder = el("input", { id: "new-folder", maxlength: "300", placeholder: (newHome.folder || "~") + "/app-<name>", "aria-label": "App folder", autocomplete: "off" });
   const file = el("input", { id: "new-file", type: "file", accept: ".json,application/json", "aria-label": "Answers from a file" });
@@ -2506,7 +2506,7 @@ function renderNewHome() {
   if (newHome.drafts.length) {
     const list = el("ul", { class: "list" });
     for (const d of newHome.drafts) {
-      const steps = onServerSlack(d) ? allNewSteps.filter(([key]) => key !== "slack") : allNewSteps;
+      const steps = onServerSlack(d) ? allNewSteps.filter(([key]) => key !== "slack" && key !== "lead") : allNewSteps;
       const done = steps.filter(([key]) => d.done && d.done[key]).length;
       list.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, d.name), " ", el("span", { class: "muted small" }, d.job_state === "running" ? "hi is making it" : d.job_state === "failed" ? "failed. See Jobs" : done + " of " + steps.length + " steps"),
         el("span", { class: "muted small block" }, "started by " + (d.by || "?") + " " + ago(d.started) + " · " + d.folder)),
@@ -2629,17 +2629,9 @@ function renderDraft() {
   switch (key) {
     case "lead": {
       const lead = input({ id: "s-lead", maxlength: "40", value: (c.members.lead && c.members.lead.name) || "", placeholder: d.name });
-      body.append(el("p", {}, "The lead talks with the people in the Slack channel of the app. Give it a name, for example a person's name. Or keep " + d.name + "."),
-        field("Lead name", lead, onServerSlack(d) ? "In Slack, people write to @" + d.handle + " in the app's channels. The command is " + d.slash + "."
-          : "In Slack, the lead is @" + d.handle + (d.done.lead ? "" : " (after Next, it uses the name you give)") + ". Its command is " + d.slash + "."));
+      body.append(el("p", {}, "The lead talks with the people in the Slack channel of the app. Its name is the name of the Slack app. Give it a name, for example a person's name. Or keep " + d.name + "."),
+        field("Lead name", lead, "In Slack, the lead is @" + d.handle + (d.done.lead ? "" : " (after Next, it uses the name you give)") + ". Its command is " + d.slash + "."));
       collect = () => ({ lead_name: lead.value.trim() });
-      break;
-    }
-    case "purpose": {
-      const purpose = el("textarea", { id: "s-purpose", rows: "3", maxlength: "400", placeholder: "What is this app for? The lead starts from it." });
-      purpose.value = c.purpose || "";
-      body.append(el("p", {}, "In one sentence, what is this app for? The lead starts from it."), purpose);
-      collect = () => ({ purpose: purpose.value.trim() });
       break;
     }
     case "slack": {
@@ -2701,7 +2693,7 @@ function renderDraft() {
           field("App channel", mainName),
           el("label", { class: "check small" }, privateBox, " Make the app channel private"),
           el("ul", { class: "bullets small muted" },
-            el("li", {}, "hi invites you and the owners to the app channel and the ops channel.")),
+            el("li", {}, "hi invites you and the owners to the app channel. The server admins add people to the ops channel themselves.")),
           el("div", { class: "data-actions" }, make), made,
           el("h2", {}, "Or use a channel you have"),
           el("p", { class: "small" }, "In the channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channel."),
@@ -2752,9 +2744,12 @@ function renderDraft() {
       break;
     case "models": {
       m.shared = m.shared || [];
-      let way = d.own_key ? "own" : c.openrouter_from ? "shared" : m.shared.length && !m.openrouter ? "shared" : m.openrouter ? "machine" : "own";
+      // A shared key named openrouter is the default, before this
+      // machine's key, until the step is saved.
+      const sharedOR = m.shared.includes("openrouter") && !(d.done || {}).models;
+      let way = d.own_key ? "own" : c.openrouter_from || sharedOR ? "shared" : m.shared.length && !m.openrouter ? "shared" : m.openrouter ? "machine" : "own";
       const key = input({ id: "s-orkey", type: "password", placeholder: d.has_own_key ? "Saved. Paste a new value to change it." : "sk-or-…" });
-      const pick = sharedKeyPicker(m.shared, c.openrouter_from, "An OpenRouter key, sk-or-…, from openrouter.ai/settings/keys.");
+      const pick = sharedKeyPicker(m.shared, c.openrouter_from || "openrouter", "An OpenRouter key, sk-or-…, from openrouter.ai/settings/keys.");
       const ways = { shared: el("div", { class: "field" }, el("span", { class: "muted small" }, "Shared key"), pick.box), own: field("OpenRouter key of the app", key) };
       const show = () => { for (const [k, f] of Object.entries(ways)) f.hidden = k !== way; };
       body.append(el("p", {}, "The lead and the app use models through OpenRouter" + (Object.values(c.members).some((x) => x.provider === "chatgpt" || x.agent === "codex") ? ". Roles on ChatGPT use OpenRouter as a fallback" : "") + ". With its own key, the app has separate billing and limits. A shared key or the machine key counts use together with the other apps. No box ever holds the key."),
@@ -2856,9 +2851,12 @@ function renderMembers(body, d) {
   const claude = el("div", { class: "card-box pad stack" });
   let chatgptChoice = d.chatgpt_signin || (m.chatgpt ? "machine" : "app");
   m.shared = m.shared || [];
-  let claudeWay = c.claude_from ? "shared" : d.has_claude || !m.claude ? "own" : "machine";
+  // A shared key named claude is the default, before this machine's
+  // sign-in, until the step is saved.
+  const sharedClaude = m.shared.includes("claude") && !(d.done || {}).members;
+  let claudeWay = c.claude_from || sharedClaude ? "shared" : d.has_claude || !m.claude ? "own" : "machine";
   const claudeToken = input({ type: "password", placeholder: d.has_claude ? "Saved. Paste a new value to change it." : "sk-ant-oat…, from claude setup-token" });
-  const claudePick = sharedKeyPicker(m.shared, c.claude_from, "A Claude token, sk-ant-oat…. Get it with claude setup-token, signed in to the account that pays.");
+  const claudePick = sharedKeyPicker(m.shared, c.claude_from || "claude", "A Claude token, sk-ant-oat…. Get it with claude setup-token, signed in to the account that pays.");
   const needs = () => {
     let chatgpt = false, cl = false;
     for (const role of roles) {
@@ -3060,7 +3058,7 @@ function renderReview(body, d) {
   const fact = (t, v) => facts.append(el("dt", {}, t), el("dd", {}, v || "—"));
   fact("Name", d.name + " · @" + d.handle + " · " + d.slash);
   fact("Folder", d.folder);
-  fact("Purpose", c.purpose);
+  if (c.purpose) fact("Purpose", c.purpose);
   fact("Slack", d.workspace ? "workspace " + d.workspace : "");
   fact("Channel", c.channel + (c.ops_channel ? ", ops " + c.ops_channel : ""));
   fact("Owners", (c.owners || []).join(", "));

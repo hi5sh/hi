@@ -76,7 +76,6 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 	}
 	for _, s := range []map[string]any{
 		{"step": "lead", "lead_name": "Ada"},
-		{"step": "purpose", "purpose": "Take the orders"},
 	} {
 		if code, err := step(s); code != http.StatusOK {
 			t.Fatalf("%s: %s", s["step"], err)
@@ -266,7 +265,6 @@ func TestAdminNewLeadOnChatGPTTakesThePlansFirstModel(t *testing.T) {
 	}
 	for _, s := range []map[string]any{
 		{"step": "lead", "lead_name": "Ada"},
-		{"step": "purpose", "purpose": "Take the orders"},
 		{"step": "slack", "bot_token": "xoxb-orders", "app_token": "xapp-orders"},
 		{"step": "channel", "channel": "C07ORDERS", "ops_channel": "C07OPS"},
 		{"step": "people", "owners": []string{"U07OWNER1"}},
@@ -364,24 +362,25 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 		return nil
 	})
 	// Make it for me: the app's channel alone, by its name, with the admin
-	// in it; the admin is invited to the ops channel.
+	// in it; nobody is invited to the server's ops channel.
 	if code := a.post(t, olga, "/api/new", map[string]any{"action": "channels", "name": "orders", "channel_name": "#Sales Orders", "ops_name": "sales-ops"}, &view); code != http.StatusOK {
 		t.Fatalf("channels: %d", code)
 	}
 	if view.Config.Channel != "C0SALES" || view.Config.OpsChannel != "C0FEED" || !view.Done["channel"] ||
-		strings.Join(made, ";") != "xoxb-server sales-orders false U07OWNER1" || strings.Join(invited, ";") != "xoxb-server C0FEED U07OWNER1" {
+		strings.Join(made, ";") != "xoxb-server sales-orders false U07OWNER1" || len(invited) != 0 {
 		t.Fatalf("made %v, invited %v, draft %+v", made, invited, view.Config)
 	}
-	// The owners are invited to both.
+	// The owners are invited to the app's channel only; the lead step is
+	// done, as @hi has no name to give.
 	invited = nil
 	if code, err := step(map[string]any{"step": "people", "owners": []string{"U07OWNER1", "U07SAM"}}); code != http.StatusOK {
 		t.Fatal(err)
 	}
-	if strings.Join(invited, ";") != "xoxb-server C0SALES U07OWNER1,U07SAM;xoxb-server C0FEED U07OWNER1,U07SAM" {
+	if strings.Join(invited, ";") != "xoxb-server C0SALES U07OWNER1,U07SAM" || !view.Done["lead"] {
 		t.Fatalf("invited: %v", invited)
 	}
 	for _, s := range []map[string]any{
-		{"step": "lead"}, {"step": "purpose", "purpose": "Take the orders"},
+		{"step": "lead"},
 		{"step": "members", "members": map[string]any{
 			"lead":     map[string]any{"agent": "hermes", "model": "openai/gpt-6.1-sol", "effort": "high"},
 			"coder":    map[string]any{"agent": "claude", "model": "opus"},
@@ -456,7 +455,7 @@ func TestAdminNewAppTakesTheOpsFeed(t *testing.T) {
 		t.Fatalf("channels: %d", code)
 	}
 	if view.Config.Channel != "C0ORDERS" || view.Config.OpsChannel != "C0FEED" || !view.Done["channel"] ||
-		strings.Join(made, ",") != "orders" || strings.Join(invited, ";") != "C0FEED U07OWNER1" {
+		strings.Join(made, ",") != "orders" || len(invited) != 0 {
 		t.Fatalf("made %v, invited %v, draft %+v", made, invited, view.Config)
 	}
 	// No ops channel of its own: asked for one, it gets the server's.

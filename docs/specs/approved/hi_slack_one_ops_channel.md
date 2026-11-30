@@ -35,8 +35,10 @@ changes ("X changed the app's sign-in") filled the feed between them.
   server writes it so at its next start. Open requests' cards are posted
   again in the new channel, since Slack updates a message only in its own.
 - `hi server slack ops <channel ID>` and the admin page's **Ops channel**
-  move it. It can't be turned off. Every app on `@hi` moves with it, and
-  its owners are invited.
+  move it. It can't be turned off. Every app on `@hi` moves with it.
+- hi invites nobody to it: not a new app's owners, not an app's owners
+  when it moves. The server's admins add the people who need it
+  themselves (v2.6.312). An app's owners are invited to its own channel.
 - The server puts every app on `@hi` on it: at its start, when an app
   comes onto `@hi`, and when the channel moves. An app whose own channel
   is the ops channel is left, and the server's log says so.

@@ -7017,6 +7017,20 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.312 — A shorter new app wizard
+
+- [x] No purpose step, on the page or in `hi app new`: an adopted
+  project's GitHub description is the purpose, else none. No lead step
+  for an app on `@hi`, where the lead is `@hi` in Slack.
+- [x] Shared keys named `claude` and `openrouter` are picked by default
+  in the Members and Models steps.
+- [x] hi invites nobody to the server's ops channel: not a new app's
+  owners, not an app's owners when it moves there. The server's admins
+  add people themselves. The terminal's channel step on `@hi` no longer
+  offers an ops channel of the app's own
+  ([hi_admin.md](specs/approved/hi_admin.md),
+  [hi_slack_one_ops_channel.md](specs/approved/hi_slack_one_ops_channel.md)).
+
 ### v2.6.310 — One ops channel per server
 
 - [x] The approvals channel and the ops feed are one channel, the

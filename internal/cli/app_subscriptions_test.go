@@ -53,7 +53,6 @@ func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
 	signIns := fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6.1-sol": true, "anthropic/claude-opus-5.5": true, "openai/gpt-5.5": true})
 	answers := strings.Join([]string{
 		"", // the lead's name: the team's
-		"Track supplier payments for the finance admins",
 		"xapp-app", "xoxb-bot", "C07PAYMENTS", "", "U07OWNER1",
 		"", // the lead: Hermes, as offered
 		"chatgpt",

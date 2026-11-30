@@ -98,9 +98,6 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 		config.OpsChannel = id
 		if appOnOpsFeed(config) {
 			fmt.Fprintf(stdout, "App %s posts incidents, breakage, and security in the server's ops channel, #%s, now: a short line each, the rest in its thread. Releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)
-			if err := appSlackInvite(secrets.SlackBotToken, id, appSlackIDs(config.Owners)); err != nil {
-				fmt.Fprintf(stdout, "Slack didn't invite the owners to #%s: %v\n", channel, err)
-			}
 			break
 		}
 		fmt.Fprintf(stdout, "App %s posts incidents, warnings, security, keys, and access in #%s now; releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)

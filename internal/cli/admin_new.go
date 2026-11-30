@@ -26,7 +26,9 @@ import (
 )
 
 // adminNewSteps are the steps, in order, as the page names them.
-var adminNewSteps = []string{"lead", "purpose", "slack", "channel", "people", "members", "models", "code", "network", "heartbeats"}
+// The purpose is no step: an adopted project's GitHub description, or
+// none. On @hi, the lead and Slack app steps are done at the start.
+var adminNewSteps = []string{"lead", "slack", "channel", "people", "members", "models", "code", "network", "heartbeats"}
 
 // adminDraft is drafts/<name>.json: a new app's answers so far, and the
 // secrets given for it. It stays on the machine, 0600; the page gets
@@ -362,6 +364,9 @@ func adminStartDraft(name, folder, by string, from json.RawMessage) (adminDraft,
 	if _, err := appServerSlackReady(); err == nil {
 		draft.Answers.Slack = appSlackServer
 		draft.Done["slack"] = true
+		// The lead's name would be only what it calls itself: in Slack
+		// it is @hi, and its command /hi <app>.
+		draft.Done["lead"] = true
 		// Its operations go to the server's ops channel, the one for all
 		// apps (hi_slack_one_ops_channel.md).
 		draft.Answers.OpsChannel = appServerOpsFeed()
@@ -457,7 +462,6 @@ type adminStepInput struct {
 	Step string `json:"step"`
 
 	LeadName string `json:"lead_name"`
-	Purpose  string `json:"purpose"`
 
 	BotToken string `json:"bot_token"`
 	AppToken string `json:"app_token"`
@@ -514,11 +518,6 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 				lead.Name = name
 			}
 			config.Members["lead"] = lead
-		case "purpose":
-			config.Purpose = strings.Join(strings.Fields(input.Purpose), " ")
-			if len(config.Purpose) > 400 {
-				return errors.New("one sentence, please: up to 400 letters")
-			}
 		case "slack":
 			if appUsesServerSlack(*config) {
 				return nil // the server's bot: nothing to give
@@ -568,11 +567,11 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 			}
 			config.Owners = slices.Compact(slices.Sorted(slices.Values(input.Owners)))
 			if appUsesServerSlack(*config) && config.Channel != "" {
-				// The owners into both channels (hi_slack_one_app.md).
+				// The owners into the app's channel (hi_slack_one_app.md);
+				// the server's admins add people to the ops channel
+				// themselves (hi_slack_one_ops_channel.md).
 				if token, err := appServerSlackToken(); err == nil {
-					for _, channel := range config.appChannels() {
-						appSlackInvite(token, channel, appSlackIDs(config.Owners))
-					}
+					appSlackInvite(token, config.Channel, appSlackIDs(config.Owners))
 				}
 			}
 		case "members":
@@ -1034,9 +1033,6 @@ func adminMakeDraftChannels(name, mainName, opsName string, private, feed bool, 
 			have = "" // the feed, picked before: a channel of the app's own now
 		}
 		ops, opsErr = makeOne(opsName, have, true)
-	} else if len(people) > 0 {
-		// The owners and the admin hear the app's operations there too.
-		appSlackInvite(token, feedChannel, people)
 	}
 	draft, err = adminChangeDraft(name, func(draft *adminDraft) error {
 		draft.Answers.Channel = main
@@ -1135,6 +1131,9 @@ func (s *adminServer) adminCreate(name string, admin adminPerson) (adminJob, err
 	}
 	adminDraftMu.Unlock()
 	for _, step := range adminNewSteps {
+		if appUsesServerSlack(draft.Answers.appConfig) && (step == "lead" || step == "slack") {
+			continue // nothing to give on @hi
+		}
 		if !draft.Done[step] {
 			return adminJob{}, fmt.Errorf("the step %s isn't done yet", step)
 		}
