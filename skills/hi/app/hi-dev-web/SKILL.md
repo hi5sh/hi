@@ -1,6 +1,6 @@
 ---
 name: hi-dev-web
-description: Know the web around this hi app - the dev page the people talk to you on (its chat, panels, and Preview), the app's addresses (production, the preview, the dev page), what sits in front of them (hi's relay, an IT team's proxy or sign-in), and why a page won't show inside the dev page's Preview. Use when the user mentions the dev page, "the preview", "the view window", a panel, a tab, or a link, when the app doesn't load or show somewhere, when something says "blocked", "refused to connect", "Forbidden", or a login page appears, or before changing headers, cookies, CORS, redirects, or frames.
+description: Know the web around this hi app - the dev page the people talk to you on (its chat, panels, and Preview), the app's addresses (production, the preview, the dev page), what sits in front of them (hi's relay, an IT team's proxy or sign-in), and why a page won't show inside the dev page's Preview. Use when the user mentions the dev page, "the preview", "the view window", a panel, a tab, or a link, when the app doesn't load or show somewhere, when something says "blocked", "refused to connect", "Forbidden", or a login page appears, before changing headers, cookies, CORS, redirects, or frames, or when the user wants a login, accounts, users, roles, permissions, admin-only pages, or to know who did what: hi's sign-in does that, so the app needn't build its own.
 ---
 
 # The web around the app
@@ -67,6 +67,20 @@ browser (an address of its own, `/__hi/dev/`):
   login page, passwords, or sessions of its own for this. For signing
   out, link to `/__hi/sign-out` (same page, not another site). Locally (`make
   run`) there is no relay: set the headers yourself in tests and curl.
+- **When they ask for a login** (accounts, users, roles, "only admins
+  may…", "who changed this"): don't build sign-in, passwords, or sessions.
+  Build on the headers above, then check `hi dev web`. If it doesn't show
+  hi's sign-in for an address, it's off there, and you can't turn it on
+  from the box. Tell the user: an owner turns it on in the dev page's
+  **Sign-in** panel (the shield in the left panel; in Vibe mode, show it
+  first). They choose for Stage and Production: owners, developers, and
+  contributors; the app's Slack channel; or anyone in the Slack
+  workspace. An admin can do the same on the machine: `hi app users
+  <app> stage|production|both team|channel|workspace`. Build roles from
+  `X-Hi-Level` and `X-Hi-Groups`, or keep a table of emails in the app
+  for roles of its own. Build your own login only when people from
+  outside the Slack workspace must sign in, and agree on that with the
+  user first.
 - **In front of hi** there may be more, which the organisation's IT team
   keeps: names of their own for each address, their reverse proxy
   (NetBird's or another), ending TLS and often asking people to **sign

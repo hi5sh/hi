@@ -18,6 +18,11 @@
   once. Background work that costs money (a model call per item), reads an
   outside service a lot, or acts outside the app (mail, posts, orders)
   runs only in production.
+- In a hi app, sign-in is hi's: don't build login pages, passwords, or
+  sessions. When it's on, each request carries `X-Hi-Email`, `X-Hi-Name`,
+  `X-Hi-Groups`, and `X-Hi-Level`; read them in `src/server.ts` and use
+  the email as the person's ID. An owner turns it on in the dev page's
+  Sign-in panel.
 - Listen on `0.0.0.0` at `$PORT`; `make run` is how previews and
   production start the app.
 - Agents use the app too, through its MCP server at `/mcp`: the protocol

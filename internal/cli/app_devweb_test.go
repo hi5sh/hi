@@ -136,6 +136,30 @@ func TestTeamDevWebTold(t *testing.T) {
 // /__hi/return/ on the app's addresses sends the browser back after a
 // sign-in in front of them: only to the app's own addresses, always on,
 // the helper or not.
+// An agent asked for a login learns that hi's sign-in does it: the
+// instructions every agent reads say so, the skill's description is what
+// loads it, and its body says how the user turns it on.
+func TestTeamDevSignInTold(t *testing.T) {
+	if !strings.Contains(appDevInstructions, "**Login:**") || !strings.Contains(appDevInstructions, "Sign-in panel") {
+		t.Fatal("the box isn't told hi's sign-in does logins")
+	}
+	data, err := appDevSkills.ReadFile("skills/hi/app/hi-dev-web/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, body, _ := strings.Cut(strings.TrimPrefix(string(data), "---\n"), "\n---\n")
+	for _, want := range []string{"login", "roles", "permissions"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("the description doesn't load the skill for %q", want)
+		}
+	}
+	for _, want := range []string{"When they ask for a login", "hi app users", "X-Hi-Level"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in the skill", want)
+		}
+	}
+}
+
 func TestTeamReturnToPage(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	write := func(slot, address string) {

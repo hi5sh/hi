@@ -7017,6 +7017,16 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.305 — Agents know hi's sign-in does logins
+
+- [x] When a user asks for a login, accounts, roles, or permissions, the
+  dev box's agents build on hi's sign-in and its headers, not a login of
+  their own. They tell the user how an owner turns it on: the dev page's
+  Sign-in panel, or `hi app users` on the machine
+  ([hi_app_users.md](specs/approved/hi_app_users.md)). The instructions
+  every agent reads say so, the hi-dev-web skill loads for it, and new
+  web apps' `AGENTS.md` says it too.
+
 ### v2.6.304 — One ops feed for all apps
 
 - [x] The server has one ops feed: Server → Slack on the admin page, or

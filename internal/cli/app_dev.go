@@ -1150,6 +1150,10 @@ The people who use you are the app's owners: its developers.
   usually means one of those. hi dev web shows the page, the addresses,
   and what is in front of them, as the machine sees it; the box can't
   open the addresses itself (the hi-dev-web skill).
+- **Login:** when the user wants a login, accounts, roles, or to know
+  who is using the app, don't build one. hi's sign-in, which an owner
+  turns on in the dev page's Sign-in panel, tells the app who each person
+  is in headers (the hi-dev-web skill).
 - **The app:** hi dev status (what runs where), hi dev task (the app's
   tasks), hi dev say (its Slack channel), hi dev incidents (what failed).
   Their skills say more.
