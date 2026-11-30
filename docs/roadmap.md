@@ -7017,6 +7017,12 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.307 — Slack user groups really reach the app
+
+- [x] hi counted every Slack user group as deleted: Slack says
+  `date_delete: 0` for a live one, which the Slack library makes 1970,
+  not the zero time. `X-Hi-Groups` now has the person's groups.
+
 ### v2.6.306 — Slack user groups reach the app
 
 - [x] Both Slack manifests ask for `usergroups:read`, which `X-Hi-Groups`

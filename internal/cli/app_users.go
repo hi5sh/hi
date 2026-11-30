@@ -226,7 +226,9 @@ func (l *liveTeamChannel) userGroups() (map[string][]string, error) {
 	}
 	all := map[string][]string{}
 	for _, group := range groups {
-		if group.Handle != "" && group.DateDelete.Time().IsZero() {
+		// date_delete is 0 for a group that is not deleted: JSONTime's
+		// Time() makes that 1970, which isn't the zero time.
+		if group.Handle != "" && group.DateDelete == 0 {
 			all[strings.ToLower(group.Handle)] = group.Users
 		}
 	}
