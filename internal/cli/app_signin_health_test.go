@@ -294,6 +294,47 @@ func TestUpdateAppSigninHealth(t *testing.T) {
 	}
 }
 
+// TestMachineSigninCheckedOnChange: a new sign-in on the machine (codex
+// login) is checked at once, not when the old one's next check is due.
+func TestMachineSigninCheckedOnChange(t *testing.T) {
+	setupTeamTest(t)
+	fakes := setupSigninApp(t, "orders")
+	fakes.serve(t)
+	secrets, _ := loadTeamSecrets("orders")
+	secrets.ChatGPT = nil
+	if err := saveTeamSecrets("orders", secrets); err != nil {
+		t.Fatal(err)
+	}
+	codex := t.TempDir()
+	t.Setenv("CODEX_HOME", codex)
+	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	login := func(expires, at time.Time) {
+		auth := `{"auth_mode":"chatgpt","tokens":{"access_token":"` + testChatGPTToken(expires, "acct-1", "prolite") + `","refresh_token":"rt","account_id":"acct-1"}}`
+		writeSigninFile(t, filepath.Join(codex, "auth.json"), auth, 0o600)
+		if err := os.Chtimes(filepath.Join(codex, "auth.json"), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	login(now.Add(-time.Hour), now.Add(-time.Hour))
+	updateAppSigninHealth("orders", now, io.Discard)
+	state, _ := loadAppSigninHealth("orders")
+	if h := state.Signins[appProviderChatGPT]; h.State != signinSignedOut || h.Source != "machine" {
+		t.Fatalf("ran out: %+v", h)
+	}
+	// Unchanged, it waits for its recheck.
+	updateAppSigninHealth("orders", now.Add(time.Minute), io.Discard)
+	if h, _ := loadAppSigninHealth("orders"); !h.Signins[appProviderChatGPT].Checked.Equal(now) {
+		t.Fatalf("checked again: %+v", h.Signins[appProviderChatGPT])
+	}
+	// codex login: the next minute sees it.
+	login(time.Now().Add(240*time.Hour), now.Add(90*time.Second))
+	updateAppSigninHealth("orders", now.Add(2*time.Minute), io.Discard)
+	state, _ = loadAppSigninHealth("orders")
+	if h := state.Signins[appProviderChatGPT]; h.State != signinOK {
+		t.Fatalf("signed in again: %+v", h)
+	}
+}
+
 func writeSigninFile(t *testing.T, path, content string, mode os.FileMode) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

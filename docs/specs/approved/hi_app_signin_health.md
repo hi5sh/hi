@@ -200,6 +200,9 @@ All three releases at once, as above, except:
 - **Checks' timing.** Claude and agy hourly, ChatGPT every 15 minutes;
   every 10 minutes while signed out, after an error, or while the dev box
   (for agy) isn't running. A check that errs leaves what was known.
+  The machine's sign-in is checked within a minute when its file
+  (Codex's `auth.json`, Claude Code's credentials) changes after the
+  last check: a new `codex login` shows at once.
 - **A sign-in that changes** (a new token, another account) starts a new
   record. When the app's secrets can't be read (a sealed vault), the
   records stay as they were.

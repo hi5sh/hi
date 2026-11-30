@@ -224,6 +224,10 @@ type appSigninCred struct {
 	full              bool      // a Claude sign-in of Claude Code's own, which may read its usage
 	expires           time.Time // when the sign-in itself ends, when known
 	problem           string    // why it can't be used, when it can't
+	// changed is when this machine's sign-in file last changed: a new
+	// sign-in (codex login, claude login) is checked at once, not when the
+	// last one's next check is due.
+	changed time.Time
 }
 
 // appClaudeCred is the Claude sign-in the app's agents and dev box use:
@@ -253,6 +257,9 @@ func appClaudeCred(name string, config appConfig, secrets appSecrets) appSigninC
 	if err != nil {
 		cred.problem = "neither the app nor this machine has a Claude sign-in"
 		return cred
+	}
+	if info, err := os.Stat(path); err == nil {
+		cred.changed = info.ModTime()
 	}
 	token, err := readBoxClaudeToken(path)
 	cred.token = token
@@ -303,6 +310,9 @@ func appChatGPTCred(secrets appSecrets) appSigninCred {
 	grant := secrets.ChatGPT
 	if grant == nil {
 		cred.source, cred.key = "machine", "chatgpt:machine"
+		if info, err := os.Stat(codexAuthPath()); err == nil {
+			cred.changed = info.ModTime()
+		}
 		machine, err := readCodexChatGPT()
 		if err != nil {
 			cred.problem = err.Error()
@@ -733,7 +743,7 @@ func updateAppSigninHealth(name string, now time.Time, stderr io.Writer) {
 		if h.SignedOut != "" || cred.problem != "" {
 			every = signinRecheck
 		}
-		if !h.Checked.IsZero() && now.Sub(h.Checked) < every {
+		if !h.Checked.IsZero() && now.Sub(h.Checked) < every && !cred.changed.After(h.Checked) {
 			continue
 		}
 		var err error

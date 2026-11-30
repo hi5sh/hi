@@ -7017,6 +7017,14 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.308 — A new machine sign-in is seen at once
+
+- [x] After `codex login` or `claude login` on the machine, an app that
+  stood signed out on the old sign-in waited up to 10 minutes for its
+  next check. The sign-in's file is now newer than the last check, so
+  the next minute checks it
+  ([hi_app_signin_health.md](specs/approved/hi_app_signin_health.md)).
+
 ### v2.6.307 — Slack user groups really reach the app
 
 - [x] hi counted every Slack user group as deleted: Slack says
