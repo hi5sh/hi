@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -351,20 +352,71 @@ func TestPrepareTeamChatGPT(t *testing.T) {
 	}
 }
 
-func TestPrepareTeamChatGPTUsesThisMachinesWithoutRefreshing(t *testing.T) {
+func TestPrepareTeamChatGPTRenewsThisMachines(t *testing.T) {
 	dir := setupTeamTest(t)
 	newTeamTestBroker(t)
 	issuer := &fakeChatGPTIssuer{}
 	issuer.start(t)
 	t.Setenv("CODEX_HOME", filepath.Join(dir, "codex"))
-	token := testChatGPTToken(time.Now().Add(time.Hour), "acct-9", "plus")
-	writeSkillTestFile(t, filepath.Join(dir, "codex", "auth.json"), `{"auth_mode":"chatgpt","tokens":{"access_token":"`+token+`","refresh_token":"rt-codex"}}`, 0o600)
+	authPath := filepath.Join(dir, "codex", "auth.json")
+	login := func(left time.Duration, refresh string) string {
+		token := testChatGPTToken(time.Now().Add(left), "acct-9", "plus")
+		writeSkillTestFile(t, authPath, `{"OPENAI_API_KEY":null,"auth_mode":"chatgpt","tokens":{"access_token":"`+token+`","refresh_token":"`+refresh+`","id_token":"id-0","account_id":"acct-9"},"last_refresh":"2026-11-20T10:00:00Z"}`, 0o600)
+		return token
+	}
 	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
+	keyFile := filepath.Join(appKeysDir("payments"), appChatGPTKeyFile)
+
+	// Nine days left: the proxy gets the machine's token, unrenewed.
+	token := login(9*24*time.Hour, "rt-codex")
 	if err := prepareTeamChatGPT("payments", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if data := readTestFile(t, filepath.Join(appKeysDir("payments"), appChatGPTKeyFile)); !strings.Contains(data, token) || !strings.Contains(data, "acct-9") || len(issuer.refreshes) != 0 {
+	if data := readTestFile(t, keyFile); !strings.Contains(data, token) || !strings.Contains(data, "acct-9") || len(issuer.refreshes) != 0 {
 		t.Fatal(data, issuer.refreshes)
+	}
+
+	// An hour left: renewed once, into Codex's file, keeping what else it holds.
+	login(time.Hour, "rt-codex")
+	now := time.Now().UTC()
+	if err := prepareTeamChatGPT("payments", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareTeamChatGPT("payments", now); err != nil || len(issuer.refreshes) != 1 || issuer.refreshes[0] != "rt-codex" {
+		t.Fatal(err, issuer.refreshes)
+	}
+	var auth struct {
+		Mode   string          `json:"auth_mode"`
+		APIKey json.RawMessage `json:"OPENAI_API_KEY"`
+		Tokens struct {
+			AccessToken, RefreshToken, IDToken, AccountID string
+		} `json:"tokens"`
+		LastRefresh time.Time `json:"last_refresh"`
+	}
+	json.Unmarshal([]byte(readTestFile(t, authPath)), &auth)
+	grant, err := readCodexChatGPT()
+	if err != nil || grant.RefreshToken != "rt-refresh_token-1" || auth.Mode != "chatgpt" || string(auth.APIKey) != "null" ||
+		!auth.LastRefresh.Equal(now) || readChatGPTClaims(grant.AccessToken).Expires.Before(time.Now().Add(200*time.Hour)) {
+		t.Fatalf("%+v %v %s", grant, err, readTestFile(t, authPath))
+	}
+	if data := readTestFile(t, keyFile); !strings.Contains(data, grant.AccessToken) {
+		t.Fatal("the proxy has the old token:", data)
+	}
+
+	// Refused: the token works till it runs out, and that refresh token
+	// isn't tried again; a new codex login is.
+	issuer.refuse = true
+	token = login(time.Hour, "rt-spent")
+	if err := prepareTeamChatGPT("payments", time.Now()); err == nil || !errors.Is(err, errChatGPTSignedOut) {
+		t.Fatal(err)
+	}
+	if err := prepareTeamChatGPT("payments", time.Now()); err != nil || len(issuer.refreshes) != 2 || !strings.Contains(readTestFile(t, keyFile), token) {
+		t.Fatal(err, issuer.refreshes)
+	}
+	issuer.refuse = false
+	login(time.Hour, "rt-new-login")
+	if err := prepareTeamChatGPT("payments", time.Now()); err != nil || len(issuer.refreshes) != 3 {
+		t.Fatal(err, issuer.refreshes)
 	}
 }
 

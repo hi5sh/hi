@@ -328,8 +328,8 @@ func refreshChatGPT(grant appChatGPTGrant, now time.Time) (appChatGPTGrant, erro
 	return tokens.grant(grant, now), nil
 }
 
-// readCodexChatGPT is this machine's ChatGPT sign-in, Codex's: read, and
-// never refreshed by hi, so Codex's own refreshes keep working.
+// readCodexChatGPT is this machine's ChatGPT sign-in, Codex's. Only
+// renewMachineChatGPT changes it, besides Codex itself.
 func readCodexChatGPT() (appChatGPTGrant, error) {
 	var auth struct {
 		Mode   string `json:"auth_mode"`
@@ -350,6 +350,94 @@ func readCodexChatGPT() (appChatGPTGrant, error) {
 	}
 	return appChatGPTGrant{AccessToken: auth.Tokens.AccessToken, IDToken: auth.Tokens.IDToken, RefreshToken: auth.Tokens.RefreshToken,
 		AccountID: firstNonEmpty(auth.Tokens.AccountID, readChatGPTClaims(auth.Tokens.AccessToken).AccountID), LastRefresh: auth.LastRefresh}, nil
+}
+
+// lockCodexAuth holds this machine's Codex sign-in while hi changes it: a
+// refresh token works once, so two apps' services, or a box's sign-in
+// copied back, mustn't change it at the same time.
+func lockCodexAuth() (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(codexAuthPath()), 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(codexAuthPath()+".hi-lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	return func() { syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); lock.Close() }, nil
+}
+
+// codexRenewFailedPath notes the machine's refresh token OpenAI refused,
+// hashed, so it isn't tried again; a new codex login brings another.
+func codexRenewFailedPath() string {
+	return filepath.Join(hiShareDir(), "codex-renew-failed")
+}
+
+// renewMachineChatGPT renews this machine's ChatGPT sign-in when its
+// access token runs out within chatGPTRefreshAhead, as it does an app's
+// own. The new tokens go back into Codex's auth.json, with last_refresh,
+// so Codex uses them as if it had refreshed itself. Without it, nothing
+// renews the sign-in on a machine where Codex doesn't run.
+func renewMachineChatGPT(now time.Time) error {
+	unlock, err := lockCodexAuth()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	grant, err := readCodexChatGPT()
+	if err != nil || grant.RefreshToken == "" {
+		return nil
+	}
+	if expires := readChatGPTClaims(grant.AccessToken).Expires; expires.IsZero() || expires.After(now.Add(chatGPTRefreshAhead)) {
+		return nil
+	}
+	failed, _ := os.ReadFile(codexRenewFailedPath())
+	if strings.TrimSpace(string(failed)) == signinHash(grant.RefreshToken) {
+		return nil
+	}
+	renewed, err := refreshChatGPT(grant, now)
+	if errors.Is(err, errChatGPTSignedOut) {
+		os.MkdirAll(filepath.Dir(codexRenewFailedPath()), 0o700)
+		os.WriteFile(codexRenewFailedPath(), []byte(signinHash(grant.RefreshToken)+"\n"), 0o600)
+		return fmt.Errorf("this machine's ChatGPT sign-in: %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("renewing this machine's ChatGPT sign-in: %w", err)
+	}
+	return writeCodexChatGPT(renewed, now)
+}
+
+// writeCodexChatGPT puts new tokens into Codex's auth.json, keeping what
+// else it holds.
+func writeCodexChatGPT(grant appChatGPTGrant, now time.Time) error {
+	data, err := os.ReadFile(codexAuthPath())
+	if err != nil {
+		return err
+	}
+	var auth map[string]any
+	if err := json.Unmarshal(data, &auth); err != nil {
+		return err
+	}
+	tokens, _ := auth["tokens"].(map[string]any)
+	if tokens == nil {
+		tokens = map[string]any{}
+	}
+	tokens["access_token"], tokens["refresh_token"] = grant.AccessToken, grant.RefreshToken
+	if grant.IDToken != "" {
+		tokens["id_token"] = grant.IDToken
+	}
+	if grant.AccountID != "" {
+		tokens["account_id"] = grant.AccountID
+	}
+	auth["tokens"], auth["last_refresh"] = tokens, now.UTC().Format(time.RFC3339Nano)
+	out, err := json.MarshalIndent(auth, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(codexAuthPath(), append(out, '\n'), 0o600)
 }
 
 // readChatGPTAuthFile reads a ChatGPT sign-in from a file, for hi app new
@@ -538,12 +626,13 @@ func prepareTeamChatGPT(name string, now time.Time) error {
 	var grant appChatGPTGrant
 	err := updateTeamSecrets(name, func(secrets *appSecrets) error {
 		if secrets.ChatGPT == nil {
+			renewErr := renewMachineChatGPT(now)
 			machine, err := readCodexChatGPT()
 			if err != nil {
 				return err
 			}
 			grant = machine
-			return nil
+			return renewErr
 		}
 		if secrets.ChatGPT.Failed == "" && readChatGPTClaims(secrets.ChatGPT.AccessToken).Expires.Before(now.Add(chatGPTRefreshAhead)) {
 			refreshed, err := refreshChatGPT(*secrets.ChatGPT, now)

@@ -7017,6 +7017,14 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.309 — hi renews the machine's ChatGPT sign-in
+
+- [x] Apps on the machine's ChatGPT sign-in renew it three days before
+  its access token runs out, as they do their own, and write it back into
+  Codex's `auth.json`. Before, only Codex running on the machine renewed
+  it, so on a server where nobody ran Codex it ran out after ten days
+  ([hi_app_subscriptions.md](specs/approved/hi_app_subscriptions.md)).
+
 ### v2.6.308 — A new machine sign-in is seen at once
 
 - [x] After `codex login` or `claude login` on the machine, an app that

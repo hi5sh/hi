@@ -385,6 +385,11 @@ func syncCodexAuth(meta boxMeta) {
 	if err != nil {
 		return
 	}
+	unlock, err := lockCodexAuth()
+	if err != nil {
+		return
+	}
+	defer unlock()
 	host, _ := os.ReadFile(codexAuthPath())
 	if !codexLastRefresh(boxed).After(codexLastRefresh(host)) {
 		return

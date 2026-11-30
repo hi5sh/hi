@@ -111,8 +111,14 @@ atomically. The proxies read it again for each call, as they do Claude's
 credentials now. No box holds a token, and no box ever refreshes one.
 
 Choosing "this machine's" ChatGPT sign-in means the proxy reads
-`~/.codex/auth.json` and never refreshes it; Codex on the machine keeps it
-fresh. The wizard says so, and recommends the team's own.
+`~/.codex/auth.json`. The apps' services renew it the same way, three days
+before its access token runs out, and write the new tokens back into
+`auth.json` with `last_refresh`, so Codex takes them as its own refresh.
+One lock beside the file (`auth.json.hi-lock`) keeps two apps, or a box's
+sign-in copied back, from spending the refresh token twice. A refresh
+token OpenAI refuses isn't tried again; `codex login` brings a new one.
+Codex running on the machine may still refresh it itself. The wizard
+recommends the team's own.
 
 ## The proxy
 
