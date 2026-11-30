@@ -20,7 +20,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -37,7 +36,16 @@ const (
 	bomOSVSystem  = "hi:osv:ecosystem"
 	bomOSVName    = "hi:osv:name"
 	bomOSVVersion = "hi:osv:version"
+	// bomUncovered is a bill's note of what it can't list ("npm:
+	// package.json, and no lockfile hi reads"), and bomRevision how hi
+	// makes bills: a bill from an older revision is made again.
+	bomUncovered = "hi:uncovered"
+	bomRevision  = "hi:bom:revision"
 )
+
+// appBomRevision moves when hi lists more in a bill than it did: 2 reads
+// yarn.lock, pnpm-lock.yaml, and Python's and Rust's lockfiles.
+const appBomRevision = "2"
 
 type cdxBom struct {
 	Format          string             `json:"bomFormat"`
@@ -112,6 +120,18 @@ func (c cdxComponent) property(name string) string {
 	for _, property := range c.Properties {
 		if property.Name == name {
 			return property.Value
+		}
+	}
+	return ""
+}
+
+// appBomMetadata is a bill's first metadata property of a name.
+func appBomMetadata(bom cdxBom, name string) string {
+	if bom.Metadata != nil {
+		for _, property := range bom.Metadata.Properties {
+			if property.Name == name {
+				return property.Value
+			}
 		}
 	}
 	return ""
@@ -376,80 +396,6 @@ func appBomPackage(part, ecosystem, kind, name, version string) cdxComponent {
 		{bomPart, part}, {bomOSVSystem, ecosystem}, {bomOSVName, name}, {bomOSVVersion, version}}}
 }
 
-// appBomLockfiles lists every package the app's lockfiles install, at a
-// commit: bun.lock and package-lock.json (npm), uv.lock (PyPI), go.mod
-// (Go).
-func appBomLockfiles(repo, commit string) []cdxComponent {
-	var components []cdxComponent
-	seen := map[string]bool{}
-	add := func(component cdxComponent) {
-		if !seen[component.Ref] {
-			seen[component.Ref] = true
-			components = append(components, component)
-		}
-	}
-	for _, file := range strings.Split(boxGit(repo, "ls-tree", "-r", "--name-only", commit), "\n") {
-		if strings.Contains("/"+file, "/node_modules/") {
-			continue
-		}
-		switch path.Base(file) {
-		case "bun.lock", "package-lock.json":
-			data, ok := appGitShow(repo, commit, file)
-			if !ok {
-				continue
-			}
-			for name, versions := range appLockPackages(path.Base(file), data) {
-				for _, version := range versions {
-					add(appBomPackage("app", "npm", "npm", name, version))
-				}
-			}
-		case "uv.lock":
-			data, ok := appGitShow(repo, commit, file)
-			if !ok {
-				continue
-			}
-			for _, pkg := range appUVLockPackages(data) {
-				add(appBomPackage("app", "PyPI", "pypi", pkg[0], pkg[1]))
-			}
-		case "go.mod":
-			data, ok := appGitShow(repo, commit, file)
-			if !ok {
-				continue
-			}
-			for _, pkg := range appGoModRequires(data) {
-				add(appBomPackage("app", "Go", "golang", pkg[0], pkg[1]))
-			}
-		}
-	}
-	return components
-}
-
-// appUVLockPackages reads uv.lock's [[package]] names and versions.
-func appUVLockPackages(data string) [][2]string {
-	var packages [][2]string
-	name, version, inPackage := "", "", false
-	flush := func() {
-		if inPackage && name != "" && version != "" {
-			packages = append(packages, [2]string{name, version})
-		}
-		name, version = "", ""
-	}
-	for _, line := range strings.Split(data, "\n") {
-		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "["):
-			flush()
-			inPackage = line == "[[package]]"
-		case inPackage && strings.HasPrefix(line, "name = "):
-			name = strings.Trim(strings.TrimPrefix(line, "name = "), `"`)
-		case inPackage && strings.HasPrefix(line, "version = "):
-			version = strings.Trim(strings.TrimPrefix(line, "version = "), `"`)
-		}
-	}
-	flush()
-	return packages
-}
-
 // appGoModRequires reads go.mod's required modules.
 func appGoModRequires(data string) [][2]string {
 	var modules [][2]string
@@ -546,8 +492,15 @@ func appMakeBom(team, version, commit string, tools appBomMachine) (cdxBom, erro
 		Metadata: &cdxMetadata{Timestamp: time.Now().UTC().Format(time.RFC3339),
 			Tools:      &cdxTools{Components: []cdxComponent{{Type: "application", Name: "hi", Version: version_()}}},
 			Component:  &cdxComponent{Type: "application", Ref: "team:" + team, Name: team, Version: version},
-			Properties: []cdxProperty{{"hi:team", team}, {"hi:commit", commit}}}}
-	bom.Components = append(bom.Components, appBomLockfiles(repo, commit)...)
+			Properties: []cdxProperty{{"hi:team", team}, {"hi:commit", commit}, {bomRevision, appBomRevision}}}}
+	packages, read, uncovered := appLockCoverage(repo, commit)
+	bom.Components = append(bom.Components, packages...)
+	for _, file := range read {
+		bom.Metadata.Properties = append(bom.Metadata.Properties, cdxProperty{"hi:lockfile", file})
+	}
+	for _, gap := range uncovered {
+		bom.Metadata.Properties = append(bom.Metadata.Properties, cdxProperty{bomUncovered, gap})
+	}
 	if base, image := appBomBaseImage(team, tools); base != "" {
 		if list, err := tools.image(image); err == nil {
 			bom.Components = append(bom.Components, appBomImage("image:base", base, list)...)
@@ -638,9 +591,9 @@ func appWriteBom(team, version, commit string, tools appBomMachine) (string, err
 
 // appProductionBom is production's bill, made the first time it's
 // asked for after a release, and again when production's box runs
-// another build of hi's base image (it moved after hi app rebuild) or
-// the machine runs another kernel (after an upgrade and a reboot), and
-// its version.
+// another build of hi's base image (it moved after hi app rebuild), the
+// machine runs another kernel (after an upgrade and a reboot), or hi
+// makes bills another way (appBomRevision), and its version.
 func appProductionBom(team string, tools appBomMachine) (string, string, error) {
 	versions, err := loadTeamVersions(team)
 	if err != nil || versions.Production == 0 {
@@ -667,7 +620,8 @@ func appProductionBom(team string, tools appBomMachine) (string, string, error) 
 // appBomMoved says a bill names hi's base image by another ID than
 // production's box runs (or, with no box, than the image has now), or
 // another kernel than the machine runs, or none where the machine has
-// one (a bill made before hi listed it).
+// one (a bill made before hi listed it), or was made by an older
+// revision of hi's bills.
 func appBomMoved(team, path string, tools appBomMachine) bool {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -676,6 +630,9 @@ func appBomMoved(team, path string, tools appBomMachine) bool {
 	var bom cdxBom
 	if json.Unmarshal(data, &bom) != nil {
 		return false
+	}
+	if bom.Metadata == nil || appBomMetadata(bom, bomRevision) != appBomRevision {
+		return true
 	}
 	kernel := appToolsKernel(tools)
 	listed := false

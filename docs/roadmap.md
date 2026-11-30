@@ -7982,3 +7982,21 @@ Spec: [hi_app_signin_health.md](specs/approved/hi_app_signin_health.md).
   app's, found as the dev page finds people. **Send me a new link**,
   which DMed the member ID kept for the admin and said it had sent when
   another workspace couldn't find it, is gone.
+
+### v2.6.313 — The bill of materials reads every common lockfile
+
+- [x] The bill reads `yarn.lock` (Yarn 1 and 2+), `pnpm-lock.yaml`,
+  `npm-shrinkwrap.json`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`,
+  pinned `requirements*.txt`, and `Cargo.lock`, beside `bun.lock`,
+  `package-lock.json`, `uv.lock`, and `go.mod`. An adopted Yarn app's
+  bill listed none of its packages, so advisories missed them and the
+  weekly look reported every installed package as missing from the bill.
+- [x] What a bill can't see (a manifest with no lockfile hi reads, a
+  requirements line not pinned) is one incident per ecosystem, not a
+  count of every package, and it says the fix is a lockfile in the
+  project. Bills from an older hi are made again after an update; the
+  weekly look runs again at once after a release.
+- [x] `hi app adopt` says which lockfiles the bill will read, and what it
+  can't list; the survey installs exactly from a lockfile, commits one
+  the project lacks, and pins downloaded programs by checksum
+  ([hi_watch.md](specs/approved/hi_watch.md)).

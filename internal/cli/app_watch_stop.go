@@ -223,13 +223,15 @@ func (b *appBroker) carryOut(do apiWatchDo) error {
 
 // appUndeclared compares production's box with its bill: the packages
 // in the app's folder (node_modules, a Python venv) and the OS packages in
-// the box.
+// the box. An ecosystem the bill lists none of the app's packages in isn't
+// counted package by package: the bill can't see it (no lockfile hi
+// reads), which is one finding, not hundreds.
 func appUndeclared(team string) (*apiUndeclared, error) {
 	state, ok := loadTeamSlot(team, appSlotProduction)
 	if !ok || state.App == "" {
 		return nil, errors.New("production isn't running")
 	}
-	path, _, err := appProductionBom(team, appBomTools)
+	path, version, err := appProductionBom(team, appBomTools)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +243,13 @@ func appUndeclared(team string) (*apiUndeclared, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Just after a release the old version's box serves until the new
+	// one answers: compare once the box runs the bill's commit.
+	if commit := appBomMetadata(bom, "hi:commit"); commit != "" && state.Commit != "" && commit != state.Commit {
+		return nil, errors.New("production's box doesn't run the released commit yet")
+	}
 	declared := map[string]bool{}
+	covered := map[string]bool{}
 	for _, component := range bom.Components {
 		switch {
 		case component.property(bomOSVSystem) == "npm":
@@ -251,13 +259,26 @@ func appUndeclared(team string) (*apiUndeclared, error) {
 		case component.property(bomPart) == "image:base" && strings.HasPrefix(component.Purl, "pkg:deb/"):
 			declared["deb "+component.Name+"@"+component.Version] = true
 		}
+		if component.property(bomPart) == "app" {
+			covered[component.property(bomOSVSystem)] = true
+		}
 	}
+	npm, python := appInstalledPackages(state.App)
 	found := map[string]bool{}
-	for _, pkg := range appNodeModules(state.App) {
-		found["npm "+pkg] = true
+	blind := map[string]int{}
+	for _, pkg := range npm {
+		if covered["npm"] {
+			found["npm "+pkg] = true
+		} else {
+			blind["npm"]++
+		}
 	}
-	for _, pkg := range appSitePackages(state.App) {
-		found["pypi "+pkg] = true
+	for _, pkg := range python {
+		if covered["PyPI"] {
+			found["pypi "+pkg] = true
+		} else {
+			blind["PyPI"]++
+		}
 	}
 	if out, err := appWatchEngine("exec", state.Container, "dpkg-query", "-W", "-f", "${Package}\t${Version}\n"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
@@ -266,7 +287,7 @@ func appUndeclared(team string) (*apiUndeclared, error) {
 			}
 		}
 	}
-	undeclared := &apiUndeclared{Checked: time.Now().UTC()}
+	undeclared := &apiUndeclared{Checked: time.Now().UTC(), Bill: appUndeclaredBill(version)}
 	for _, pkg := range sortedKeys(found) {
 		if !declared[pkg] {
 			undeclared.Count++
@@ -275,16 +296,49 @@ func appUndeclared(team string) (*apiUndeclared, error) {
 			}
 		}
 	}
+	for _, ecosystem := range sortedKeys(blind) {
+		where := map[string]string{"npm": "node_modules", "PyPI": "the app's Python environment"}[ecosystem]
+		gap := fmt.Sprintf("%s: %s in %s, and the bill lists none of the app's", ecosystem, appPlural(blind[ecosystem], "package"), where)
+		for _, property := range bom.Metadata.Properties {
+			if property.Name == bomUncovered && strings.HasPrefix(property.Value, ecosystem+":") {
+				gap += "; " + strings.TrimPrefix(property.Value, ecosystem+": ")
+			}
+		}
+		undeclared.Uncovered = append(undeclared.Uncovered, gap)
+	}
 	return undeclared, nil
 }
 
-// appNodeModules are the name@version of every package installed in a
-// folder's node_modules, at any depth.
-func appNodeModules(dir string) []string {
-	var packages []string
-	root := filepath.Join(dir, "node_modules")
-	filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || entry.Name() != "package.json" {
+// appUndeclaredBill names the bill a look compared against: production's
+// version and how hi made the bill. Another one means look again.
+func appUndeclaredBill(version string) string {
+	return version + " r" + appBomRevision
+}
+
+// appInstalledPackages are the name@version of every package installed
+// in an app's folder: in any node_modules (the root's, a workspace's, at
+// any depth) and any Python environment in a folder of its own (.venv,
+// venv, env).
+func appInstalledPackages(dir string) (npm, python []string) {
+	filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if entry.IsDir() {
+			if entry.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			// A Python environment: lib/python3.x/site-packages.
+			if strings.HasSuffix(entry.Name(), ".dist-info") && filepath.Base(filepath.Dir(path)) == "site-packages" {
+				base := strings.TrimSuffix(entry.Name(), ".dist-info")
+				if at := strings.LastIndex(base, "-"); at > 0 {
+					python = append(python, appPyName(base[:at])+"@"+base[at+1:])
+				}
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Name() != "package.json" {
 			return nil
 		}
 		parent := filepath.Dir(path)
@@ -297,24 +351,11 @@ func appNodeModules(dir string) []string {
 			Version string `json:"version"`
 		}
 		if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &manifest) == nil && manifest.Name != "" && manifest.Version != "" {
-			packages = append(packages, manifest.Name+"@"+manifest.Version)
+			npm = append(npm, manifest.Name+"@"+manifest.Version)
 		}
 		return nil
 	})
-	return packages
-}
-
-// appSitePackages are the name@version of a folder's Python venv.
-func appSitePackages(dir string) []string {
-	var packages []string
-	matches, _ := filepath.Glob(filepath.Join(dir, ".venv", "lib", "python*", "site-packages", "*.dist-info"))
-	for _, match := range matches {
-		base := strings.TrimSuffix(filepath.Base(match), ".dist-info")
-		if at := strings.LastIndex(base, "-"); at > 0 {
-			packages = append(packages, appPyName(base[:at])+"@"+base[at+1:])
-		}
-	}
-	return packages
+	return npm, python
 }
 
 // appPyName is a Python package's name as PyPI compares them.

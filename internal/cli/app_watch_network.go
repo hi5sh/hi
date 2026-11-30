@@ -102,6 +102,12 @@ type apiUndeclared struct {
 	Checked time.Time `json:"checked"`
 	Count   int       `json:"count"`
 	Items   []string  `json:"items,omitempty"`
+	// Uncovered are the ecosystems production has packages in that its
+	// bill can't see, one line each ("npm: 543 packages in node_modules,
+	// …"): not counted in Count.
+	Uncovered []string `json:"uncovered,omitempty"`
+	// Bill is the bill it compared against (appUndeclaredBill).
+	Bill string `json:"bill,omitempty"`
 }
 
 // watchNet is the recent network lines a team's rules count, kept in

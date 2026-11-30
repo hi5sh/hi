@@ -624,12 +624,18 @@ func appWatchExempt(team string) []string {
 	return nil
 }
 
-// lookAtProduction compares production's box with its bill once a week.
+// lookAtProduction compares production's box with its bill once a week,
+// and at once when production runs another version or hi makes its
+// bills another way.
 func (b *appBroker) lookAtProduction() {
 	appWatchStateMu.Lock()
 	state := loadTeamWatchState(b.team)
 	appWatchStateMu.Unlock()
-	if state.Undeclared != nil && time.Since(state.Undeclared.Checked) < 7*24*time.Hour {
+	bill := ""
+	if versions, err := loadTeamVersions(b.team); err == nil && versions.Production > 0 {
+		bill = appUndeclaredBill(fmt.Sprintf("v%d", versions.Production))
+	}
+	if state.Undeclared != nil && time.Since(state.Undeclared.Checked) < 7*24*time.Hour && state.Undeclared.Bill == bill {
 		return
 	}
 	undeclared, err := appUndeclared(b.team)

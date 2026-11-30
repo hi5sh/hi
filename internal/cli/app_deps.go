@@ -30,7 +30,7 @@ type appDependencyProject struct {
 	Added   []string `json:"added,omitempty"`   // "name range", "(dev)" for a dev dependency
 	Removed []string `json:"removed,omitempty"` // names
 	Changed []string `json:"changed,omitempty"` // "name a → b"
-	// Lockfile is bun.lock or package-lock.json; the Lock lists are every
+	// Lockfile is one of appNpmLockfiles; the Lock lists are every
 	// package it installs, including what the direct ones need.
 	Lockfile    string   `json:"lockfile,omitempty"`
 	LockAdded   []string `json:"lock_added,omitempty"` // name@version
@@ -57,7 +57,7 @@ func appDependencyChanges(repo, from, to string) []appDependencyProject {
 			continue
 		}
 		name := path.Base(file)
-		if strings.Contains("/"+file, "/node_modules/") || (name != "package.json" && name != "bun.lock" && name != "package-lock.json") {
+		if strings.Contains("/"+file, "/node_modules/") || (name != "package.json" && !containsString(appNpmLockfiles, name)) {
 			continue
 		}
 		dirs[path.Dir(file)] = true
@@ -98,7 +98,7 @@ func appDependencyProjectChange(repo, from, to, dir string) appDependencyProject
 			project.Trusted = append(project.Trusted, name)
 		}
 	}
-	for _, lockfile := range []string{"bun.lock", "package-lock.json"} {
+	for _, lockfile := range appNpmLockfiles {
 		head, ok := appGitShow(repo, to, file(lockfile))
 		if !ok {
 			continue
@@ -152,8 +152,13 @@ func appReadPackageJSON(repo, rev, file string) appPackageJSON {
 	return result
 }
 
-// appLockPackages is every package a lockfile installs, as name →
-// versions.
+// appNpmLockfiles are the JavaScript lockfiles hi reads, the one a
+// project uses first.
+var appNpmLockfiles = []string{"bun.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
+
+// appLockPackages is every package a JavaScript lockfile installs, as
+// name → versions.
+
 func appLockPackages(lockfile, data string) map[string][]string {
 	packages := map[string][]string{}
 	add := func(name, version string) {
@@ -162,6 +167,14 @@ func appLockPackages(lockfile, data string) map[string][]string {
 		}
 	}
 	switch lockfile {
+	case "yarn.lock", "pnpm-lock.yaml":
+		read := appYarnLockPackages
+		if lockfile == "pnpm-lock.yaml" {
+			read = appPnpmLockPackages
+		}
+		for _, pkg := range read(data) {
+			add(pkg[0], pkg[1])
+		}
 	case "bun.lock":
 		// bun.lock is JSON with trailing commas. Each package is
 		// ["name@version", registry, details, integrity].

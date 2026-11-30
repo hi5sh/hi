@@ -400,7 +400,10 @@ func TestTeamUndeclaredPackages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if undeclared.Count != 3 || strings.Join(undeclared.Items, " ") != "deb netcat@1.0 npm @evil/miner@1.0.0 pypi requests@2.32.0" {
+	// The bill lists no Python package of the app's: requests is what it
+	// can't see, not one more it doesn't list.
+	if undeclared.Count != 2 || strings.Join(undeclared.Items, " ") != "deb netcat@1.0 npm @evil/miner@1.0.0" ||
+		len(undeclared.Uncovered) != 1 || !strings.HasPrefix(undeclared.Uncovered[0], "PyPI: 1 package in the app's Python environment") {
 		t.Fatalf("%+v", undeclared)
 	}
 }

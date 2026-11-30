@@ -157,6 +157,7 @@ ada/pocket-kanban: A kanban board for small teams
   agent files     AGENTS.md, CLAUDE.md, .claude/ (hooks)
                   the members read them as the project's notes; its agent settings stay off
   install scripts 2 packages run their own code when installed, in the boxes only: esbuild, sharp
+  lockfiles       package-lock.json (412 packages): advisories are checked against them
 Adopt it? The team keeps its own copy and never pushes to ada/pocket-kanban. [Y/n]
 ```
 
@@ -220,7 +221,10 @@ work; the lead merges it. Its jobs, in order:
    what it needs, in the box; start it on `$PORT` on 0.0.0.0. Add a
    `make run` target that does this, or, when the project's `run` target
    means something else, a `hi-run` target, which the preview prefers
-   (`teamRunCommand` checks it first). Data the app keeps moves to
+   (`teamRunCommand` checks it first). It installs from a lockfile
+   exactly as pinned, and commits one the project lacks, so the bill of
+   materials lists the app's packages ([hi_watch.md](hi_watch.md),
+   v2.6.313). Data the app keeps moves to
    `$HI_DATA_DIR` when it's a setting; when it isn't, the report says so,
    since that data is lost at every release.
 2. **Test it.** Run the project's own tests and say which pass. Add none

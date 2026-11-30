@@ -35,6 +35,7 @@ ada/pocket-kanban: A kanban board for small teams
   agent files     AGENTS.md, CLAUDE.md, .claude/ (hooks)
                   the agents read them as the project's notes
   install scripts 2 packages run their own code when installed, in the boxes only: esbuild, sharp
+  lockfiles       package-lock.json (412 packages): advisories are checked against them
 Adopt it? The app keeps its own copy and never pushes to ada/pocket-kanban. [Y/n]
 ```
 
@@ -119,7 +120,9 @@ follows its `hi-dev-survey` skill, on a branch of its own:
 1. **Run it**: install what it needs, and start it on `$PORT` for
    Stage, with a `make run` target, or `make hi-run` when the project's
    own `run` target means something else (hi uses `hi-run` first). Data it
-   keeps goes in `$HI_DATA_DIR` when that's a setting.
+   keeps goes in `$HI_DATA_DIR` when that's a setting. It installs from
+   a lockfile exactly as pinned, and commits one when the project has
+   none: hi checks advisories only against packages a lockfile pins.
 2. **Test it**: run its own tests and say which pass.
 3. **Map it**: `docs/map.md`, the first user docs, and a drawing of its
    parts, so [the app's docs](/guide/app/docs/) explain it from day one.

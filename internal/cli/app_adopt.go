@@ -415,9 +415,14 @@ type appAdoptSummary struct {
 	// InstallScripts are the packages allowed to run their own code when
 	// the project is installed.
 	InstallScripts []string `json:"install_scripts,omitempty"`
-	Submodules     []string `json:"submodules,omitempty"`
-	LFS            bool     `json:"lfs,omitempty"`
-	Archived       bool     `json:"archived,omitempty"`
+	// Lockfiles are what the bill of materials will read, with how many
+	// packages each pins; Unlisted what it can't see, which the survey
+	// pins (appLockCoverage).
+	Lockfiles  []string `json:"lockfiles,omitempty"`
+	Unlisted   []string `json:"unlisted,omitempty"`
+	Submodules []string `json:"submodules,omitempty"`
+	LFS        bool     `json:"lfs,omitempty"`
+	Archived   bool     `json:"archived,omitempty"`
 	// Local describes a folder's copy, in place of its commits, and Left
 	// what the copy left behind and why.
 	Local string   `json:"local,omitempty"`
@@ -443,6 +448,7 @@ func appSummarize(repo string, info appRepoInfo) appAdoptSummary {
 	summary.RunsWith = appRunsWith(repo)
 	summary.AgentFiles = appAgentFiles(repo)
 	summary.InstallScripts = appInstallScripts(repo)
+	_, summary.Lockfiles, summary.Unlisted = appLockCoverage(repo, "HEAD")
 	if data, err := os.ReadFile(filepath.Join(repo, ".gitmodules")); err == nil {
 		for _, match := range regexp.MustCompile(`(?m)^\s*path\s*=\s*(.+)$`).FindAllStringSubmatch(string(data), -1) {
 			summary.Submodules = append(summary.Submodules, strings.TrimSpace(match[1]))
@@ -488,6 +494,16 @@ func printTeamAdoptSummary(summary appAdoptSummary, w io.Writer) {
 	}
 	if n := len(summary.InstallScripts); n > 0 {
 		row("install scripts", fmt.Sprintf("%s run their own code when installed, in the boxes only: %s", appPlural(n, "package"), appShortList(summary.InstallScripts, 5)))
+	}
+	if len(summary.Lockfiles) > 0 {
+		row("lockfiles", strings.Join(summary.Lockfiles, ", ")+": advisories are checked against them")
+	}
+	for i, gap := range summary.Unlisted {
+		label := ""
+		if i == 0 && len(summary.Lockfiles) == 0 {
+			label = "lockfiles"
+		}
+		row(label, "not listed: "+gap+"; the survey pins them")
 	}
 	if len(summary.Submodules) > 0 {
 		row("submodules", strings.Join(summary.Submodules, ", ")+" (not fetched; the survey fetches what the app needs)")

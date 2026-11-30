@@ -18,6 +18,22 @@ survey), in this order, and commit each:
    app keeps (a database, uploads) must go in `$HI_DATA_DIR`; point it
    there when it's a setting, and say so when it isn't, since that data
    would be lost at every release.
+
+   Install from a lockfile, exactly as it pins: `yarn install
+   --immutable`, `npm ci`, `pnpm install --frozen-lockfile`, `bun install
+   --frozen-lockfile`, `uv sync --frozen`, `pip install -r
+   requirements.txt` with every line `name==version`. Install into the
+   project's folder (`node_modules`, `.venv`), not the system. hi's bill
+   of materials reads `bun.lock`, `package-lock.json`, `yarn.lock`,
+   `pnpm-lock.yaml`, `uv.lock`, `poetry.lock`, `pdm.lock`,
+   `Pipfile.lock`, pinned `requirements*.txt`, `go.mod` and `Cargo.lock`,
+   and advisories are checked only against what it lists. When the
+   project has none of these for what it installs, make one (`uv pip
+   compile requirements.in -o requirements.txt`, `uv lock`, `npm install
+   --package-lock-only`) and commit it. A program the run target
+   downloads that no lockfile pins (a database server, a tool) gets an
+   exact version and its SHA-256 checked after the download; list each
+   one in the report.
 2. **Test it.** Run its own tests; say which pass and which fail. Don't
    fix or add tests yet.
 3. **Map it.** Write `docs/map.md` (what is where, part by part),
@@ -32,7 +48,8 @@ survey), in this order, and commit each:
    asks of people who change it.
 
 Change no behavior: this is a survey, not a feature. Keep the project's
-own files as they are, apart from the Makefile and the docs. Its own
+own files as they are, apart from the Makefile, a lockfile it lacked,
+and the docs. Its own
 notes (AGENTS.md below the app's rules, CLAUDE.md) describe the code; the
 app's rules come first.
 

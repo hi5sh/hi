@@ -733,3 +733,50 @@ Code: `server_watch_cutoff.go`, and `hi team key … --from-server` in
 - Not built: the server reading the key's usage at OpenRouter itself,
   which would make the "spent outside hi" rule hold on a compromised
   machine too; it still compares what the team reports.
+
+## As built (v2.6.313): lockfiles hi reads, and what a bill can't see
+
+An adopted Yarn project's production was reported as having 576
+packages its bill didn't list: hi didn't read `yarn.lock`, so the bill
+listed none of the app's packages, no advisory was matched against them,
+and the weekly look counted every package in `node_modules`. Code:
+`app_lockfiles.go`.
+
+- **Lockfiles**: `bun.lock`, `package-lock.json`, `npm-shrinkwrap.json`,
+  `yarn.lock` (Yarn 1, and 2 and later), `pnpm-lock.yaml` (5, 6, 9);
+  `uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, and
+  `requirements*.txt` (and `requirements/*.txt`) lines pinned
+  `name==version`; `go.mod`; `Cargo.lock`. Anywhere in the tree but
+  `node_modules` and `.venv`. An alias is its real package; a workspace or
+  folder isn't a package. The dependency review reads `yarn.lock` and
+  `pnpm-lock.yaml` too.
+- **What a bill can't see** goes in its metadata, one `hi:uncovered`
+  property per ecosystem: a manifest (`package.json` with dependencies,
+  `pyproject.toml` with dependencies, `setup.py`, `setup.cfg`, `Pipfile`,
+  `Cargo.toml`) with no lockfile hi read for its ecosystem, or a
+  requirements file's unpinned lines. Each lockfile read is a
+  `hi:lockfile` property, with how many packages it pins.
+- **Revision**: a bill names how hi made it (`hi:bom:revision`, now 2).
+  One from an older revision is made again, so an update re-lists every
+  production without a release.
+- **The weekly look** walks the app's whole folder: every `node_modules`
+  (a workspace's too) and every `site-packages` (`.venv`, `venv`, any
+  folder). An ecosystem with packages there and none of the app's in the
+  bill is one line in `undeclared.uncovered` ("npm: 543 packages in
+  node_modules, and the bill lists none of the app's; …"), not a count of
+  every package; the server makes it an incident of its own (rule
+  `uncovered`), which says the fix is a lockfile in the project and that
+  restarting production changes nothing. The look runs again at once
+  when production's version or the bill's revision changes, once
+  production's box runs the released commit; else weekly.
+- **Adopting**: `hi app adopt`'s summary has a `lockfiles` line (what
+  the bill will read, with counts) and a `not listed` line for each gap.
+  The `hi-dev-survey` skill installs from the lockfile as it pins
+  (`yarn install --immutable`, `npm ci`, `uv sync --frozen`, …) into the
+  project's folder, commits a lockfile the project lacked, and pins each
+  program its run target downloads by version and SHA-256.
+- Not built: programs a run target downloads (a database server, a tool
+  binary) aren't in the bill, and the weekly look doesn't see them;
+  Gemfile.lock and composer.lock aren't read; Python installed outside
+  the app's folder (the system's pip, Poetry's own venv folder) isn't
+  seen.

@@ -460,6 +460,16 @@ func (w *appWatcher) rulesLocked(team *watchTeam, now time.Time) []watchEvent {
 		return watchIncident{Title: fmt.Sprintf("%s's production box has %d packages its bill of materials doesn't list", team.Team, undeclared.Count),
 			Detail: "Either the bill missed them or something installed them at run time: " + strings.Join(undeclared.Items, ", "), Tell: true}
 	})
+	// An ecosystem the bill can't see at all (no lockfile hi reads): one
+	// finding, and no advisory is matched against those packages.
+	add("uncovered", undeclared != nil && len(undeclared.Uncovered) > 0, "The bill of materials lists production's packages again.", func() watchIncident {
+		var ecosystems []string
+		for _, gap := range undeclared.Uncovered {
+			ecosystems = append(ecosystems, strings.SplitN(gap, ":", 2)[0])
+		}
+		return watchIncident{Title: fmt.Sprintf("%s's bill of materials can't see its %s packages, so no advisory is checked against them", team.Team, strings.Join(ecosystems, " and ")),
+			Detail: strings.Join(undeclared.Uncovered, "\n") + "\nThe fix is in the project: commit a lockfile hi reads, and install from it as it is (yarn install --immutable, npm ci, uv sync --frozen). Restarting production changes nothing.", Tell: true}
+	})
 	return events
 }
 
