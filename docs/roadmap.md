@@ -8052,6 +8052,20 @@ Spec: [hi_app_signin_health.md](specs/approved/hi_app_signin_health.md).
   each agent shows its version and the newer one, or "the newest". It
   shows before the machine's health is first measured, too.
 
+### v2.6.318 — Hermes' update leaves the leads alone
+
+- [x] `hermes update` stops every Hermes gateway it sees, and the apps'
+  leads, run by the same user in rootless boxes, are among them: on
+  aiw11 it stopped all seven, and their services started them again.
+  hi now runs it with `--no-gateway-restart`, and restarts the leads
+  itself (`hi agent restart`).
+- [x] Hermes' first `--version` after an update fetches its release tags,
+  which took over 30 seconds, so hi gave up and called the update
+  failed. hi now waits up to 3 minutes, and an update whose updater went
+  well counts as done even when the version can't be read yet.
+- [x] When Hermes changed, the restart question says the leads run its
+  new code beside the old until they restart.
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on

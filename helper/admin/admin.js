@@ -504,7 +504,8 @@ async function afterAgentsUpdate(id, before) {
   const answer = await ask({
     title: "Restart the apps and dev boxes?",
     text: "Updated: " + changed.map((a) => a.name + " " + before[a.id] + " to " + a.installed).join(", ") + (job.state === "failed" ? ". Some did not update; see the job's output." : ".") +
-      " A running box keeps its old version until it restarts. Each app lead stops for about 30 seconds. hi waits for a release or a snapshot to end first.",
+      " A running box keeps its old version until it restarts." + (changed.some((a) => a.id === "hermes") ? " The leads run Hermes' new code beside the old until they restart, so restart them soon." : "") +
+      " Each app lead stops for about 30 seconds. hi waits for a release or a snapshot to end first.",
     ok: "Restart", check: "Also restart the dev boxes. Agents that work in them stop. herdr brings their conversations back.", checked: true,
   });
   if (!answer) { toast("Not restarted. The apps get the new versions when they restart."); return; }

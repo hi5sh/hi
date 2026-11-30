@@ -50,8 +50,12 @@ var agentTools = []agentTool{
 	{id: "claude", name: "Claude Code", newest: func() (string, error) { return npmLatest("@anthropic-ai/claude-code") }, update: []string{"update"}},
 	{id: "codex", name: "Codex", newest: func() (string, error) { return npmLatest("@openai/codex") }, update: []string{"update"}},
 	// Hermes' stable channel is its newest release on GitHub; --yes takes
-	// its config prompts' defaults, as there is no one to ask.
-	{id: "hermes", name: "Hermes", newest: func() (string, error) { return githubLatest("NousResearch/hermes-agent") }, update: []string{"update", "--yes"}},
+	// its config prompts' defaults, as there is no one to ask. Without
+	// --no-gateway-restart it stops every Hermes gateway it sees, and the
+	// apps' leads, run by this user in rootless boxes, are among them: on
+	// 2026-11-30 it killed seven. hi restarts the leads itself (hi agent
+	// restart).
+	{id: "hermes", name: "Hermes", newest: func() (string, error) { return githubLatest("NousResearch/hermes-agent") }, update: []string{"update", "--yes", "--no-gateway-restart"}},
 }
 
 // agentPath is where an agent's command is, "" when it isn't installed;
@@ -74,8 +78,10 @@ var agentPath = func(id string) string {
 var agentVersionPattern = regexp.MustCompile(`\bv?(\d+\.\d+\.\d+)\b`)
 
 // agentInstalledVersion runs the agent's --version; tests replace it.
+// Hermes' first run after an update fetches its release tags, which can
+// take over half a minute.
 var agentInstalledVersion = func(path string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, path, "--version").CombinedOutput()
 	if match := agentVersionPattern.FindStringSubmatch(string(out)); match != nil {
@@ -314,8 +320,9 @@ func agentUpdateAll(stdout io.Writer) ([]string, error) {
 		now, err := agentInstalledVersion(agentPath(v.ID))
 		switch {
 		case err != nil:
-			fmt.Fprintf(stdout, "%s updated, but %v\n", v.Name, err)
-			failed = append(failed, v.Name)
+			// Its updater said it went well: the new version is there.
+			fmt.Fprintf(stdout, "%s updated, but its version can't be read now (%v); hi agent versions shows it.\n", v.Name, err)
+			updated = append(updated, v.Name)
 		case now == v.Installed:
 			fmt.Fprintf(stdout, "%s is still %s.\n", v.Name, now)
 			if v.Update {

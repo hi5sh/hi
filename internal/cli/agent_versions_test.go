@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -96,7 +97,7 @@ func TestAgentUpdate(t *testing.T) {
 	if err := agentUpdateCommand([]string{"--no-restart"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"claude update", "hermes update --yes"}; !reflect.DeepEqual(*ran, want) {
+	if want := []string{"claude update", "hermes update --yes --no-gateway-restart"}; !reflect.DeepEqual(*ran, want) {
 		t.Fatalf("ran %q, want %q", *ran, want)
 	}
 	for _, line := range []string{"Updating Claude Code 2.1.329 to 2.1.332:", "Claude Code is now 2.1.332.", "Hermes is now 0.23.5.",
@@ -133,6 +134,27 @@ func TestAgentUpdateGoesOnPastOneThatFails(t *testing.T) {
 	}
 }
 
+func TestAgentUpdateWhenTheNewVersionCantBeRead(t *testing.T) {
+	// Hermes' first --version after an update can be slow: the update
+	// went well all the same.
+	fakeAgents(t, "")
+	read := agentInstalledVersion
+	var hermesReads atomic.Int32
+	agentInstalledVersion = func(path string) (string, error) {
+		if strings.HasSuffix(path, "/hermes") && hermesReads.Add(1) > 1 {
+			return "", errors.New("hermes --version: signal: killed")
+		}
+		return read(path)
+	}
+	var out bytes.Buffer
+	if err := agentUpdateCommand([]string{"--no-restart"}, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "Hermes updated, but its version can't be read now") || !strings.Contains(out.String(), ", Hermes. A running box") {
+		t.Fatalf("output = %q", out.String())
+	}
+}
+
 func TestAgentUpdateWithoutTheNewest(t *testing.T) {
 	// GitHub didn't answer: Hermes' own updater finds out.
 	_, ran := fakeAgents(t, "github")
@@ -140,7 +162,7 @@ func TestAgentUpdateWithoutTheNewest(t *testing.T) {
 	if err := agentUpdateCommand([]string{"--no-restart"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(*ran, "hermes update --yes") || !strings.Contains(out.String(), "Updating Hermes 0.23.0:\n") {
+	if !slices.Contains(*ran, "hermes update --yes --no-gateway-restart") || !strings.Contains(out.String(), "Updating Hermes 0.23.0:\n") {
 		t.Fatalf("ran %q, output %q", *ran, out.String())
 	}
 }
