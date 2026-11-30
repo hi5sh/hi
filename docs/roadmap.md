@@ -7017,6 +7017,16 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.302 — A leftover production box goes by itself
+
+- [x] When production has waited 5 minutes for its workers, and the box
+  that keeps them is one of the app's own production boxes, still
+  running, but not the one production is on, hi removes it and says so
+  in the ops channel. A service restarted in the middle of a deploy left
+  one on aiw11 (align): it kept the workers for 37 hours, ran old code
+  against production's data, and the incident asked someone at the
+  machine to remove it. Any other holder still opens the incident.
+
 ### v2.6.301 — Sign-in: no rule for Slack user groups
 
 - [x] The dev page's Sign-in and `hi app users` offer four choices for

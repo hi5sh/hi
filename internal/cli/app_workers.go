@@ -323,6 +323,11 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 	}
 	since := jobs.WorkersWait
 	b.jobsMu.Unlock()
+	if now.Sub(since) >= appWorkersWaitAlert && b.removeLeftoverHolder(view, now.Sub(since)) {
+		// Production's box takes the workers within a second; the next
+		// round closes an incident that was open.
+		return nil
+	}
 	if open != "" || now.Sub(since) < appWorkersWaitAlert {
 		return nil
 	}
@@ -358,6 +363,34 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 
 func appWorkersCheckedPath(team string) string {
 	return filepath.Join(appDir(team), "run", "workers-checked")
+}
+
+// removeLeftoverHolder removes the box that keeps production's workers
+// when it is one of the app's own production boxes, still running, and
+// not the one production is on: a deploy that stopped half way (the
+// service restarted in the middle) left it. It ran the app's old code
+// against production's data, and kept the workers from production's box
+// (align on aiw11, 37 hours). It says whether it did.
+func (b *appBroker) removeLeftoverHolder(view *appWorkersView, waited time.Duration) bool {
+	holder := view.Holder
+	if holder == "" || holder == view.Box || !appSlotContainer(b.team, holder) || !strings.Contains(holder, "-app-"+appSlotProduction+"-") || !b.running(holder) {
+		return false
+	}
+	if err := appRemoveLeftoverBox(b, holder); err != nil {
+		fmt.Fprintf(os.Stderr, "hi: removing %s, which keeps production's workers: %v\n", holder, err)
+		return false
+	}
+	if config, err := loadTeam(b.team); err == nil && b.channel != nil {
+		b.channel.post(config.opsChannel(), fmt.Sprintf(":broom: hi removed %s, a production box a stopped deploy left running. It kept the app's workers, so production's background work waited %d minutes. Production's box (%s) takes them now.",
+			holder, int(waited.Round(time.Minute)/time.Minute), view.Box))
+	}
+	return true
+}
+
+// appRemoveLeftoverBox removes a box; tests replace it.
+var appRemoveLeftoverBox = func(b *appBroker, name string) error {
+	_, err := b.engineOutput("rm", "-f", name)
+	return err
 }
 
 func (b *appBroker) checkWorkersRule() error {

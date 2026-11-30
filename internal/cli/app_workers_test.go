@@ -375,3 +375,67 @@ func TestTeamAppRelayArgs(t *testing.T) {
 		t.Fatal(code, stderr.String())
 	}
 }
+
+// A production box a stopped deploy left running keeps the workers: after
+// the wait, hi removes it itself and says so, rather than asking someone
+// at the machine; an incident already open closes once production's box
+// has them.
+func TestTeamWorkersLeftoverHolderRemoved(t *testing.T) {
+	setupTeamTest(t)
+	b := newTeamTestBroker(t)
+	channel := &fakeTeamChannel{}
+	b.channel = channel
+	appTestWakes(b.appBroker)
+	current, leftover := "hi-box-app-payments-app-production-222", "hi-box-app-payments-app-production-111"
+	running := map[string]bool{current: true, leftover: true}
+	b.running = func(name string) bool { return running[name] }
+	var removed []string
+	previous := appRemoveLeftoverBox
+	appRemoveLeftoverBox = func(_ *appBroker, name string) error {
+		removed = append(removed, name)
+		running[name] = false
+		return nil
+	}
+	t.Cleanup(func() { appRemoveLeftoverBox = previous })
+	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
+	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v5", Container: current, Workers: true, Started: time.Now()})
+	dir := appSlotWorkersDir("payments", appSlotProduction)
+	os.MkdirAll(dir, 0o700)
+	hold := func(box string) {
+		data, _ := json.Marshal(appWorkersHolder{Box: box, Since: time.Now()})
+		os.WriteFile(filepath.Join(dir, "holder"), data, 0o644)
+	}
+	hold(leftover)
+	now := time.Now().Add(time.Minute)
+	// A handover's few minutes: nothing removed.
+	for _, at := range []time.Duration{0, 4 * time.Minute} {
+		if err := b.checkWorkers(now.Add(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(removed) != 0 {
+		t.Fatal("removed during the wait:", removed)
+	}
+	// Past the wait: removed, the ops channel hears it, no incident.
+	if err := b.checkWorkers(now.Add(6 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(removed, ",") != leftover || len(loadTeamIncidents("payments")) != 0 || !strings.Contains(strings.Join(channel.calls, "\n"), "hi removed "+leftover) {
+		t.Fatalf("removed %v, incidents %+v, said %v", removed, loadTeamIncidents("payments"), channel.calls)
+	}
+	// Production's box takes them: all is quiet.
+	hold(current)
+	if err := b.checkWorkers(now.Add(7 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	// A holder that isn't one of the app's own production boxes still
+	// opens an incident, for a person to look at.
+	hold("hi-box-app-other-app-production-9")
+	running["hi-box-app-other-app-production-9"] = true
+	for _, at := range []time.Duration{8 * time.Minute, 14 * time.Minute} {
+		b.checkWorkers(now.Add(at))
+	}
+	if len(removed) != 1 || len(loadTeamIncidents("payments")) != 1 {
+		t.Fatalf("another app's box: removed %v, incidents %+v", removed, loadTeamIncidents("payments"))
+	}
+}
