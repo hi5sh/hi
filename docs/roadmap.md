@@ -6059,6 +6059,27 @@ development loop is frozen and goes in release 4.
 
 ## Planned
 
+### Next up — build once per release
+
+Spec: [hi_app_build.md](specs/approved/hi_app_build.md). Then programs
+an app downloads, still a draft:
+[hi_app_downloads.md](specs/ideas/hi_app_downloads.md).
+
+- [ ] Release 1: build and start apart. `make hi-build` (and defaults for
+  Bun and npm projects), run once per version in a box with no data and
+  no settings, with a package cache of the app's own. Builds kept by
+  commit and runtime: production's, the two releases before it, and the
+  preview's. Every start copies a kept build and only starts it, with 5
+  minutes to answer. A release or rollback builds first, and a failed
+  build moves nothing. The `webapp` template, the survey, and the app's
+  rules split installing from starting; leads of apps that install at
+  every start hear once.
+- [ ] Release 2: what the build installed, against the bill; the hosts
+  it fetched from; the weekly look against the build; the build log on
+  the dev page.
+- [ ] Decide the spec's open questions: settings at build time, how many
+  releases to keep, the build box's memory.
+
 ### Next — one Slack app for the server and all its apps
 
 Spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md).
