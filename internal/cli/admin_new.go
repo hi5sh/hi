@@ -688,7 +688,7 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 	})
 }
 
-// adminSaveMembers is the Members step: each role's agent, model, who
+// adminSaveMembers is the Agents step: each role's agent, model, who
 // pays, and effort, with the sign-ins they need and their fallbacks on
 // OpenRouter, as the terminal checks them.
 func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
@@ -720,6 +720,9 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 	trial.Members = members
 	for _, role := range appRoles(trial) {
 		if err := appCheckMember(trial, role, members[role]); err != nil {
+			return fmt.Errorf("%s: %w", role, err)
+		}
+		if err := appCheckModelListed(members[role]); err != nil {
 			return fmt.Errorf("%s: %w", role, err)
 		}
 	}
@@ -773,6 +776,15 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 			member.Model = models[0]
 			members[role] = member
 		}
+		// Each model on ChatGPT is one the plan runs, an alias among them.
+		for _, role := range appRoles(trial) {
+			member := members[role]
+			onPlan := member.Agent == "hermes" && member.Provider == appProviderChatGPT || member.Agent == "codex" && !codexKey
+			if !onPlan || member.Model == "" || len(models) == 0 || chatGPTOffers(models, member.Model) {
+				continue
+			}
+			return fmt.Errorf("%s: %w", role, errNoChatGPTModel(member.Model, models))
+		}
 	}
 	// Claude: the app's own token, a shared one, or this machine's sign-in.
 	usesClaude := false
@@ -814,9 +826,6 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 		usual := ""
 		switch {
 		case member.Agent == "hermes" && member.Provider == appProviderChatGPT:
-			if len(draft.ChatGPTModels) > 0 && draft.ChatGPTSignIn == "app" && !chatGPTOffers(draft.ChatGPTModels, member.Model) {
-				return fmt.Errorf("%s: the ChatGPT plan offers %s", role, strings.Join(draft.ChatGPTModels, ", "))
-			}
 			usual = appFallbackModel(member)
 		case member.Agent == "codex" && !codexKey:
 			model := firstNonEmpty(member.Model, defaultAgentModel("codex"))
@@ -1355,6 +1364,16 @@ func (s *adminServer) newRoutes(mux *http.ServeMux, reply func(http.ResponseWrit
 		}
 		reply(w, http.StatusOK, adminDraftViewOf(draft))
 	}))
+	// The models a new app's roles, or an app's, can run, for the page's
+	// model search (app_model_lists.go).
+	mux.HandleFunc("GET /api/models", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
+		lists, err := adminModelListsOf(r.URL.Query().Get("draft"), r.URL.Query().Get("app"))
+		if err != nil {
+			failure(w, http.StatusNotFound, err)
+			return
+		}
+		reply(w, http.StatusOK, lists)
+	}))
 	mux.HandleFunc("POST /api/new", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		var request struct {
 			Action string          `json:"action"` // start, step, chatgpt, look, channels, create, or discard
@@ -1499,4 +1518,50 @@ func readLimited(r *http.Request, limit int64) ([]byte, error) {
 		return nil, errors.New("too long")
 	}
 	return data, nil
+}
+
+// adminModelListsOf is the model lists for a new app (its draft) or an
+// app: the plan's models by its ChatGPT sign-in, else the machine's, and
+// Anthropic's by its Claude token, else the machine's sign-in.
+func adminModelListsOf(draftName, app string) (modelLists, error) {
+	var chatgpt []string
+	var grant *appChatGPTGrant
+	claudeFrom, claudeToken := "", ""
+	switch {
+	case draftName != "":
+		draft, err := loadAdminDraft(draftName)
+		if err != nil {
+			return modelLists{}, err
+		}
+		if draft.ChatGPT != nil {
+			chatgpt = draft.ChatGPTModels
+			if len(chatgpt) == 0 {
+				grant = draft.ChatGPT
+			}
+		}
+		claudeFrom, claudeToken = draft.Answers.ClaudeFrom, draft.ClaudeToken
+	case app != "":
+		config, err := loadTeam(app)
+		if err != nil {
+			return modelLists{}, err
+		}
+		if found, _, err := appChatGPTGrantFor(app); err == nil {
+			grant = &found
+		}
+		claudeFrom = config.ClaudeFrom
+		if secrets, err := loadTeamSecrets(app); err == nil {
+			claudeToken = secrets.ClaudeToken
+		}
+	default:
+		return modelLists{}, errors.New("name the new app (draft) or the app")
+	}
+	if grant == nil && len(chatgpt) == 0 {
+		if found, err := readCodexChatGPT(); err == nil {
+			grant = &found
+		}
+	}
+	if shared, ok := appSharedName(claudeFrom); ok && claudeToken == "" {
+		claudeToken, _ = vaultSharedValue(shared)
+	}
+	return appModelLists(chatgpt, grant, claudeToken), nil
 }

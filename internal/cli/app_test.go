@@ -71,6 +71,10 @@ func setupTeamTest(t *testing.T) string {
 	savedPeerWatch := appDevPeerWatch
 	appDevPeerWatch = func(func()) {}
 	t.Cleanup(func() { appDevPeerWatch = savedPeerWatch })
+	// No test reads Anthropic's model list; one that wants it fakes it.
+	savedClaudeModels := claudeModelChoices
+	claudeModelChoices = func(string) ([]modelChoice, error) { return nil, errors.New("no Claude model list in tests") }
+	t.Cleanup(func() { claudeModelChoices = savedClaudeModels })
 	// Not this machine's home: the agents' sign-ins there (agy's, Codex's,
 	// Claude Code's) are the person's, and a test once wrote over one.
 	t.Setenv("HOME", filepath.Join(dir, "home"))

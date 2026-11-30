@@ -163,7 +163,9 @@ Every role fails over, with the same model, on OpenRouter:
   OpenRouter's alias for the newest Sol) and checks it against
   OpenRouter's list. On ChatGPT, which refuses an alias, the proxy runs
   `gpt-<family>-latest` on the plan's newest `gpt-<version>-<family>`,
-  reading the plan's models each hour (v2.6.314). A
+  reading the plan's models each hour (v2.6.314). The admin page's
+  model boxes search these lists, and saving refuses a model not on
+  its agent's list (v2.6.315, app_model_lists.go). A
   model only the subscription has (`gpt-5.3-codex-spark`) gets a fallback
   the person picks. `team.json` keeps it as the member's `fallback`.
 - **Spend:** OpenRouter calls count against the team's model limit, as

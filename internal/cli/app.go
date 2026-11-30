@@ -1727,7 +1727,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		}
 	}
 
-	step("Members")
+	step("Agents")
 	if styled {
 		appSay(stdout, styled, "Each role's agent and model, and for Hermes who pays: OpenRouter, or a ChatGPT plan (falling",
 			"back to OpenRouter), and how hard it thinks. Enter keeps what's offered.")

@@ -17,7 +17,7 @@ const STEP_ICONS = {
 };
 const step = (icon, name, what, at, extra) => `<details class="fold tool" data-at="${at}"><summary>${STEP_ICONS[icon]}<span class="tool-name">${name}</span><span class="tool-what">${what}</span>${extra || ""}</summary></details>`;
 const PURPOSE = "Onboarding for new hires: each step, its owner, and its due date, so nothing is missed.";
-const steps = (on) => ["Lead", "Purpose", "Slack app", "Channel", "People", "Members", "Models", "Code", "Network", "Heartbeats"]
+const steps = (on) => ["Lead", "Purpose", "Slack app", "Channel", "People", "Agents", "Models", "Code", "Network", "Heartbeats"]
   .map((label, i) => i < on ? `<button class="done">✓ ${label}</button>` : `<button aria-pressed="${i === on}">${i + 1} ${label}</button>`).join("");
 window.HI5_STORY = {
   size: { w: 600, h: 520 },

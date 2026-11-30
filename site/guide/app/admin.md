@@ -126,7 +126,10 @@ missing. The machine's view has the same list.
 4. **Channel:** after `/invite @bot` in it, picked from the channels the
    bot is in, and an ops channel the same way.
 5. **People:** the owners, picked by name from the workspace's people.
-6. **Members:** each role's agent, model, who pays, and effort. A ChatGPT
+6. **Agents:** each role's agent, model, who pays, and effort. The model
+   box searches the models the agent can run as you type: OpenRouter's,
+   the ChatGPT plan's, or Claude's; a model not on the list is refused.
+   A ChatGPT
    sign-in of the app's own shows its code and link on the page, and the
    page sees when it's done; a Claude token is pasted, picked from the
    vault's shared keys, or the machine's sign-in used. Each role's

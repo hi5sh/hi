@@ -623,7 +623,7 @@ func TestTeamFallbackMessageWithoutAKey(t *testing.T) {
 func TestTeamMemberCommand(t *testing.T) {
 	setupTeamTest(t)
 	newTeamTestBroker(t)
-	fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6-luna": true})
+	fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6-luna": true, "qwen/qwen3.8-max": true})
 	grant := appChatGPTGrant{AccessToken: testChatGPTToken(time.Now().Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: time.Now()}
 	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
 	var out bytes.Buffer
@@ -641,7 +641,11 @@ func TestTeamMemberCommand(t *testing.T) {
 		!strings.Contains(out.String(), "uses it from its next start") {
 		t.Fatalf("%+v\n%s", lead, out.String())
 	}
-	// Back on OpenRouter: the ChatGPT model and fallback go.
+	// Back on OpenRouter: a model OpenRouter hasn't is refused; the
+	// ChatGPT model and fallback go.
+	if err := appMemberCommand([]string{"payments", "lead", "--provider", "openrouter", "--model", "qwen/qwen3.8-mx"}, nil, &out); err == nil || !strings.Contains(err.Error(), "OpenRouter has no model qwen/qwen3.8-mx") {
+		t.Fatal(err)
+	}
 	out.Reset()
 	if err := appMemberCommand([]string{"payments", "lead", "--provider", "openrouter", "--model", "qwen/qwen3.8-max"}, nil, &out); err != nil {
 		t.Fatal(err)

@@ -2441,7 +2441,7 @@ function renderHomeOrg() {
 
 const allNewSteps = [
   ["lead", "Lead"], ["slack", "Slack app"], ["channel", "Channel"], ["people", "People"],
-  ["members", "Members"], ["models", "Models"], ["code", "Code"], ["network", "Network"], ["heartbeats", "Heartbeats"],
+  ["members", "Agents"], ["models", "Models"], ["code", "Code"], ["network", "Network"], ["heartbeats", "Heartbeats"],
 ];
 // A new app on the server's Slack app, @hi, has no Slack app step
 // (hi_slack_one_app.md), and no lead step: its lead is @hi in Slack.
@@ -2597,6 +2597,144 @@ function stepNav() {
 
 const field = (label, input, help) => el("label", { class: "field" }, el("span", { class: "muted small" }, label), input, help ? el("span", { class: "muted small" }, help) : null);
 function input(attrs) { return el("input", Object.assign({ autocomplete: "off", maxlength: "300" }, attrs)); }
+
+// Model search: a text box that lists the models of a role's agent as you
+// type, nearest first. The lists come from /api/models: OpenRouter's, the
+// ChatGPT plan's, and Claude's. hi still checks the model when you save.
+const modelListsLoaded = {};
+function modelLists(query) {
+  if (!modelListsLoaded[query]) modelListsLoaded[query] = api("/api/models?" + query).catch((e) => { delete modelListsLoaded[query]; throw e; });
+  return modelListsLoaded[query];
+}
+const modelSources = { openrouter: "OpenRouter", chatgpt: "the ChatGPT plan", claude: "Claude" };
+// Dots, spaces and dashes are the same: "opus 5.5" finds claude-opus-5-5.
+const modelNorm = (s) => s.toLowerCase().replace(/[\s._]+/g, "-");
+// Nearest first: the whole id, then every word of the query a whole word
+// of the id ("sol" finds gpt-6-sol before solar), then the start of the
+// id or of its words, then anywhere in the id or the name, then the
+// letters in order. A -latest alias leads its tier, as it does on the
+// ChatGPT and Claude lists; OpenRouter's :free and :batch come after the
+// plain model; ties keep the list's order, newest or best first.
+function modelScore(choice, q) {
+  if (!q) return 1;
+  const id = modelNorm(choice.id), name = modelNorm(choice.name || "");
+  const tail = id.replace(/^~/, "").replace(/^[^/]*\//, "");
+  const variant = (id.includes(":") ? 50 : 0) - (/-latest$/.test(id) ? 5 : 0);
+  if (id === q || tail === q) return 1000;
+  const words = q.split("-").filter(Boolean), parts = id.split(/[/~:-]+/);
+  if (words.every((w) => parts.includes(w))) return 900 - variant;
+  if (tail.startsWith(q) || id.startsWith(q)) return 800 - variant;
+  if (words.every((w) => parts.some((p) => p.startsWith(w)))) return 700 - variant;
+  if (id.includes(q)) return 600 - variant;
+  if (words.every((w) => id.includes(w) || name.includes(w))) return 500 - variant;
+  let i = 0;
+  for (const c of id) if (c === q[i]) i++;
+  return i === q.length ? 100 : 0;
+}
+// modelListed is a typed model's entry on its list, as hi maps it: a
+// bare gpt- name is openai/ on OpenRouter, and [1m] is a Claude context
+// size. Anything with a provider passes for Claude, as hi passes it on.
+function modelListed(value, source, list) {
+  const find = (id) => list.find((c) => c.id === id);
+  if (source === "openrouter") return find(value) || (/^gpt-/.test(value) ? find("openai/" + value) || find("~openai/" + value) : null);
+  if (source === "chatgpt") return find(value.replace(/^~?openai\//, ""));
+  return find(value) || find(value.split("[")[0]) || (value.includes("/") ? { id: value } : null);
+}
+let modelPop = null;
+// A press elsewhere blurs the box; its line under it changes only once the
+// press ends, so the button pressed (Next) doesn't move from under it.
+let modelPress = false;
+document.addEventListener("pointerdown", () => { modelPress = true; }, true);
+document.addEventListener("pointerup", () => { setTimeout(() => { modelPress = false; }, 0); }, true);
+function afterPress(fn) {
+  if (!modelPress) { fn(); return; }
+  document.addEventListener("pointerup", () => setTimeout(fn, 0), { once: true, capture: true });
+}
+function modelSearch(box, query, source) {
+  if (!modelPop) {
+    modelPop = el("div", { class: "model-pop", role: "listbox", id: "model-pop", hidden: true });
+    document.body.append(modelPop);
+    const close = () => { modelPop.hidden = true; if (modelPop.owner) modelPop.owner.setAttribute("aria-expanded", "false"); };
+    modelPop.close = close;
+    window.addEventListener("resize", close);
+    document.addEventListener("scroll", (event) => { if (!modelPop.contains(event.target)) close(); }, true);
+  }
+  const hint = el("span", { class: "small model-hint", hidden: true });
+  box.setAttribute("role", "combobox");
+  box.setAttribute("aria-autocomplete", "list");
+  box.setAttribute("aria-controls", "model-pop");
+  box.setAttribute("aria-expanded", "false");
+  box.spellcheck = false;
+  let shown = [], active = -1, lists = null, problem = "";
+  const load = () => modelLists(query).then((l) => { lists = l; problem = ""; }, (e) => { problem = e.message; });
+  const pick = (choice) => { box.value = choice.id; modelPop.close(); check(); box.dispatchEvent(new Event("change", { bubbles: true })); };
+  const mark = () => {
+    [...modelPop.children].forEach((node, i) => { if (node.classList.contains("model-option")) node.setAttribute("aria-selected", String(i === active)); });
+    const node = modelPop.children[active];
+    if (node) { node.scrollIntoView({ block: "nearest" }); box.setAttribute("aria-activedescendant", node.id); } else box.removeAttribute("aria-activedescendant");
+  };
+  const draw = () => {
+    if (document.activeElement !== box) return;
+    const src = source();
+    const list = lists ? lists[src] || [] : [];
+    const q = modelNorm(box.value.trim());
+    shown = list.map((c, i) => [modelScore(c, q), i, c]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 60).map(([, , c]) => c);
+    active = q && shown.length ? 0 : -1;
+    modelPop.replaceChildren(...shown.map((c, i) => el("div", { class: "model-option", role: "option", id: "model-option-" + i, "aria-selected": "false",
+      onmousedown: (event) => { event.preventDefault(); pick(c); }, onmousemove: () => { if (active !== i) { active = i; mark(); } } },
+      el("span", { class: "model-id" }, c.id), c.name || c.note ? el("span", { class: "muted small" }, [c.name, c.note].filter(Boolean).join(" · ")) : null)));
+    const why = !lists ? problem || "Loading the models…" : (lists.problems || {})[src];
+    if (why) modelPop.append(el("div", { class: "muted small model-why" }, why));
+    else if (!shown.length) modelPop.append(el("div", { class: "muted small model-why" }, "No model of " + modelSources[src] + " matches."));
+    const at = box.getBoundingClientRect();
+    const below = window.innerHeight - at.bottom - 12;
+    modelPop.style.left = at.left + "px";
+    modelPop.style.width = Math.max(at.width, 320) + "px";
+    modelPop.style.maxHeight = Math.max(160, Math.min(320, below > 200 ? below : at.top - 12)) + "px";
+    modelPop.style.top = (below > 200 ? at.bottom + 4 : Math.max(8, at.top - 4 - Math.min(320, modelPop.scrollHeight))) + "px";
+    modelPop.owner = box;
+    modelPop.hidden = false;
+    box.setAttribute("aria-expanded", "true");
+    mark();
+  };
+  const check = () => {
+    const value = box.value.trim(), src = source();
+    const list = lists && lists[src];
+    const known = value && list && list.length && !(lists.problems || {})[src];
+    const entry = known ? modelListed(value, src, list) : null;
+    const off = !!(known && !entry);
+    // As ocr_bench does: the picked model's name, price and context under it.
+    const about = entry ? [entry.name, entry.note].filter(Boolean).join(" · ") : "";
+    hint.classList.toggle("muted", !off);
+    hint.classList.toggle("model-off", off);
+    hint.hidden = !off && !about;
+    hint.textContent = off ? "Not a model of " + modelSources[src] + ". hi refuses it when you save." : about;
+    box.setAttribute("aria-invalid", String(off));
+  };
+  box.addEventListener("focus", () => { if (lists) draw(); else load().then(draw); });
+  box.addEventListener("input", () => { hint.hidden = true; box.removeAttribute("aria-invalid"); if (lists) draw(); });
+  box.addEventListener("blur", () => { if (modelPop.owner === box) modelPop.close(); afterPress(check); });
+  box.addEventListener("keydown", (event) => {
+    const open = !modelPop.hidden && modelPop.owner === box;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) { draw(); return; }
+      if (!shown.length) return;
+      active = event.key === "ArrowDown" ? (active + 1) % shown.length : (active <= 0 ? shown.length : active) - 1;
+      mark();
+    } else if (event.key === "Enter" && open && active >= 0) {
+      event.preventDefault();
+      pick(shown[active]);
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      modelPop.close();
+    }
+  });
+  load().then(check);
+  // When the agent or who pays changes, the list does too.
+  box.recheck = () => { check(); if (!modelPop.hidden && modelPop.owner === box) draw(); };
+  return el("span", { class: "model-search" }, box, hint);
+}
 function radios(name, options, value, onchange) {
   const box = el("div", { class: "radios" });
   for (const [v, label, disabled] of options) {
@@ -2840,7 +2978,7 @@ async function loadSlack(what) {
   }
 }
 
-// Members: each role's agent, model, who pays, and effort, and the
+// Agents: each role's agent, model, who pays, and effort, and the
 // sign-ins they need.
 function renderMembers(body, d) {
   const c = d.config, m = d.machine;
@@ -2897,20 +3035,22 @@ function renderMembers(body, d) {
     const effort = el("select", { "aria-label": role + ": effort" });
     for (const e of m.efforts) effort.append(el("option", { value: e, selected: (member.effort || "medium") === e }, e));
     const fallback = input({ value: member.fallback || "", placeholder: "the default", "aria-label": role + ": fallback on OpenRouter" });
-    const models = el("datalist", { id: "models-" + role });
-    for (const name of d.chatgpt_models || []) models.append(el("option", { value: name }));
-    model.setAttribute("list", "models-" + role);
+    // The ChatGPT sign-in is in the query, so signing in reads the plan's list.
+    const query = "draft=" + encodeURIComponent(d.name) + "&chatgpt=" + encodeURIComponent(d.chatgpt || "");
+    const source = () => agent.value === "claude" ? "claude" : agent.value === "codex" || provider.value === "chatgpt" ? "chatgpt" : "openrouter";
+    const modelBox = modelSearch(model, query, source), fallbackBox = modelSearch(fallback, query, () => "openrouter");
     const providerField = field("Who pays", provider);
     const sync = () => {
       providerField.hidden = agent.value !== "hermes";
       model.placeholder = agent.value === "hermes" && provider.value === "chatgpt" ? "first model of the plan" : "default of the agent";
+      model.recheck();
       drawSignins();
     };
     agent.addEventListener("change", () => { model.value = ""; sync(); });
     provider.addEventListener("change", sync);
     rows[role] = { agent, model, provider, effort, fallback };
     body.append(el("div", { class: "card-box member-card" }, el("div", { class: "card-head pad" }, el("strong", { class: "card-name" }, role)),
-      el("div", { class: "policy-fields" }, field("Agent", agent), field("Model", model), providerField, field("Effort", effort), field("Fallback on OpenRouter", fallback, "Only if OpenRouter does not have the default model")), models));
+      el("div", { class: "policy-fields" }, field("Agent", agent), field("Model", modelBox), providerField, field("Effort", effort), field("Fallback on OpenRouter", fallbackBox, "Only if OpenRouter does not have the default model"))));
     providerField.hidden = agent.value !== "hermes";
   }
   body.append(signin, claude);
@@ -3407,12 +3547,16 @@ function sectionAgents(s) {
       if (v !== "claude" && m.agent === "claude") continue;
       provider.append(el("option", { value: v, selected: m.provider === v }, text));
     }
-    const model = el("input", { value: m.model || "", placeholder: "default of the agent", "aria-label": m.role + ": model" });
-    const fallback = el("input", { value: m.fallback || "", placeholder: "the default", "aria-label": m.role + ": fallback" });
+    const model = input({ value: m.model || "", placeholder: "default of the agent", "aria-label": m.role + ": model" });
+    const fallback = input({ value: m.fallback || "", placeholder: "the default", "aria-label": m.role + ": fallback" });
+    const query = "app=" + encodeURIComponent(s.name);
+    const source = () => m.agent === "claude" ? "claude" : m.agent === "codex" || provider.value === "chatgpt" ? "chatgpt" : "openrouter";
+    const modelBox = modelSearch(model, query, source), fallbackBox = modelSearch(fallback, query, () => "openrouter");
+    provider.addEventListener("change", () => model.recheck());
     const effort = el("select", { "aria-label": m.role + ": effort" });
     for (const e of ["low", "medium", "high", "xhigh", "max"]) effort.append(el("option", { value: e, selected: m.effort === e }, e));
     parts.push(el("div", { class: "card-box member-card" }, el("div", { class: "card-head pad" }, el("strong", { class: "card-name" }, m.role), el("span", { class: "muted small" }, m.label)),
-      el("div", { class: "policy-fields" }, field("Who pays", provider), field("Model", model), field("Fallback on OpenRouter", fallback), field("Effort", effort)),
+      el("div", { class: "policy-fields" }, field("Who pays", provider), field("Model", modelBox), field("Fallback on OpenRouter", fallbackBox), field("Effort", effort)),
       el("div", { class: "data-actions pad" }, el("button", { class: "small", onclick: () => {
         const fields = { role: m.role };
         if (m.agent === "hermes" && provider.value !== m.provider) fields.provider = provider.value;

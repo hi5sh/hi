@@ -8004,6 +8004,29 @@ Spec: [hi_app_signin_health.md](specs/approved/hi_app_signin_health.md).
   which DMed the member ID kept for the admin and said it had sent when
   another workspace couldn't find it, is gone.
 
+### v2.6.315 — The model box searches the models
+
+- [x] The new app wizard's Members step is **Agents**, on the admin page
+  and in `hi app new`, as an app's settings already call it.
+- [x] Each Model and Fallback box, in the wizard and an app's Agents,
+  lists the models the role's agent can run as you type, nearest first:
+  OpenRouter's (with price and context), the ChatGPT plan's (with each
+  family's `-latest`), or Claude's (Claude Code's aliases, then
+  Anthropic's list read with the Claude sign-in). Dots, dashes and
+  spaces are the same, so `opus 5.5` finds `claude-opus-5-5`; a whole
+  word ranks above the start of a longer one, so `sol` finds the Sol
+  models before `solar`. The picked model's name, price and context
+  show under the box (as in ocr_bench); one not on the list is marked.
+- [x] Saving refuses a model not on its agent's list: Hermes on
+  OpenRouter, Claude Code when its list can be read, and every role on
+  ChatGPT, on the machine's sign-in too (before, only the app's own was
+  checked, and Codex not at all). `hi app member` checks the same.
+- [x] OpenRouter's list was read once per process, so the admin page
+  never saw a new model, and a failed read stuck until a restart; the
+  lists are now read again each hour, a failed read keeping the last.
+- [x] The line under a model box changes only after a press ends: on
+  blur it moved Next from under the pointer, and the click was lost.
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on

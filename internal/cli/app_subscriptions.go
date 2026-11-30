@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 )
@@ -580,36 +579,15 @@ func chatGPTHeaders(token, account string) map[string]string {
 	return headers
 }
 
-// appOpenRouterModelIDs lists the models OpenRouter serves, fetched once;
-// tests replace it.
+// appOpenRouterModelIDs lists the models OpenRouter serves, read again
+// each hour (openRouterModelChoices); tests replace it.
 var appOpenRouterModelIDs = func() ([]string, error) {
-	openRouterModels.Do(func() {
-		response, err := (&http.Client{Timeout: 20 * time.Second}).Get(appOpenRouterUpstream + "/api/v1/models")
-		if err != nil {
-			openRouterModels.err = fmt.Errorf("OpenRouter can't be reached to check the model: %w", err)
-			return
-		}
-		defer response.Body.Close()
-		var list struct {
-			Data []struct {
-				ID string `json:"id"`
-			} `json:"data"`
-		}
-		if err := json.NewDecoder(response.Body).Decode(&list); err != nil || response.StatusCode != http.StatusOK {
-			openRouterModels.err = fmt.Errorf("OpenRouter didn't list its models (%s)", response.Status)
-			return
-		}
-		for _, entry := range list.Data {
-			openRouterModels.ids = append(openRouterModels.ids, entry.ID)
-		}
-	})
-	return openRouterModels.ids, openRouterModels.err
-}
-
-var openRouterModels struct {
-	sync.Once
-	ids []string
-	err error
+	choices, err := openRouterModelChoices()
+	ids := make([]string, 0, len(choices))
+	for _, choice := range choices {
+		ids = append(ids, choice.ID)
+	}
+	return ids, err
 }
 
 // appOpenRouterHasModel says whether OpenRouter serves a model; tests
@@ -1369,6 +1347,11 @@ func appMemberCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			if member.Agent == "hermes" {
 				member.Fallback = fallback
 			}
+		}
+	}
+	if model != "" || provider != "" {
+		if err := appCheckModelListed(member); err != nil {
+			return err
 		}
 	}
 	config.Members[role] = member

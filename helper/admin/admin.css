@@ -205,6 +205,20 @@ button.org-stat.warn strong { color: var(--warn); }
 .policy-words { margin: 2px 0; }
 .meters.policy-spend { padding-top: 4px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .field { display: flex; flex-direction: column; gap: 3px; }
+/* Model search: the box, and its list in the body, fixed under it, as the Open menu is. */
+.model-search { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.model-search input { width: 100%; }
+.model-search input[aria-invalid="true"] { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.model-hint.model-off { color: var(--warn); }
+.model-hint[hidden] { display: none; }
+.model-pop { position: fixed; z-index: 100; overflow-y: auto; background: var(--widget); border: 1px solid var(--input-line);
+  border-radius: var(--r-lg); padding: 5px; box-shadow: 0 8px 24px var(--shadow); }
+.model-pop[hidden] { display: none; }
+.model-option { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: var(--r-sm); cursor: pointer; min-width: 0; }
+.model-option[aria-selected="true"] { background: var(--hover); }
+.model-option .model-id { font: 13px var(--mono); color: var(--bright); overflow-wrap: anywhere; }
+.model-option .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-why { padding: 6px 10px; }
 .field.wide { grid-column: 1 / -1; }
 .field[hidden], .data-actions[hidden], .card-box input[hidden] { display: none; }
 .policy-text { width: 100%; font: 12px/1.45 var(--mono); }

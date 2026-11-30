@@ -65,7 +65,7 @@ things, one at a time:
 5. **People.** The owners' Slack member IDs (`U…`): the app's
    developers, who build in the dev box and release from the dev page.
    Everyone in the channel may talk with the lead.
-6. **Members.** Each role's agent and model, who pays for it, and how
+6. **Agents.** Each role's agent and model, who pays for it, and how
    hard it thinks (its effort); Enter keeps what's offered. The members decide the app's sign-ins (see
    [Change a member](#change-a-member)).
 7. **Models.** An OpenRouter key of the app's own, so its use is billed
