@@ -434,7 +434,7 @@ function uptime(seconds) {
 function renderHomeMachine() {
   const box = $("home-machine-card");
   const u = state.usage;
-  if (!u) { box.replaceChildren(); return; }
+  if (!u) { box.replaceChildren(...[agentsCard()].filter(Boolean)); return; }
   const head = el("div", { class: "card-head pad" }, el("span", { class: "dot " + (level(Math.max(u.cpu || 0, u.mem_total ? u.mem_used / u.mem_total : 0, ...u.disks.map((d) => d.used / d.total))) === "bad" ? "bad" : "idle"), "aria-hidden": "true" }),
     el("strong", { class: "card-name" }, state.machine), el("span", { class: "muted small" }, "up " + uptime(u.uptime)), el("span", { class: "grow" }),
     el("span", { class: "muted small", title: "Load: the average number of tasks that wait for a core, over 1, 5 and 15 minutes" }, u.cores + " cores · load " + u.load.map((l) => l.toFixed(2)).join(" ")));
@@ -443,30 +443,30 @@ function renderHomeMachine() {
   if (u.mem_total) meters.append(meter("Memory", u.mem_used / u.mem_total, size(u.mem_used) + " of " + size(u.mem_total), "Memory in use. hi counts the kernel cache as free."));
   if (u.swap_total) meters.append(meter("Swap", u.swap_used / u.swap_total, size(u.swap_used) + " of " + size(u.swap_total)));
   for (const d of u.disks) meters.append(meter("Disk " + d.mount, d.used / d.total, size(d.used) + " of " + size(d.total), size(d.total - d.used) + " free on " + d.mount));
-  box.replaceChildren(el("div", { class: "card-box machine-card" }, head, meters, agentsRow()));
+  box.replaceChildren(...[el("div", { class: "card-box machine-card" }, head, meters), agentsCard()].filter(Boolean));
 }
 
-// agentsRow is the machine's agents, the version of each and the newest,
+// agentsCard is the machine's agents, the version of each and the newest,
 // with Update agents when one is behind (agent_versions.go). The boxes
 // run the agents installed on the machine.
 let agentsJob = "";
-function agentsRow() {
+function agentsCard() {
   const agents = (state.agents || []).filter((a) => a.installed);
   if (!agents.length) return null;
-  const row = el("div", { class: "agents-row pad" }, el("span", { class: "agents-title" }, "Agents"));
-  for (const a of agents) {
-    const newer = a.update ? el("span", { class: "warn" }, " → " + a.newest) : null;
-    const title = a.update ? a.newest + " is out" : a.newest ? "The newest version" : "The newest version is not known: " + (a.problem || "");
-    row.append(el("span", { class: "agent-version", title }, a.name + " ", el("span", { class: "mono" }, a.installed), newer));
-  }
   const behind = agents.filter((a) => a.update);
-  row.append(el("span", { class: "grow" }));
-  if (agentsJob) row.append(el("span", { class: "muted small" }, "Updating…"));
+  const head = el("div", { class: "card-head pad" }, el("strong", { class: "card-name" }, "Agents"),
+    el("span", { class: "muted small" }, "the apps' boxes run these"), el("span", { class: "grow" }));
+  if (agentsJob) head.append(el("span", { class: "muted small" }, "Updating…"));
   else if (behind.length) {
-    row.append(state.me.machine ? el("button", { class: "primary", onclick: (e) => { e.stopPropagation(); updateAgents(); } }, behind.length === agents.length && agents.length > 1 ? "Update all agents" : "Update agents")
+    head.append(state.me.machine ? el("button", { class: "primary", onclick: () => updateAgents() }, behind.length === agents.length && agents.length > 1 ? "Update all agents" : "Update agents")
       : el("span", { class: "warn small" }, behind.length === 1 ? "1 update" : behind.length + " updates"));
-  } else row.append(el("span", { class: "muted small" }, "All up to date"));
-  return row;
+  } else head.append(el("span", { class: "muted small" }, "All up to date"));
+  const list = el("div", { class: "agents-list pad" });
+  for (const a of agents) {
+    const where = a.update ? el("span", { class: "warn" }, a.newest + " is out") : a.newest ? el("span", { class: "muted" }, "the newest") : el("span", { class: "muted", title: a.problem || "" }, "newest not known");
+    list.append(el("div", { class: "agent-version" }, el("span", { class: "agent-name" }, a.name), el("span", { class: "mono" }, a.installed), where));
+  }
+  return el("div", { class: "card-box agents-card" }, head, list);
 }
 
 async function updateAgents() {

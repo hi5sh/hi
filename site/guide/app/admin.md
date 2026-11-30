@@ -39,7 +39,7 @@ its connection is cut (within about 45 seconds).
   open incidents, its addresses, and what it uses: its share of the CPU
   and the memory of its lead and its boxes together, and its folder on
   disk (measured every ten minutes). The page measures while it's open.
-  Under the machine's health, its **Agents**: Claude Code, Codex, and
+  Under it, a card of the machine's **Agents**: Claude Code, Codex, and
   Hermes as installed here, with the newer version beside each one that
   is behind (checked each hour). The apps' boxes run the agents of the
   machine, and nothing updates them by itself. **Update agents** updates

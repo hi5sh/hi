@@ -8045,6 +8045,13 @@ Spec: [hi_app_signin_health.md](specs/approved/hi_app_signin_health.md).
   the update's job ends, the page asks to restart the apps, and the dev
   boxes too (ticked).
 
+### v2.6.317 — The agents have a card of their own
+
+- [x] On the admin page's Home, the agents are a card of their own under
+  the machine's, not a row inside it: its head has **Update agents**, and
+  each agent shows its version and the newer one, or "the newest". It
+  shows before the machine's health is first measured, too.
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on
