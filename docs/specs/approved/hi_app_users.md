@@ -86,6 +86,11 @@ On every request that reaches the app, the relay sets:
 | `X-Hi-Groups` | their Slack user groups' handles, comma-separated, or empty |
 | `X-Hi-Level` | `owner`, `developer`, `contributor`, or `user` |
 
+The groups need the Slack app's `usergroups:read` scope (hi 2.6.306): both
+manifests ask for it, and a Slack app made before then lists it among
+the scopes it lacks until someone adds it and reinstalls. Without it,
+`X-Hi-Groups` is empty.
+
 The relay removes these headers from every request it gets, on every
 relay, sign-in on or not, so only it sets them. The app's ports listen on
 127.0.0.1 only, so nothing on the network reaches the app without the

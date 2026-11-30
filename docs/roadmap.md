@@ -7017,6 +7017,14 @@ Approved spec: [hi_server_peer.md](specs/approved/hi_server_peer.md).
 - [x] The peers' status checks every half minute leave no podman
   `exec_died` event in the services' logs.
 
+### v2.6.306 — Slack user groups reach the app
+
+- [x] Both Slack manifests ask for `usergroups:read`, which `X-Hi-Groups`
+  needs: without it Slack refused the list and every app got no groups.
+  A Slack app made before this lists the scope among those it lacks, and
+  the advice says what it costs and to reinstall
+  ([hi_app_users.md](specs/approved/hi_app_users.md)).
+
 ### v2.6.305 — Agents know hi's sign-in does logins
 
 - [x] When a user asks for a login, accounts, roles, or permissions, the

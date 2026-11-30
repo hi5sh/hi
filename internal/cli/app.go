@@ -979,6 +979,8 @@ var appSlackScopes = []string{
 	// Finding people by email: the same person in every app, and sign-in
 	// by email (hi_people.md).
 	"users:read.email",
+	// Their Slack user groups, for X-Hi-Groups (hi_app_users.md).
+	"usergroups:read",
 }
 
 // appMissingScopes are the scopes the team's app needs that the bot token
@@ -1016,9 +1018,20 @@ func appScopesAdvice(missing []string) string {
 	if containsString(missing, "im:history") || containsString(missing, "im:read") {
 		lost = append(lost, "talking to the lead in a DM")
 	}
-	if containsString(missing, "users:read.email") && len(missing) == 1 {
-		// A scope alone: no command or event to add.
-		return "the Slack app lacks users:read.email, so hi can't find people by their email (one person across the apps, and signing in by email as the Slack account they are). In Slack's app settings (api.slack.com/apps), add it under OAuth & Permissions → Bot Token Scopes, then Reinstall to Workspace"
+	if scopesOnly(missing) {
+		// Scopes alone: no command or event to add.
+		var why []string
+		if containsString(missing, "users:read.email") {
+			why = append(why, "hi can't find people by their email (one person across the apps, and signing in by email as the Slack account they are)")
+		}
+		if containsString(missing, "usergroups:read") {
+			why = append(why, "the app gets no one's Slack user groups (X-Hi-Groups)")
+		}
+		it := "it"
+		if len(missing) > 1 {
+			it = "them"
+		}
+		return fmt.Sprintf("the Slack app lacks %s, so %s. In Slack's app settings (api.slack.com/apps), add %s under OAuth & Permissions → Bot Token Scopes, then Reinstall to Workspace", strings.Join(missing, ", "), strings.Join(why, ", and "), it)
 	}
 	if len(lost) > 0 {
 		// These need the manifest's command and events too, not just
@@ -1026,6 +1039,17 @@ func appScopesAdvice(missing []string) string {
 		advice = fmt.Sprintf("the Slack app lacks %s, so %s can't work. In Slack's app settings (api.slack.com/apps), open App Manifest, replace it with the one hi app manifest <name> prints, Save, then Reinstall to Workspace", strings.Join(missing, ", "), strings.Join(lost, ", and "))
 	}
 	return advice
+}
+
+// scopesOnly says whether the missing scopes need no command or event in
+// the manifest: adding them under Bot Token Scopes is enough.
+func scopesOnly(missing []string) bool {
+	for _, scope := range missing {
+		if scope != "users:read.email" && scope != "usergroups:read" {
+			return false
+		}
+	}
+	return len(missing) > 0
 }
 
 func (liveTeamSlack) checkAppToken(appToken string) error {

@@ -36,7 +36,7 @@ const slackManifest = `{
       { "command": "/hi", "description": "GPU compute and apps: status, stop, spend, budgets, apps", "usage_hint": "status | stop <name|@user|all> | spend | users | audit | budget <group> <usd> | link <user>", "should_escape": false }
     ]
   },
-  "oauth_config": { "scopes": { "bot": ["app_mentions:read", "channels:history", "channels:manage", "channels:read", "chat:write", "commands", "files:read", "files:write", "groups:history", "groups:read", "groups:write", "im:write", "reactions:read", "reactions:write", "users:read", "users:read.email"] } },
+  "oauth_config": { "scopes": { "bot": ["app_mentions:read", "channels:history", "channels:manage", "channels:read", "chat:write", "commands", "files:read", "files:write", "groups:history", "groups:read", "groups:write", "im:write", "reactions:read", "reactions:write", "users:read", "users:read.email", "usergroups:read"] } },
   "settings": { "event_subscriptions": { "bot_events": ["app_home_opened", "app_mention", "message.channels", "message.groups", "reaction_added", "reaction_removed"] }, "interactivity": { "is_enabled": true }, "socket_mode_enabled": true, "org_deploy_enabled": false, "token_rotation_enabled": false }
 }`
 
@@ -46,7 +46,7 @@ const slackManifest = `{
 // an app's two channels (channels:manage, groups:write). People never
 // write to it in a DM, so it has no im:history or im:read, and the
 // Messages tab is read-only; im:write is for hi's DMs to people.
-var slackServerScopes = []string{"app_mentions:read", "channels:history", "channels:manage", "channels:read", "chat:write", "commands", "files:read", "files:write", "groups:history", "groups:read", "groups:write", "im:write", "reactions:read", "reactions:write", "users:read", "users:read.email"}
+var slackServerScopes = []string{"app_mentions:read", "channels:history", "channels:manage", "channels:read", "chat:write", "commands", "files:read", "files:write", "groups:history", "groups:read", "groups:write", "im:write", "reactions:read", "reactions:write", "users:read", "users:read.email", "usergroups:read"}
 
 // slackReplace replaces a private message a button was clicked in; tests
 // replace it.
