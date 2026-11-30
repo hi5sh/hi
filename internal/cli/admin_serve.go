@@ -531,6 +531,37 @@ func (s *adminServer) routes() http.Handler {
 		}
 		reply(w, http.StatusOK, job)
 	}))
+	mux.HandleFunc("GET /api/agents", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
+		reply(w, http.StatusOK, cachedAgentVersions(r.URL.Query().Get("fresh") != ""))
+	}))
+	mux.HandleFunc("POST /api/agents", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
+		var request struct {
+			Action string `json:"action"` // update or restart
+			Dev    bool   `json:"dev"`
+		}
+		if !decode(w, r, &request) {
+			return
+		}
+		job := adminJob{By: admin.Name}
+		switch request.Action {
+		case "update":
+			job.Title, job.Args = "Update the agents", []string{"agent", "update", "--no-restart"}
+		case "restart":
+			job.Title, job.Args = "Restart the apps on the new agents", []string{"agent", "restart"}
+			if request.Dev {
+				job.Title, job.Args = "Restart the apps and dev boxes on the new agents", append(job.Args, "--dev")
+			}
+		default:
+			failure(w, http.StatusBadRequest, fmt.Errorf("no agents action %q", request.Action))
+			return
+		}
+		job, err := s.startJob(job)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		reply(w, http.StatusOK, job)
+	}))
 	mux.HandleFunc("POST /api/admins", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		var request struct {
 			Action string `json:"action"` // add, remove, link, or slack
@@ -979,13 +1010,17 @@ type adminStateView struct {
 	MoveName string `json:"move_name"`
 	// Vault is the server's vault, for the page's banner.
 	Vault *adminVaultBrief `json:"vault,omitempty"`
+	// Agents are this machine's agents and their newest versions
+	// (agent_versions.go); empty until first read.
+	Agents []agentVersion `json:"agents"`
 }
 
 func (s *adminServer) state(admin adminPerson) adminStateView {
 	config, _ := loadAdminConfig()
 	view := adminStateView{Machine: adminMachineName(), Version: version, Latest: s.latestVersion(), Me: admin, Address: adminURL(config),
 		Reach: config.Reach, Line: adminReachLine(config), Apps: adminApps(), Admins: config.Admins, Lingers: s.lingering(), User: currentUserName(),
-		Org: adminOrgSummaryOf(), Usage: s.usage(), OrgApart: config.apart(), Moved: appsMovedAway(), MoveName: appMoveThisMachine(), Vault: adminVaultBriefOf()}
+		Org: adminOrgSummaryOf(), Usage: s.usage(), OrgApart: config.apart(), Moved: appsMovedAway(), MoveName: appMoveThisMachine(), Vault: adminVaultBriefOf(),
+		Agents: cachedAgentVersions(false)}
 	if config.Reach == adminReachPeer {
 		view.Peer, view.Joined = adminPeerHostname(), adminPeerJoined()
 		view.NeedsKey = !view.Joined && !fileExists(adminSetupKeyPath()) && adminServerPeer(config) == ""

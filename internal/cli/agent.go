@@ -105,6 +105,12 @@ func runAgent(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runReview(args[1:], stdin, stdout, stderr)
 	case "brainstorm":
 		return runBrainstorm(args[1:], stdin, stdout, stderr)
+	case "versions":
+		return exitCode(agentVersionsCommand(args[1:], stdout), stderr)
+	case "update":
+		return exitCode(agentUpdateCommand(args[1:], stdin, stdout), stderr)
+	case "restart":
+		return exitCode(agentRestartCommand(args[1:], stdout), stderr)
 	}
 	kind, rest := "", args
 	switch {
@@ -151,6 +157,11 @@ usage:
                                     proposal (hi agent brainstorm help)
   hi agent token claude             store a long-lived Claude token from claude setup-token
   hi agent token gemini             store a Gemini API key for gemini-api in Antigravity's boxes
+  hi agent versions [--json]        Claude Code, Codex and Hermes on this machine, and which have a newer version
+  hi agent update [--restart [--dev] | --no-restart]
+                                    update them, each with its own updater; then restart the apps, and with
+                                    --dev their dev boxes, so they run the new versions (it asks without a flag)
+  hi agent restart [--dev]          restart the apps, and with --dev their dev boxes, on the agents installed now
 
 options:
   --detach               start the run and return; hi agent wait <name> gets the report

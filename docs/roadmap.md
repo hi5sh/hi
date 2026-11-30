@@ -8027,6 +8027,24 @@ Spec: [hi_app_signin_health.md](specs/approved/hi_app_signin_health.md).
 - [x] The line under a model box changes only after a press ends: on
   blur it moved Next from under the pointer, and the click was lost.
 
+### v2.6.316 — Update the agents from the admin page
+
+- [x] The boxes mount the machine's Claude Code, Codex, and Hermes, and
+  nothing updated them: Claude Code's own updater is off in boxes, and
+  a server account seldom runs one by hand. `hi agent versions` shows
+  each one's version and the newest (npm for Claude Code and Codex,
+  Hermes' latest release on GitHub).
+- [x] `hi agent update` runs each one's own updater (`claude update`,
+  `codex update`, `hermes update --yes`) where it is behind, goes on past
+  one that fails, then restarts the apps (`--restart`, with `--dev` the
+  dev boxes) or asks. `hi agent restart [--dev]` restarts them later; a
+  running box keeps the version it started with, and Hermes' code
+  changes under a running lead, so the leads restart at once.
+- [x] The admin page's Home lists the agents under the machine's health,
+  each behind one with its newer version, and **Update agents**. When
+  the update's job ends, the page asks to restart the apps, and the dev
+  boxes too (ticked).
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on

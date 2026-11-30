@@ -443,7 +443,76 @@ function renderHomeMachine() {
   if (u.mem_total) meters.append(meter("Memory", u.mem_used / u.mem_total, size(u.mem_used) + " of " + size(u.mem_total), "Memory in use. hi counts the kernel cache as free."));
   if (u.swap_total) meters.append(meter("Swap", u.swap_used / u.swap_total, size(u.swap_used) + " of " + size(u.swap_total)));
   for (const d of u.disks) meters.append(meter("Disk " + d.mount, d.used / d.total, size(d.used) + " of " + size(d.total), size(d.total - d.used) + " free on " + d.mount));
-  box.replaceChildren(el("div", { class: "card-box machine-card" }, head, meters));
+  box.replaceChildren(el("div", { class: "card-box machine-card" }, head, meters, agentsRow()));
+}
+
+// agentsRow is the machine's agents, the version of each and the newest,
+// with Update agents when one is behind (agent_versions.go). The boxes
+// run the agents installed on the machine.
+let agentsJob = "";
+function agentsRow() {
+  const agents = (state.agents || []).filter((a) => a.installed);
+  if (!agents.length) return null;
+  const row = el("div", { class: "agents-row pad" }, el("span", { class: "agents-title" }, "Agents"));
+  for (const a of agents) {
+    const newer = a.update ? el("span", { class: "warn" }, " → " + a.newest) : null;
+    const title = a.update ? a.newest + " is out" : a.newest ? "The newest version" : "The newest version is not known: " + (a.problem || "");
+    row.append(el("span", { class: "agent-version", title }, a.name + " ", el("span", { class: "mono" }, a.installed), newer));
+  }
+  const behind = agents.filter((a) => a.update);
+  row.append(el("span", { class: "grow" }));
+  if (agentsJob) row.append(el("span", { class: "muted small" }, "Updating…"));
+  else if (behind.length) {
+    row.append(state.me.machine ? el("button", { class: "primary", onclick: (e) => { e.stopPropagation(); updateAgents(); } }, behind.length === agents.length && agents.length > 1 ? "Update all agents" : "Update agents")
+      : el("span", { class: "warn small" }, behind.length === 1 ? "1 update" : behind.length + " updates"));
+  } else row.append(el("span", { class: "muted small" }, "All up to date"));
+  return row;
+}
+
+async function updateAgents() {
+  const behind = (state.agents || []).filter((a) => a.update);
+  const ok = await ask({ title: "Update the agents?", text: "hi updates " + behind.map((a) => a.name + " " + a.installed + " to " + a.newest).join(", ") + ". Each agent updates with its own updater. The apps keep running. After the update, hi asks to restart the apps and dev boxes.", ok: "Update" });
+  if (!ok) return;
+  const before = Object.fromEntries((state.agents || []).map((a) => [a.id, a.installed]));
+  try {
+    const job = await api("/api/agents", { action: "update" });
+    agentsJob = job.id;
+    renderHome();
+    toast("Updating the agents. See the output in Jobs.");
+    followJob(job);
+    afterAgentsUpdate(job.id, before);
+  } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
+}
+
+// afterAgentsUpdate waits for the update's job to end, then reads the
+// versions again. If one changed, it asks to restart the apps and the
+// dev boxes: a running box keeps the version it started with.
+async function afterAgentsUpdate(id, before) {
+  let job = null;
+  while (!job || job.state === "running") {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    try { job = (await api("/api/job?id=" + encodeURIComponent(id) + "&from=" + Number.MAX_SAFE_INTEGER)).job; } catch (e) { if (e instanceof SignIn) { agentsJob = ""; return; } }
+  }
+  try { state.agents = await api("/api/agents?fresh=1"); } catch (e) { /* the state's next round */ }
+  agentsJob = "";
+  if (!middle) renderHome();
+  const changed = (state.agents || []).filter((a) => a.installed && before[a.id] && a.installed !== before[a.id]);
+  if (!changed.length) {
+    toast(job.state === "failed" ? "The agents didn't update. See the job's output in Jobs." : "The agents are up to date.", job.state === "failed");
+    return;
+  }
+  const answer = await ask({
+    title: "Restart the apps and dev boxes?",
+    text: "Updated: " + changed.map((a) => a.name + " " + before[a.id] + " to " + a.installed).join(", ") + (job.state === "failed" ? ". Some did not update; see the job's output." : ".") +
+      " A running box keeps its old version until it restarts. Each app lead stops for about 30 seconds. hi waits for a release or a snapshot to end first.",
+    ok: "Restart", check: "Also restart the dev boxes. Agents that work in them stop. herdr brings their conversations back.", checked: true,
+  });
+  if (!answer) { toast("Not restarted. The apps get the new versions when they restart."); return; }
+  try {
+    const restart = await api("/api/agents", { action: "restart", dev: answer.checked });
+    toast(answer.checked ? "Restarting the apps and dev boxes. See the output in Jobs." : "Restarting the apps. See the output in Jobs.");
+    followJob(restart);
+  } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
 }
 
 // usageOf is an app's use as a card shows it.

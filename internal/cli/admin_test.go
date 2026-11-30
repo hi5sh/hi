@@ -71,6 +71,19 @@ func setupAdminTest(t *testing.T) adminTest {
 	adminBoxesForget()
 	t.Cleanup(func() { adminInspectBoxes = inspect; adminBoxesForget() })
 	adminFolderSize = func(string) int64 { return 42 }
+	// The agents' versions: no agent runs and nothing is asked online.
+	readVersions := agentVersionsRead
+	agentVersionsRead = func() []agentVersion {
+		return []agentVersion{{ID: "claude", Name: "Claude Code", Installed: "2.1.329", Newest: "2.1.332", Update: true}, {ID: "codex", Name: "Codex"}}
+	}
+	agentVersionCache.mu.Lock()
+	agentVersionCache.versions, agentVersionCache.at = nil, time.Time{}
+	agentVersionCache.mu.Unlock()
+	t.Cleanup(func() {
+		agentVersionCache.mu.Lock()
+		agentVersionsRead, agentVersionCache.versions, agentVersionCache.at = readVersions, nil, time.Time{}
+		agentVersionCache.mu.Unlock()
+	})
 	adminUsageEvery = time.Hour // one sample per test
 	present := adminNeedPresent
 	adminNeedPresent = func(string) bool { return true }

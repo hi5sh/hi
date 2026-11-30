@@ -39,6 +39,14 @@ its connection is cut (within about 45 seconds).
   open incidents, its addresses, and what it uses: its share of the CPU
   and the memory of its lead and its boxes together, and its folder on
   disk (measured every ten minutes). The page measures while it's open.
+  Under the machine's health, its **Agents**: Claude Code, Codex, and
+  Hermes as installed here, with the newer version beside each one that
+  is behind (checked each hour). The apps' boxes run the agents of the
+  machine, and nothing updates them by itself. **Update agents** updates
+  them as a job (`hi agent update`); when it ends, the page asks to
+  restart the apps, and the dev boxes too, so they run the new versions
+  (`hi agent restart --dev`). A running box keeps the version it started
+  with until then.
 - **Home** (left): the server and the apps, each with its state and what
   it's for; the apps that are down or frozen, and the server's requests
   waiting, counted on the icon. Pick one to open it in the middle.

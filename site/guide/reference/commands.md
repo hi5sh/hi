@@ -270,6 +270,9 @@ need `yes` typed. See [Ask for a command](/guide/q/).
 | `hi agent brainstorm watch <id>`         | Follow one; Ctrl+C stops following, not the brainstorm   |
 | `hi agent brainstorm stop <id>`          | Stop it, keeping what's done                             |
 | `hi agent brainstorm rm <id>`            | Remove one and its report                                |
+| `hi agent versions [--json]`             | Claude Code, Codex, and Hermes on this machine, and which have a newer version |
+| `hi agent update [--restart [--dev] \| --no-restart]` | Update each one that is behind, with its own updater; then restart the apps, and with `--dev` their dev boxes, so they run the new versions. Without a flag it asks; without a terminal it prints the command |
+| `hi agent restart [--dev]`               | Restart the running apps, and with `--dev` their dev boxes, on the agents installed now; an app that is releasing or taking a snapshot restarts when that is done |
 
 Options: `--detach` to start and return, `--json` for the report as JSON on
 stdout, `--task-file <path>` for a task file whose name doesn't end in
