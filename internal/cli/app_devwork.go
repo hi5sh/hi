@@ -443,7 +443,7 @@ func (b *appBroker) devHandler() http.Handler {
 	// The app's ingestion channels, as the app reads them (app_slack_ingest.go).
 	mux.Handle("GET "+appSlackIngestPath+"/", b.slackIngestHandler())
 	mux.HandleFunc("GET /slack/file", func(w http.ResponseWriter, r *http.Request) {
-		file, err := b.devSlackFile(r.URL.Query().Get("id"))
+		file, err := b.devSlackFile(r)
 		reply(w, file, err)
 	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {

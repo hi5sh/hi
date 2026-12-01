@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/slack-go/slack"
 )
 
 // fakeHindsight is the app's memory: the calls it got, and what it
@@ -135,7 +138,7 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 		t.Fatalf("state %+v", memory)
 	}
 	words, done, _ := appSlackMemoryWords(mustLoadTeam(t, "mech-rms"), memory)
-	if !done || words != "2 of 2 threads, 2 files, 1 canvas (1 file it can't read)" {
+	if !done || words != "2 of 2 conversations, 2 files, 1 canvas (1 file it can't read)" {
 		t.Errorf("words %q %v", words, done)
 	}
 
@@ -161,7 +164,7 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	for _, call := range fake.take() {
 		did = append(did, call.Method+" "+strings.TrimPrefix(call.Path, "/v1/default/banks/mech-rms-slack"))
 	}
-	want := []string{"DELETE /documents/slack:C0PRODLAMP:1790000500.000100", "POST /memories", "DELETE /documents/slack-canvas:F0CANVAS1", "POST /files/retain"}
+	want := []string{"DELETE /documents/slack:C0PRODLAMP:day:" + appTSTime("1790000500.000100").UTC().Format("2006-01-02"), "POST /memories", "DELETE /documents/slack-canvas:F0CANVAS1", "POST /files/retain"}
 	if strings.Join(did, ",") != strings.Join(want, ",") {
 		t.Fatalf("after changes: %q", did)
 	}
@@ -183,7 +186,7 @@ func TestSlackMemoryOffOrDown(t *testing.T) {
 	if words, _, _ := appSlackMemoryWords(config, nil); !strings.Contains(words, "off") {
 		t.Errorf("words %q", words)
 	}
-	if _, err := appSlackSearch(config, appSlackSearchRequest{Query: "x"}, false); err == nil || !strings.Contains(err.Error(), "memory is off") {
+	if _, err := appSlackSearch(config, appSlackSearchRequest{Query: "x"}, false, nil); err == nil || !strings.Contains(err.Error(), "memory is off") {
 		t.Errorf("search with memory off: %v", err)
 	}
 }
@@ -262,7 +265,160 @@ func TestSlackIngestCanvases(t *testing.T) {
 		t.Fatalf("views %+v", views[0].Canvases)
 	}
 	config := mustLoadTeam(t, "mech-rms")
-	if path, name, ok := appSlackIngestFile(config, "F0CANVAS1"); !ok || name != "OCR_spec.html" || !fileExists(path) {
+	if path, name, ok := appSlackIngestFile(config, "F0CANVAS1", nil); !ok || name != "OCR_spec.html" || !fileExists(path) {
 		t.Errorf("the app reads it: %q %q %v", path, name, ok)
+	}
+}
+
+func TestSlackIngestEstimate(t *testing.T) {
+	setupIngestAdd(t)
+	savedHistory, savedPrice := appSlackEstimateHistory, appSlackModelPrice
+	t.Cleanup(func() { appSlackEstimateHistory, appSlackModelPrice = savedHistory, savedPrice })
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	// 2,000 messages in the last 10 days, more before: a channel a year old.
+	appSlackEstimateHistory = func(token, channel, oldest string) ([]slack.Message, bool, time.Time, error) {
+		var messages []slack.Message
+		for i := 0; i < 2000; i++ {
+			message := ingestMessage(appSlackTS(now.Add(-time.Duration(i)*7*time.Minute)), "U1", strings.Repeat("x", 100))
+			if i%10 == 0 {
+				message.ReplyCount = 3
+			}
+			if i%50 == 0 {
+				message.Files = []slack.File{{ID: "F1"}}
+			}
+			messages = append(messages, message)
+		}
+		return messages, true, now.Add(-365 * 24 * time.Hour), nil
+	}
+	appSlackModelPrice = func(model string) (float64, float64, bool) { return 0.3e-6, 2.5e-6, true }
+	config := mustLoadTeam(t, "mech-rms")
+	config.MemoryModel = "google/gemini-3.8-flash"
+	saveTeam(config)
+	estimate, err := appSlackIngestEstimateFor(config, "C0PRODLAMP", "all", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !estimate.Sampled || estimate.Messages < 50000 || estimate.Minutes < 60 || estimate.USD <= 0 || estimate.Model != "google/gemini-3.8-flash" {
+		t.Fatalf("%+v", estimate)
+	}
+	if !strings.Contains(estimate.Words, "The history has about ") || !strings.Contains(estimate.Words, "because Slack limits how fast hi can read") ||
+		!strings.Contains(estimate.Words, "with google/gemini-3.8-flash") {
+		t.Fatalf("words %q", estimate.Words)
+	}
+	// From the log, when hi has the history: no reading.
+	dir := slackIngestDir("C0PRODLAMP")
+	slackIngestPut(dir, appChannelMessage{TS: "1790000000.000100", Name: "Anna", Text: "one"})
+	slackIngestPut(dir, appChannelMessage{TS: "1790000060.000100", Thread: "1790000000.000100", Name: "Bo", Text: "two"})
+	slackIngestPut(dir, appChannelMessage{TS: "1790000100.000100", Name: "Bo", Text: "three"})
+	slackIngestPut(dir, appChannelMessage{TS: "1790000200.000100", Name: "Bo", Text: "four"})
+	state := loadSlackIngestChannel("C0PRODLAMP")
+	state.From, state.Backfill = "0", slackIngestBackfill{To: "0", Done: true}
+	saveSlackIngestChannel(state)
+	estimate, err = appSlackIngestEstimateFor(config, "C0PRODLAMP", "all", now)
+	if err != nil || !estimate.Logged || estimate.Messages != 4 || estimate.Conversations != 2 || estimate.Minutes != 0 ||
+		!strings.Contains(estimate.Words, "hi has it already") {
+		t.Fatalf("from the log: %+v %v", estimate, err)
+	}
+	// The command line says it first; --yes adds.
+	var out bytes.Buffer
+	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all"}, &out); err != nil ||
+		!strings.Contains(out.String(), "--yes") || len(mustLoadTeam(t, "mech-rms").SlackIngest) != 0 {
+		t.Fatalf("without --yes: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all", "--yes"}, &out); err != nil ||
+		len(mustLoadTeam(t, "mech-rms").SlackIngest) != 1 {
+		t.Fatalf("with --yes: %v\n%s", err, out.String())
+	}
+}
+
+func TestSlackIngestPrivateForAPerson(t *testing.T) {
+	fake := setupIngestMemory(t)
+	config := mustLoadTeam(t, "mech-rms")
+	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", AddedBy: "U1", Added: time.Now()})
+	saveTeam(config)
+	for channel, private := range map[string]bool{"C0PRODLAMP": false, "C0PRODHUB1": true} {
+		state := loadSlackIngestChannel(channel)
+		state.Private = private
+		saveSlackIngestChannel(state)
+		dir := slackIngestDir(channel)
+		os.MkdirAll(filepath.Join(dir, "files"), 0o700)
+		slackIngestPut(dir, appChannelMessage{TS: appSlackTS(time.Now().Add(-time.Hour)), Name: "Anna", Text: "in " + channel,
+			Files: []appChannelFile{{ID: "F0" + channel[2:], Name: "a.txt", Path: "files/F0" + channel[2:] + "-a.txt"}}})
+		os.WriteFile(filepath.Join(dir, "files", "F0"+channel[2:]+"-a.txt"), []byte("x"), 0o600)
+	}
+	savedToken, savedMember, savedEmail := appServerSlackToken, appSlackIngestMember, appSlackUserByEmail
+	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
+	appSlackIngestMember = func(token, channel, user string) bool { return user == "U07INHUB01" && channel == "C0PRODHUB1" }
+	appSlackUserByEmail = func(token, email string) (string, string) {
+		return map[string]string{"in@example.com": "U07INHUB01", "out@example.com": "U07OUTSID1"}[email], ""
+	}
+	t.Cleanup(func() {
+		appServerSlackToken, appSlackIngestMember, appSlackUserByEmail = savedToken, savedMember, savedEmail
+	})
+	b := &appBroker{team: "mech-rms"}
+	get := func(path, who string) (int, string) {
+		request := httptest.NewRequest("GET", path, nil)
+		if who != "" {
+			request.Header.Set("X-Hi-For", who)
+		}
+		recorder := httptest.NewRecorder()
+		b.slackIngestHandler().ServeHTTP(recorder, request)
+		return recorder.Code, recorder.Body.String()
+	}
+	if _, body := get("/hi/slack/channels", ""); !strings.Contains(body, "C0PRODHUB1") {
+		t.Error("the app's own read lacks the private channel")
+	}
+	if _, body := get("/hi/slack/channels", "out@example.com"); strings.Contains(body, "C0PRODHUB1") || !strings.Contains(body, "C0PRODLAMP") {
+		t.Errorf("someone not in it: %s", body)
+	}
+	if _, body := get("/hi/slack/channels", "in@example.com"); !strings.Contains(body, "C0PRODHUB1") {
+		t.Errorf("someone in it: %s", body)
+	}
+	if code, _ := get("/hi/slack/messages?channel=C0PRODHUB1", "out@example.com"); code != 404 {
+		t.Errorf("messages for someone not in it: %d", code)
+	}
+	if code, _ := get("/hi/slack/messages?channel=C0PRODHUB1&for=U07INHUB01", ""); code != 200 {
+		t.Errorf("messages for someone in it, by ?for=: %d", code)
+	}
+	if code, _ := get("/hi/slack/files/F0PRODHUB1", "nobody@example.com"); code != 404 {
+		t.Errorf("a file for someone Slack doesn't know: %d", code)
+	}
+	fake.answer["POST /memories/recall"] = `{"results":[]}`
+	request := httptest.NewRequest("POST", "/hi/slack/recall", strings.NewReader(`{"query":"x"}`))
+	request.Header.Set("X-Hi-For", "out@example.com")
+	b.slackIngestHandler().ServeHTTP(httptest.NewRecorder(), request)
+	data, _ := json.Marshal(fake.take()[0].JSON)
+	if !strings.Contains(string(data), `"tags":["channel:C0PRODLAMP"]`) {
+		t.Errorf("recall for someone not in it: %s", data)
+	}
+}
+
+func TestSlackMemoryLoneMessagesByDay(t *testing.T) {
+	fake := setupIngestMemory(t)
+	dir := slackIngestDir("C0PRODLAMP")
+	day := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
+	for i := 0; i < 5; i++ {
+		slackIngestPut(dir, appChannelMessage{TS: appSlackTS(day.Add(time.Duration(i) * time.Hour)), Name: "Anna", Text: fmt.Sprintf("note %d", i)})
+	}
+	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var docs []string
+	for _, call := range fake.take() {
+		if strings.HasSuffix(call.Path, "/memories") {
+			data, _ := json.Marshal(call.JSON)
+			var body struct{ Items []map[string]any }
+			json.Unmarshal(data, &body)
+			for _, item := range body.Items {
+				docs = append(docs, item["document_id"].(string))
+				if !strings.Contains(item["content"].(string), "note 0") || !strings.Contains(item["content"].(string), "note 4") {
+					t.Errorf("one day's text: %q", item["content"])
+				}
+			}
+		}
+	}
+	if strings.Join(docs, ",") != "slack:C0PRODLAMP:day:2026-03-02" {
+		t.Fatalf("five lone messages of a day: %q", docs)
 	}
 }

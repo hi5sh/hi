@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 	"unicode/utf8"
@@ -49,6 +50,7 @@ const appSlackIngestRule = "The Slack channels the app records (its ingestion ch
 	"GET $HI_SLACK_URL/files/<file id> gives a file, or a channel's canvas (channels lists them), as HTML. A message deleted in Slack is gone from the log. " +
 	`Their memory: POST {"query": "...", "channels": ["<id or name>"], "labels": ["..."]} to $HI_SLACK_URL/recall gives {"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "score"}]}, what people said that answers it; ` +
 	`to $HI_SLACK_URL/reflect gives {"text": "..."}, an answer written from it (slower, and it costs a model call). The memory takes in a new message within a few minutes. ` +
+	"When the app reads for a person (a search they typed, a page they see), it adds the header X-Hi-For with their X-Hi-Email from hi's sign-in: private channels they aren't in are left out, in every call. Without it, the app's own work (a summary job) reads them all. " +
 	"Production, the preview, and the dev box all read them, and reading changes nothing. In the dev box, hi dev slack shows them, searches their memory, and saves files, for building and testing on real data; " +
 	"without $HI_SLACK_URL, as in the tests, the code uses fixtures."
 
@@ -257,7 +259,7 @@ func appSlackMemoryWords(config appConfig, state *appSlackMemoryChannel) (string
 		return fmt.Sprintf("%d %s", n, many)
 	}
 	stored := len(state.Threads)
-	words := fmt.Sprintf("%d of %s", min(stored, state.Total), count(state.Total, "thread", "threads"))
+	words := fmt.Sprintf("%d of %s", min(stored, state.Total), count(state.Total, "conversation", "conversations"))
 	if state.FilesIn > 0 || state.Skipped > 0 {
 		words += ", " + count(state.FilesIn, "file", "files")
 	}
@@ -319,7 +321,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&request); err != nil {
 			return refuse(http.StatusBadRequest, `the body isn't JSON like {"query": "..."}: %v`, err)
 		}
-		answer, err := appSlackSearch(config, request, rest == "/reflect")
+		answer, err := appSlackSearch(config, request, rest == "/reflect", appSlackIngestAccess(config, r))
 		if err != nil {
 			return refuse(http.StatusBadRequest, "%v", err)
 		}
@@ -331,9 +333,19 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 	query := r.URL.Query()
 	switch {
 	case rest == "/channels" || rest == "" || rest == "/":
-		return http.StatusOK, map[string]any{"channels": appSlackIngestViews(config)}
+		allowed := appSlackIngestAccess(config, r)
+		views := []appSlackIngestView{}
+		for _, view := range appSlackIngestViews(config) {
+			if allowed(view.ID) {
+				views = append(views, view)
+			}
+		}
+		return http.StatusOK, map[string]any{"channels": views}
 	case rest == "/messages":
 		channel, ok := appSlackIngestOwn(config, query.Get("channel"))
+		if ok && !appSlackIngestAccess(config, r)(channel) {
+			ok = false // a private channel the person isn't in: as if it weren't there
+		}
 		if !ok {
 			return refuse(http.StatusNotFound, "the app doesn't record channel %q; GET %s/channels lists those it does", query.Get("channel"), appSlackIngestPath)
 		}
@@ -374,7 +386,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		}
 		return http.StatusOK, answer
 	case strings.HasPrefix(rest, "/files/"):
-		path, name, ok := appSlackIngestFile(config, strings.TrimPrefix(rest, "/files/"))
+		path, name, ok := appSlackIngestFile(config, strings.TrimPrefix(rest, "/files/"), appSlackIngestAccess(config, r))
 		if !ok {
 			return refuse(http.StatusNotFound, "no such file in the app's channels")
 		}
@@ -396,6 +408,80 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		return 0, nil
 	}
 	return refuse(http.StatusNotFound, "GET %s/channels, /messages?channel=<id>, or /files/<file id>; POST /recall or /reflect", appSlackIngestPath)
+}
+
+// appSlackIngestAccess says which of the app's channels a read may see.
+// A read for a person (the header X-Hi-For, or ?for=, with their email or
+// Slack ID, as the app gets them from hi's sign-in) sees a private
+// channel only when they are in it; a read for nobody named, the app's
+// own, sees them all.
+func appSlackIngestAccess(config appConfig, r *http.Request) func(channel string) bool {
+	who := strings.TrimSpace(firstNonEmpty(r.Header.Get("X-Hi-For"), r.URL.Query().Get("for")))
+	if who == "" {
+		return func(string) bool { return true }
+	}
+	person := appSlackIngestPerson(who)
+	return func(channel string) bool {
+		if !loadSlackIngestChannel(channel).Private {
+			return true
+		}
+		return person != "" && appSlackIngestMemberCached(channel, person)
+	}
+}
+
+// appSlackIngestPerson is someone's Slack ID, from their ID or email; ""
+// when Slack doesn't know them.
+func appSlackIngestPerson(who string) string {
+	if slackIDPattern.MatchString(who) {
+		return who
+	}
+	if !strings.Contains(who, "@") {
+		return ""
+	}
+	return appSlackIngestCached("email "+strings.ToLower(who), func() string {
+		token, err := appServerSlackToken()
+		if err != nil {
+			return ""
+		}
+		id, _ := appSlackUserByEmail(token, strings.ToLower(who))
+		return id
+	})
+}
+
+func appSlackIngestMemberCached(channel, person string) bool {
+	return appSlackIngestCached("member "+channel+" "+person, func() string {
+		token, err := appServerSlackToken()
+		if err != nil || !appSlackIngestMember(token, channel, person) {
+			return "no"
+		}
+		return "yes"
+	}) == "yes"
+}
+
+// appSlackIngestCache keeps Slack's answers about people for 5 minutes:
+// a page of an app may read many times a minute.
+var appSlackIngestCache = struct {
+	sync.Mutex
+	values map[string]appSlackCached
+}{values: map[string]appSlackCached{}}
+
+type appSlackCached struct {
+	value string
+	at    time.Time
+}
+
+func appSlackIngestCached(key string, look func() string) string {
+	appSlackIngestCache.Lock()
+	cached, ok := appSlackIngestCache.values[key]
+	appSlackIngestCache.Unlock()
+	if ok && time.Since(cached.at) < 5*time.Minute {
+		return cached.value
+	}
+	value := look()
+	appSlackIngestCache.Lock()
+	appSlackIngestCache.values[key] = appSlackCached{value: value, at: time.Now()}
+	appSlackIngestCache.Unlock()
+	return value
 }
 
 // appSlackIngestOwn is the channel, by ID or name, when the app records it.
@@ -421,11 +507,14 @@ var appSlackFileIDPattern = regexp.MustCompile(`^F[A-Z0-9]{6,}$`)
 
 // appSlackIngestFile is a downloaded file of the app's channels, by its
 // Slack ID, and its name.
-func appSlackIngestFile(config appConfig, id string) (path, name string, ok bool) {
+func appSlackIngestFile(config appConfig, id string, allowed func(string) bool) (path, name string, ok bool) {
 	if !appSlackFileIDPattern.MatchString(id) {
 		return "", "", false
 	}
 	for _, each := range config.SlackIngest {
+		if allowed != nil && !allowed(each.Channel) {
+			continue
+		}
 		matches, _ := filepath.Glob(filepath.Join(slackIngestDir(each.Channel), "files", id+"-*"))
 		for _, match := range matches {
 			if strings.HasSuffix(match, ".part") {
@@ -464,7 +553,8 @@ func appSlackIngestWhen(text string, now time.Time) (string, error) {
 // hi app slack ingest, on the machine
 
 const appSlackIngestUsage = "usage: hi app slack ingest <name>                     the channels the app records\n" +
-	"       hi app slack ingest <name> add <channel ID or link> --by <owner> [--label <label>] [--from now|7d|30d|90d|all|<date>]\n" +
+	"       hi app slack ingest <name> add <channel ID or link> --by <owner> [--label <label>] [--from now|7d|30d|90d|all|<date>] [--yes]\n" +
+	"                                                    with history, it says what it takes first; --yes adds it\n" +
 	"       hi app slack ingest <name> remove <channel>   its log stays"
 
 func appSlackIngestCommand(args []string, stdout io.Writer) error {
@@ -501,9 +591,12 @@ func appSlackIngestCommand(args []string, stdout io.Writer) error {
 	switch args[1] {
 	case "add":
 		channel, by, label, from := "", "", "", "now"
+		yes := false
 		rest := args[2:]
 		for i := 0; i < len(rest); i++ {
 			switch {
+			case rest[i] == "--yes":
+				yes = true
 			case rest[i] == "--by" && i+1 < len(rest):
 				i++
 				by = rest[i]
@@ -526,13 +619,22 @@ func appSlackIngestCommand(args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if from != "now" && !yes {
+			estimate, err := appSlackIngestEstimateFor(config, channel, from, time.Now())
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, estimate.Words)
+			fmt.Fprintln(stdout, "To add it with this history: the same command with --yes.")
+			return nil
+		}
 		added, err := appSlackIngestAdd(name, channel, owner, label, from, time.Now())
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "App %s records #%s now, %s. Within a minute @%s posts a welcome there, so everyone in it knows.\n", name, added.Name, appSlackIngestFromWords(added.From), appServerBotHandle)
 		if added.From != "now" {
-			fmt.Fprintln(stdout, appSlackIngestHistoryWarning(added.From))
+			fmt.Fprintln(stdout, "hi reads the history in the background; hi app slack ingest "+name+" shows how far it is.")
 		}
 		return nil
 	case "remove":
@@ -564,25 +666,6 @@ func appSlackIngestOwner(config appConfig, by string) (string, error) {
 	return "", fmt.Errorf("%s isn't an owner of %s; --by is an owner's Slack ID or email", by, config.Name)
 }
 
-// appSlackIngestHistoryWarning is what reading a long history costs.
-func appSlackIngestHistoryWarning(from string) string {
-	long := from == "all"
-	if days, ok := strings.CutSuffix(from, "d"); ok {
-		if n, err := strconv.Atoi(days); err == nil && n > 90 {
-			long = true
-		}
-	} else if slackIngestDatePattern.MatchString(from) {
-		if day, err := time.Parse("2006-01-02", from); err == nil && time.Since(day) > 90*24*time.Hour {
-			long = true
-		}
-	}
-	if !long {
-		return "hi reads the history in the background; the list shows how far it is."
-	}
-	return "Reading a long history takes time: Slack limits how fast hi may read, so a busy channel can take hours. " +
-		"Once the app's memory takes in the channel (next release), its model costs money for each message and file. The list shows how far it is."
-}
-
 // ---------------------------------------------------------------------------
 // hi dev slack, in the dev box
 
@@ -593,13 +676,30 @@ func appSlackClientUsage(command string) string {
 		"       " + command + " recall \"<question>\" [--channel <c>] [--label <l>]   what was said, from their memory\n" +
 		"       " + command + " ask \"<question>\" [--channel <c>] [--label <l>]      an answer from their memory\n" +
 		"       " + command + " messages <channel> [--since 7d|<date>|<ts>|all] [--until …] [--thread <ts>] [--limit N] [--json]\n" +
-		"       " + command + " file <file ID> [<path>]          save a file shared in one"
+		"       " + command + " file <file ID> [<path>]          save a file shared in one\n" +
+		"  --for <Slack ID or email> with any of them leaves out the private channels that person isn't in"
 }
 
 // appSlackClient is hi dev slack in the dev box, and hi app slack in the
 // lead's: the same reads as the app's, through the broker's socket.
 func appSlackClient(command string, args []string, stdout io.Writer, call func(method, path string, body, out any) error) error {
 	usage := usageError{appSlackClientUsage(command)}
+	// --for <someone>: leave out the private channels they aren't in.
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--for" && i+1 < len(args) {
+			who := args[i+1]
+			args = append(append([]string(nil), args[:i]...), args[i+2:]...)
+			inner := call
+			call = func(method, path string, body, out any) error {
+				join := "?"
+				if strings.Contains(path, "?") {
+					join = "&"
+				}
+				return inner(method, path+join+"for="+url.QueryEscape(who), body, out)
+			}
+			break
+		}
+	}
 	if len(args) > 0 && (args[0] == "recall" || args[0] == "ask") {
 		if len(args) < 2 {
 			return usage
@@ -750,12 +850,13 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 }
 
 // devSlackFile is hi dev slack file's answer: the file, in JSON.
-func (b *appBroker) devSlackFile(id string) (map[string]string, error) {
+func (b *appBroker) devSlackFile(r *http.Request) (map[string]string, error) {
+	id := r.URL.Query().Get("id")
 	config, err := loadTeam(b.team)
 	if err != nil {
 		return nil, err
 	}
-	path, name, ok := appSlackIngestFile(config, id)
+	path, name, ok := appSlackIngestFile(config, id, appSlackIngestAccess(config, r))
 	if !ok {
 		return nil, errors.New("no such file in the app's channels")
 	}
@@ -851,6 +952,23 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 			return
 		}
 		reply(w, http.StatusOK, view)
+	})
+	// What adding a channel with history takes: owners only, as adding.
+	mux.HandleFunc("GET "+appDevPagePrefix+"api/slack/estimate", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := builder(w, r); !ok {
+			return
+		}
+		config, err := loadTeam(b.team)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		estimate, err := appSlackIngestEstimateFor(config, r.URL.Query().Get("channel"), r.URL.Query().Get("from"), time.Now())
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		reply(w, http.StatusOK, estimate)
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/slack", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := builder(w, r)

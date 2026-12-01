@@ -1,7 +1,8 @@
 # Slack ingestion channels
 
 Status: Approved (2026-12-01). Decisions 1-7 taken with the owner on
-2026-12-01. Release 1 shipped in v2.6.322, release 2 in v2.6.323.
+2026-12-01. Release 1 shipped in v2.6.322, release 2 in v2.6.323, release 3
+in v2.6.324.
 
 Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
 (the server's bot, its routing, the lead's proxy),
@@ -138,7 +139,12 @@ each night, and this store grows with every file.
 - **The server keeps recording** while an app's lead or broker is
   stopped. When no app reads a channel any more, recording stops; the
   log stays.
-- Backing up the store is for a later release (see "To check").
+- **Backups** (release 3): the server's daily backup takes the store
+  too, into the server's repository in its bucket, straight from its
+  folder (not copied to staging, as the state is), as a restic host of
+  its own (`hi-server-<name>-slack`), so neither is taken for the other.
+  Old snapshots go as the state's do; the newest has the whole log. `hi
+  server restore` puts it back, unless the folder has files already.
 
 ### @hi in an ingestion channel
 
@@ -186,7 +192,10 @@ lead's bank (operations, keys, people).
 
 - **One document per thread**: `document_id` `slack:<channel>:<thread
   ts>`, `update_mode: replace`. A new reply, an edit or a delete stores
-  the thread again. A message outside a thread is a document of its own.
+  the thread again. The messages of a day that nobody answered in a
+  thread are one document together, `slack:<channel>:day:<UTC date>`:
+  each document costs Hindsight's own prompt (about 3,300 tokens), so a
+  message alone would cost that each time (release 3).
 - **Tags**: `channel:<ID>` and `label:<label>`. The app filters by
   either, with `any_strict`.
 - **Metadata**: channel, thread, who wrote, the Slack link.
@@ -229,6 +238,19 @@ If that is too slow for search, a socket forwarded by the proxy.
 
 An app with `"memory": "off"` gets the raw API only.
 
+### For a person: private channels (release 3)
+
+The app often reads for someone: a search they typed, a page they see.
+It then adds the header `X-Hi-For` with their `X-Hi-Email` from hi's
+sign-in (or `?for=`, or their Slack ID). A private channel they aren't in
+is then left out of every call: the list, messages, files, recall and
+reflect. hi asks Slack who they are and whether they are in it, and
+keeps the answers for 5 minutes. Without `X-Hi-For`, the app's own work
+(a summary job) reads them all.
+
+The lead and the dev box add `--for <Slack ID or email>`; the lead is
+told to, when it answers someone.
+
 ### The read API: `$HI_SLACK_URL`
 
 In the app's box (production, the preview, and the dev box: decided, 4),
@@ -268,10 +290,16 @@ Only the app's channels. Read only. The app's code has
    threads take 2.5 hours). It goes on after a restart from where it
    stopped. The view shows how far back it has read. New messages are
    recorded meanwhile.
-5. Measured on 2026-12-01 (aiw9, Hindsight 0.10.3): a short thread costs
-   about 3,500 tokens to store, most of it Hindsight's own prompt: about
-   $1 for 1,000 threads on a cheap model. A reflect costs about 9,000
-   tokens. Release 3 shows an estimate before the owner confirms.
+5. Before the owner confirms, hi says what it takes (release 3): the
+   messages, conversations (memory documents) and files; how long
+   reading takes, at 20 calls a minute; and what the memory costs, by
+   the app's memory model's price on OpenRouter (or its tokens, when the
+   price is unknown). hi counts from the log when it has the history
+   already (another app records the channel), else from up to 10 pages
+   of the channel's history, scaled to the days asked for. A document
+   costs about 3,300 tokens in and 200 out, measured on 2026-12-01; a
+   file about 7,000 and 600. On the command line, `add` with history
+   says this, and adds with `--yes`.
 
 When the channel is in the store already (another app reads it), only
 the memory part costs: the raw log is there.
@@ -327,16 +355,14 @@ are in the channel, as the page does.
    the dev box, and the memory's progress and "What the memory keeps"
    (the bank's retain mission) in the Slack view. A pass every 2
    minutes, at most 40 threads and 6 files a channel each pass.
-3. **Later.** The cost estimate before a long history; private
-   channels' results only for people in the channel, by the sign-in
-   headers of the relay; backups of the store.
+3. **Cost, people, backups.** The estimate before a history (page and
+   command line), a day's lone messages as one document, `X-Hi-For`
+   for private channels, and the store in the server's backups.
 
 ## To check before building
 
 - Disk: all files of all channels, kept for good. The admin page warns
   when the disk fills.
-- Backups of the store: restic straight from its folder, with the
-  server's state, not copied to staging first.
 
 ## Considered and rejected
 

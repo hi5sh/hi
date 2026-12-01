@@ -1184,7 +1184,9 @@ The app may also record other Slack channels, such as each product's
 don't talk there. To know what was said there, search their memory:
 hi app slack recall "<question>" for what people said, hi app slack ask
 "<question>" for an answer from it, hi app slack messages <channel> for
-the messages themselves, and hi app slack for the list.
+the messages themselves, and hi app slack for the list. When you answer
+someone, add --for <their Slack member ID>: a private channel they
+aren't in stays out of your answer.
 
 The channel also gets what an owner's agent posts from the dev box (it
 starts with :computer:), and hi's posts about releases and incidents.

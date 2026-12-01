@@ -434,8 +434,8 @@ func TestSlackIngestAddChecks(t *testing.T) {
 		t.Fatal("still listed")
 	}
 	out.Reset()
-	err = appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all"}, &out)
-	if err != nil || !strings.Contains(out.String(), "posts a welcome there") || !strings.Contains(out.String(), "Slack limits how fast") {
+	err = appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all", "--yes"}, &out)
+	if err != nil || !strings.Contains(out.String(), "posts a welcome there") || !strings.Contains(out.String(), "reads the history in the background") {
 		t.Fatalf("add on the command line: %v\n%s", err, out.String())
 	}
 	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODHUB1", "--by", "U2"}, &out); err == nil || !strings.Contains(err.Error(), "isn't an owner") {

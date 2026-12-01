@@ -8111,6 +8111,23 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.324 — What a channel's history costs, and who sees a private one
+
+Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 3.
+
+- [x] Adding a channel with history says first what it takes: the
+  messages, conversations and files, how long reading takes under
+  Slack's limit, and what the memory costs with the app's memory model.
+  On the command line, `add` says it and adds with `--yes`.
+- [x] A day's messages that nobody answered in a thread are one memory
+  document: each document costs Hindsight's own prompt, about 3,300
+  tokens.
+- [x] A read for a person (`X-Hi-For` with their email, or `?for=`)
+  leaves out the private channels they aren't in: the list, messages,
+  files, recall and reflect. The lead and the dev box add `--for`.
+- [x] The server's daily backup takes the Slack channels' log too, from
+  its folder, and `hi server restore` puts it back.
+
 ### v2.6.323 — The app's memory takes in the Slack channels it records
 
 Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 2.

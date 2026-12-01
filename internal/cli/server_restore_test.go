@@ -48,9 +48,19 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if err := appCopyOffsite("payments", false); err != nil {
 		t.Fatal(err)
 	}
+	// The Slack channels' log, which goes in a snapshot of its own.
+	slackRoot := filepath.Join(t.TempDir(), "share", "slack-ingest")
+	savedRoot := slackIngestRoot
+	slackIngestRoot = func() string { return slackRoot }
+	t.Cleanup(func() { slackIngestRoot = savedRoot })
+	os.MkdirAll(filepath.Join(slackRoot, "C0PRODLAMP"), 0o700)
+	writeTestFile(t, filepath.Join(slackRoot, "C0PRODLAMP", "2026-12-01.jsonl"), `{"ts":"1796000000.000100","name":"Anna","text":"Dim to 1%"}`+"\n", 0o600)
 	var out bytes.Buffer
 	if err := serverBackupsState(false, &out); err != nil {
 		t.Fatal(err, out.String())
+	}
+	if !strings.Contains(out.String(), "The Slack channels' log is in the bucket too") {
+		t.Fatal(out.String())
 	}
 	if !fileExists(filepath.Join(bucket, "aiw11", "apps", "payments", "config")) || !fileExists(filepath.Join(bucket, "aiw11", "server", "config")) {
 		t.Fatal("not in the bucket")
@@ -76,7 +86,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 
 	// The machine is lost.
 	orgDir := serverBackupsDir()
-	for _, gone := range []string{orgDir, vaultDir(), os.Getenv("HI_VAULT_KEY_DIR"), adminDir(), appDir("payments"), appSnapshotsDir("payments")} {
+	for _, gone := range []string{orgDir, vaultDir(), os.Getenv("HI_VAULT_KEY_DIR"), adminDir(), appDir("payments"), appSnapshotsDir("payments"), slackRoot} {
 		if err := os.RemoveAll(gone); err != nil {
 			t.Fatal(err)
 		}
@@ -101,6 +111,9 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	t.Log(out.String())
 	if !fileExists(filepath.Join(orgDir, "config.json")) || !fileExists(filepath.Join(adminDir(), "admin.json")) {
 		t.Fatal("the server's folder or the admin page's settings aren't back")
+	}
+	if data, err := os.ReadFile(filepath.Join(slackRoot, "C0PRODLAMP", "2026-12-01.jsonl")); err != nil || !strings.Contains(string(data), "Dim to 1%") {
+		t.Fatalf("the Slack channels' log isn't back: %v\n%s", err, out.String())
 	}
 	vaultForget()
 	if _, err := openVault(); err != nil {

@@ -540,6 +540,26 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 		}
 		fmt.Fprintf(stdout, "%s back in %s.\n", map[string]string{"org": "The server's folder is", "vault": "Its vault is", "admin": "The admin page's settings are"}[place.part], place.to)
 	}
+	// The log of the Slack channels apps record, when it was backed up.
+	if slack, err := resticLatest(env, staging, b.slackHost()); err == nil {
+		root := slackIngestRoot()
+		if entries, err := os.ReadDir(root); err == nil && len(entries) > 0 {
+			fmt.Fprintf(stdout, "%s is there already, with files in it: the Slack channels' log stays in the bucket (snapshot %s).\n", root, slack.ID)
+		} else {
+			into := filepath.Join(staging, "slack")
+			if _, err := appRestic(env, staging, "restore", slack.ID, "--quiet", "--target", into); err != nil {
+				return fmt.Errorf("restoring the Slack channels' log: %w", err)
+			}
+			os.Remove(root)
+			if err := os.MkdirAll(filepath.Dir(root), 0o700); err != nil {
+				return err
+			}
+			if err := os.Rename(filepath.Join(into, filepath.Base(root)), root); err != nil {
+				return fmt.Errorf("putting the Slack channels' log in %s: %w", root, err)
+			}
+			fmt.Fprintf(stdout, "The Slack channels' log is back in %s.\n", root)
+		}
+	}
 	// The vault opened with the words, and sealed for this machine.
 	vaultForget()
 	kind, err := vaultUnlockHere(words)

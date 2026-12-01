@@ -25,6 +25,9 @@ type modelChoice struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
 	Note string `json:"note,omitempty"`
+	// In and Out are OpenRouter's price per token, for estimates.
+	In  float64 `json:"-"`
+	Out float64 `json:"-"`
 }
 
 // modelLists are the lists the admin page searches. Problems says why a
@@ -95,7 +98,9 @@ func readOpenRouterModels() ([]modelChoice, error) {
 	}
 	choices := make([]modelChoice, 0, len(list.Data))
 	for _, m := range list.Data {
-		choices = append(choices, modelChoice{ID: m.ID, Name: m.Name, Note: openRouterPriceNote(m.Pricing.Prompt, m.Pricing.Completion, m.ContextLength)})
+		in, _ := strconv.ParseFloat(m.Pricing.Prompt, 64)
+		out, _ := strconv.ParseFloat(m.Pricing.Completion, 64)
+		choices = append(choices, modelChoice{ID: m.ID, Name: m.Name, Note: openRouterPriceNote(m.Pricing.Prompt, m.Pricing.Completion, m.ContextLength), In: in, Out: out})
 	}
 	return choices, nil
 }

@@ -601,6 +601,9 @@ func serverBackupsState(daily bool, stdout io.Writer) (err error) {
 	}
 	status.Last, status.Size, status.Added, status.Failed, status.FailedAt, status.Repository = time.Now().UTC(), run.Size, run.Added, "", time.Time{}, b.stateRepository()
 	fmt.Fprintf(stdout, "The server's state is in the bucket, %s: %s, %s new.\n", b.stateRepository(), qSize(run.Size), qSize(run.Added))
+	if err := serverBackupsSlackLog(env, b, kind, daily, stdout); err != nil {
+		return err
+	}
 	if daily {
 		keep := b.keep()
 		if _, err := appResticExclusive(env, staging, appResticLockWait, "forget", "--quiet", "--prune", "--host", b.stateHost(),
@@ -621,6 +624,48 @@ func serverBackupsState(daily bool, stdout io.Writer) (err error) {
 				return fmt.Errorf("%s beside the server's state: %w", appSealedKeyName, err)
 			}
 			status.KeySealed = marker
+		}
+	}
+	return nil
+}
+
+// slackHost is the restic host of the Slack channels' log, in the
+// server's repository: a host of its own, so the server's state is never
+// taken for it, nor it for the state (resticLatest picks by host).
+func (b serverBackups) slackHost() string { return b.stateHost() + "-slack" }
+
+// serverBackupsSlackLog backs up the log of the Slack channels apps record
+// (slack_ingest.go), from its folder: it grows with every file shared, so
+// it isn't copied to staging first, as the state is. Its old snapshots go
+// as the state's do; the newest has the whole log.
+func serverBackupsSlackLog(env []string, b serverBackups, kind string, daily bool, stdout io.Writer) error {
+	root := slackIngestRoot()
+	if !fileExists(root) {
+		return nil
+	}
+	out, err := appRestic(env, filepath.Dir(root), slices.Concat([]string{"backup", "--json", "--host", b.slackHost(), "--tag", "hi-server-slack", "--tag", "kind:" + kind},
+		serverBackupsLimitArgs(), []string{filepath.Base(root)})...)
+	if err != nil {
+		return fmt.Errorf("backing up the Slack channels' log: %w", err)
+	}
+	var size, added int64
+	for _, line := range strings.Split(out, "\n") {
+		var summary struct {
+			MessageType string `json:"message_type"`
+			DataAdded   int64  `json:"data_added"`
+			Total       int64  `json:"total_bytes_processed"`
+		}
+		if json.Unmarshal([]byte(line), &summary) == nil && summary.MessageType == "summary" {
+			size, added = summary.Total, summary.DataAdded
+		}
+	}
+	fmt.Fprintf(stdout, "The Slack channels' log is in the bucket too: %s, %s new.\n", qSize(size), qSize(added))
+	if daily {
+		keep := b.keep()
+		if _, err := appResticExclusive(env, filepath.Dir(root), appResticLockWait, "forget", "--quiet", "--prune", "--host", b.slackHost(),
+			"--keep-daily", strconv.Itoa(keep.Daily), "--keep-weekly", strconv.Itoa(keep.Weekly), "--keep-monthly", strconv.Itoa(keep.Monthly),
+			"--keep-within", appSnapshotKeepWithin); err != nil {
+			return fmt.Errorf("forgetting old snapshots of the Slack channels' log: %w", err)
 		}
 	}
 	return nil

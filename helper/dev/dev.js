@@ -2077,14 +2077,13 @@
     if (/^\d{4}-\d{2}-\d{2}$/.test(from)) return Date.now() - new Date(from).getTime() > 90 * 86400000;
     return false;
   }
-  var SLACK_LONG = "A long history takes time. Slack limits how fast hi can read, so a busy channel can take hours. " +
-    "Later, the app's memory takes in the channel. Its model costs money for each message and file.";
+  var SLACK_LONG = "A long history takes time and costs money: the numbers are an estimate.";
   function slackPicked() {
     $("slack-date").hidden = $("slack-from").value !== "date";
     $("slack-date").required = $("slack-from").value === "date";
     var long = slackLong(slackFrom());
     $("slack-warn").hidden = !long;
-    $("slack-warn").textContent = long ? SLACK_LONG : "";
+    $("slack-warn").textContent = long ? "A long history takes time, because Slack limits how fast hi can read. The app's memory costs money for each conversation and file. Add shows the estimate first." : "";
   }
   // While the view shows, its numbers move: the history being read.
   setInterval(function () { if (viewShown("slack") && !document.hidden) refreshSlack(); }, 30000);
@@ -2096,9 +2095,15 @@
     var channel = $("slack-channel").value.trim();
     var named = channel;
     ((slackView && slackView.offer) || []).forEach(function (each) { if (each.id === channel) named = "#" + each.name; });
-    var question = "Record " + named + " for the app? @" + ((slackView && slackView.bot) || "hi") + " posts a welcome there, so everyone in it knows." +
-      (slackLong(from) ? " " + SLACK_LONG : "");
-    ask(question).then(function (answer) {
+    var question = "Record " + named + " for the app? @" + ((slackView && slackView.bot) || "hi") + " posts a welcome there, so everyone in it knows.";
+    // With history: what it takes, counted first.
+    var counted = from === "now" ? Promise.resolve(null) :
+      working("slack-add", api("GET", "slack/estimate?channel=" + encodeURIComponent(channel) + "&from=" + encodeURIComponent(from)));
+    counted.then(function (estimate) {
+      if (estimate) question += " " + estimate.words;
+      if (slackLong(from)) question += " " + SLACK_LONG;
+      return ask(question);
+    }, function (error) { toast(error.message); return null; }).then(function (answer) {
       if (answer === null) return;
       working("slack-add", api("POST", "slack", { add: channel, label: $("slack-label").value.trim(), from: from })).then(function (result) {
         toast(result.message);

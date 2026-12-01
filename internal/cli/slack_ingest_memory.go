@@ -304,9 +304,13 @@ type appSlackThread struct {
 func appSlackThreadText(name string, thread appSlackThread) string {
 	var text strings.Builder
 	first := thread.Messages[0]
-	fmt.Fprintf(&text, "Slack #%s, %s", name, appTSTime(first.TS).UTC().Format("2 Jan 2006 15:04 UTC"))
-	if len(thread.Messages) > 1 {
-		fmt.Fprintf(&text, ", a thread of %d messages", len(thread.Messages))
+	switch {
+	case strings.HasPrefix(thread.Root, "day:"):
+		fmt.Fprintf(&text, "Slack #%s, messages of %s", name, appTSTime(first.TS).UTC().Format("2 Jan 2006"))
+	case len(thread.Messages) > 1:
+		fmt.Fprintf(&text, "Slack #%s, %s, a thread of %d messages", name, appTSTime(first.TS).UTC().Format("2 Jan 2006 15:04 UTC"), len(thread.Messages))
+	default:
+		fmt.Fprintf(&text, "Slack #%s, %s", name, appTSTime(first.TS).UTC().Format("2 Jan 2006 15:04 UTC"))
 	}
 	text.WriteString(":\n")
 	for _, message := range thread.Messages {
@@ -361,16 +365,36 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 		}
 		threads[root].Messages = append(threads[root].Messages, message)
 	}
-	var roots []string
+	// A thread is a document; a day's messages that no one answered in a
+	// thread are one together: each document costs Hindsight's own prompt
+	// (about 3,300 tokens), so a message alone would cost that each time.
+	docs := map[string]*appSlackThread{}
 	for root, thread := range threads {
 		// A reply whose thread began before the app's "from" has no first
 		// message here; it stands on its own.
 		sort.SliceStable(thread.Messages, func(i, j int) bool {
 			return thread.Messages[i].TS == root || thread.Messages[j].TS != root && appTSBefore(thread.Messages[i].TS, thread.Messages[j].TS)
 		})
-		roots = append(roots, root)
+		key := root
+		if len(thread.Messages) == 1 {
+			key = appSlackDayKey(root)
+		}
+		if docs[key] == nil {
+			docs[key] = &appSlackThread{Root: key}
+		}
+		docs[key].Messages = append(docs[key].Messages, thread.Messages...)
 	}
-	sort.Slice(roots, func(i, j int) bool { return appTSBefore(roots[i], roots[j]) })
+	var roots []string
+	for key, doc := range docs {
+		if strings.HasPrefix(key, "day:") {
+			sort.SliceStable(doc.Messages, func(i, j int) bool { return appTSBefore(doc.Messages[i].TS, doc.Messages[j].TS) })
+		}
+		roots = append(roots, key)
+	}
+	threads = docs
+	sort.Slice(roots, func(i, j int) bool {
+		return appTSBefore(appSlackDocTS(threads[roots[i]]), appSlackDocTS(threads[roots[j]]))
+	})
 	tags := appSlackMemoryTags(sub)
 
 	// Threads gone from the log: deleted in Slack.
@@ -397,10 +421,16 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 		if len(items) >= appSlackMemoryThreads {
 			continue
 		}
-		items = append(items, map[string]any{"content": text, "timestamp": appTSTime(root).UTC().Format(time.RFC3339),
-			"document_id": appSlackThreadDoc(sub.Channel, root), "update_mode": "replace", "tags": tags,
-			"context":  "A conversation in the Slack channel #" + name,
-			"metadata": map[string]string{"channel": sub.Channel, "channel_name": name, "thread": root}})
+		metadata := map[string]string{"channel": sub.Channel, "channel_name": name}
+		context := "A conversation in the Slack channel #" + name
+		if strings.HasPrefix(root, "day:") {
+			metadata["day"] = strings.TrimPrefix(root, "day:")
+			context = "A day's messages in the Slack channel #" + name
+		} else {
+			metadata["thread"] = root
+		}
+		items = append(items, map[string]any{"content": text, "timestamp": appTSTime(appSlackDocTS(threads[root])).UTC().Format(time.RFC3339),
+			"document_id": appSlackThreadDoc(sub.Channel, root), "update_mode": "replace", "tags": tags, "context": context, "metadata": metadata})
 		hashes, itemRoots = append(hashes, hash), append(itemRoots, root)
 	}
 	for start := 0; start < len(items); start += appSlackMemoryBatch {
@@ -510,6 +540,17 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 }
 
 func appSlackThreadDoc(channel, root string) string { return "slack:" + channel + ":" + root }
+
+// appSlackDayKey is the document of a day's lone messages, by UTC day.
+func appSlackDayKey(ts string) string { return "day:" + appTSTime(ts).UTC().Format("2006-01-02") }
+
+// appSlackDocTS is when a document's first message was written.
+func appSlackDocTS(doc *appSlackThread) string {
+	if len(doc.Messages) == 0 {
+		return ""
+	}
+	return doc.Messages[0].TS
+}
 
 func appTruncate(text string, n int) string {
 	runes := []rune(text)
@@ -700,7 +741,7 @@ type appSlackMemoryHit struct {
 
 // appSlackSearch is recall (reflect false) or reflect over the channels
 // the app records now, and only those.
-func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect bool) (any, error) {
+func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect bool, allowed func(string) bool) (any, error) {
 	query := strings.TrimSpace(request.Query)
 	if query == "" {
 		return nil, errors.New("ask something: query is empty")
@@ -724,6 +765,9 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 			}
 		}
 		if len(request.Labels) > 0 && !containsString(request.Labels, sub.Label) {
+			continue
+		}
+		if allowed != nil && !allowed(sub.Channel) {
 			continue
 		}
 		tags = append(tags, "channel:"+sub.Channel)
