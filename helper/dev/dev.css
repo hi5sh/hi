@@ -991,6 +991,10 @@ button.danger { color: var(--bad); }
 .slack-form { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 8px 0; }
 .slack-list .facts { display: block; margin-top: 2px; }
 .slack-list .gone { display: block; margin-top: 2px; color: var(--warn); }
+.slack-status { display: flex; align-items: baseline; gap: 6px; }
+.status-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); transform: translateY(-1px); }
+.status-dot.ok { background: var(--good); }
+.status-dot.bad { background: var(--bad); }
 .slack-memory { margin-top: 16px; display: grid; gap: 6px; }
 .slack-memory h3 { margin: 0; font-size: 12px; font-weight: 600; }
 .slack-memory textarea { width: 100%; resize: vertical; font: inherit; }

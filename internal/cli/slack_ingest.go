@@ -117,6 +117,9 @@ type slackIngestChannel struct {
 	// or it was archived.
 	Gone    string    `json:"gone,omitempty"`
 	Checked time.Time `json:"checked,omitempty"` // the last catch-up
+	// Synced is when hi last read the channel's history from Slack and
+	// had all of it: everything said before then is in the log.
+	Synced time.Time `json:"synced,omitempty"`
 	// Canvases are the channel's canvases (its tabs), by file ID, each
 	// kept as HTML in files/, its latest version.
 	Canvases map[string]slackIngestCanvas `json:"canvases,omitempty"`
@@ -617,14 +620,20 @@ func (g *slackIngest) sync(subs map[string][]slackIngestSub) {
 			}
 		}
 	}
-	more := false
+	more, fresh := false, false
 	for channel := range channels {
+		known := len(loadSlackIngestChannel(channel).Apps)
 		if g.syncChannel(channel, subs[channel], time.Now()) {
 			more = true
 		}
+		fresh = fresh || len(loadSlackIngestChannel(channel).Apps) > known
 	}
 	if more {
 		nudge(g.backfill)
+	}
+	// A channel just added is read from Slack now, not in 15 minutes.
+	if fresh {
+		g.catchUpNow()
 	}
 }
 
@@ -890,6 +899,9 @@ func (g *slackIngest) catchUp(channel string, now time.Time) {
 	err := g.catchUpLocked(channel, &state, now)
 	state = g.noteGone(channel, err)
 	state.Checked = now
+	if err == nil {
+		state.Synced = now
+	}
 	if state.Gone == "" {
 		if err := g.refreshCanvasesLocked(channel, &state); err != nil {
 			fmt.Fprintf(g.log, "slack: the canvases of %s: %v\n", channel, err)

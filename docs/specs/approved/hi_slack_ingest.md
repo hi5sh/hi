@@ -2,7 +2,7 @@
 
 Status: Approved (2026-12-01). Decisions 1-7 taken with the owner on
 2026-12-01. Release 1 shipped in v2.6.322, release 2 in v2.6.323, release 3
-in v2.6.324.
+in v2.6.324, release 4 in v2.6.326.
 
 Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
 (the server's bot, its routing, the lead's proxy),
@@ -231,6 +231,7 @@ python-pptx, openpyxl, xlrd, pandas and BeautifulSoup. It has no
 | Audio, video | hi converts: a transcript from a model that takes them (Gemini, one call per file, as Hermes does with video), and for video what it shows |
 | Code and text (py, js, ts, go, sql, yaml, log, jsonl…) | as text, the first 1 MB |
 | Slack canvas | hi downloads each canvas of the channel (its tabs, and its own canvas) as HTML when it changes, from `files.info`; then as it is, one document per canvas, its old version deleted first |
+| A file saved without an extension (a canvas shared in a message before v2.6.323) | by its first bytes: HTML, PDF, PNG, JPEG, text (release 4); files skipped before for their kind are tried again once |
 | Archive (zip), other binary | the raw store only |
 
 The text hi made is kept beside the file (`files/F0456-spec.pdf.txt`),
@@ -267,6 +268,12 @@ at the relay:
 | `GET /hi/slack/files/<file ID>` | a file, if it is in one of the app's channels |
 | `POST /hi/slack/recall` `{query, channels, labels}` | Hindsight's memories, with their Slack links (release 2) |
 | `POST /hi/slack/reflect` `{query, channels, labels}` | an answer from Hindsight, with sources (release 2) |
+
+`recall` and `reflect` narrow the search with `"channel": "<id or
+name>"` (one), `"channels": [...]`, or `"labels": [...]`; with none,
+every channel the app records. The dev box's agents learn this from the
+hi-dev-slack skill (release 4), the lead from its instructions
+(`--channel`, `--label`).
 
 `messages` gives at most `limit` (1,000 by default, 5,000 at most),
 oldest first, with `more` and `next`: ask again with `since=next`.
@@ -326,6 +333,21 @@ A Slack icon in the left panel, in pro mode, after Keys
  How it works: short lines.
 ```
 
+Each channel has two status lines with a dot (release 4), green when
+done, amber while working, red when stopped:
+
+- **Slack:** "Up to date: read 1 Dec 16:02; new messages come as they
+  are written" when hi has the history the owners asked for and read
+  the channel from Slack in the last 40 minutes (a catch-up every 15
+  minutes, and at once for a channel just added); else how far the
+  history is, or why hi can't read it.
+- **Memory:** done when every conversation and file of the channel is
+  in the bank and Hindsight has no operation pending or processing in
+  it (`GET /operations?status=pending|processing`, asked each pass).
+
+`GET $HI_SLACK_URL/channels`, `hi app slack ingest` and `hi dev slack`
+say the same: `slack_done`, `synced`, `memory_done`.
+
 The view updates every 30 seconds while it shows. The app's channel
 gets a line for each add and remove. Release 2 adds the retain
 instructions for the bank, and what memory cost this month.
@@ -362,6 +384,9 @@ are in the channel, as the page does.
 3. **Cost, people, backups.** The estimate before a history (page and
    command line), a day's lone messages as one document, `X-Hi-For`
    for private channels, and the store in the server's backups.
+4. **Is it done?** The Slack and Memory status with a dot, Hindsight's
+   queue, `"channel"` in searches, files told by their first bytes, and
+   the hi-dev-slack skill for the dev box's agents.
 
 ## To check before building
 

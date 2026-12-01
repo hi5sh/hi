@@ -76,9 +76,10 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 		Files: []appChannelFile{{ID: "F0SPEC01", Name: "spec.pdf", Path: "files/F0SPEC01-spec.pdf"}, {ID: "F0BOARD1", Name: "board.png", Path: "files/F0BOARD1-board.png"},
 			{ID: "F0ZIP001", Name: "all.zip", Path: "files/F0ZIP001-all.zip"}}})
 	put(appChannelMessage{TS: "1790000500.000100", Name: "Bo", Text: "A timer too"})
-	for _, name := range []string{"F0SPEC01-spec.pdf", "F0BOARD1-board.png", "F0ZIP001-all.zip"} {
+	for _, name := range []string{"F0SPEC01-spec.pdf", "F0BOARD1-board.png"} {
 		os.WriteFile(filepath.Join(dir, "files", name), []byte("bytes"), 0o600)
 	}
+	os.WriteFile(filepath.Join(dir, "files", "F0ZIP001-all.zip"), []byte("PK\x03\x04\x14\x00\x00\x00\x08\x00"), 0o600)
 	state := loadSlackIngestChannel("C0PRODLAMP")
 	state.Name = "prod-lamp"
 	state.Canvases = map[string]slackIngestCanvas{"F0CANVAS1": {Title: "Lamp spec", Updated: 1790000000, Path: "files/F0CANVAS1-Lamp_spec.html"}}
@@ -137,8 +138,8 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	if memory.Total != 2 || memory.Waiting != 0 || memory.FilesIn != 2 || memory.Canvases != 1 || memory.Skipped != 1 {
 		t.Fatalf("state %+v", memory)
 	}
-	words, done, _ := appSlackMemoryWords(mustLoadTeam(t, "mech-rms"), memory)
-	if !done || words != "2 of 2 conversations, 2 files, 1 canvas (1 file it can't read)" {
+	words, done, _ := appSlackMemoryWords(mustLoadTeam(t, "mech-rms"), memory, appSlackMemoryState{})
+	if !done || words != "2 of 2 conversations, 2 files, 1 canvas (1 file it can't read), all in memory" {
 		t.Errorf("words %q %v", words, done)
 	}
 
@@ -146,8 +147,10 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if calls := fake.take(); len(calls) != 0 {
-		t.Fatalf("again: %+v", calls)
+	for _, call := range fake.take() {
+		if call.Method != "GET" {
+			t.Fatalf("again: %+v", call)
+		}
 	}
 
 	// An edit, a deleted thread, and a new canvas version.
@@ -162,7 +165,9 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	}
 	var did []string
 	for _, call := range fake.take() {
-		did = append(did, call.Method+" "+strings.TrimPrefix(call.Path, "/v1/default/banks/mech-rms-slack"))
+		if call.Method != "GET" {
+			did = append(did, call.Method+" "+strings.TrimPrefix(call.Path, "/v1/default/banks/mech-rms-slack"))
+		}
 	}
 	want := []string{"DELETE /documents/slack:C0PRODLAMP:day:" + appTSTime("1790000500.000100").UTC().Format("2006-01-02"), "POST /memories", "DELETE /documents/slack-canvas:F0CANVAS1", "POST /files/retain"}
 	if strings.Join(did, ",") != strings.Join(want, ",") {
@@ -183,7 +188,7 @@ func TestSlackMemoryOffOrDown(t *testing.T) {
 	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil || len(fake.take()) != 0 {
 		t.Fatalf("off: %v", err)
 	}
-	if words, _, _ := appSlackMemoryWords(config, nil); !strings.Contains(words, "off") {
+	if words, _, _ := appSlackMemoryWords(config, nil, appSlackMemoryState{}); !strings.Contains(words, "off") {
 		t.Errorf("words %q", words)
 	}
 	if _, err := appSlackSearch(config, appSlackSearchRequest{Query: "x"}, false, nil); err == nil || !strings.Contains(err.Error(), "memory is off") {
@@ -420,5 +425,75 @@ func TestSlackMemoryLoneMessagesByDay(t *testing.T) {
 	}
 	if strings.Join(docs, ",") != "slack:C0PRODLAMP:day:2026-03-02" {
 		t.Fatalf("five lone messages of a day: %q", docs)
+	}
+}
+
+func TestSlackStatusWords(t *testing.T) {
+	now := time.Date(2026, 12, 1, 16, 0, 0, 0, time.Local)
+	state := slackIngestChannel{Synced: now.Add(-5 * time.Minute)}
+	if words, done, _ := appSlackSyncWords(state, true, now); !done || !strings.HasPrefix(words, "Up to date: read 1 Dec 15:55") {
+		t.Errorf("synced: %q %v", words, done)
+	}
+	state.Backfill = slackIngestBackfill{To: "0", Reached: appSlackTS(now.AddDate(0, -2, 0))}
+	if words, done, _ := appSlackSyncWords(state, true, now); done || !strings.Contains(words, "Reading the history") {
+		t.Errorf("reading: %q %v", words, done)
+	}
+	state.Backfill.Done = true
+	state.Synced = now.Add(-2 * time.Hour)
+	if _, done, _ := appSlackSyncWords(state, true, now); done {
+		t.Error("done two hours after the last read")
+	}
+	if words, done, _ := appSlackSyncWords(slackIngestChannel{}, true, now); done || !strings.HasPrefix(words, "Starting") {
+		t.Errorf("new: %q", words)
+	}
+	if words, _, _ := appSlackSyncWords(slackIngestChannel{Gone: "@hi is not in the channel."}, true, now); words != "@hi is not in the channel." {
+		t.Errorf("gone: %q", words)
+	}
+	config := appConfig{Name: "x"}
+	memory := &appSlackMemoryChannel{Checked: now, Total: 3, Threads: map[string]string{"a": "", "b": "", "c": ""}}
+	if words, done, _ := appSlackMemoryWords(config, memory, appSlackMemoryState{Queue: 4}); done || !strings.Contains(words, "Hindsight is still processing (4 tasks)") {
+		t.Errorf("queue: %q %v", words, done)
+	}
+}
+
+func TestSlackMemoryReadsHTMLWithoutExtension(t *testing.T) {
+	fake := setupIngestMemory(t)
+	dir := slackIngestDir("C0PRODLAMP")
+	os.MkdirAll(filepath.Join(dir, "files"), 0o700)
+	slackIngestPut(dir, appChannelMessage{TS: "1790000000.000100", Name: "Anna", Text: "the canvas",
+		Files: []appChannelFile{{ID: "F0CANVAS2", Name: "OCR - Errors", Path: "files/F0CANVAS2-OCR_-_Errors"}}})
+	os.WriteFile(filepath.Join(dir, "files", "F0CANVAS2-OCR_-_Errors"), []byte(`<div class="quip-canvas-content"><h1>OCR</h1><p>errors</p></div>`), 0o600)
+	// Skipped by an older hi, read whole then.
+	state := appSlackMemoryState{Bank: "mech-rms-slack", Mission: appSlackMemoryDefault, Channels: map[string]*appSlackMemoryChannel{"C0PRODLAMP": {
+		Threads: map[string]string{}, Files: map[string]string{"F0CANVAS2": appSlackSkipKind}, Read: time.Now().Add(time.Hour), Version: 1}}}
+	saveAppSlackMemory("mech-rms", state)
+	fake.answer["GET /operations?limit=1&status=pending"] = `{"total":2}`
+	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, call := range fake.take() {
+		if call.File != nil {
+			names = append(names, call.File.Name)
+		}
+	}
+	if strings.Join(names, ",") != "OCR_-_Errors.html" {
+		t.Fatalf("files %q", names)
+	}
+	after := loadAppSlackMemory("mech-rms")
+	if after.Channels["C0PRODLAMP"].Files["F0CANVAS2"] != "stored" || after.Channels["C0PRODLAMP"].Version != appSlackMemoryVersion || after.Queue != 2 {
+		t.Fatalf("state %+v queue %d", after.Channels["C0PRODLAMP"], after.Queue)
+	}
+	// One channel by "channel".
+	config := mustLoadTeam(t, "mech-rms")
+	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", Added: time.Now()})
+	saveTeam(config)
+	fake.answer["POST /memories/recall"] = `{"results":[]}`
+	if _, err := appSlackSearch(config, appSlackSearchRequest{Query: "x", Channel: "prod-hub"}, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(fake.take()[0].JSON)
+	if !strings.Contains(string(data), `"tags":["channel:C0PRODHUB1"]`) {
+		t.Errorf("one channel: %s", data)
 	}
 }

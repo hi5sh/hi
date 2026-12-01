@@ -8111,6 +8111,24 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.326 — See when a Slack channel and its memory are done
+
+Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 4.
+
+- [x] Each channel in the Slack view says until when hi has read it
+  from Slack, and whether its memory has all of it with nothing left
+  for Hindsight to do, each with a dot that is green when done. The
+  same in `$HI_SLACK_URL/channels`, `hi app slack ingest` and `hi dev
+  slack`.
+- [x] A channel just added is read from Slack at once, not within 15
+  minutes.
+- [x] A search can name one channel (`"channel"`), several, or labels,
+  or none for all; the dev box's agents have a skill for it all,
+  hi-dev-slack.
+- [x] A canvas or another file saved without an extension is told by
+  its first bytes and goes into memory; files skipped before for their
+  kind are tried again.
+
 ### v2.6.325 — The Slack memory's default is about development
 
 Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md).

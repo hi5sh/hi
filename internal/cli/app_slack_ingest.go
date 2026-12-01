@@ -42,17 +42,11 @@ var appSlackIngestURL = fmt.Sprintf("http://127.0.0.1:%d%s", appBoxModelsPort, a
 
 // appSlackIngestRule is in the dev box's instructions: how the app's code
 // reads its ingestion channels.
-const appSlackIngestRule = "The Slack channels the app records (its ingestion channels: an owner adds them in the dev page's Slack view) are read through hi, never a Slack token of the app's own: " +
-	"GET $HI_SLACK_URL/channels lists them (id, name, label, messages, how far back); " +
-	"GET $HI_SLACK_URL/messages?channel=<id>&since=<ts|2026-01-02|7d>&until=<…>&thread=<ts>&limit=<n> gives their messages, oldest first, " +
-	`as {"messages": [{"ts", "thread", "user", "name", "bot", "text", "edited", "files": [{"id", "name", "type", "size", "path", "link"}]}], "more": true, "next": "<ts>"}: ` +
-	"with more, ask again with since=next; " +
-	"GET $HI_SLACK_URL/files/<file id> gives a file, or a channel's canvas (channels lists them), as HTML. A message deleted in Slack is gone from the log. " +
-	`Their memory: POST {"query": "...", "channels": ["<id or name>"], "labels": ["..."]} to $HI_SLACK_URL/recall gives {"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "score"}]}, what people said that answers it; ` +
-	`to $HI_SLACK_URL/reflect gives {"text": "..."}, an answer written from it (slower, and it costs a model call). The memory takes in a new message within a few minutes. ` +
-	"When the app reads for a person (a search they typed, a page they see), it adds the header X-Hi-For with their X-Hi-Email from hi's sign-in: private channels they aren't in are left out, in every call. Without it, the app's own work (a summary job) reads them all. " +
-	"Production, the preview, and the dev box all read them, and reading changes nothing. In the dev box, hi dev slack shows them, searches their memory, and saves files, for building and testing on real data; " +
-	"without $HI_SLACK_URL, as in the tests, the code uses fixtures."
+const appSlackIngestRule = "The Slack channels the app records (each product's, say; the owners add them in the dev page's Slack view) are read through hi at $HI_SLACK_URL, never with a Slack token of the app's own: " +
+	"GET /channels, /messages?channel=<id or name>, /files/<id>, and the memory: POST /recall (what people said) and /reflect (an answer), " +
+	`each with {"query": "...", "channel": "<one channel>"} or "channels": [...] or "labels": [...] to narrow it, or neither for all of them. ` +
+	"When the app reads for a person, it adds the header X-Hi-For with their X-Hi-Email, so private channels they aren't in stay out. " +
+	"hi dev slack shows them, searches them, and says whether each is done; the hi-dev-slack skill says how to build on them."
 
 // appSlackChannelInLink finds a channel's ID in what someone pasted: the
 // ID, or a link to the channel (…/archives/C0123ABCD).
@@ -209,10 +203,19 @@ type appSlackIngestView struct {
 	// Canvases are the channel's canvases, which the app reads at
 	// files/<id>.
 	Canvases []appSlackCanvasView `json:"canvases,omitempty"`
-	// Memory says how far the memory has taken it in, in words; MemoryError
-	// why it stopped.
+	// Slack says how far hi has read the channel from Slack, in words;
+	// SlackDone that it has all of it: the history asked for, and the
+	// last check of Slack within the last 40 minutes. Synced is that
+	// check: everything said before it is in the log, and new messages
+	// come as they are written.
+	Slack     string    `json:"slack"`
+	SlackDone bool      `json:"slack_done"`
+	Synced    time.Time `json:"synced,omitempty"`
+	// Memory says how far the memory has taken it in, in words; MemoryDone
+	// that it has all of it and Hindsight has nothing left to do;
+	// MemoryError why it stopped.
 	Memory      string `json:"memory,omitempty"`
-	MemoryDone  bool   `json:"memory_done,omitempty"`
+	MemoryDone  bool   `json:"memory_done"`
 	MemoryError string `json:"memory_error,omitempty"`
 }
 
@@ -238,14 +241,40 @@ func appSlackIngestViews(config appConfig) []appSlackIngestView {
 			view.Canvases = append(view.Canvases, appSlackCanvasView{ID: id, Title: canvas.Title, Updated: time.Unix(canvas.Updated, 0).UTC()})
 		}
 		sort.Slice(view.Canvases, func(i, j int) bool { return view.Canvases[i].Title < view.Canvases[j].Title })
-		view.Memory, view.MemoryDone, view.MemoryError = appSlackMemoryWords(config, memory.Channels[each.Channel])
+		view.Memory, view.MemoryDone, view.MemoryError = appSlackMemoryWords(config, memory.Channels[each.Channel], memory)
+		view.Slack, view.SlackDone, view.Synced = appSlackSyncWords(state, recording, time.Now())
 		views = append(views, view)
 	}
 	return views
 }
 
+// appDoneMark is ✓ for done, … for not yet.
+func appDoneMark(done bool) string {
+	if done {
+		return "✓"
+	}
+	return "…"
+}
+
+// appSlackSyncWords says how far hi has read a channel from Slack.
+func appSlackSyncWords(state slackIngestChannel, recording bool, now time.Time) (string, bool, time.Time) {
+	switch {
+	case state.Gone != "":
+		return state.Gone, false, state.Synced
+	case !recording || state.Synced.IsZero():
+		return "Starting: hi reads it from Slack within a minute", false, state.Synced
+	case state.Backfill.To != "" && !state.Backfill.Done:
+		return appSlackIngestBackfillWords(state.Backfill), false, state.Synced
+	}
+	at := state.Synced.Local().Format("2 Jan 15:04")
+	if now.Sub(state.Synced) > 40*time.Minute {
+		return "Last read " + at + ": hi hasn't reached Slack since", false, state.Synced
+	}
+	return "Up to date: read " + at + "; new messages come as they are written", true, state.Synced
+}
+
 // appSlackMemoryWords says how far the memory has taken in a channel.
-func appSlackMemoryWords(config appConfig, state *appSlackMemoryChannel) (string, bool, string) {
+func appSlackMemoryWords(config appConfig, state *appSlackMemoryChannel, bank appSlackMemoryState) (string, bool, string) {
 	if !appMemoryOn(config) {
 		return "off: the app has no long-term memory", false, ""
 	}
@@ -269,9 +298,15 @@ func appSlackMemoryWords(config appConfig, state *appSlackMemoryChannel) (string
 	if state.Skipped > 0 {
 		words += " (" + count(state.Skipped, "file", "files") + " it can't read)"
 	}
-	done := state.Waiting == 0 && state.Error == ""
-	if !done && state.Error == "" {
+	done := state.Waiting == 0 && state.Error == "" && bank.Queue == 0
+	switch {
+	case state.Error != "":
+	case state.Waiting > 0:
 		words += ", taking in the rest"
+	case bank.Queue > 0:
+		words += fmt.Sprintf(", Hindsight is still processing (%s)", count(bank.Queue, "task", "tasks"))
+	default:
+		words += ", all in memory"
 	}
 	return words, done, state.Error
 }
@@ -573,20 +608,20 @@ func appSlackIngestCommand(args []string, stdout io.Writer) error {
 			return nil
 		}
 		table := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(table, "CHANNEL\tLABEL\tFROM\tMESSAGES\tFILES\tNOW")
+		fmt.Fprintln(table, "CHANNEL\tLABEL\tFROM\tMESSAGES\tFILES")
 		for _, view := range views {
-			now := "recording"
-			switch {
-			case view.Gone != "":
-				now = view.Gone
-			case !view.Recording:
-				now = "starting (within a minute)"
-			case view.Backfill != "" && !view.BackfillDone:
-				now = view.Backfill
-			}
-			fmt.Fprintf(table, "#%s (%s)\t%s\t%s\t%d\t%d\t%s\n", view.Name, view.ID, firstNonEmpty(view.Label, "-"), view.From, view.Messages, view.Files, now)
+			fmt.Fprintf(table, "#%s (%s)\t%s\t%s\t%d\t%d\n", view.Name, view.ID, firstNonEmpty(view.Label, "-"), view.From, view.Messages, view.Files)
 		}
-		return table.Flush()
+		if err := table.Flush(); err != nil {
+			return err
+		}
+		for _, view := range views {
+			fmt.Fprintf(stdout, "#%s\n  %s Slack: %s\n", view.Name, appDoneMark(view.SlackDone), view.Slack)
+			if view.Memory != "" {
+				fmt.Fprintf(stdout, "  %s Memory: %s\n", appDoneMark(view.MemoryDone), firstNonEmpty(view.MemoryError, view.Memory))
+			}
+		}
+		return nil
 	}
 	switch args[1] {
 	case "add":
@@ -766,15 +801,10 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			return nil
 		}
 		for _, view := range answer.Channels {
-			fmt.Fprintf(stdout, "#%s  %s  %s, %d messages, %d files", view.Name, view.ID, firstNonEmpty(view.Label, "no label"), view.Messages, view.Files)
-			if view.Gone != "" {
-				fmt.Fprintf(stdout, " (%s)", view.Gone)
-			} else if view.Backfill != "" && !view.BackfillDone {
-				fmt.Fprintf(stdout, " (%s)", view.Backfill)
-			}
-			fmt.Fprintln(stdout)
+			fmt.Fprintf(stdout, "#%s  %s  %s, %d messages, %d files\n", view.Name, view.ID, firstNonEmpty(view.Label, "no label"), view.Messages, view.Files)
+			fmt.Fprintf(stdout, "  %s Slack: %s\n", appDoneMark(view.SlackDone), view.Slack)
 			if view.Memory != "" {
-				fmt.Fprintf(stdout, "  Memory: %s\n", view.Memory)
+				fmt.Fprintf(stdout, "  %s Memory: %s\n", appDoneMark(view.MemoryDone), firstNonEmpty(view.MemoryError, view.Memory))
 			}
 		}
 		fmt.Fprintf(stdout, "Search them: %s recall \"<question>\". The app reads them at $HI_SLACK_URL.\n", command)

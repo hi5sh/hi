@@ -1155,8 +1155,9 @@ The people who use you are the app's owners: its developers.
   turns on in the dev page's Sign-in panel, tells the app who each person
   is in headers (the hi-dev-web skill).
 - **The app:** hi dev status (what runs where), hi dev task (the app's
-  tasks), hi dev say (its Slack channel), hi dev incidents (what failed).
-  Their skills say more.
+  tasks), hi dev say (its Slack channel), hi dev incidents (what failed),
+  hi dev slack (the Slack channels it records, and their memory, to
+  build search and summaries on). Their skills say more.
 - **Help:** hi dev review asks the other agent for a second opinion before
   shipping; hi dev deep-review and hi dev brainstorm run several agents,
   and cost money: ask the user for the budget first. hi dev agy has

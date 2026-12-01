@@ -2041,17 +2041,23 @@
       var facts = [channel.messages.toLocaleString() + (channel.messages === 1 ? " message" : " messages"),
         channel.files.toLocaleString() + (channel.files === 1 ? " file" : " files")];
       if (channel.newest) facts.push("last " + ago(new Date(parseFloat(channel.newest) * 1000)));
-      var now = !channel.recording ? "Starting. @" + view.bot + " posts its welcome within a minute." :
-        channel.backfill && !channel.backfill_done ? channel.backfill : "";
+      // A green dot is done: hi has all of the channel from Slack, and the
+      // memory has all of it, with nothing left for Hindsight to do.
+      function status(label, words, done, bad) {
+        return el("span", { class: "muted small facts slack-status" }, [
+          el("span", { class: "status-dot " + (bad ? "bad" : done ? "ok" : "busy"), title: bad ? "Stopped" : done ? "Done" : "Working", "aria-label": bad ? "Stopped" : done ? "Done" : "Working" }),
+          document.createTextNode(label + ": " + words),
+        ]);
+      }
       list.appendChild(el("li", {}, [
         el("div", { class: "what" }, [
           el("strong", { text: "#" + channel.name }),
           el("span", { class: "muted small", text: (channel.private ? " · private" : "") + (channel.label ? " · " + channel.label : "") + " · " + slackFromWords(channel.from) }),
-          el("span", { class: "muted small facts", text: facts.join(" · ") + (now ? " · " + now : "") }),
-          channel.memory ? el("span", { class: "muted small facts", text: "Memory: " + channel.memory }) : null,
+          el("span", { class: "muted small facts", text: facts.join(" · ") }),
+          status("Slack", channel.slack, channel.slack_done, !!channel.gone),
+          channel.memory ? status("Memory", channel.memory, channel.memory_done, !!channel.memory_error) : null,
           channel.canvases && channel.canvases.length ? el("span", { class: "muted small facts", text: "Canvases: " + channel.canvases.map(function (c) { return c.title; }).join(", ") }) : null,
           channel.memory_error ? el("span", { class: "small gone", text: "Memory: " + channel.memory_error }) : null,
-          channel.gone ? el("span", { class: "small gone", text: channel.gone }) : null,
         ]),
         el("div", { class: "actions owners-only" }, [el("button", {
           text: "Remove", busy: "slack-" + channel.id, onclick: function () { removeSlack(channel); },
