@@ -313,7 +313,9 @@ func TestSlackIngestCatchUpAndBackfill(t *testing.T) {
 	setupIngestTest(t)
 	slackIngestTestApps(t, "all")
 	now := time.Now()
-	ts := func(ago time.Duration, n int) string { return appSlackTS(now.Add(-ago).Add(time.Duration(n) * time.Microsecond)) }
+	ts := func(ago time.Duration, n int) string {
+		return appSlackTS(now.Add(-ago).Add(time.Duration(n) * time.Microsecond))
+	}
 	parent := ingestMessage(ts(2*time.Hour, 0), "U1", "new idea: a sunrise mode")
 	parent.ReplyCount, parent.LatestReply = 1, ts(time.Hour, 0)
 	old := ingestMessage(ts(400*24*time.Hour, 0), "U2", "the first requirement")
@@ -381,7 +383,9 @@ func setupIngestAdd(t *testing.T) {
 		return []adminSlackChannel{{ID: "C0PRODLAMP", Name: "prod-lamp", Private: true}, {ID: "C0MECHRMS1", Name: "mech-rms"}, {ID: "C0PRODHUB1", Name: "prod-hub"}}, nil
 	}
 	appSlackIngestMember = func(token, channel, user string) bool { return user == "U1" && channel == "C0PRODLAMP" }
-	t.Cleanup(func() { appServerSlackToken, adminSlackChannels, appSlackIngestMember = savedToken, savedChannels, savedMember })
+	t.Cleanup(func() {
+		appServerSlackToken, adminSlackChannels, appSlackIngestMember = savedToken, savedChannels, savedMember
+	})
 }
 
 func TestSlackIngestAddChecks(t *testing.T) {
