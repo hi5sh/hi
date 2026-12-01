@@ -8111,6 +8111,24 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.323 — The app's memory takes in the Slack channels it records
+
+Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 2.
+
+- [x] Each app takes its ingestion channels into a Hindsight bank of its
+  own beside the lead's, `<bank>-slack`: a thread is one document,
+  stored again when it changes and deleted when it is deleted in Slack.
+- [x] Files go in too: PDF, Office, HTML and text as they are; code as
+  text; images, audio and video written out first by a model through
+  the app's proxy (kept beside the file, so it is written once).
+- [x] hi records each channel's canvases as HTML when they change, and
+  the memory takes in their latest version.
+- [x] The app searches it at `$HI_SLACK_URL/recall` and `/reflect`,
+  only in the channels it records now; the lead with `hi app slack
+  recall|ask`, the dev box with `hi dev slack recall|ask`.
+- [x] The Slack view shows how far the memory is with each channel, and
+  owners say what it keeps.
+
 ### v2.6.322 — An app records the Slack channels it is given
 
 Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 1.

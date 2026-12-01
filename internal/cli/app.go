@@ -49,6 +49,9 @@ type appConfig struct {
 	// SlackIngest are the Slack channels the app records without taking
 	// part (slack_ingest.go): an owner adds them, the server records them.
 	SlackIngest []appSlackIngest `json:"slack_ingest,omitempty"`
+	// SlackMemory is what the memory of those channels keeps, in the
+	// owners' words; hi's default when empty (slack_ingest_memory.go).
+	SlackMemory string `json:"slack_memory,omitempty"`
 	// HeartbeatURL is where the app's heartbeat goes, and HeartbeatEvery
 	// how often, such as 5m; empty is every minute (app_heartbeat.go). The
 	// URL only lets someone send a beat, and stays here, out of the vault,

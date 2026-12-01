@@ -1,0 +1,268 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeHindsight is the app's memory: the calls it got, and what it
+// answers.
+type fakeHindsight struct {
+	mu       sync.Mutex
+	calls    []appHindsightRequest
+	answer   map[string]string // by "METHOD path suffix"
+	failPath string
+}
+
+func (f *fakeHindsight) call(team string, request appHindsightRequest) (int, []byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, request)
+	if f.failPath != "" && strings.HasSuffix(request.Path, f.failPath) {
+		return 500, []byte(`{"detail":"broken"}`), nil
+	}
+	for key, body := range f.answer {
+		method, suffix, _ := strings.Cut(key, " ")
+		if request.Method == method && strings.HasSuffix(request.Path, suffix) {
+			return 200, []byte(body), nil
+		}
+	}
+	return 200, []byte(`{}`), nil
+}
+
+func (f *fakeHindsight) take() []appHindsightRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	calls := f.calls
+	f.calls = nil
+	return calls
+}
+
+func setupIngestMemory(t *testing.T) *fakeHindsight {
+	t.Helper()
+	setupIngestTest(t)
+	slackIngestTestApps(t, "all")
+	fake := &fakeHindsight{answer: map[string]string{}}
+	savedCall, savedRunning, savedConvert := appHindsightCall, appHindsightRunning, appSlackConvert
+	appHindsightCall = fake.call
+	appHindsightRunning = func(string) bool { return true }
+	appSlackConvert = func(team, path, ext string) (string, error) { return "A whiteboard: dimming curve, 1% to 100%.", nil }
+	t.Cleanup(func() { appHindsightCall, appHindsightRunning, appSlackConvert = savedCall, savedRunning, savedConvert })
+	return fake
+}
+
+func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
+	fake := setupIngestMemory(t)
+	dir := slackIngestDir("C0PRODLAMP")
+	os.MkdirAll(filepath.Join(dir, "files"), 0o700)
+	put := func(entry appChannelMessage) {
+		t.Helper()
+		if _, err := slackIngestPut(dir, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(appChannelMessage{TS: "1790000000.000100", Name: "Anna", Text: "Dimming must go to 1%"})
+	put(appChannelMessage{TS: "1790000060.000100", Thread: "1790000000.000100", Name: "Bo", Text: "spec attached",
+		Files: []appChannelFile{{ID: "F0SPEC01", Name: "spec.pdf", Path: "files/F0SPEC01-spec.pdf"}, {ID: "F0BOARD1", Name: "board.png", Path: "files/F0BOARD1-board.png"},
+			{ID: "F0ZIP001", Name: "all.zip", Path: "files/F0ZIP001-all.zip"}}})
+	put(appChannelMessage{TS: "1790000500.000100", Name: "Bo", Text: "A timer too"})
+	for _, name := range []string{"F0SPEC01-spec.pdf", "F0BOARD1-board.png", "F0ZIP001-all.zip"} {
+		os.WriteFile(filepath.Join(dir, "files", name), []byte("bytes"), 0o600)
+	}
+	state := loadSlackIngestChannel("C0PRODLAMP")
+	state.Name = "prod-lamp"
+	state.Canvases = map[string]slackIngestCanvas{"F0CANVAS1": {Title: "Lamp spec", Updated: 1790000000, Path: "files/F0CANVAS1-Lamp_spec.html"}}
+	saveSlackIngestChannel(state)
+	os.WriteFile(filepath.Join(dir, "files", "F0CANVAS1-Lamp_spec.html"), []byte("<h1>Lamp</h1>"), 0o600)
+
+	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	calls := fake.take()
+	if len(calls) == 0 || calls[0].Method != "PUT" || calls[0].Path != "/v1/default/banks/mech-rms-slack" {
+		t.Fatalf("no bank first: %+v", calls)
+	}
+	var threads []map[string]any
+	var files, texts []string
+	for _, call := range calls[1:] {
+		switch {
+		case strings.HasSuffix(call.Path, "/memories"):
+			data, _ := json.Marshal(call.JSON)
+			var body struct {
+				Items []map[string]any `json:"items"`
+				Async bool             `json:"async"`
+			}
+			json.Unmarshal(data, &body)
+			for _, item := range body.Items {
+				if strings.HasPrefix(item["document_id"].(string), "slack-file:") {
+					texts = append(texts, item["document_id"].(string)+" "+item["content"].(string))
+				} else {
+					threads = append(threads, item)
+				}
+			}
+		case strings.HasSuffix(call.Path, "/files/retain"):
+			meta := call.File.Request.(map[string]any)["files_metadata"].([]map[string]any)[0]
+			files = append(files, call.File.Name+" "+meta["document_id"].(string))
+		}
+	}
+	if len(threads) != 2 || threads[0]["document_id"] != "slack:C0PRODLAMP:1790000000.000100" ||
+		!strings.Contains(threads[0]["content"].(string), "Anna: Dimming must go to 1%") || !strings.Contains(threads[0]["content"].(string), "Bo: spec attached") ||
+		!strings.Contains(threads[0]["content"].(string), "#prod-lamp") {
+		t.Fatalf("threads %+v", threads)
+	}
+	tags, _ := json.Marshal(threads[0]["tags"])
+	if string(tags) != `["channel:C0PRODLAMP","label:lamp"]` {
+		t.Errorf("tags %s", tags)
+	}
+	if strings.Join(files, ",") != "spec.pdf slack-file:F0SPEC01,Lamp_spec.html slack-canvas:F0CANVAS1" {
+		t.Errorf("files %q", files)
+	}
+	if len(texts) != 1 || !strings.Contains(texts[0], "slack-file:F0BOARD1 The file board.png:\nA whiteboard") {
+		t.Errorf("written out %q", texts)
+	}
+	if !fileExists(filepath.Join(dir, "files", "F0BOARD1-board.png.txt")) {
+		t.Error("the written-out text isn't kept beside the file")
+	}
+	memory := loadAppSlackMemory("mech-rms").Channels["C0PRODLAMP"]
+	if memory.Total != 2 || memory.Waiting != 0 || memory.FilesIn != 2 || memory.Canvases != 1 || memory.Skipped != 1 {
+		t.Fatalf("state %+v", memory)
+	}
+	words, done, _ := appSlackMemoryWords(mustLoadTeam(t, "mech-rms"), memory)
+	if !done || words != "2 of 2 threads, 2 files, 1 canvas (1 file it can't read)" {
+		t.Errorf("words %q %v", words, done)
+	}
+
+	// Nothing changed: nothing goes.
+	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if calls := fake.take(); len(calls) != 0 {
+		t.Fatalf("again: %+v", calls)
+	}
+
+	// An edit, a deleted thread, and a new canvas version.
+	time.Sleep(10 * time.Millisecond)
+	put(appChannelMessage{TS: "1790000000.000100", Name: "Anna", Text: "Dimming must go to 0.5%", Edited: "1790000900.000000"})
+	slackIngestDelete(dir, "1790000500.000100")
+	state = loadSlackIngestChannel("C0PRODLAMP")
+	state.Canvases["F0CANVAS1"] = slackIngestCanvas{Title: "Lamp spec", Updated: 1790001000, Path: "files/F0CANVAS1-Lamp_spec.html"}
+	saveSlackIngestChannel(state)
+	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var did []string
+	for _, call := range fake.take() {
+		did = append(did, call.Method+" "+strings.TrimPrefix(call.Path, "/v1/default/banks/mech-rms-slack"))
+	}
+	want := []string{"DELETE /documents/slack:C0PRODLAMP:1790000500.000100", "POST /memories", "DELETE /documents/slack-canvas:F0CANVAS1", "POST /files/retain"}
+	if strings.Join(did, ",") != strings.Join(want, ",") {
+		t.Fatalf("after changes: %q", did)
+	}
+}
+
+func TestSlackMemoryOffOrDown(t *testing.T) {
+	fake := setupIngestMemory(t)
+	appHindsightRunning = func(string) bool { return false }
+	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil || len(fake.take()) != 0 {
+		t.Fatalf("down: %v", err)
+	}
+	config := mustLoadTeam(t, "mech-rms")
+	config.Memory = "off"
+	saveTeam(config)
+	appHindsightRunning = func(string) bool { return true }
+	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil || len(fake.take()) != 0 {
+		t.Fatalf("off: %v", err)
+	}
+	if words, _, _ := appSlackMemoryWords(config, nil); !strings.Contains(words, "off") {
+		t.Errorf("words %q", words)
+	}
+	if _, err := appSlackSearch(config, appSlackSearchRequest{Query: "x"}, false); err == nil || !strings.Contains(err.Error(), "memory is off") {
+		t.Errorf("search with memory off: %v", err)
+	}
+}
+
+func TestSlackMemorySearch(t *testing.T) {
+	fake := setupIngestMemory(t)
+	config := mustLoadTeam(t, "mech-rms")
+	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", Label: "hub", From: "now", AddedBy: "U1", Added: time.Now()})
+	saveTeam(config)
+	fake.answer["POST /memories/recall"] = `{"results":[{"text":"Dimming goes to 0.5%","mentioned_at":"2026-03-02T10:00:00Z","document_id":"slack:C0PRODLAMP:1.1",
+		"metadata":{"channel":"C0PRODLAMP","channel_name":"prod-lamp","thread":"1790000000.000100"},"scores":{"final":0.9}}]}`
+	fake.answer["POST /reflect"] = `{"text":"To 0.5%, said Anna in #prod-lamp."}`
+	b := &appBroker{team: "mech-rms"}
+	post := func(path, body string) (int, string) {
+		recorder := httptest.NewRecorder()
+		b.slackIngestHandler().ServeHTTP(recorder, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		return recorder.Code, recorder.Body.String()
+	}
+	code, body := post("/hi/slack/recall", `{"query":"how far does it dim?","labels":["lamp"]}`)
+	if code != 200 || !strings.Contains(body, `"text":"Dimming goes to 0.5%"`) || !strings.Contains(body, `"channel_name":"prod-lamp"`) {
+		t.Fatalf("recall: %d %s", code, body)
+	}
+	calls := fake.take()
+	data, _ := json.Marshal(calls[0].JSON)
+	if !strings.Contains(string(data), `"tags":["channel:C0PRODLAMP"]`) || !strings.Contains(string(data), `"tags_match":"any_strict"`) {
+		t.Errorf("only the lamp channel: %s", data)
+	}
+	if code, body := post("/hi/slack/reflect", `{"query":"how far does it dim?"}`); code != 200 || !strings.Contains(body, "said Anna") {
+		t.Fatalf("reflect: %d %s", code, body)
+	}
+	data, _ = json.Marshal(fake.take()[0].JSON)
+	if !strings.Contains(string(data), `"tags":["channel:C0PRODLAMP","channel:C0PRODHUB1"]`) {
+		t.Errorf("all the app's channels: %s", data)
+	}
+	if code, body := post("/hi/slack/recall", `{"query":"x","channels":["C0SECRET01"]}`); code != 400 || !strings.Contains(body, "none of the app's channels") {
+		t.Errorf("another channel: %d %s", code, body)
+	}
+	// The lead's and the dev box's client.
+	var out bytes.Buffer
+	call := func(method, path string, body, out any) error {
+		data, _ := json.Marshal(body)
+		recorder := httptest.NewRecorder()
+		b.slackIngestHandler().ServeHTTP(recorder, httptest.NewRequest(method, path, bytes.NewReader(data)))
+		return json.Unmarshal(recorder.Body.Bytes(), out)
+	}
+	if err := appSlackClient("hi app slack", []string{"recall", "how", "far?", "--channel", "prod-lamp"}, &out, call); err != nil ||
+		!strings.Contains(out.String(), "- Dimming goes to 0.5%\n  (#prod-lamp, thread 1790000000.000100)") {
+		t.Fatalf("hi app slack recall: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := appSlackClient("hi app slack", []string{"ask", "how far?"}, &out, call); err != nil || !strings.Contains(out.String(), "said Anna") {
+		t.Fatalf("hi app slack ask: %v\n%s", err, out.String())
+	}
+}
+
+func TestSlackIngestCanvases(t *testing.T) {
+	setupIngestTest(t)
+	slackIngestTestApps(t, "now")
+	source := &fakeIngestSource{canvasList: []slackCanvasFile{{ID: "F0CANVAS1", Title: "OCR spec", URL: "https://files.slack.com/canvas", Updated: 1790000000}}}
+	g := newSlackIngest(source, &bytes.Buffer{})
+	g.sync(slackIngestSubs(""))
+	g.catchUp("C0PRODLAMP", time.Now())
+	state := loadSlackIngestChannel("C0PRODLAMP")
+	canvas := state.Canvases["F0CANVAS1"]
+	if canvas.Path != "files/F0CANVAS1-OCR_spec.html" || !fileExists(filepath.Join(slackIngestDir("C0PRODLAMP"), canvas.Path)) {
+		t.Fatalf("canvas %+v", state.Canvases)
+	}
+	// A new version replaces the file.
+	source.canvasList[0].Updated = 1790000100
+	g.refreshCanvases("C0PRODLAMP")
+	if loadSlackIngestChannel("C0PRODLAMP").Canvases["F0CANVAS1"].Updated != 1790000100 {
+		t.Fatal("not refreshed")
+	}
+	views := appSlackIngestViews(mustLoadTeam(t, "mech-rms"))
+	if len(views[0].Canvases) != 1 || views[0].Canvases[0].Title != "OCR spec" {
+		t.Fatalf("views %+v", views[0].Canvases)
+	}
+	config := mustLoadTeam(t, "mech-rms")
+	if path, name, ok := appSlackIngestFile(config, "F0CANVAS1"); !ok || name != "OCR_spec.html" || !fileExists(path) {
+		t.Errorf("the app reads it: %q %q %v", path, name, ok)
+	}
+}

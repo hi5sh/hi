@@ -20,6 +20,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -115,6 +117,22 @@ type slackIngestChannel struct {
 	// or it was archived.
 	Gone    string    `json:"gone,omitempty"`
 	Checked time.Time `json:"checked,omitempty"` // the last catch-up
+	// Canvases are the channel's canvases (its tabs), by file ID, each
+	// kept as HTML in files/, its latest version.
+	Canvases map[string]slackIngestCanvas `json:"canvases,omitempty"`
+}
+
+// slackIngestCanvas is a channel's canvas, as hi last downloaded it.
+type slackIngestCanvas struct {
+	Title   string `json:"title"`
+	Updated int64  `json:"updated"` // Slack's, in seconds
+	Path    string `json:"path"`    // under the channel's folder
+}
+
+// slackCanvasFile is a canvas as Slack lists it.
+type slackCanvasFile struct {
+	ID, Title, URL string
+	Updated        int64
 }
 
 type slackIngestListener struct {
@@ -312,6 +330,8 @@ type slackIngestSource interface {
 	post(channel, text string) (string, error)
 	postIn(channel, thread, text string) (string, error)
 	info(channel string) (name string, private bool, err error)
+	// canvases are the channel's canvases: its tabs, and its own.
+	canvases(channel string) ([]slackCanvasFile, error)
 }
 
 func (l *liveTeamChannel) page(channel, oldest, latest string) ([]slack.Message, bool, error) {
@@ -328,6 +348,123 @@ func (l *liveTeamChannel) info(channel string) (string, bool, error) {
 		return "", false, err
 	}
 	return info.Name, info.IsPrivate, nil
+}
+
+// slackAPICall is one Slack Web API call with the bot's token, for what
+// slack-go doesn't read: a channel's tabs.
+func (l *liveTeamChannel) slackAPICall(method string, args url.Values, out any) error {
+	request, err := http.NewRequest("POST", "https://slack.com/api/"+method, strings.NewReader(args.Encode()))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Authorization", "Bearer "+l.token)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	var answer struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	json.Unmarshal(data, &answer)
+	if !answer.OK {
+		return fmt.Errorf("slack %s: %s", method, firstNonEmpty(answer.Error, response.Status))
+	}
+	return json.Unmarshal(data, out)
+}
+
+func (l *liveTeamChannel) canvases(channel string) ([]slackCanvasFile, error) {
+	var info struct {
+		Channel struct {
+			Properties struct {
+				Canvas struct {
+					FileID string `json:"file_id"`
+				} `json:"canvas"`
+				Tabs []struct {
+					Type string `json:"type"`
+					Data struct {
+						FileID string `json:"file_id"`
+					} `json:"data"`
+				} `json:"tabs"`
+			} `json:"properties"`
+		} `json:"channel"`
+	}
+	if err := l.slackAPICall("conversations.info", url.Values{"channel": {channel}}, &info); err != nil {
+		return nil, err
+	}
+	var ids []string
+	if id := info.Channel.Properties.Canvas.FileID; id != "" {
+		ids = append(ids, id)
+	}
+	for _, tab := range info.Channel.Properties.Tabs {
+		if tab.Type == "canvas" && tab.Data.FileID != "" && !containsString(ids, tab.Data.FileID) {
+			ids = append(ids, tab.Data.FileID)
+		}
+	}
+	var canvases []slackCanvasFile
+	for _, id := range ids {
+		var file struct {
+			File struct {
+				Title   string `json:"title"`
+				Name    string `json:"name"`
+				Updated int64  `json:"updated"`
+				Created int64  `json:"created"`
+				URL     string `json:"url_private_download"`
+			} `json:"file"`
+		}
+		if err := l.slackAPICall("files.info", url.Values{"file": {id}}, &file); err != nil {
+			return canvases, err
+		}
+		canvases = append(canvases, slackCanvasFile{ID: id, Title: firstNonEmpty(file.File.Title, file.File.Name, "canvas"), URL: file.File.URL,
+			Updated: max(file.File.Updated, file.File.Created)})
+	}
+	return canvases, nil
+}
+
+// refreshCanvases downloads a channel's canvases that changed since hi
+// last did, as HTML; the caller holds the channel's lock.
+func (g *slackIngest) refreshCanvasesLocked(channel string, state *slackIngestChannel) error {
+	canvases, err := g.source.canvases(channel)
+	if err != nil {
+		return err
+	}
+	if state.Canvases == nil {
+		state.Canvases = map[string]slackIngestCanvas{}
+	}
+	dir := slackIngestDir(channel)
+	for _, canvas := range canvases {
+		kept, known := state.Canvases[canvas.ID]
+		if known && kept.Updated == canvas.Updated && fileExists(filepath.Join(dir, kept.Path)) || canvas.URL == "" {
+			continue
+		}
+		path := filepath.Join("files", canvas.ID+"-"+appSafeFileName(canvas.Title)+".html")
+		os.Remove(filepath.Join(dir, path)) // a new version in its place
+		if err := appDownload(g.source, canvas.URL, filepath.Join(dir, path)); err != nil {
+			return err
+		}
+		if known && kept.Path != path {
+			os.Remove(filepath.Join(dir, kept.Path))
+		}
+		state.Canvases[canvas.ID] = slackIngestCanvas{Title: canvas.Title, Updated: canvas.Updated, Path: path}
+		fmt.Fprintf(g.log, "slack: kept the canvas %q of %s\n", canvas.Title, channel)
+	}
+	return nil
+}
+
+// refreshCanvases is refreshCanvasesLocked, when a canvas changed.
+func (g *slackIngest) refreshCanvases(channel string) {
+	defer g.lock(channel)()
+	state := loadSlackIngestChannel(channel)
+	if err := g.refreshCanvasesLocked(channel, &state); err != nil {
+		fmt.Fprintf(g.log, "slack: the canvases of %s: %v\n", channel, err)
+	}
+	saveSlackIngestChannel(state)
 }
 
 // slackIngestSub is an app that records a channel.
@@ -623,6 +760,8 @@ func (g *slackIngest) take(request socketmode.Request) bool {
 	switch {
 	case event.Type == "app_mention" && event.BotID == "":
 		go g.onlyListens(channel, firstNonEmpty(event.ThreadTS, event.TS), subs)
+	case event.Type == "message" && strings.Contains(event.Subtype, "canvas"):
+		go g.refreshCanvases(channel)
 	case event.Type != "message", event.Subtype == "message_replied":
 	case event.Subtype == "message_deleted":
 		go g.remove(channel, event.DeletedTS)
@@ -751,6 +890,11 @@ func (g *slackIngest) catchUp(channel string, now time.Time) {
 	err := g.catchUpLocked(channel, &state, now)
 	state = g.noteGone(channel, err)
 	state.Checked = now
+	if state.Gone == "" {
+		if err := g.refreshCanvasesLocked(channel, &state); err != nil {
+			fmt.Fprintf(g.log, "slack: the canvases of %s: %v\n", channel, err)
+		}
+	}
 	if name, private, err := g.source.info(channel); err == nil {
 		state.Name, state.Private = name, private
 	}

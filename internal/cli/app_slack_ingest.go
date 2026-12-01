@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -45,8 +46,10 @@ const appSlackIngestRule = "The Slack channels the app records (its ingestion ch
 	"GET $HI_SLACK_URL/messages?channel=<id>&since=<ts|2026-01-02|7d>&until=<…>&thread=<ts>&limit=<n> gives their messages, oldest first, " +
 	`as {"messages": [{"ts", "thread", "user", "name", "bot", "text", "edited", "files": [{"id", "name", "type", "size", "path", "link"}]}], "more": true, "next": "<ts>"}: ` +
 	"with more, ask again with since=next; " +
-	"GET $HI_SLACK_URL/files/<file id> gives a file. A message deleted in Slack is gone from the log. " +
-	"Production, the preview, and the dev box all read them, and reading changes nothing. In the dev box, hi dev slack shows them and saves files, for building and testing on real data; " +
+	"GET $HI_SLACK_URL/files/<file id> gives a file, or a channel's canvas (channels lists them), as HTML. A message deleted in Slack is gone from the log. " +
+	`Their memory: POST {"query": "...", "channels": ["<id or name>"], "labels": ["..."]} to $HI_SLACK_URL/recall gives {"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "score"}]}, what people said that answers it; ` +
+	`to $HI_SLACK_URL/reflect gives {"text": "..."}, an answer written from it (slower, and it costs a model call). The memory takes in a new message within a few minutes. ` +
+	"Production, the preview, and the dev box all read them, and reading changes nothing. In the dev box, hi dev slack shows them, searches their memory, and saves files, for building and testing on real data; " +
 	"without $HI_SLACK_URL, as in the tests, the code uses fixtures."
 
 // appSlackChannelInLink finds a channel's ID in what someone pasted: the
@@ -201,10 +204,25 @@ type appSlackIngestView struct {
 	Backfill     string `json:"backfill,omitempty"`
 	BackfillDone bool   `json:"backfill_done,omitempty"`
 	Gone         string `json:"gone,omitempty"`
+	// Canvases are the channel's canvases, which the app reads at
+	// files/<id>.
+	Canvases []appSlackCanvasView `json:"canvases,omitempty"`
+	// Memory says how far the memory has taken it in, in words; MemoryError
+	// why it stopped.
+	Memory      string `json:"memory,omitempty"`
+	MemoryDone  bool   `json:"memory_done,omitempty"`
+	MemoryError string `json:"memory_error,omitempty"`
+}
+
+type appSlackCanvasView struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Updated time.Time `json:"updated"`
 }
 
 func appSlackIngestViews(config appConfig) []appSlackIngestView {
 	views := []appSlackIngestView{}
+	memory := loadAppSlackMemory(config.Name)
 	for _, each := range config.SlackIngest {
 		state := loadSlackIngestChannel(each.Channel)
 		_, recording := state.Apps[config.Name]
@@ -214,9 +232,46 @@ func appSlackIngestViews(config appConfig) []appSlackIngestView {
 		if state.Backfill.To != "" {
 			view.Backfill, view.BackfillDone = appSlackIngestBackfillWords(state.Backfill), state.Backfill.Done
 		}
+		for id, canvas := range state.Canvases {
+			view.Canvases = append(view.Canvases, appSlackCanvasView{ID: id, Title: canvas.Title, Updated: time.Unix(canvas.Updated, 0).UTC()})
+		}
+		sort.Slice(view.Canvases, func(i, j int) bool { return view.Canvases[i].Title < view.Canvases[j].Title })
+		view.Memory, view.MemoryDone, view.MemoryError = appSlackMemoryWords(config, memory.Channels[each.Channel])
 		views = append(views, view)
 	}
 	return views
+}
+
+// appSlackMemoryWords says how far the memory has taken in a channel.
+func appSlackMemoryWords(config appConfig, state *appSlackMemoryChannel) (string, bool, string) {
+	if !appMemoryOn(config) {
+		return "off: the app has no long-term memory", false, ""
+	}
+	if state == nil || state.Checked.IsZero() {
+		return "starts within two minutes", false, ""
+	}
+	count := func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	}
+	stored := len(state.Threads)
+	words := fmt.Sprintf("%d of %s", min(stored, state.Total), count(state.Total, "thread", "threads"))
+	if state.FilesIn > 0 || state.Skipped > 0 {
+		words += ", " + count(state.FilesIn, "file", "files")
+	}
+	if state.Canvases > 0 {
+		words += ", " + count(state.Canvases, "canvas", "canvases")
+	}
+	if state.Skipped > 0 {
+		words += " (" + count(state.Skipped, "file", "files") + " it can't read)"
+	}
+	done := state.Waiting == 0 && state.Error == ""
+	if !done && state.Error == "" {
+		words += ", taking in the rest"
+	}
+	return words, done, state.Error
 }
 
 func appSlackIngestBackfillWords(b slackIngestBackfill) string {
@@ -251,14 +306,28 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 	refuse := func(status int, format string, args ...any) (int, any) {
 		return status, map[string]string{"error": "hi: " + fmt.Sprintf(format, args...)}
 	}
-	if r.Method != http.MethodGet {
-		return refuse(http.StatusMethodNotAllowed, "GET only: the channels are read, never written")
-	}
 	config, err := loadTeam(app)
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "%v", err)
 	}
 	rest := strings.TrimPrefix(r.URL.Path, appSlackIngestPath)
+	if rest == "/recall" || rest == "/reflect" {
+		if r.Method != http.MethodPost {
+			return refuse(http.StatusMethodNotAllowed, `POST {"query": "...", "channels": [...], "labels": [...]} as JSON`)
+		}
+		var request appSlackSearchRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&request); err != nil {
+			return refuse(http.StatusBadRequest, `the body isn't JSON like {"query": "..."}: %v`, err)
+		}
+		answer, err := appSlackSearch(config, request, rest == "/reflect")
+		if err != nil {
+			return refuse(http.StatusBadRequest, "%v", err)
+		}
+		return http.StatusOK, answer
+	}
+	if r.Method != http.MethodGet {
+		return refuse(http.StatusMethodNotAllowed, "GET: the channels are read, never written; POST is for /recall and /reflect")
+	}
 	query := r.URL.Query()
 	switch {
 	case rest == "/channels" || rest == "" || rest == "/":
@@ -326,7 +395,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		http.ServeContent(w, r, name, info.ModTime(), file)
 		return 0, nil
 	}
-	return refuse(http.StatusNotFound, "GET %s/channels, /messages?channel=<id>, or /files/<file id>", appSlackIngestPath)
+	return refuse(http.StatusNotFound, "GET %s/channels, /messages?channel=<id>, or /files/<file id>; POST /recall or /reflect", appSlackIngestPath)
 }
 
 // appSlackIngestOwn is the channel, by ID or name, when the app records it.
@@ -517,11 +586,74 @@ func appSlackIngestHistoryWarning(from string) string {
 // ---------------------------------------------------------------------------
 // hi dev slack, in the dev box
 
-const appDevSlackUsage = "usage: hi dev slack                                  the Slack channels the app records\n" +
-	"       hi dev slack messages <channel> [--since 7d|<date>|<ts>|all] [--until …] [--thread <ts>] [--limit N] [--json]\n" +
-	"       hi dev slack file <file ID> [<path>]          save a file shared in one"
+// appSlackClientUsage is the usage of hi dev slack, or of hi app slack in
+// the lead's box.
+func appSlackClientUsage(command string) string {
+	return "usage: " + command + "                                  the Slack channels the app records\n" +
+		"       " + command + " recall \"<question>\" [--channel <c>] [--label <l>]   what was said, from their memory\n" +
+		"       " + command + " ask \"<question>\" [--channel <c>] [--label <l>]      an answer from their memory\n" +
+		"       " + command + " messages <channel> [--since 7d|<date>|<ts>|all] [--until …] [--thread <ts>] [--limit N] [--json]\n" +
+		"       " + command + " file <file ID> [<path>]          save a file shared in one"
+}
 
-func appDevSlackClient(args []string, stdout io.Writer, call func(method, path string, body, out any) error) error {
+// appSlackClient is hi dev slack in the dev box, and hi app slack in the
+// lead's: the same reads as the app's, through the broker's socket.
+func appSlackClient(command string, args []string, stdout io.Writer, call func(method, path string, body, out any) error) error {
+	usage := usageError{appSlackClientUsage(command)}
+	if len(args) > 0 && (args[0] == "recall" || args[0] == "ask") {
+		if len(args) < 2 {
+			return usage
+		}
+		var request appSlackSearchRequest
+		var words []string
+		for i := 1; i < len(args); i++ {
+			switch {
+			case args[i] == "--channel" && i+1 < len(args):
+				i++
+				request.Channels = append(request.Channels, args[i])
+			case args[i] == "--label" && i+1 < len(args):
+				i++
+				request.Labels = append(request.Labels, args[i])
+			case strings.HasPrefix(args[i], "--"):
+				return usage
+			default:
+				words = append(words, args[i])
+			}
+		}
+		request.Query = strings.Join(words, " ")
+		if args[0] == "ask" {
+			var answer struct {
+				Text string `json:"text"`
+			}
+			if err := call("POST", appSlackIngestPath+"/reflect", request, &answer); err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, strings.TrimSpace(answer.Text))
+			return nil
+		}
+		var answer struct {
+			Memories []appSlackMemoryHit `json:"memories"`
+		}
+		if err := call("POST", appSlackIngestPath+"/recall", request, &answer); err != nil {
+			return err
+		}
+		if len(answer.Memories) == 0 {
+			fmt.Fprintln(stdout, "The memory has nothing on that.")
+			return nil
+		}
+		for _, hit := range answer.Memories {
+			where := "#" + firstNonEmpty(hit.Name, hit.Channel)
+			if hit.File != "" {
+				where += ", the file " + hit.File
+			}
+			if hit.Thread != "" {
+				where += ", thread " + hit.Thread
+			}
+			fmt.Fprintf(stdout, "- %s\n  (%s)\n", hit.Text, where)
+		}
+		fmt.Fprintf(stdout, "A thread's messages: %s messages <channel> --thread <ts>\n", command)
+		return nil
+	}
 	if len(args) == 0 || args[0] == "channels" {
 		var answer struct {
 			Channels []appSlackIngestView `json:"channels"`
@@ -541,14 +673,17 @@ func appDevSlackClient(args []string, stdout io.Writer, call func(method, path s
 				fmt.Fprintf(stdout, " (%s)", view.Backfill)
 			}
 			fmt.Fprintln(stdout)
+			if view.Memory != "" {
+				fmt.Fprintf(stdout, "  Memory: %s\n", view.Memory)
+			}
 		}
-		fmt.Fprintln(stdout, "The app reads them at $HI_SLACK_URL: hi dev slack messages <channel> shows what it gets.")
+		fmt.Fprintf(stdout, "Search them: %s recall \"<question>\". The app reads them at $HI_SLACK_URL.\n", command)
 		return nil
 	}
 	switch args[0] {
 	case "messages":
 		if len(args) < 2 {
-			return usageError{appDevSlackUsage}
+			return usage
 		}
 		query := "channel=" + url.QueryEscape(args[1])
 		asJSON := false
@@ -561,7 +696,7 @@ func appDevSlackClient(args []string, stdout io.Writer, call func(method, path s
 				query += "&" + strings.TrimPrefix(rest[i], "--") + "=" + url.QueryEscape(rest[i+1])
 				i++
 			default:
-				return usageError{appDevSlackUsage}
+				return usage
 			}
 		}
 		var answer struct {
@@ -588,7 +723,7 @@ func appDevSlackClient(args []string, stdout io.Writer, call func(method, path s
 		return nil
 	case "file":
 		if len(args) < 2 || len(args) > 3 {
-			return usageError{appDevSlackUsage}
+			return usage
 		}
 		var answer struct {
 			Name string `json:"name"`
@@ -611,7 +746,7 @@ func appDevSlackClient(args []string, stdout io.Writer, call func(method, path s
 		fmt.Fprintf(stdout, "Saved %s (%s).\n", path, formatTeamSize(len(data)))
 		return nil
 	}
-	return usageError{appDevSlackUsage}
+	return usage
 }
 
 // devSlackFile is hi dev slack file's answer: the file, in JSON.
@@ -651,6 +786,9 @@ type appDevSlackView struct {
 	Bot   string              `json:"bot"`
 	// Shared is false when the app has a Slack app of its own.
 	Shared bool `json:"shared"`
+	// Memory is what the channels' memory keeps, in the owners' words.
+	Memory   string `json:"memory"`
+	MemoryOn bool   `json:"memory_on"`
 }
 
 func (b *appBroker) devSlackView(owner bool) (appDevSlackView, error) {
@@ -658,7 +796,8 @@ func (b *appBroker) devSlackView(owner bool) (appDevSlackView, error) {
 	if err != nil {
 		return appDevSlackView{}, err
 	}
-	view := appDevSlackView{Channels: appSlackIngestViews(config), Bot: appServerBotHandle, Shared: appUsesServerSlack(config)}
+	view := appDevSlackView{Channels: appSlackIngestViews(config), Bot: appServerBotHandle, Shared: appUsesServerSlack(config),
+		Memory: firstNonEmpty(config.SlackMemory, appSlackMemoryDefault), MemoryOn: appMemoryOn(config)}
 	if !owner || !view.Shared {
 		return view, nil
 	}
@@ -719,10 +858,11 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 			return
 		}
 		var request struct {
-			Add    string `json:"add"`
-			Label  string `json:"label"`
-			From   string `json:"from"`
-			Remove string `json:"remove"`
+			Add    string  `json:"add"`
+			Label  string  `json:"label"`
+			From   string  `json:"from"`
+			Remove string  `json:"remove"`
+			Memory *string `json:"memory"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
 			failure(w, http.StatusBadRequest, err)
@@ -735,6 +875,21 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 		}
 		message := ""
 		switch {
+		case request.Memory != nil:
+			text := strings.TrimSpace(*request.Memory)
+			if utf8.RuneCountInString(text) > 2000 {
+				failure(w, http.StatusBadRequest, errors.New("say what the memory keeps in up to 2,000 characters"))
+				return
+			}
+			if text == appSlackMemoryDefault {
+				text = ""
+			}
+			config.SlackMemory = text
+			if err := saveTeam(config); err != nil {
+				failure(w, http.StatusInternalServerError, err)
+				return
+			}
+			message = "Saved. The memory keeps this from the next message it takes in."
 		case request.Add != "":
 			added, err := appSlackIngestAdd(b.team, request.Add, person.User, request.Label, request.From, time.Now())
 			if err != nil {

@@ -1,0 +1,781 @@
+package cli
+
+// The memory of an app's ingestion channels (hi_slack_ingest.md, release
+// 2): each app's broker takes in the channels it records, from the
+// server's log, into a Hindsight bank of its own beside the lead's,
+// <bank>-slack. A thread is one document, stored again when it changes and
+// deleted when it is gone from the log; a file is one document, as
+// Hindsight reads it (PDF, Office, HTML, text) or as a model wrote it out
+// first (images, audio, video), and each canvas is one, as HTML. The app
+// searches it at $HI_SLACK_URL/recall and /reflect, the lead with hi app
+// slack recall, the dev box with hi dev slack recall: only the channels
+// the app records now.
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	appSlackMemoryEvery = 2 * time.Minute
+	// A pass stores at most this many threads, in calls of
+	// appSlackMemoryBatch, and this many files, per channel: a long
+	// history goes in over many passes, and the bank's model isn't
+	// flooded.
+	appSlackMemoryThreads = 40
+	appSlackMemoryBatch   = 10
+	appSlackMemoryFiles   = 6
+	// appSlackMemoryMaxFile is the largest file Hindsight is given, and
+	// appSlackMemoryMaxConvert the largest a model writes out.
+	appSlackMemoryMaxFile    = 100 << 20
+	appSlackMemoryMaxConvert = 20 << 20
+	appSlackMemoryStateFile  = "slack-memory.json"
+	// appSlackConvertModel writes out images, audio, and video.
+	appSlackConvertModel = "google/gemini-3.8-flash"
+)
+
+// appSlackMemoryDefault is what the bank keeps when the owners said
+// nothing.
+const appSlackMemoryDefault = "Slack channels where people talk about the app's products. Keep requirements, decisions, open questions, problems people report, ideas, and who asked for what, for each product. Keep what shared files and canvases say."
+
+// appSlackBank is the app's bank for its ingestion channels.
+func appSlackBank(config appConfig) string { return config.madeAs() + "-slack" }
+
+// appSlackMemoryKinds are the files Hindsight reads itself, and those a
+// model writes out first, by extension.
+var (
+	appSlackMemoryNative = map[string]bool{".pdf": true, ".docx": true, ".pptx": true, ".xlsx": true, ".xls": true, ".html": true, ".htm": true,
+		".csv": true, ".json": true, ".xml": true, ".txt": true, ".md": true, ".markdown": true, ".ipynb": true}
+	// appSlackMemoryText are code and text files, which go in as text.
+	appSlackMemoryText = map[string]bool{".py": true, ".js": true, ".ts": true, ".go": true, ".java": true, ".c": true, ".cpp": true, ".h": true,
+		".rs": true, ".rb": true, ".sql": true, ".yaml": true, ".yml": true, ".toml": true, ".ini": true, ".log": true, ".sh": true, ".jsonl": true,
+		".tsx": true, ".jsx": true, ".css": true, ".kt": true, ".swift": true, ".cs": true, ".php": true, ".r": true, ".m": true}
+	appSlackMemoryImage = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+	appSlackMemoryAudio = map[string]string{".mp3": "mp3", ".wav": "wav", ".m4a": "m4a", ".ogg": "ogg", ".flac": "flac", ".aac": "aac"}
+	appSlackMemoryVideo = map[string]string{".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"}
+)
+
+// ---------------------------------------------------------------------------
+// Hindsight, in the app's memory box
+
+// appHindsightRequest is one call to the app's Hindsight: JSON, or a file
+// to take in (base64).
+type appHindsightRequest struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	JSON   any    `json:"json,omitempty"`
+	File   *struct {
+		Name    string `json:"name"`
+		Data    string `json:"data"`
+		Request any    `json:"request"`
+	} `json:"file,omitempty"`
+}
+
+// appHindsightScript runs in the memory box: Hindsight answers there only,
+// on its own network. It reads the request on stdin, and prints the
+// status and the answer.
+const appHindsightScript = `import json, sys, urllib.request, base64, uuid
+req = json.load(sys.stdin)
+headers, data = {}, None
+if req.get("file"):
+    f = req["file"]
+    b = "----hi" + uuid.uuid4().hex
+    data = ("--%s\r\nContent-Disposition: form-data; name=\"request\"\r\n\r\n%s\r\n" % (b, json.dumps(f["request"]))).encode()
+    data += ("--%s\r\nContent-Disposition: form-data; name=\"files\"; filename=\"%s\"\r\nContent-Type: application/octet-stream\r\n\r\n" % (b, f["name"].replace('"', ""))).encode()
+    data += base64.b64decode(f["data"]) + ("\r\n--%s--\r\n" % b).encode()
+    headers["Content-Type"] = "multipart/form-data; boundary=" + b
+elif req.get("json") is not None:
+    data = json.dumps(req["json"]).encode()
+    headers["Content-Type"] = "application/json"
+r = urllib.request.Request("http://127.0.0.1:8888" + req["path"], data=data, method=req["method"], headers=headers)
+try:
+    with urllib.request.urlopen(r, timeout=600) as resp:
+        status, body = resp.status, resp.read()
+except urllib.error.HTTPError as e:
+    status, body = e.code, e.read()
+sys.stdout.write(str(status) + "\n")
+sys.stdout.buffer.write(body)
+`
+
+// appHindsightCall makes one call to the app's Hindsight; tests replace
+// it.
+var appHindsightCall = func(team string, request appHindsightRequest) (int, []byte, error) {
+	engine, _, err := detectBoxEngine()
+	if err != nil {
+		return 0, nil, err
+	}
+	data, err := json.Marshal(request)
+	if err != nil {
+		return 0, nil, err
+	}
+	args := []string{"exec", "-i", appMemoryContainer(team), "python", "-c", appHindsightScript}
+	if engine.name == "podman" {
+		args = append([]string{"--events-backend", "none"}, args...)
+	}
+	var stdout, stderr bytes.Buffer
+	if err := boxCommand(bytes.NewReader(data), &stdout, &stderr, engine.bin, args...); err != nil {
+		return 0, nil, fmt.Errorf("the app's memory: %s", qFirstLine(stderr.String(), err.Error()))
+	}
+	first, body, _ := strings.Cut(stdout.String(), "\n")
+	var status int
+	fmt.Sscanf(first, "%d", &status)
+	return status, []byte(body), nil
+}
+
+// appHindsightRunning says whether the app's memory box runs; tests
+// replace it.
+var appHindsightRunning = func(team string) bool {
+	engine, _, err := detectBoxEngine()
+	return err == nil && engine.state(appMemoryContainer(team)) == "running"
+}
+
+// appHindsightDo makes a call and reads its answer into out; an answer
+// that isn't 2xx is an error.
+func appHindsightDo(team string, request appHindsightRequest, out any) error {
+	status, body, err := appHindsightCall(team, request)
+	if err != nil {
+		return err
+	}
+	if status < 200 || status > 299 {
+		var failure struct {
+			Detail any `json:"detail"`
+		}
+		json.Unmarshal(body, &failure)
+		return fmt.Errorf("the app's memory answered %d to %s %s: %s", status, request.Method, request.Path, qFirstLine(fmt.Sprint(failure.Detail), strings.TrimSpace(string(body))))
+	}
+	if out != nil {
+		return json.Unmarshal(body, out)
+	}
+	return nil
+}
+
+func appHindsightBankPath(bank, rest string) string {
+	return "/v1/default/banks/" + bank + rest
+}
+
+// ---------------------------------------------------------------------------
+// the state: what is in the bank
+
+type appSlackMemoryState struct {
+	Bank    string `json:"bank"`
+	Mission string `json:"mission,omitempty"` // the bank's retain mission, as set
+	// Channels by ID: what of each is in the bank.
+	Channels map[string]*appSlackMemoryChannel `json:"channels,omitempty"`
+}
+
+type appSlackMemoryChannel struct {
+	// Threads are each thread's text's hash, as stored, by its first
+	// message's ts.
+	Threads map[string]string `json:"threads,omitempty"`
+	// Files are each file's or canvas's (canvas:<id>) state: stored, the
+	// canvas's version, or skip: and why.
+	Files map[string]string `json:"files,omitempty"`
+	// Read is the log's last change this state has taken in.
+	Read     time.Time `json:"read,omitempty"`
+	Total    int       `json:"total"`   // threads in the log
+	Waiting  int       `json:"waiting"` // threads and files not stored yet
+	Error    string    `json:"error,omitempty"`
+	Checked  time.Time `json:"checked,omitempty"`
+	FilesIn  int       `json:"files_in"` // files and canvases in the bank
+	Skipped  int       `json:"skipped"`  // files the memory can't read
+	Canvases int       `json:"canvases"` // canvases in the bank
+}
+
+var appSlackMemoryMu sync.Mutex
+
+func appSlackMemoryStatePath(team string) string {
+	return filepath.Join(appDir(team), appSlackMemoryStateFile)
+}
+
+func loadAppSlackMemory(team string) appSlackMemoryState {
+	var state appSlackMemoryState
+	if data, err := os.ReadFile(appSlackMemoryStatePath(team)); err == nil {
+		json.Unmarshal(data, &state)
+	}
+	if state.Channels == nil {
+		state.Channels = map[string]*appSlackMemoryChannel{}
+	}
+	return state
+}
+
+func saveAppSlackMemory(team string, state appSlackMemoryState) error {
+	data, _ := json.MarshalIndent(state, "", "  ")
+	return writeFileAtomic(appSlackMemoryStatePath(team), append(data, '\n'), 0o600)
+}
+
+// ---------------------------------------------------------------------------
+// the passes
+
+// keepSlackMemory takes the app's ingestion channels into its memory every
+// two minutes, until done is closed.
+func (b *appBroker) keepSlackMemory(done <-chan struct{}, stderr io.Writer) {
+	last := ""
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(appSlackMemoryEvery):
+		}
+		err := appSlackMemoryPass(b.team, time.Now())
+		if message := fmt.Sprint(err); err != nil && message != last {
+			fmt.Fprintf(stderr, "hi: the Slack channels' memory: %v\n", err)
+			last = message
+		} else if err == nil {
+			last = ""
+		}
+	}
+}
+
+// appSlackMemoryPass takes in what changed in each channel the app records.
+func appSlackMemoryPass(team string, now time.Time) error {
+	appSlackMemoryMu.Lock()
+	defer appSlackMemoryMu.Unlock()
+	config, err := loadTeam(team)
+	if err != nil || len(config.SlackIngest) == 0 || !appMemoryOn(config) || !appHindsightRunning(team) {
+		return err
+	}
+	state := loadAppSlackMemory(team)
+	bank := appSlackBank(config)
+	mission := firstNonEmpty(strings.TrimSpace(config.SlackMemory), appSlackMemoryDefault)
+	if state.Bank != bank || state.Mission != mission {
+		profile := map[string]any{"retain_mission": mission,
+			"reflect_mission": "Answer from what people said in the app's Slack channels, and the files and canvases shared there. Say when and in which channel, and who said it."}
+		if err := appHindsightDo(team, appHindsightRequest{Method: "PUT", Path: appHindsightBankPath(bank, ""), JSON: profile}, nil); err != nil {
+			return err
+		}
+		state.Bank, state.Mission = bank, mission
+		saveAppSlackMemory(team, state)
+	}
+	var failed error
+	for _, sub := range config.SlackIngest {
+		channel := state.Channels[sub.Channel]
+		if channel == nil {
+			channel = &appSlackMemoryChannel{}
+			state.Channels[sub.Channel] = channel
+		}
+		err := appSlackMemoryChannelPass(team, bank, sub, channel, now)
+		channel.Checked = now
+		channel.Error = ""
+		if err != nil {
+			channel.Error = err.Error()
+			failed = err
+		}
+		if err := saveAppSlackMemory(team, state); err != nil {
+			return err
+		}
+	}
+	return failed
+}
+
+// appSlackLogChanged is when the channel's log last changed: its day
+// files and channel.json.
+func appSlackLogChanged(dir string) time.Time {
+	var newest time.Time
+	paths, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	paths = append(paths, filepath.Join(dir, slackIngestChannelFile))
+	for _, path := range paths {
+		if info, err := os.Stat(path); err == nil && info.ModTime().After(newest) {
+			newest = info.ModTime()
+		}
+	}
+	return newest
+}
+
+// appSlackThread is a thread's messages, its first one first.
+type appSlackThread struct {
+	Root     string
+	Messages []appChannelMessage
+}
+
+// appSlackThreadText is a thread as the memory reads it.
+func appSlackThreadText(name string, thread appSlackThread) string {
+	var text strings.Builder
+	first := thread.Messages[0]
+	fmt.Fprintf(&text, "Slack #%s, %s", name, appTSTime(first.TS).UTC().Format("2 Jan 2006 15:04 UTC"))
+	if len(thread.Messages) > 1 {
+		fmt.Fprintf(&text, ", a thread of %d messages", len(thread.Messages))
+	}
+	text.WriteString(":\n")
+	for _, message := range thread.Messages {
+		fmt.Fprintf(&text, "[%s] %s: %s\n", appTSTime(message.TS).UTC().Format("2006-01-02 15:04"), message.Name, message.Text)
+		for _, file := range message.Files {
+			fmt.Fprintf(&text, "  (shared the file %s)\n", file.Name)
+		}
+	}
+	return text.String()
+}
+
+func appSlackHash(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:8])
+}
+
+func appSlackMemoryTags(sub appSlackIngest) []string {
+	tags := []string{"channel:" + sub.Channel}
+	if sub.Label != "" {
+		tags = append(tags, "label:"+sub.Label)
+	}
+	return tags
+}
+
+func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *appSlackMemoryChannel, now time.Time) error {
+	if state.Threads == nil {
+		state.Threads = map[string]string{}
+	}
+	if state.Files == nil {
+		state.Files = map[string]string{}
+	}
+	dir := slackIngestDir(sub.Channel)
+	changed := appSlackLogChanged(dir)
+	if state.Waiting == 0 && !changed.IsZero() && !changed.After(state.Read) {
+		return nil
+	}
+	from, err := slackIngestFromTS(sub.From, sub.Added)
+	if err != nil || from == "0" {
+		from = ""
+	}
+	messages, _, err := slackIngestRead(dir, from, "", "", 0)
+	if err != nil {
+		return err
+	}
+	log := loadSlackIngestChannel(sub.Channel)
+	name := firstNonEmpty(log.Name, sub.Name, sub.Channel)
+	threads := map[string]*appSlackThread{}
+	for _, message := range messages {
+		root := firstNonEmpty(message.Thread, message.TS)
+		if threads[root] == nil {
+			threads[root] = &appSlackThread{Root: root}
+		}
+		threads[root].Messages = append(threads[root].Messages, message)
+	}
+	var roots []string
+	for root, thread := range threads {
+		// A reply whose thread began before the app's "from" has no first
+		// message here; it stands on its own.
+		sort.SliceStable(thread.Messages, func(i, j int) bool {
+			return thread.Messages[i].TS == root || thread.Messages[j].TS != root && appTSBefore(thread.Messages[i].TS, thread.Messages[j].TS)
+		})
+		roots = append(roots, root)
+	}
+	sort.Slice(roots, func(i, j int) bool { return appTSBefore(roots[i], roots[j]) })
+	tags := appSlackMemoryTags(sub)
+
+	// Threads gone from the log: deleted in Slack.
+	for root := range state.Threads {
+		if threads[root] == nil {
+			if err := appHindsightDo(team, appHindsightRequest{Method: "DELETE", Path: appHindsightBankPath(bank, "/documents/"+appSlackThreadDoc(sub.Channel, root))}, nil); err != nil && !strings.Contains(err.Error(), "404") {
+				return err
+			}
+			delete(state.Threads, root)
+		}
+	}
+	// New and changed threads, oldest first.
+	var items []map[string]any
+	var hashes []string
+	var itemRoots []string
+	waiting := 0
+	for _, root := range roots {
+		text := appSlackThreadText(name, *threads[root])
+		hash := appSlackHash(text)
+		if state.Threads[root] == hash {
+			continue
+		}
+		waiting++
+		if len(items) >= appSlackMemoryThreads {
+			continue
+		}
+		items = append(items, map[string]any{"content": text, "timestamp": appTSTime(root).UTC().Format(time.RFC3339),
+			"document_id": appSlackThreadDoc(sub.Channel, root), "update_mode": "replace", "tags": tags,
+			"context":  "A conversation in the Slack channel #" + name,
+			"metadata": map[string]string{"channel": sub.Channel, "channel_name": name, "thread": root}})
+		hashes, itemRoots = append(hashes, hash), append(itemRoots, root)
+	}
+	for start := 0; start < len(items); start += appSlackMemoryBatch {
+		end := min(start+appSlackMemoryBatch, len(items))
+		body := map[string]any{"items": items[start:end], "async": true}
+		if err := appHindsightDo(team, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/memories"), JSON: body}, nil); err != nil {
+			state.Total, state.Waiting = len(roots), waiting
+			return err
+		}
+		for i := start; i < end; i++ {
+			state.Threads[itemRoots[i]] = hashes[i]
+			waiting--
+		}
+	}
+	state.Total = len(roots)
+
+	// Files, and the channel's canvases.
+	type candidate struct {
+		key, doc, path, name, context string
+		message                       appChannelMessage
+		version                       string
+	}
+	var candidates []candidate
+	present := map[string]bool{}
+	for _, message := range messages {
+		for _, file := range message.Files {
+			if file.ID == "" || file.Path == "" {
+				continue
+			}
+			present[file.ID] = true
+			context := fmt.Sprintf("A file %s shared in the Slack channel #%s on %s", message.Name, name, appTSTime(message.TS).UTC().Format("2 Jan 2006"))
+			if message.Text != "" {
+				context += ", with the words: " + appTruncate(message.Text, 400)
+			}
+			candidates = append(candidates, candidate{key: file.ID, doc: "slack-file:" + file.ID, path: filepath.Join(dir, file.Path), name: file.Name,
+				context: context, message: message, version: "stored"})
+		}
+	}
+	var canvasIDs []string
+	for id := range log.Canvases {
+		canvasIDs = append(canvasIDs, id)
+	}
+	sort.Strings(canvasIDs)
+	for _, id := range canvasIDs {
+		canvas := log.Canvases[id]
+		present["canvas:"+id] = true
+		candidates = append(candidates, candidate{key: "canvas:" + id, doc: "slack-canvas:" + id, path: filepath.Join(dir, canvas.Path), name: canvas.Title + ".html",
+			context: fmt.Sprintf("The canvas %q of the Slack channel #%s, its version of %s", canvas.Title, name, time.Unix(canvas.Updated, 0).UTC().Format("2 Jan 2006")),
+			version: fmt.Sprint(canvas.Updated)})
+	}
+	// Files whose message was deleted.
+	for key, was := range state.Files {
+		if present[key] {
+			continue
+		}
+		if !strings.HasPrefix(was, "skip") {
+			doc := "slack-file:" + key
+			if id, ok := strings.CutPrefix(key, "canvas:"); ok {
+				doc = "slack-canvas:" + id
+			}
+			appHindsightDo(team, appHindsightRequest{Method: "DELETE", Path: appHindsightBankPath(bank, "/documents/"+doc)}, nil)
+		}
+		delete(state.Files, key)
+	}
+	done := 0
+	for _, each := range candidates {
+		if state.Files[each.key] == each.version || strings.HasPrefix(state.Files[each.key], "skip") && !strings.HasPrefix(each.key, "canvas:") {
+			continue
+		}
+		if done >= appSlackMemoryFiles {
+			waiting++
+			continue
+		}
+		done++
+		metadata := map[string]string{"channel": sub.Channel, "channel_name": name, "file": each.name}
+		if each.message.TS != "" {
+			metadata["thread"] = firstNonEmpty(each.message.Thread, each.message.TS)
+		}
+		result, err := appSlackMemoryFile(team, bank, each.path, each.name, each.doc, each.context, tags, metadata, state.Files[each.key] != "")
+		if err != nil {
+			waiting++
+			state.Waiting = waiting
+			return fmt.Errorf("%s: %w", each.name, err)
+		}
+		if result != "" {
+			state.Files[each.key] = result
+		} else {
+			state.Files[each.key] = each.version
+		}
+	}
+	state.FilesIn, state.Skipped, state.Canvases = 0, 0, 0
+	for key, was := range state.Files {
+		switch {
+		case strings.HasPrefix(was, "skip"):
+			state.Skipped++
+		case strings.HasPrefix(key, "canvas:"):
+			state.Canvases++
+		default:
+			state.FilesIn++
+		}
+	}
+	state.Waiting = waiting
+	if waiting == 0 {
+		state.Read = changed
+	}
+	return nil
+}
+
+func appSlackThreadDoc(channel, root string) string { return "slack:" + channel + ":" + root }
+
+func appTruncate(text string, n int) string {
+	runes := []rune(text)
+	if len(runes) <= n {
+		return text
+	}
+	return string(runes[:n]) + "…"
+}
+
+// appSlackMemoryFile gives the memory one file: as it is, when Hindsight
+// reads it, or as a model wrote it out. It answers "skip: why" for a file
+// the memory can't read, which it never tries again, or "" when stored.
+func appSlackMemoryFile(team, bank, path, name, doc, context string, tags []string, metadata map[string]string, again bool) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "skip: not downloaded", nil
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	if again {
+		// A new version (a canvas): the old one goes first.
+		appHindsightDo(team, appHindsightRequest{Method: "DELETE", Path: appHindsightBankPath(bank, "/documents/"+doc)}, nil)
+	}
+	switch {
+	case appSlackMemoryNative[ext]:
+		if info.Size() > appSlackMemoryMaxFile {
+			return "skip: larger than 100 MB", nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
+		request := appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/files/retain")}
+		request.File = &struct {
+			Name    string `json:"name"`
+			Data    string `json:"data"`
+			Request any    `json:"request"`
+		}{Name: appSafeFileName(name) + appSlackExt(name, ext), Data: base64.StdEncoding.EncodeToString(data),
+			Request: map[string]any{"files_metadata": []map[string]any{{"document_id": doc, "tags": tags, "context": context, "metadata": metadata}}}}
+		return "", appHindsightDo(team, request, nil)
+	case appSlackMemoryText[ext]:
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
+		if len(data) > 1<<20 {
+			data = data[:1<<20]
+		}
+		item := map[string]any{"content": "The file " + name + ":\n" + string(data), "document_id": doc, "update_mode": "replace", "tags": tags,
+			"context": context, "metadata": metadata}
+		return "", appHindsightDo(team, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/memories"),
+			JSON: map[string]any{"items": []any{item}, "async": true}}, nil)
+	case appSlackMemoryImage[ext] != "" || appSlackMemoryAudio[ext] != "" || appSlackMemoryVideo[ext] != "":
+		if info.Size() > appSlackMemoryMaxConvert {
+			return "skip: larger than 20 MB to write out", nil
+		}
+		// What a model wrote out is kept beside the file, so it is written
+		// once: a new memory system later reads it again for free.
+		textPath := path + ".txt"
+		text := ""
+		if data, err := os.ReadFile(textPath); err == nil {
+			text = string(data)
+		} else {
+			if text, err = appSlackConvert(team, path, ext); err != nil {
+				return "", err
+			}
+			if err := writeFileAtomic(textPath, []byte(text), 0o600); err != nil {
+				return "", err
+			}
+		}
+		if strings.TrimSpace(text) == "" {
+			return "skip: nothing to read in it", nil
+		}
+		item := map[string]any{"content": "The file " + name + ":\n" + text, "document_id": doc, "update_mode": "replace", "tags": tags,
+			"context": context, "metadata": metadata}
+		return "", appHindsightDo(team, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/memories"),
+			JSON: map[string]any{"items": []any{item}, "async": true}}, nil)
+	}
+	return "skip: a kind of file the memory can't read", nil
+}
+
+// appSlackExt keeps a file's extension on the name Hindsight gets, which
+// picks its reader by it.
+func appSlackExt(name, ext string) string {
+	if strings.HasSuffix(strings.ToLower(appSafeFileName(name)), ext) {
+		return ""
+	}
+	return ext
+}
+
+// appSlackConvert has a model write out an image, a recording, or a
+// video, through the app's models proxy, so its spend is the app's, as
+// "slack-memory"; tests replace it.
+var appSlackConvert = func(team, path, ext string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	encoded := base64.StdEncoding.EncodeToString(data)
+	var part map[string]any
+	ask := "This file was shared in a Slack channel. Write out what it holds, as plain text, for a memory that is searched later. "
+	switch {
+	case appSlackMemoryImage[ext] != "":
+		part = map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:" + appSlackMemoryImage[ext] + ";base64," + encoded}}
+		ask += "Write all the text it shows, word for word, then what it shows: a screenshot's screen, a diagram's parts and arrows, a photo's subject."
+	case appSlackMemoryAudio[ext] != "":
+		part = map[string]any{"type": "input_audio", "input_audio": map[string]string{"data": encoded, "format": appSlackMemoryAudio[ext]}}
+		ask += "Write a transcript, with who speaks when that is clear."
+	default:
+		part = map[string]any{"type": "video_url", "video_url": map[string]string{"url": "data:" + appSlackMemoryVideo[ext] + ";base64," + encoded}}
+		ask += "Write a transcript of what is said, then what it shows, step by step: a screen recording's screens and clicks."
+	}
+	ask += " No preamble."
+	body, _ := json.Marshal(map[string]any{"model": appSlackConvertModel,
+		"messages": []any{map[string]any{"role": "user", "content": []any{map[string]string{"type": "text", "text": ask}, part}}}})
+	request, err := http.NewRequest("POST", "http://hi/api/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	answer := &appMemoryWriter{header: http.Header{}}
+	newTeamModelsProxy(team, appOpenRouterUpstream, "slack-memory").ServeHTTP(answer, request)
+	var reply struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	json.Unmarshal(answer.body.Bytes(), &reply)
+	switch {
+	case reply.Error != nil:
+		return "", errors.New("the model: " + reply.Error.Message)
+	case answer.status >= 300:
+		return "", fmt.Errorf("the model answered %d: %s", answer.status, qFirstLine(answer.body.String(), ""))
+	case len(reply.Choices) == 0:
+		return "", errors.New("the model answered nothing")
+	}
+	return reply.Choices[0].Message.Content, nil
+}
+
+// appMemoryWriter keeps an answer in memory.
+type appMemoryWriter struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (w *appMemoryWriter) Header() http.Header { return w.header }
+func (w *appMemoryWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+}
+func (w *appMemoryWriter) Write(data []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.body.Write(data)
+}
+
+// ---------------------------------------------------------------------------
+// searching it
+
+// appSlackSearchRequest is a search of the app's channels' memory.
+type appSlackSearchRequest struct {
+	Query    string   `json:"query"`
+	Channels []string `json:"channels,omitempty"` // IDs or names; all the app records by default
+	Labels   []string `json:"labels,omitempty"`
+	// MaxTokens bounds the memories recall gives, or reflect's answer.
+	MaxTokens int `json:"max_tokens,omitempty"`
+}
+
+// appSlackMemoryHit is one memory, as the app gets it.
+type appSlackMemoryHit struct {
+	Text     string   `json:"text"`
+	When     string   `json:"when,omitempty"`
+	Channel  string   `json:"channel,omitempty"`
+	Name     string   `json:"channel_name,omitempty"`
+	Thread   string   `json:"thread,omitempty"`
+	File     string   `json:"file,omitempty"`
+	Document string   `json:"document,omitempty"`
+	Entities []string `json:"entities,omitempty"`
+	Score    float64  `json:"score,omitempty"`
+}
+
+// appSlackSearch is recall (reflect false) or reflect over the channels
+// the app records now, and only those.
+func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect bool) (any, error) {
+	query := strings.TrimSpace(request.Query)
+	if query == "" {
+		return nil, errors.New("ask something: query is empty")
+	}
+	if !appMemoryOn(config) {
+		return nil, errors.New("the app's memory is off (\"memory\": \"off\"); its channels are read at /messages only")
+	}
+	if !appHindsightRunning(config.Name) {
+		return nil, errors.New("the app's memory isn't running: it runs while the app's service does")
+	}
+	var tags []string
+	for _, sub := range config.SlackIngest {
+		if len(request.Channels) > 0 {
+			named := false
+			for _, want := range request.Channels {
+				want = strings.TrimPrefix(want, "#")
+				named = named || want == sub.Channel || want == sub.Name || want == loadSlackIngestChannel(sub.Channel).Name
+			}
+			if !named {
+				continue
+			}
+		}
+		if len(request.Labels) > 0 && !containsString(request.Labels, sub.Label) {
+			continue
+		}
+		tags = append(tags, "channel:"+sub.Channel)
+	}
+	if len(tags) == 0 {
+		return nil, errors.New("none of the app's channels is like that; GET channels lists them")
+	}
+	maxTokens := request.MaxTokens
+	if maxTokens <= 0 || maxTokens > 16000 {
+		maxTokens = 4096
+	}
+	bank := appSlackBank(config)
+	body := map[string]any{"query": query, "tags": tags, "tags_match": "any_strict", "max_tokens": maxTokens}
+	if reflect {
+		var answer struct {
+			Text  string         `json:"text"`
+			Usage map[string]any `json:"usage"`
+		}
+		if err := appHindsightDo(config.Name, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/reflect"), JSON: body}, &answer); err != nil {
+			return nil, appSlackNoBank(err)
+		}
+		return map[string]any{"text": answer.Text}, nil
+	}
+	var answer struct {
+		Results []struct {
+			Text         string            `json:"text"`
+			OccurredFrom string            `json:"occurred_start"`
+			MentionedAt  string            `json:"mentioned_at"`
+			Document     string            `json:"document_id"`
+			Metadata     map[string]string `json:"metadata"`
+			Entities     []string          `json:"entities"`
+			Scores       struct {
+				Final float64 `json:"final"`
+			} `json:"scores"`
+		} `json:"results"`
+	}
+	if err := appHindsightDo(config.Name, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/memories/recall"), JSON: body}, &answer); err != nil {
+		return nil, appSlackNoBank(err)
+	}
+	hits := []appSlackMemoryHit{}
+	for _, result := range answer.Results {
+		hits = append(hits, appSlackMemoryHit{Text: result.Text, When: firstNonEmpty(result.OccurredFrom, result.MentionedAt),
+			Channel: result.Metadata["channel"], Name: result.Metadata["channel_name"], Thread: result.Metadata["thread"], File: result.Metadata["file"],
+			Document: result.Document, Entities: result.Entities, Score: result.Scores.Final})
+	}
+	return map[string]any{"memories": hits}, nil
+}
+
+// appSlackNoBank says the bank isn't there yet in words.
+func appSlackNoBank(err error) error {
+	if strings.Contains(err.Error(), "answered 404") {
+		return errors.New("the app's memory hasn't taken in its channels yet: it starts within two minutes of the first channel")
+	}
+	return err
+}

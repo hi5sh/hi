@@ -591,6 +591,8 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev slack [messages <channel> [--since 7d] [--thread <ts>] [--json] | file <file ID> [<path>]]
                                     the Slack channels the app records, as it reads them at
                                     $HI_SLACK_URL; a file shared in one
+  hi dev slack recall|ask "<question>" [--channel <c>] [--label <l>]
+                                    search their memory: what was said, or an answer from it
   hi dev note "<a line>" | --clear  where this workspace's work stands, on the dev page and in
                                     Needs you, until the next ("tests pass; waiting for the API key")
   hi dev allow <site> --why <what for> [--wait]
@@ -800,7 +802,7 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "Done with this branch? Done ✓ beside its workspace on the dev page (in Workspaces) removes its worktree, workspace, and branch, and closes its task.")
 		return nil
 	case "slack":
-		return appDevSlackClient(rest, stdout, call)
+		return appSlackClient("hi dev slack", rest, stdout, call)
 	case "say":
 		request := appDevSayRequest{}
 		if len(rest) >= 2 && rest[0] == "--thread" {

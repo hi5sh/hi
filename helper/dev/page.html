@@ -247,6 +247,11 @@
                   <p id="slack-warn" class="small warn owners-only" hidden></p>
                   <p id="slack-note" class="muted small"></p>
                   <ul id="slack-list" class="list"></ul>
+                  <form id="slack-memory-form" class="slack-memory">
+                    <h3>What the memory keeps</h3>
+                    <textarea id="slack-memory" rows="4" maxlength="2000" aria-label="What the memory keeps"></textarea>
+                    <button type="submit" class="owners-only" data-busy="slack-memory">Save</button>
+                  </form>
                   <div class="how muted small">
                     <h3>How it works</h3>
                     <ul>
@@ -256,7 +261,10 @@
                       <li>@hi does not answer in the channel.</li>
                       <li>Pick how much history to read. A long history takes time, because Slack limits how fast hi can read.</li>
                       <li>hi keeps all messages and files, also after you remove the channel. A message deleted in Slack is deleted here too.</li>
-                      <li>The app reads the channels at <code>$HI_SLACK_URL</code>. In the dev box, type <code>hi dev slack</code>.</li>
+                      <li>The app's memory takes in each thread, file, and canvas. It reads PDF, Office files, and HTML. A model writes out images, sound, and video first.</li>
+                      <li>The memory's model costs money for each thread and file. It is the app's spend, in the Spend section of the admin page.</li>
+                      <li>The app reads the channels at <code>$HI_SLACK_URL</code>, and searches the memory at <code>/recall</code> and <code>/reflect</code>. In the dev box, type <code>hi dev slack</code>.</li>
+                      <li>In the app's channel, the lead can search the memory too.</li>
                       <li>The app's channel gets a message for each change here.</li>
                     </ul>
                   </div>

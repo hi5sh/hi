@@ -28,6 +28,8 @@ type fakeIngestSource struct {
 	calls    []string
 	infoErr  error
 	pageSize int
+	// canvasList are the channel's canvases.
+	canvasList []slackCanvasFile
 }
 
 func (f *fakeIngestSource) record(call string) {
@@ -83,6 +85,11 @@ func (f *fakeIngestSource) info(channel string) (string, bool, error) {
 		return "", false, f.infoErr
 	}
 	return "prod-lamp", true, nil
+}
+
+func (f *fakeIngestSource) canvases(channel string) ([]slackCanvasFile, error) {
+	f.record("canvases " + channel)
+	return f.canvasList, nil
 }
 
 func (f *fakeIngestSource) postsSoFar() []string {

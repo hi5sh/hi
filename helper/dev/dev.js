@@ -2031,6 +2031,9 @@
     if (!view.shared) note = "The app has a Slack app of its own. Move it to @" + view.bot + " first (hi app slack shared).";
     else if (!developer() && view.offer && !view.offer.length) note = note || "@" + view.bot + " is in no channel that the app could record. Invite it to one first.";
     $("slack-note").textContent = note;
+    $("slack-memory-form").hidden = !view.memory_on || !view.channels.length;
+    $("slack-memory").readOnly = developer();
+    if (document.activeElement !== $("slack-memory")) $("slack-memory").value = view.memory || "";
     var list = $("slack-list");
     list.textContent = "";
     if (!view.channels.length) list.appendChild(el("li", { class: "muted", text: "The app records no channel yet." }));
@@ -2045,6 +2048,9 @@
           el("strong", { text: "#" + channel.name }),
           el("span", { class: "muted small", text: (channel.private ? " · private" : "") + (channel.label ? " · " + channel.label : "") + " · " + slackFromWords(channel.from) }),
           el("span", { class: "muted small facts", text: facts.join(" · ") + (now ? " · " + now : "") }),
+          channel.memory ? el("span", { class: "muted small facts", text: "Memory: " + channel.memory }) : null,
+          channel.canvases && channel.canvases.length ? el("span", { class: "muted small facts", text: "Canvases: " + channel.canvases.map(function (c) { return c.title; }).join(", ") }) : null,
+          channel.memory_error ? el("span", { class: "small gone", text: "Memory: " + channel.memory_error }) : null,
           channel.gone ? el("span", { class: "small gone", text: channel.gone }) : null,
         ]),
         el("div", { class: "actions owners-only" }, [el("button", {
@@ -2101,6 +2107,13 @@
         renderSlack(result.view);
       }).catch(function (error) { toast(error.message); });
     });
+  });
+  $("slack-memory-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    working("slack-memory", api("POST", "slack", { memory: $("slack-memory").value })).then(function (result) {
+      toast(result.message);
+      renderSlack(result.view);
+    }).catch(function (error) { toast(error.message); });
   });
   function removeSlack(channel) {
     ask("Stop recording #" + channel.name + "? @" + slackView.bot + " says goodbye there. hi keeps the log.").then(function (answer) {

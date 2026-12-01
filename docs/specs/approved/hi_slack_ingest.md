@@ -1,7 +1,7 @@
 # Slack ingestion channels
 
 Status: Approved (2026-12-01). Decisions 1-7 taken with the owner on
-2026-12-01. Release 1 shipped in v2.6.322.
+2026-12-01. Release 1 shipped in v2.6.322, release 2 in v2.6.323.
 
 Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
 (the server's bot, its routing, the lead's proxy),
@@ -216,7 +216,8 @@ python-pptx, openpyxl, xlrd, pandas and BeautifulSoup. It has no
 | Image (PNG, JPEG, a screenshot) | hi converts: a vision model describes it and reads its text, through the app's proxy; the text goes in |
 | Scanned PDF (no text layer) | hi converts its pages as images, as above. Or turn on markitdown's OCR (`HINDSIGHT_API_FILE_PARSER_MARKITDOWN_OCR_*`), which needs `markitdown-ocr` in the image |
 | Audio, video | hi converts: a transcript from a model that takes them (Gemini, one call per file, as Hermes does with video), and for video what it shows |
-| Slack canvas, list, post | Slack's export as HTML, then as it is |
+| Code and text (py, js, ts, go, sql, yaml, log, jsonl…) | as text, the first 1 MB |
+| Slack canvas | hi downloads each canvas of the channel (its tabs, and its own canvas) as HTML when it changes, from `files.info`; then as it is, one document per canvas, its old version deleted first |
 | Archive (zip), other binary | the raw store only |
 
 The text hi made is kept beside the file (`files/F0456-spec.pdf.txt`),
@@ -267,8 +268,10 @@ Only the app's channels. Read only. The app's code has
    threads take 2.5 hours). It goes on after a restart from where it
    stopped. The view shows how far back it has read. New messages are
    recorded meanwhile.
-5. Release 2 adds the cost of memory: hi measures it per 1,000 messages
-   on each backfill, and shows the estimate before the owner confirms.
+5. Measured on 2026-12-01 (aiw9, Hindsight 0.10.3): a short thread costs
+   about 3,500 tokens to store, most of it Hindsight's own prompt: about
+   $1 for 1,000 threads on a cheap model. A reflect costs about 9,000
+   tokens. Release 3 shows an estimate before the owner confirms.
 
 When the channel is in the store already (another app reads it), only
 the memory part costs: the raw log is there.
@@ -316,10 +319,17 @@ are in the channel, as the page does.
    (events, catch-up, backfill, edits and deletes, all files), the post
    in the channel, the answer to a mention, the raw read API, the Slack
    view, `hi app slack ingest`.
-2. **Memory.** The `<bank>-slack` bank, threads and files in Hindsight,
-   recall and reflect, the cost estimate, the lead's search command.
-3. **Later.** Private channels' results only for people in the channel,
-   by the sign-in headers of the relay.
+2. **Memory.** The `<bank>-slack` bank, threads, files and canvases in
+   Hindsight (images, audio and video written out by
+   `google/gemini-3.8-flash` through the app's models proxy, as
+   `slack-memory` in its spend), recall and reflect at `$HI_SLACK_URL`,
+   `hi app slack recall|ask` for the lead, `hi dev slack recall|ask` in
+   the dev box, and the memory's progress and "What the memory keeps"
+   (the bank's retain mission) in the Slack view. A pass every 2
+   minutes, at most 40 threads and 6 files a channel each pass.
+3. **Later.** The cost estimate before a long history; private
+   channels' results only for people in the channel, by the sign-in
+   headers of the relay; backups of the store.
 
 ## To check before building
 

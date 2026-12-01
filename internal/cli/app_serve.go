@@ -245,6 +245,8 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	go broker.keepLinks(ctx.Done(), stderr)
 	// The team's heartbeat, while it runs (app_heartbeat.go).
 	go broker.keepHeartbeat(ctx.Done())
+	// The memory of the Slack channels the app records (slack_ingest_memory.go).
+	go broker.keepSlackMemory(ctx.Done(), stderr)
 	go broker.keepDevPage(ctx.Done(), stderr)
 	// One DM for an agent that waits with nobody on the dev page (app_devneeds.go).
 	go broker.keepNeedsYou(ctx.Done(), stderr)
@@ -1176,6 +1178,13 @@ channel, threads and shared files included (hi app channel); shared
 files are in /team/channel/files. Every 15 minutes your channel-watch
 job reads what's new and keeps what matters in your memory; don't remove
 that job.
+
+The app may also record other Slack channels, such as each product's
+(its ingestion channels: the owners add them on the dev page). You
+don't talk there. To know what was said there, search their memory:
+hi app slack recall "<question>" for what people said, hi app slack ask
+"<question>" for an answer from it, hi app slack messages <channel> for
+the messages themselves, and hi app slack for the list.
 
 The channel also gets what an owner's agent posts from the dev box (it
 starts with :computer:), and hi's posts about releases and incidents.

@@ -551,6 +551,10 @@ func appChannelEntryUpTo(dir string, message slack.Message, thread string, sourc
 		shared := appChannelFile{ID: file.ID, Name: firstNonEmpty(file.Name, file.Title, file.ID), Type: file.Mimetype, Size: file.Size, Link: file.Permalink}
 		if url := firstNonEmpty(file.URLPrivateDownload, file.URLPrivate); url != "" && (maxFile <= 0 || file.Size <= maxFile) {
 			path := filepath.Join("files", file.ID+"-"+appSafeFileName(shared.Name))
+			// A canvas shared in a message downloads as HTML.
+			if file.Filetype == "quip" && filepath.Ext(path) == "" {
+				path += ".html"
+			}
 			if appDownload(source, url, filepath.Join(dir, path)) == nil {
 				shared.Path = path
 			}
