@@ -314,7 +314,7 @@ and one Activity for both.
   (the provider keys, the org's OpenRouter key), **Templates**,
   **Data**, **Models**, **Slack**, **Wall screens**. The org's users
   leave People, and its keys leave Keys.
-- **Models** (v2.6.328) starts with **Models hi uses**: the models hi
+- **Models** (v2.6.329) starts with **Models hi uses**: the models hi
   itself picks on OpenRouter for every app on the machine, each with its
   thinking (`reasoning_effort`: none, minimal, low, medium, high, or the
   model's own), kept in the server's `models.json`:

@@ -8111,7 +8111,10 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
-### v2.6.328 — Pick the models hi uses, and how much they think
+### v2.6.329 — Pick the models hi uses, and how much they think
+
+(Tagged first as v2.6.328, whose release failed on a test; nothing was
+published as v2.6.328.)
 
 Spec: [hi_admin.md](specs/approved/hi_admin.md).
 

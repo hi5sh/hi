@@ -124,8 +124,9 @@ func TestAdminModelsAndTheAgentsStep(t *testing.T) {
 		len(lists.ChatGPT) == 0 || lists.ChatGPT[0].ID != "gpt-sol-latest" || len(lists.Claude) == 0 || lists.Claude[0].ID != "opus" {
 		t.Fatalf("%d %+v", code, lists)
 	}
-	if code := a.get(t, olga, "/api/models", &lists); code != http.StatusNotFound {
-		t.Fatal(code)
+	// No app named (Server → Models): OpenRouter's list.
+	if code := a.get(t, olga, "/api/models", &lists); code != http.StatusOK || len(lists.OpenRouter) != 1 {
+		t.Fatal(code, lists)
 	}
 	step := func(answers map[string]any) (int, string) {
 		t.Helper()
