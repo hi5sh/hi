@@ -9,8 +9,12 @@ import (
 	"time"
 )
 
-// testWatchRig runs a team's watcher on heartbeats, as its broker does.
-type testWatchRig struct{ watch *appWatcher }
+// testWatchRig runs a team's watcher on heartbeats, as its broker does,
+// and keeps the notes it made for Activity.
+type testWatchRig struct {
+	watch *appWatcher
+	notes []string
+}
 
 func newTestWatch(t *testing.T) *testWatchRig {
 	t.Helper()
@@ -27,7 +31,15 @@ func (r *testWatchRig) beat(beat apiHeartbeat, at time.Time) apiHeartbeatReply {
 		team = &watchTeam{Team: beat.Team, First: at}
 		w.state.Teams[beat.Team] = team
 	}
-	reply, _, _, _ := w.beatLocked(team, beat, at)
+	reply, events, _, weekly := w.beatLocked(team, beat, at)
+	for _, event := range events {
+		if event.note != "" {
+			r.notes = append(r.notes, event.note)
+		}
+	}
+	if weekly != "" {
+		r.notes = append(r.notes, weekly)
+	}
 	w.saveLocked()
 	return reply
 }

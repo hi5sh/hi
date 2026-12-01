@@ -321,8 +321,10 @@ the team's proxy box) that answers every name and logs it as
 where production connects by name. What it misses: connections to raw IP
 addresses and lookups over DNS-over-HTTPS, so it doesn't stop a
 determined program, and it records no sizes. A host production hasn't
-looked up in 30 days is in the weekly report, not an incident: apps call
-new services all the time.
+looked up in 30 days is in a weekly note in the admin page's Activity,
+not an incident and not a Slack post: apps call new services all the
+time, and the hosts that matter (watch-hosts.txt, big uploads) are
+incidents of their own (v2.6.319).
 
 ## Stopping a team
 
@@ -665,9 +667,11 @@ and the proxy's lines in `box_proxy.go`.
   file-drop, tunnel, and request-catcher hosts, and reads it again when
   it changes), connected to or looked up; more than 50 MB up to one
   host in an hour, except OpenRouter, Anthropic, GitHub, and the
-  snapshots' bucket (`exempt` in the heartbeat); `allowlist-added`. A
-  host production looks up that it hadn't in 30 days goes in a weekly
-  line in the watch channel, starting a week after its first lookup.
+  snapshots' bucket (`exempt` in the heartbeat). `allowlist-added` is a
+  note in the admin page's Activity, not an incident: an owner allowed
+  the host (v2.6.319). A host production looks up that it hadn't in 30
+  days goes in a weekly note in Activity, starting a week after its
+  first lookup.
 - **Freeze and pause** go in the heartbeat's answer as `do` (an ID, the
   action, who, why), until the team's next heartbeat says it did it
   (`stop.done`). Freeze writes the lead's allowlist down to `slack.com`,

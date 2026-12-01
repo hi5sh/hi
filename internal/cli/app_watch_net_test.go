@@ -232,8 +232,12 @@ func TestWatchNetworkRules(t *testing.T) {
 		t.Fatalf("%+v", reply)
 	}
 	rules := strings.Join(openWatchRules(rig), " ")
-	if rules != "denies: raw-ip::203.0.113.9 upload:api.example.net allowlist:box:payments-t-3:pastebin.com" {
+	if rules != "denies: raw-ip::203.0.113.9 upload:api.example.net" {
 		t.Fatal(rules)
+	}
+	// A host an owner allowed is a note for Activity, not an incident.
+	if strings.Join(rig.notes, "\n") != "member box payments-t-3 may now reach pastebin.com (added to the box's allowlist)" {
+		t.Fatal(rig.notes)
 	}
 	if reply.Do != nil {
 		t.Fatal("a freeze for what isn't a burst")
@@ -281,6 +285,14 @@ func TestWatchNetworkRules(t *testing.T) {
 	send(now.Add(26 * time.Hour))
 	if rules := openWatchRules(rig); len(rules) != 0 {
 		t.Fatal(rules)
+	}
+
+	// A week after the first lookup, the week's line is a note for
+	// Activity, not a post.
+	rig.notes = nil
+	send(now.Add(6 * 24 * time.Hour))
+	if strings.Join(rig.notes, "\n") != "production looked up 1 host this week it hadn't in 30 days: cdn.new.example" || len(rig.team().NewHosts) != 0 {
+		t.Fatal(rig.notes, rig.team().NewHosts)
 	}
 }
 

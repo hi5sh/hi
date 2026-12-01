@@ -660,7 +660,8 @@ func advisoryRule(id string, advisory apiAdvisory) string {
 // ---------------------------------------------------------------------------
 // the server's side
 
-// apiWatchReport is a weekly report for the team's channel.
+// apiWatchReport is the week's advisories for the app's packages, for
+// the admin page's Activity.
 type apiWatchReport struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
@@ -802,8 +803,8 @@ func advisoryTitle(team string, advisory apiAdvisory, why string) string {
 
 // reportLocked writes the team's weekly report when one is due: the
 // advisories not loud enough for an incident that have a fix, and once,
-// the ones without. It is posted in the watch channel, and the team's
-// channel hears of its app's.
+// the ones without. Its app's go in the admin page's Activity, not
+// Slack: none of them is urgent.
 func (w *appWatcher) reportLocked(team *watchTeam, now time.Time) string {
 	if now.Sub(team.Reported) < advisoryReportEvery {
 		return ""
@@ -882,13 +883,9 @@ func (w *appWatcher) reportLocked(team *watchTeam, now time.Time) string {
 		text.WriteString("\n")
 	}
 	if len(appLines) > 0 {
-		var app strings.Builder
-		fmt.Fprintf(&app, ":page_facing_up: *This week's advisories for the app's packages*, none urgent (hi watch):\n")
-		for _, line := range appClipLines(appLines, 15) {
-			app.WriteString("• " + line + "\n")
-		}
-		app.WriteString("The lead can bring these up to date in one small task when it suits; `hi app advisories` lists them.")
-		team.Report = &apiWatchReport{ID: "r-" + now.UTC().Format("2006-01-02"), Text: app.String()}
+		// A line in Activity: none is urgent, as those are incidents.
+		team.Report = &apiWatchReport{ID: "r-" + now.UTC().Format("2006-01-02"),
+			Text: "this week's advisories for the app's packages, none urgent: " + strings.Join(appClipLines(appLines, 15), "; ") + ". The lead can bring them up to date in one small task when it suits; hi app advisories lists them."}
 	}
 	return strings.TrimSpace(text.String())
 }

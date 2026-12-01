@@ -314,10 +314,9 @@ func (w *appWatcher) networkRulesLocked(team *watchTeam, log string, lines []str
 				})
 			}
 		case "allowlist-added":
-			fire("allowlist:"+log+":"+host, false, func() watchIncident {
-				return watchIncident{Title: fmt.Sprintf("%s may now reach %s from %s", team.Team, host, who),
-					Detail: "A host was added to the box's allowlist: an owner allowed it on the dev page, someone ran hi box allow, or something wrote the file."}
-			})
+			// An owner allowed it on the dev page or ran hi box allow:
+			// Activity keeps it, and no one has to act.
+			events = append(events, watchEvent{note: fmt.Sprintf("%s may now reach %s (added to the box's allowlist)", who, host)})
 		}
 	}
 	// A burst of sends to listed hosts freezes the team on its own.
@@ -346,7 +345,7 @@ func (w *appWatcher) networkRulesLocked(team *watchTeam, log string, lines []str
 }
 
 // noteAppHostLocked keeps when production last looked each host up; one
-// it hasn't in 30 days goes in the next weekly line.
+// it hasn't in 30 days goes in the next weekly note.
 func (w *appWatcher) noteAppHostLocked(team *watchTeam, host string, at time.Time) []watchEvent {
 	if team.AppHosts == nil {
 		team.AppHosts = map[string]time.Time{}
@@ -370,7 +369,9 @@ func slicesContains(list []string, value string) bool {
 }
 
 // networkQuietLocked closes network incidents not seen again in a day, and
-// posts the week's new hosts.
+// notes the week's new hosts in Activity. Apps call new services all the
+// time, and the hosts that matter (watch-hosts.txt, big uploads) are
+// incidents of their own, so the ops channel doesn't hear of these.
 func (w *appWatcher) networkQuietLocked(team *watchTeam, now time.Time) ([]watchEvent, string) {
 	var events []watchEvent
 	for rule, seen := range team.NetSeen {
@@ -382,7 +383,11 @@ func (w *appWatcher) networkQuietLocked(team *watchTeam, now time.Time) ([]watch
 	text := ""
 	if len(team.NewHosts) > 0 && now.Sub(team.NetReported) >= advisoryReportEvery {
 		sort.Strings(team.NewHosts)
-		text = fmt.Sprintf(":globe_with_meridians: *%s's production looked up %d hosts this week it hadn't in 30 days*: %s", team.Team, len(team.NewHosts), strings.Join(appClipLines(team.NewHosts, 30), ", "))
+		what := "hosts"
+		if len(team.NewHosts) == 1 {
+			what = "host"
+		}
+		text = fmt.Sprintf("production looked up %d %s this week it hadn't in 30 days: %s", len(team.NewHosts), what, strings.Join(appClipLines(team.NewHosts, 30), ", "))
 		team.NewHosts, team.NetReported = nil, now
 	}
 	return events, text

@@ -8066,6 +8066,27 @@ Spec: [hi_app_signin_health.md](specs/approved/hi_app_signin_health.md).
 - [x] When Hermes changed, the restart question says the leads run its
   new code beside the old until they restart.
 
+### v2.6.319 — The ops channel hears only what needs someone
+
+Spec: [hi_slack_one_ops_channel.md](specs/approved/hi_slack_one_ops_channel.md)
+(Quieter still).
+
+- [x] The week's hosts production looked up that it hadn't in 30 days
+  are a note in the admin page's Activity, not an ops line: one read as
+  an alert, and nothing in it needed anyone. "1 hosts" is "1 host".
+- [x] A host added to a box's allowlist is a note in Activity, not an
+  incident: an owner allowed it.
+- [x] The week's advisories for the app's packages, none urgent, are a
+  note in Activity; the urgent ones are incidents, as before.
+- [x] "hi removed a production box a stopped deploy left running" is a
+  note in Activity: hi mended it.
+- [x] hi's one-time asks to the lead about a new rule (long work,
+  workers' handover) go in the app's own channel, where its owners are.
+- [x] The server's daily, weekly, and monthly spend reports are off
+  unless the policy turns them on, and an empty one isn't posted.
+- [x] The tests write to an admin folder of their own, not this
+  machine's Activity.
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on

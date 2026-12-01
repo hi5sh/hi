@@ -1352,7 +1352,7 @@ async function refreshActivity() {
     const list = await api("/api/activity");
     const box = $("activity-list");
     box.replaceChildren();
-    if (!list.length) box.append(el("li", { class: "empty" }, "Nothing yet. Actions of admins show here" + (state && state.org ? ", with the server audit." : ".")));
+    if (!list.length) box.append(el("li", { class: "empty" }, "Nothing yet. What admins do shows here, and news from hi that needs no action" + (state && state.org ? ", with the server audit." : ".")));
     for (const entry of list) {
       box.append(el("li", {}, el("div", {}, el("strong", {}, entry.who), " ", entry.what, entry.app ? el("span", { class: "muted" }, " · " + entry.app) : null, entry.org ? el("span", { class: "muted" }, " · the server") : null),
         el("div", { class: "muted small" }, ago(entry.at))));
@@ -2354,10 +2354,10 @@ function renderPolicy() {
     });
     parts.push(add);
     const reports = policyDraft.reports || {};
-    const box2 = el("div", { class: "data-actions" }, el("span", { class: "muted small" }, "Slack reports:"));
+    const box2 = el("div", { class: "data-actions" }, el("span", { class: "muted small" }, "Spend reports in the ops channel (off unless ticked):"));
     for (const which of ["daily", "weekly", "monthly"]) {
       const input = el("input", { type: "checkbox" });
-      input.checked = reports[which] !== false;
+      input.checked = reports[which] === true;
       input.addEventListener("change", () => { policyDraft.reports = Object.assign({}, policyDraft.reports, { [which]: input.checked }); changed(); });
       box2.append(el("label", { class: "check small" }, input, " " + which));
     }

@@ -123,8 +123,9 @@ or change them.
 - **Network**: the same rules, reading `run/proxy/network.log`,
   `resolve.log` and the member boxes' logs where they are: deny bursts,
   raw IPs, hosts on `watch-hosts.txt` (now in the team's folder, with the
-  same starter list), large uploads, `allowlist-added`. A host production
-  hadn't looked up in 30 days goes in the weekly ops report.
+  same starter list), large uploads. `allowlist-added`, and a host
+  production hadn't looked up in 30 days (weekly), are notes in the
+  admin page's Activity, not the ops channel (v2.6.319).
 - **Bills and advisories**: the bill is made at release, as today. The
   broker matches production's bill against OSV once a night and when a
   bill changes, with KEV and EPSS fetched once a day, cached on the

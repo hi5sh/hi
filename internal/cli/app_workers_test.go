@@ -350,12 +350,16 @@ func TestTeamWorkersCheckOnce(t *testing.T) {
 	if len(*woken) != 0 || !fileExists(appWorkersCheckedPath("payments")) {
 		t.Fatal(*woken)
 	}
-	// Jobs, and dev doesn't follow the rule: the lead is asked once.
+	// Jobs, and dev doesn't follow the rule: the lead is asked once, in
+	// the app's own channel, not the ops channel.
 	os.Remove(appWorkersCheckedPath("payments"))
+	config, _ := loadTeam("payments")
+	config.OpsChannel = "C07OPS"
+	saveTeam(config)
 	writeTeamTestJob(t, appSlotProduction, appJob{Job: "backfill", State: "running", Done: 1, At: time.Now()})
 	check()
 	check()
-	if len(channel.calls) != 1 || len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-workers-check ") || !strings.Contains((*woken)[0], "$HI_WORKERS_FILE.stopped") {
+	if len(channel.calls) != 1 || !strings.HasPrefix(channel.calls[0], "post "+config.Channel+" ") || len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-workers-check ") || !strings.Contains((*woken)[0], "$HI_WORKERS_FILE.stopped") {
 		t.Fatal(channel.calls, *woken)
 	}
 	// Dev that follows it already isn't asked about.
@@ -397,6 +401,7 @@ func TestTeamWorkersLeftoverHolderRemoved(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { appRemoveLeftoverBox = previous })
+	records := captureAppRecords(t)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
 	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v5", Container: current, Workers: true, Started: time.Now()})
 	dir := appSlotWorkersDir("payments", appSlotProduction)
@@ -416,12 +421,13 @@ func TestTeamWorkersLeftoverHolderRemoved(t *testing.T) {
 	if len(removed) != 0 {
 		t.Fatal("removed during the wait:", removed)
 	}
-	// Past the wait: removed, the ops channel hears it, no incident.
+	// Past the wait: removed, Activity keeps it (it's mended: the ops
+	// channel hears nothing), no incident.
 	if err := b.checkWorkers(now.Add(6 * time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(removed, ",") != leftover || len(loadTeamIncidents("payments")) != 0 || !strings.Contains(strings.Join(channel.calls, "\n"), "hi removed "+leftover) {
-		t.Fatalf("removed %v, incidents %+v, said %v", removed, loadTeamIncidents("payments"), channel.calls)
+	if strings.Join(removed, ",") != leftover || len(loadTeamIncidents("payments")) != 0 || len(channel.calls) != 0 || !strings.Contains(strings.Join(records(), "\n"), "payments: removed "+leftover) {
+		t.Fatalf("removed %v, incidents %+v, said %v, noted %v", removed, loadTeamIncidents("payments"), channel.calls, records())
 	}
 	// Production's box takes them: all is quiet.
 	hold(current)

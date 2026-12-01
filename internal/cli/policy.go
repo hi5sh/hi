@@ -52,7 +52,9 @@ type autoApprove struct {
 	MaxHours        float64 `json:"max_hours"`
 }
 
-// reportPolicy turns the Slack reports off; they are on by default.
+// reportPolicy turns the Slack spend reports on; they are off by default,
+// as the admin page's Spend shows the same at any time, and the ops
+// channel hears only what needs someone (hi_slack_one_ops_channel.md).
 type reportPolicy struct {
 	Daily   *bool `json:"daily,omitempty"`
 	Weekly  *bool `json:"weekly,omitempty"`
@@ -78,7 +80,7 @@ const policyExample = `{
       "user_monthly_budget_usd": 50
     }
   },
-  "reports": { "daily": true, "weekly": true, "monthly": true }
+  "reports": { "monthly": true }
 }`
 
 func policyPath(dir string) string { return filepath.Join(dir, "policy.json") }
@@ -147,10 +149,10 @@ func savePolicy(dir string, policy serverPolicy) error {
 
 func (r *reportPolicy) on(which string) bool {
 	if r == nil {
-		return true
+		return false
 	}
 	flag := map[string]*bool{"daily": r.Daily, "weekly": r.Weekly, "monthly": r.Monthly}[which]
-	return flag == nil || *flag
+	return flag != nil && *flag
 }
 
 // ---------------------------------------------------------------------------
@@ -429,7 +431,8 @@ func describeGroupSpend(policy serverPolicy, perGroup map[string]float64) string
 }
 
 // report builds the daily, weekly, or monthly summary for the period
-// ending at end.
+// ending at end, or "" when nothing ran, nothing was spent, and nothing
+// waits: an empty report isn't posted.
 func (s *orgServer) report(which string, end time.Time) string {
 	policy := s.policy()
 	var from time.Time
@@ -465,6 +468,9 @@ func (s *orgServer) report(which string, end time.Time) string {
 		if request.State == "pending" {
 			pending++
 		}
+	}
+	if total == 0 && starts == 0 && limitStops == 0 && pending == 0 {
+		return ""
 	}
 	lines := []string{fmt.Sprintf("📊 *%s*: %s on %d starts.", title, formatDollars(total), starts)}
 	if limitStops > 0 {
@@ -535,14 +541,19 @@ func (s *orgServer) maybeReport(now time.Time) {
 		s.saveLocked()
 		return true
 	}
+	post := func(text string) {
+		if text != "" {
+			s.notifyChannel(text)
+		}
+	}
 	if due("daily", today.Format("2006-01-02")) {
-		s.notifyChannel(s.report("daily", today))
+		post(s.report("daily", today))
 	}
 	if today.Weekday() == time.Monday && due("weekly", today.Format("2006-01-02")) {
-		s.notifyChannel(s.report("weekly", today))
+		post(s.report("weekly", today))
 	}
 	if today.Day() == 1 && due("monthly", today.Format("2006-01")) {
-		s.notifyChannel(s.report("monthly", today))
+		post(s.report("monthly", today))
 	}
 }
 

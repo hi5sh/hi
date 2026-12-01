@@ -73,6 +73,36 @@ Dropped (Activity keeps the admin page's):
 - "X asked the app to freeze" and "App X did freeze": the freeze's own
   line says it.
 
+### Quieter still (v2.6.319)
+
+A weekly "demo's production looked up 1 hosts this week it hadn't in 30
+days: fastdl.mongodb.org" read as an alert, and the lead's answer
+in its thread could only guess. Nothing in it needed anyone. The rule:
+a line goes in the channel only when someone has to act or check; what
+hi noticed or mended itself goes in the admin page's Activity, as `hi`,
+with the app's name.
+
+Moved to Activity:
+
+- The week's hosts production looked up that it hadn't in 30 days. The
+  hosts that matter are incidents of their own (watch-hosts.txt, big
+  uploads).
+- A host added to a box's allowlist (`allowlist-added`): an owner
+  allowed it. It was an incident.
+- The week's advisories for the app's packages: none of them is urgent,
+  as the urgent ones are incidents. The admin page's Advisories and `hi
+  app advisories` list them.
+- "hi removed a production box a stopped deploy left running": mended.
+
+Moved to the app's own channel: hi's one-time asks to the lead about a
+new rule ("hi now watches the app's long work", "hi now hands the app's
+background work over at every release"). The task the lead files is
+the owners', and the owners are there.
+
+Off by default: the server's daily, weekly, and monthly spend reports
+(the policy's `reports` turns them on; the admin page's Spend shows the
+same). A report for a period with nothing in it isn't posted.
+
 ## Considered and rejected
 
 - **Keep the approvals channel, move the apps' lines there.** The apps

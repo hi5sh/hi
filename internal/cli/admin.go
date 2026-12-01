@@ -559,6 +559,13 @@ func adminRecord(who, app, what string) {
 	file.Write(append(data, '\n'))
 }
 
+// appRecord adds what hi noticed or did for an app to Activity: news no
+// one has to act on, kept off the ops channel, which hears only what needs
+// someone (hi_slack_one_ops_channel.md). Plain text, not Slack's.
+var appRecord = func(app, what string) {
+	adminRecord("hi", app, what)
+}
+
 // adminActivities are the newest lines first, at most limit.
 func adminActivities(limit int) []adminActivity {
 	data, err := os.ReadFile(adminActivityPath())

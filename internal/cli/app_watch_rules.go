@@ -320,10 +320,12 @@ func (w *appWatcher) applyIgnoresLocked(team *watchTeam, now time.Time) []watchE
 // ---------------------------------------------------------------------------
 // rules
 
-// watchEvent is an incident opened or closed, told outside the lock.
+// watchEvent is an incident opened or closed, told outside the lock, or
+// a note: news for the admin page's Activity, not the ops channel.
 type watchEvent struct {
 	incident watchIncident
 	closed   bool
+	note     string
 }
 
 // ruleLocked opens the rule's incident when on and none is open, and

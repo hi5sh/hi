@@ -380,10 +380,9 @@ func (b *appBroker) removeLeftoverHolder(view *appWorkersView, waited time.Durat
 		fmt.Fprintf(os.Stderr, "hi: removing %s, which keeps production's workers: %v\n", holder, err)
 		return false
 	}
-	if config, err := loadTeam(b.team); err == nil && b.channel != nil {
-		b.channel.post(config.opsChannel(), fmt.Sprintf(":broom: hi removed %s, a production box a stopped deploy left running. It kept the app's workers, so production's background work waited %d minutes. Production's box (%s) takes them now.",
-			holder, int(waited.Round(time.Minute)/time.Minute), view.Box))
-	}
+	// Mended already: Activity keeps it, not the ops channel.
+	appRecord(b.team, fmt.Sprintf("removed %s, a production box a stopped deploy left running. It kept the app's workers, so production's background work waited %d minutes. Production's box (%s) takes them now.",
+		holder, int(waited.Round(time.Minute)/time.Minute), view.Box))
 	return true
 }
 
@@ -408,9 +407,11 @@ func (b *appBroker) checkWorkersRule() error {
 		if b.wakeLead == nil {
 			return nil // asked once the lead is there
 		}
-		deliver := "slack:" + config.opsChannel()
+		// The app's own channel, where its owners are, as the task the
+		// lead files is theirs: not the ops channel.
+		deliver := "slack:" + config.Channel
 		if b.channel != nil {
-			ts, err := b.channel.post(config.opsChannel(), ":handshake: *hi now hands the app's background work over at every release*: the old version's workers stop before the new one starts, so they never run twice and the new version doesn't find the database busy. This app's workers don't take part yet: the lead checks what needs changing and says here.")
+			ts, err := b.channel.post(config.Channel, ":handshake: *hi now hands the app's background work over at every release*: the old version's workers stop before the new one starts, so they never run twice and the new version doesn't find the database busy. This app's workers don't take part yet: the lead checks what needs changing and says here.")
 			if err != nil {
 				return err
 			}

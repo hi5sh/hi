@@ -226,15 +226,26 @@ func TestReportsAndSlashCommandsForSpend(t *testing.T) {
 			t.Fatalf("weekly report is missing %q:\n%s", want, report)
 		}
 	}
+	// Off by default: the admin page's Spend shows the same.
 	morning := time.Date(now.Year(), now.Month(), now.Day(), 10, 0, 0, 0, time.Local)
 	ts.server.maybeReport(morning)
-	ts.server.maybeReport(morning.Add(time.Hour))
+	// Turned on, a day when nothing ran isn't posted; the next day's is,
+	// once.
+	writePolicy(t, ts, strings.Replace(testPolicy, `"groups"`, `"reports": { "daily": true },
+  "groups"`, 1))
+	ts.server.maybeReport(morning)
+	next := morning.AddDate(0, 0, 1)
+	ts.server.maybeReport(next)
+	ts.server.maybeReport(next.Add(time.Hour))
 	ts.server.slack.flush()
 	posts, _, _, _ := fake.snapshot()
 	daily := 0
 	for _, post := range posts {
-		if strings.Contains(post, "📊 *Yesterday") {
+		if strings.Contains(post, "📊") {
 			daily++
+			if !strings.Contains(post, "📊 *Yesterday") || !strings.Contains(post, "$2.50 on 2 starts") {
+				t.Fatalf("not the day's report: %s", post)
+			}
 		}
 	}
 	if daily != 1 {

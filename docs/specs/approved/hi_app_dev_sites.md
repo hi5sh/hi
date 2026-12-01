@@ -231,7 +231,8 @@ days ago"), so the owner decides on more than the agent's word.
   organisation's domains, would have been an incident in every app. hi
   marks its own lines (`# hi`), the proxy logs them as
   `allowlist-added-by-hi`, and the watcher, which knows only
-  `allowlist-added`, lets them be. An owner's allow is still news.
+  `allowlist-added`, lets them be. An owner's allow is a note in the
+  admin page's Activity (v2.6.319), not an incident.
 - **Open VSX** was the dev box's already (VS Code's extensions), so the
   preset doesn't take it. VS Code went in hi 2.6.144, and Open VSX with
   it.

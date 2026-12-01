@@ -542,7 +542,7 @@ func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
 	saveTeamWatchState(b.team, state)
 	appWatchStateMu.Unlock()
 
-	reply, events, posts := b.localBeat(beat, bomPath, now)
+	reply, events := b.localBeat(beat, bomPath, now)
 
 	appWatchStateMu.Lock()
 	defer appWatchStateMu.Unlock()
@@ -567,20 +567,13 @@ func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
 	}
 	if stopping == "" {
 		b.tellLocal(&state, events)
-		if b.channel != nil && len(posts) > 0 {
-			if config, err := loadTeam(b.team); err == nil {
-				for _, text := range posts {
-					b.channel.post(config.opsChannel(), text)
-				}
-			}
-		}
 		state.Advisories, state.AdvisoryCounts, state.AdvisoriesAt = reply.Advisories, reply.Counts, now.UTC()
-		if reply.Report != nil && reply.Report.ID != state.Reported && b.channel != nil {
-			if config, err := loadTeam(b.team); err == nil {
-				if _, err := b.channel.post(config.opsChannel(), reply.Report.Text); err == nil {
-					state.Reported = reply.Report.ID
-				}
-			}
+		// The week's advisories for the app's packages are none urgent
+		// (the urgent ones are incidents): Activity keeps them, and the
+		// admin page's Advisories and hi app advisories list them.
+		if reply.Report != nil && reply.Report.ID != state.Reported {
+			appRecord(b.team, reply.Report.Text)
+			state.Reported = reply.Report.ID
 		}
 	}
 	saveTeamWatchState(b.team, state)

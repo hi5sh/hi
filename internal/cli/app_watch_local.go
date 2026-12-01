@@ -80,9 +80,8 @@ func saveAppAdvisoriesCheck(team string, check appAdvisoriesCheck) error {
 // localBeat runs the team's watcher on a heartbeat: what to do, and the
 // incidents that opened or closed. A heartbeat's network lines are read
 // from where the watcher left off; production's bill is handed over.
-func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) (apiHeartbeatReply, []watchEvent, []string) {
+func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) (apiHeartbeatReply, []watchEvent) {
 	w := appLocalWatcher(b.team)
-	var posts []string
 	w.mu.Lock()
 	// The owners' choice of automatic freezes, from the file, which
 	// hi app watch writes.
@@ -131,7 +130,7 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 	w.mu.Unlock()
 	_ = confirmed // said by the stop's own line (app_watch_stop.go)
 	if weekly != "" {
-		posts = append(posts, weekly)
+		events = append(events, watchEvent{note: weekly})
 	}
 	// Production's bill against the advisories, once a day, apart: the
 	// first match takes minutes.
@@ -173,7 +172,7 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 	}
 	// The team tells itself by events, not by the list the server sent.
 	reply.Tell = nil
-	return reply, events, posts
+	return reply, events
 }
 
 // tellLocal opens a team incident, in the ops channel, for each of the
@@ -185,6 +184,10 @@ func (b *appBroker) tellLocal(state *appWatchState, events []watchEvent) {
 	}
 	config, _ := loadTeam(b.team)
 	for _, event := range events {
+		if event.note != "" {
+			appRecord(b.team, event.note)
+			continue
+		}
 		incident := event.incident
 		if event.closed {
 			if local := state.Told[incident.ID]; local != "" {

@@ -258,6 +258,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	appTestWakes(b.appBroker)
 	channel := &fakeTeamChannel{}
 	b.channel = channel
+	records := captureAppRecords(t)
 	savedMachine, savedTools := appWatchMachine, appBomTools
 	t.Cleanup(func() { appWatchMachine, appBomTools = savedMachine, savedTools })
 	appWatchMachine = (&appTestProbe{states: map[string]string{}, disk: 0.3}).probe()
@@ -310,16 +311,17 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	if !strings.Contains(out.String(), "2 advisories to act on, 1 for the weekly report") || !strings.Contains(out.String(), "EXPLOITED GHSA-r3ac-t000-0001 react 19.3.0 (app), fixed in 19.3.1") {
 		t.Fatal(out.String())
 	}
-	// The weekly report reached the team's channel, once.
+	// The weekly report, none of it urgent, went to Activity once, and
+	// not to Slack.
 	b.sendHeartbeat("")
 	reports := 0
-	for _, call := range channel.calls {
-		if strings.Contains(call, "This week's advisories") && strings.Contains(call, "@biomejs/biome 2.5.15") {
+	for _, record := range records() {
+		if strings.Contains(record, "payments: this week's advisories for the app's packages, none urgent") && strings.Contains(record, "@biomejs/biome 2.5.15") {
 			reports++
 		}
 	}
-	if reports != 1 {
-		t.Fatal(channel.calls)
+	if reports != 1 || strings.Contains(strings.Join(channel.calls, "\n"), "advisories for the app's packages") {
+		t.Fatal(records(), channel.calls)
 	}
 
 	// An owner says the react one doesn't apply: closed here and there.

@@ -420,12 +420,16 @@ func TestTeamJobsCheckUnreported(t *testing.T) {
 		t.Fatal(channel.calls, *woken)
 	}
 
-	// Merged work and no job reported: the lead is asked once.
+	// Merged work and no job reported: the lead is asked once, in the
+	// app's own channel, not the ops channel.
 	os.Remove(appJobsCheckedPath("payments"))
+	config, _ := loadTeam("payments")
+	config.OpsChannel = "C07OPS"
+	saveTeam(config)
 	saveTeamTask("payments", appTask{ID: "t-1", Role: "coder", Kind: "task", Title: "History worker", Status: "merged"})
 	check()
 	check()
-	if len(channel.calls) != 1 || len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-jobs-check ") {
+	if len(channel.calls) != 1 || !strings.HasPrefix(channel.calls[0], "post "+config.Channel+" ") || len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-jobs-check ") {
 		t.Fatal(channel.calls, *woken)
 	}
 	if !strings.Contains((*woken)[0], "hi app task add") || !strings.Contains((*woken)[0], "blocked or failed") {

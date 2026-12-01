@@ -241,6 +241,12 @@ a line in `#compute-approvals` so the other approvers see them.
 
 ### Scheduled reports
 
+Off unless the policy's `reports` turns them on (v2.6.319): the admin
+page's Spend shows the same at any time, and the channel hears only what
+needs someone ([hi_slack_one_ops_channel.md](hi_slack_one_ops_channel.md)).
+A report for a period when nothing ran, nothing was spent, and nothing
+waits isn't posted.
+
 - **Daily, in the channel:** yesterday's spend, runs started, anything stopped
   by the reconciler, and requests still waiting.
 - **Weekly, in the channel:** spend per group and user against budget, the most
@@ -624,7 +630,7 @@ limited.
       "template_sources": []
     }
   },
-  "reports": { "daily": true, "weekly": true, "monthly": true }
+  "reports": { "monthly": true }
 }
 ```
 
@@ -800,7 +806,8 @@ Every phase keeps the never-connected behaviour unchanged, and the existing
    even if they are in the channel.
 7. An instance with no lease on an organization account is reported in Slack
    within 60 seconds.
-8. The daily report arrives every day and matches the audit log's spend.
+8. The daily report, when turned on, arrives every day something ran or
+   was spent, and matches the audit log's spend.
 9. With the server unreachable, a managed `hi compute up` fails with a clear
    message and starts nothing.
 10. `hi compute ls`, `ssh`, `tunnel`, `logs`, and `stop` behave the same for a
