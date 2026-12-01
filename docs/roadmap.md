@@ -8111,6 +8111,18 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.331 — Big uploads and new folders in Files
+
+- [x] Files took one upload of up to 200 MB. A bigger one (a 460 MB zip)
+  failed after it had been sent, with a short note that was easy to
+  miss. Files now takes up to 2 GB in one upload. The page checks the
+  size before it sends, says "x.zip is 2.2 GB. hi takes up to 2 GB in
+  one upload.", and shows how far a big upload is, in percent.
+- [x] A New folder button beside Upload makes an empty folder in the
+  folder you are in (`api/files/folder`), then opens it, so the next
+  upload goes into it. It takes one folder's name: no slashes, no
+  `.git`, never over one that is there. Checked in headless Chromium.
+
 ### v2.6.330 — An incident says what kind of trouble it is
 
 Spec: [hi_app_ops.md](specs/approved/hi_app_ops.md).

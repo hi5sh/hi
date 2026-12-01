@@ -605,6 +605,24 @@ func TestTeamDevFiles(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(appDevDir("payments"), "secret.txt")); string(data) != "not the project's" {
 		t.Fatal("the file outside changed")
 	}
+	// A new folder: one name, in a folder of the tree, never over one.
+	folder := func(query, name string) (int, string) {
+		return appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/files/folder?root=repo&"+query, map[string]any{"name": name})
+	}
+	if code, body := folder("path=docs", " data "); code != 200 || !appTestIsDir(filepath.Join(repo, "docs", "data")) {
+		t.Fatalf("%d %s", code, body)
+	}
+	if code, _ := folder("path=docs", "data"); code != http.StatusConflict {
+		t.Fatal("made a folder over one")
+	}
+	for _, name := range []string{"", "..", ".git", "a/b", `a\b`} {
+		if code, _ := folder("path=", name); code == 200 {
+			t.Fatalf("made %q", name)
+		}
+	}
+	if code, _ := folder("path=escape.txt", "x"); code == 200 {
+		t.Fatal("made a folder through a link out of the tree")
+	}
 	// The editor: a save against what it read, and never over a change since.
 	read := get("api/files/raw?root=repo&path=README.md")
 	base := read.Header().Get("X-Hi-Sha256")
@@ -1009,4 +1027,9 @@ func TestDevPageInstallable(t *testing.T) {
 	if _, page := appTestDevPageCall(t, handler, "", "GET", "", nil); !strings.Contains(page, `rel="manifest" href="manifest.webmanifest"`) || !strings.Contains(page, "apple-touch-icon") {
 		t.Fatal("the page doesn't link its manifest")
 	}
+}
+
+func appTestIsDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
 }

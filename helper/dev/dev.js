@@ -4453,6 +4453,7 @@
     var label = (files.roots.filter(function (root) { return root.id === files.root; })[0] || { label: files.root }).label;
     $("files-drop-where").textContent = label + "/" + files.dir;
     $("files-upload-label").title = "Upload files into /" + files.dir + ". You can also drop them here.";
+    $("files-folder").title = "New folder in /" + files.dir;
   }
   function listOf(dir) {
     var root = files.root;
@@ -6003,26 +6004,64 @@
 
   // Upload: picked, or dropped on the files; a file that's there
   // already is replaced only when you say so.
+  var uploadMax = 2 * 1024 * 1024 * 1024; // the server's appDevFileUploadMax
+  function sizeText(bytes) {
+    return bytes >= 1 << 30 ? (bytes / (1 << 30)).toFixed(1).replace(/\.0$/, "") + " GB" : Math.max(1, Math.round(bytes / (1 << 20))) + " MB";
+  }
   function upload(list, overwrite) {
     if (!list.length) return Promise.resolve();
+    var total = list.reduce(function (sum, file) { return sum + file.size; }, 0);
+    if (total > uploadMax) {
+      toast((list.length === 1 ? list[0].name + " is " : "These files are ") + sizeText(total) + ". hi takes up to " + sizeText(uploadMax) + " in one upload.");
+      return Promise.resolve();
+    }
     var form = new FormData();
     list.forEach(function (file) { form.append("file", file, file.name); });
-    toast("Uploading " + (list.length === 1 ? list[0].name : list.length + " files") + "…", true);
-    return fetch("api/files/upload?" + fileQuery(files.dir, overwrite ? "&overwrite=1" : ""), { method: "POST", body: form, credentials: "same-origin" }).then(function (response) {
-      return response.json().catch(function () { return {}; }).then(function (data) {
-        var written = data.written || [];
-        if (response.status === 409) {
-          var rest = list.filter(function (file) { return written.indexOf(file.name) < 0; });
-          return ask(data.exists + " is already there. Replace it and all other files here with the same name?").then(function (answer) {
-            if (answer === null) { toast(written.length ? "Uploaded " + written.join(", ") + ". " + data.exists + " did not change." : data.exists + " did not change."); return; }
-            return upload(rest, true);
-          });
-        }
-        if (!response.ok) throw new Error(data.error || response.statusText);
-        toast("Uploaded " + written.join(", ") + " into /" + files.dir + ".");
-      });
+    var what = list.length === 1 ? list[0].name : list.length + " files";
+    toast("Uploading " + what + "…", true);
+    // XMLHttpRequest, not fetch: it tells how far a big upload is.
+    return new Promise(function (resolve, reject) {
+      var request = new XMLHttpRequest();
+      request.open("POST", "api/files/upload?" + fileQuery(files.dir, overwrite ? "&overwrite=1" : ""));
+      request.withCredentials = true;
+      request.upload.onprogress = function (event) {
+        if (event.lengthComputable && total > 8 << 20) toast("Uploading " + what + ": " + Math.floor(100 * event.loaded / event.total) + "% of " + sizeText(total) + "…", true);
+      };
+      request.onload = function () {
+        var data = {};
+        try { data = JSON.parse(request.responseText); } catch (e) { /* not JSON */ }
+        resolve({ status: request.status, ok: request.status >= 200 && request.status < 300, statusText: request.statusText, data: data });
+      };
+      request.onerror = function () { reject(new Error("The upload of " + what + " stopped. Check the connection and try again.")); };
+      request.send(form);
+    }).then(function (response) {
+      var data = response.data;
+      var written = data.written || [];
+      if (response.status === 409) {
+        var rest = list.filter(function (file) { return written.indexOf(file.name) < 0; });
+        return ask(data.exists + " is already there. Replace it and all other files here with the same name?").then(function (answer) {
+          if (answer === null) { toast(written.length ? "Uploaded " + written.join(", ") + ". " + data.exists + " did not change." : data.exists + " did not change."); return; }
+          return upload(rest, true);
+        });
+      }
+      if (!response.ok) throw new Error("Not uploaded: " + (data.error || response.statusText || "the server did not answer"));
+      toast("Uploaded " + written.join(", ") + " into /" + files.dir + ".");
     }).catch(function (error) { toast(error.message); }).then(function () { if (files.dir) files.open[files.dir] = true; keepFiles(); loadTree(); });
   }
+  $("files-folder").addEventListener("click", function () {
+    ask("New folder in /" + files.dir, "Folder name").then(function (name) {
+      if (!name) return;
+      api("POST", "files/folder?" + fileQuery(files.dir), { name: name }).then(function (made) {
+        if (files.dir) files.open[files.dir] = true;
+        files.dir = joinPath(files.dir, made.name);
+        files.open[files.dir] = true;
+        keepFiles();
+        loadTree();
+        target();
+        toast("Made /" + files.dir + ".");
+      }).catch(function (error) { toast(error.message); });
+    });
+  });
   $("files-upload").addEventListener("change", function () {
     var list = [].slice.call(this.files);
     this.value = "";

@@ -44,9 +44,9 @@ type appDevFileEntry struct {
 }
 
 const (
-	appDevFilePreviewMax = 1 << 20   // text the page previews
-	appDevFileEditMax    = 2 << 20   // a file the page saves
-	appDevFileUploadMax  = 200 << 20 // one upload's files together
+	appDevFilePreviewMax = 1 << 20 // text the page previews
+	appDevFileEditMax    = 2 << 20 // a file the page saves
+	appDevFileUploadMax  = 2 << 30 // one upload's files together; the page says so too
 )
 
 // appDevSpacesCache keeps the box's workspaces a few seconds: a listing,
@@ -429,6 +429,24 @@ func uploadDevFiles(r *http.Request, root *os.Root, dir string, overwrite bool) 
 	}
 }
 
+// makeDevFolder makes a new, empty folder in a folder of a tree. The name
+// is one folder's, never a path.
+func makeDevFolder(root *os.Root, dir, name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if strings.ContainsAny(name, "/\\") {
+		return name, fmt.Errorf("%q has a slash; give one folder's name", name)
+	}
+	name, err := appDevUploadName(name)
+	if err != nil {
+		return name, err
+	}
+	folder := appDevFilePath(dir)
+	if info, err := root.Stat(folder); err != nil || !info.IsDir() {
+		return name, fmt.Errorf("%s isn't a folder", dir)
+	}
+	return name, root.Mkdir(filepath.Join(folder, name), 0o755)
+}
+
 // appDevFileExists is an upload that would replace a file.
 type appDevFileExists struct{ Name string }
 
@@ -516,6 +534,29 @@ func (b *appBroker) devFileRoutes(mux *http.ServeMux, builder func(http.Response
 			reply(w, http.StatusOK, state)
 		}
 	})
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/files/folder", func(w http.ResponseWriter, r *http.Request) {
+		root, ok := open(w, r)
+		if !ok {
+			return
+		}
+		defer root.Close()
+		var request struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&request); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		name, err := makeDevFolder(root, r.URL.Query().Get("path"), request.Name)
+		switch {
+		case errors.Is(err, fs.ErrExist):
+			failure(w, http.StatusConflict, fmt.Errorf("%s is there already", name))
+		case err != nil:
+			failure(w, http.StatusBadRequest, err)
+		default:
+			reply(w, http.StatusOK, map[string]any{"name": name})
+		}
+	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/files/upload", func(w http.ResponseWriter, r *http.Request) {
 		root, ok := open(w, r)
 		if !ok {
@@ -525,7 +566,10 @@ func (b *appBroker) devFileRoutes(mux *http.ServeMux, builder func(http.Response
 		r.Body = http.MaxBytesReader(w, r.Body, appDevFileUploadMax)
 		written, err := uploadDevFiles(r, root, r.URL.Query().Get("path"), r.URL.Query().Get("overwrite") != "")
 		var exists *appDevFileExists
+		var tooLarge *http.MaxBytesError
 		switch {
+		case errors.As(err, &tooLarge):
+			reply(w, http.StatusRequestEntityTooLarge, map[string]any{"error": fmt.Sprintf("hi takes up to %d GB in one upload", appDevFileUploadMax>>30), "written": written})
 		case errors.As(err, &exists):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "exists": exists.Name, "written": written})
 		case err != nil:
