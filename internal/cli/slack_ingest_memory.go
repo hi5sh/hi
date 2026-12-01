@@ -180,6 +180,13 @@ type appSlackMemoryState struct {
 	// its memory once Queue is 0.
 	Queue int       `json:"queue"`
 	Asked time.Time `json:"asked,omitempty"`
+	// Background is Hindsight's other work in the bank: consolidation,
+	// which builds summaries (observations) from what it stored. What hi
+	// gave it can be searched without it.
+	Background int `json:"background"`
+	// Units are the conversations and files given to the memory, by
+	// month (YYYY-MM): with the month's "memory" spend, what one costs.
+	Units map[string]int `json:"units,omitempty"`
 	// Channels by ID: what of each is in the bank.
 	Channels map[string]*appSlackMemoryChannel `json:"channels,omitempty"`
 }
@@ -195,14 +202,20 @@ type appSlackMemoryChannel struct {
 	Read time.Time `json:"read,omitempty"`
 	// Version is appSlackMemoryVersion when the channel was last read
 	// whole: a new hi that reads more (files it skipped) reads it again.
-	Version  int       `json:"version,omitempty"`
-	Total    int       `json:"total"`   // threads in the log
-	Waiting  int       `json:"waiting"` // threads and files not stored yet
-	Error    string    `json:"error,omitempty"`
-	Checked  time.Time `json:"checked,omitempty"`
-	FilesIn  int       `json:"files_in"` // files and canvases in the bank
-	Skipped  int       `json:"skipped"`  // files the memory can't read
-	Canvases int       `json:"canvases"` // canvases in the bank
+	Version int `json:"version,omitempty"`
+	// Given counts what this pass gave the memory; the pass adds it to
+	// the month's Units.
+	Given int `json:"-"`
+	// Units are the conversations and files of this channel given to the
+	// memory, by month: its share of the month's memory spend.
+	Units    map[string]int `json:"units,omitempty"`
+	Total    int            `json:"total"`   // threads in the log
+	Waiting  int            `json:"waiting"` // threads and files not stored yet
+	Error    string         `json:"error,omitempty"`
+	Checked  time.Time      `json:"checked,omitempty"`
+	FilesIn  int            `json:"files_in"` // files and canvases in the bank
+	Skipped  int            `json:"skipped"`  // files the memory can't read
+	Canvases int            `json:"canvases"` // canvases in the bank
 }
 
 var appSlackMemoryMu sync.Mutex
@@ -277,7 +290,19 @@ func appSlackMemoryPass(team string, now time.Time) error {
 			channel = &appSlackMemoryChannel{}
 			state.Channels[sub.Channel] = channel
 		}
+		channel.Given = 0
 		err := appSlackMemoryChannelPass(team, bank, sub, channel, now)
+		if channel.Given > 0 {
+			month := now.UTC().Format("2006-01")
+			if state.Units == nil {
+				state.Units = map[string]int{}
+			}
+			if channel.Units == nil {
+				channel.Units = map[string]int{}
+			}
+			state.Units[month] += channel.Given
+			channel.Units[month] += channel.Given
+		}
 		channel.Checked = now
 		channel.Error = ""
 		if err != nil {
@@ -288,8 +313,8 @@ func appSlackMemoryPass(team string, now time.Time) error {
 			return err
 		}
 	}
-	if queue, err := appHindsightQueue(team, bank); err == nil {
-		state.Queue, state.Asked = queue, now
+	if queue, background, err := appHindsightQueue(team, bank); err == nil {
+		state.Queue, state.Background, state.Asked = queue, background, now
 		if err := saveAppSlackMemory(team, state); err != nil {
 			return err
 		}
@@ -297,20 +322,36 @@ func appSlackMemoryPass(team string, now time.Time) error {
 	return failed
 }
 
+// appHindsightStoring are the operations that store what hi gave the
+// bank; the rest (consolidation, mental models) is work in the background.
+var appHindsightStoring = map[string]bool{"retain": true, "batch_retain": true, "file_convert_retain": true}
+
 // appHindsightQueue is how many operations the bank has pending or in
-// progress.
-func appHindsightQueue(team, bank string) (int, error) {
-	total := 0
+// progress: storing, and in the background.
+func appHindsightQueue(team, bank string) (storing, background int, err error) {
 	for _, status := range []string{"pending", "processing"} {
 		var answer struct {
-			Total int `json:"total"`
+			Total      int `json:"total"`
+			Operations []struct {
+				Type string `json:"operation_type"`
+			} `json:"operations"`
 		}
-		if err := appHindsightDo(team, appHindsightRequest{Method: "GET", Path: appHindsightBankPath(bank, "/operations?limit=1&status="+status)}, &answer); err != nil {
-			return 0, err
+		if err := appHindsightDo(team, appHindsightRequest{Method: "GET", Path: appHindsightBankPath(bank, "/operations?limit=100&status="+status)}, &answer); err != nil {
+			return 0, 0, err
 		}
-		total += answer.Total
+		seen := 0
+		for _, op := range answer.Operations {
+			seen++
+			if appHindsightStoring[op.Type] {
+				storing++
+			} else {
+				background++
+			}
+		}
+		// More than one page: the rest counts as storing, to be safe.
+		storing += max(0, answer.Total-seen)
 	}
-	return total, nil
+	return storing, background, nil
 }
 
 // appSlackLogChanged is when the channel's log last changed: its day
@@ -477,6 +518,7 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 			state.Threads[itemRoots[i]] = hashes[i]
 			waiting--
 		}
+		state.Given += end - start
 	}
 	state.Total = len(roots)
 
@@ -553,6 +595,7 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 			state.Files[each.key] = result
 		} else {
 			state.Files[each.key] = each.version
+			state.Given++
 		}
 	}
 	state.FilesIn, state.Skipped, state.Canvases = 0, 0, 0

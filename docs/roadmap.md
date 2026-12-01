@@ -8111,6 +8111,27 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.327 — What the app's parts cost, and each Slack channel
+
+Spec: [hi_model_spend.md](specs/approved/hi_model_spend.md),
+[hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 5.
+
+- [x] The dev page has a Cost view in its right panel (`$`): the app's
+  spend by month and day, by part in plain words (Lead, Memory, Slack
+  files, Production, Stage, Dev box), by model, a plan's tokens, the
+  budget, and each Slack channel's share of the memory. Read only;
+  owners and developers.
+- [x] Hindsight's model calls count as `memory`, not `lead`: they come
+  through the lead's proxy from the memory box's address.
+- [x] Each Slack channel in the Slack view says what it cost, about,
+  this month and in all.
+- [x] The memory's dot is green once everything is stored: Hindsight's
+  summaries (consolidation) go on in the background, for hours on a
+  long history, and no longer hold it amber.
+- [x] The estimate before a history uses what the app's memory really
+  cost per conversation or file once it has 30, and before that what
+  #dev-ocr cost: its first estimate was more than ten times too low.
+
 ### v2.6.326 — See when a Slack channel and its memory are done
 
 Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 4.

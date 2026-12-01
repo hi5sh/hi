@@ -996,6 +996,22 @@ button.danger { color: var(--bad); }
 .status-dot.ok { background: var(--good); }
 .status-dot.bad { background: var(--bad); }
 .slack-memory { margin-top: 16px; display: grid; gap: 6px; }
+/* Cost: the app's model calls (hi_model_spend.md). */
+.spend-box h3 { margin: 18px 0 6px; font-size: 12px; font-weight: 600; }
+.spend-head { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; }
+.spend-total { font-size: 22px; }
+.spend-days { display: flex; align-items: flex-end; gap: 3px; height: 64px; padding: 4px 0 8px; }
+.spend-day { flex: 1; max-width: 18px; display: flex; align-items: flex-end; height: 100%; }
+.spend-day span { display: block; width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; }
+.spend-months { height: 84px; gap: 4px; }
+button.spend-month { max-width: 40px; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; cursor: pointer; min-width: 0; min-height: 0; }
+button.spend-month:hover { background: none; }
+button.spend-month:disabled { cursor: default; }
+.spend-month small { font-size: 10px; line-height: 1; text-align: center; }
+.spend-scroll { overflow-x: auto; }
+.spend-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spend-table td:first-child { white-space: normal; }
+.spend-table td:first-child .muted { display: block; }
 .slack-memory h3 { margin: 0; font-size: 12px; font-weight: 600; }
 .slack-memory textarea { width: 100%; resize: vertical; font: inherit; }
 body.developer .slack-memory textarea { pointer-events: none; opacity: 0.8; }

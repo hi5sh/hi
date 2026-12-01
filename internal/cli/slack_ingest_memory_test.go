@@ -451,7 +451,7 @@ func TestSlackStatusWords(t *testing.T) {
 	}
 	config := appConfig{Name: "x"}
 	memory := &appSlackMemoryChannel{Checked: now, Total: 3, Threads: map[string]string{"a": "", "b": "", "c": ""}}
-	if words, done, _ := appSlackMemoryWords(config, memory, appSlackMemoryState{Queue: 4}); done || !strings.Contains(words, "Hindsight is still processing (4 tasks)") {
+	if words, done, _ := appSlackMemoryWords(config, memory, appSlackMemoryState{Queue: 4}); done || !strings.Contains(words, "Hindsight is still storing (4 tasks)") {
 		t.Errorf("queue: %q %v", words, done)
 	}
 }
@@ -467,7 +467,7 @@ func TestSlackMemoryReadsHTMLWithoutExtension(t *testing.T) {
 	state := appSlackMemoryState{Bank: "mech-rms-slack", Mission: appSlackMemoryDefault, Channels: map[string]*appSlackMemoryChannel{"C0PRODLAMP": {
 		Threads: map[string]string{}, Files: map[string]string{"F0CANVAS2": appSlackSkipKind}, Read: time.Now().Add(time.Hour), Version: 1}}}
 	saveAppSlackMemory("mech-rms", state)
-	fake.answer["GET /operations?limit=1&status=pending"] = `{"total":2}`
+	fake.answer["GET /operations?limit=100&status=pending"] = `{"total":2,"operations":[{"operation_type":"batch_retain"},{"operation_type":"retain"}]}`
 	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -495,5 +495,69 @@ func TestSlackMemoryReadsHTMLWithoutExtension(t *testing.T) {
 	data, _ := json.Marshal(fake.take()[0].JSON)
 	if !strings.Contains(string(data), `"tags":["channel:C0PRODHUB1"]`) {
 		t.Errorf("one channel: %s", data)
+	}
+}
+
+func TestSlackMemoryCostLabelsAndQueue(t *testing.T) {
+	// Hindsight's calls, from the memory box at .200, are "memory".
+	t.Setenv(boxWhoEnv, "lead")
+	if who := boxCallWhoFrom("10.89.4.200:51234"); who != "memory" {
+		t.Errorf("from the memory box: %q", who)
+	}
+	if who := boxCallWhoFrom("10.89.4.2:51234"); who != "lead" {
+		t.Errorf("from the lead: %q", who)
+	}
+	// Consolidation is background: the memory is done without it.
+	fake := setupIngestMemory(t)
+	fake.answer["GET /operations?limit=100&status=processing"] = `{"total":2,"operations":[{"operation_type":"consolidation"},{"operation_type":"batch_retain"}]}`
+	fake.answer["GET /operations?limit=100&status=pending"] = `{"total":0,"operations":[]}`
+	storing, background, err := appHindsightQueue("mech-rms", "mech-rms-slack")
+	if err != nil || storing != 1 || background != 1 {
+		t.Fatalf("queue %d %d %v", storing, background, err)
+	}
+	memory := &appSlackMemoryChannel{Checked: time.Now(), Total: 1, Threads: map[string]string{"a": ""}}
+	words, done, _ := appSlackMemoryWords(appConfig{Name: "x"}, memory, appSlackMemoryState{Background: 1})
+	if !done || !strings.Contains(words, "builds its summaries in the background") {
+		t.Errorf("background: %q %v", words, done)
+	}
+	// What the app's memory cost so far is the estimate's rate.
+	month := time.Now().UTC().Format("2006-01")
+	saveAppSlackMemory("mech-rms", appSlackMemoryState{Units: map[string]int{month: 100}})
+	m := modelMonth{Month: month, Rows: []modelRow{{Who: "memory", Model: "google/gemini-3.8-flash", Calls: 50, USD: 3}, {Who: "slack-memory", Calls: 10, USD: 1}, {Who: "lead", Calls: 5, USD: 9}}}
+	data, _ := json.Marshal(m)
+	os.MkdirAll(filepath.Dir(appSpendMonthPath("mech-rms", month)), 0o700)
+	if err := os.WriteFile(appSpendMonthPath("mech-rms", month), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rate, ok := appSlackMeasuredRate("mech-rms"); !ok || rate != 0.04 {
+		t.Fatalf("rate %v %v", rate, ok)
+	}
+}
+
+func TestSlackChannelCosts(t *testing.T) {
+	setupIngestMemory(t)
+	config := mustLoadTeam(t, "mech-rms")
+	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", Added: time.Now()})
+	saveTeam(config)
+	now := time.Now().UTC()
+	month, last := now.Format("2006-01"), now.AddDate(0, -1, 0).Format("2006-01")
+	saveAppSlackMemory("mech-rms", appSlackMemoryState{Units: map[string]int{month: 40, last: 10},
+		Channels: map[string]*appSlackMemoryChannel{
+			"C0PRODLAMP": {Units: map[string]int{month: 30, last: 10}},
+			"C0PRODHUB1": {Units: map[string]int{month: 10}},
+		}})
+	for m, usd := range map[string]float64{month: 4, last: 1} {
+		data, _ := json.Marshal(modelMonth{Month: m, Rows: []modelRow{{Who: "memory", Calls: 9, USD: usd}, {Who: "lead", Calls: 1, USD: 50}}})
+		os.MkdirAll(filepath.Dir(appSpendMonthPath("mech-rms", m)), 0o700)
+		os.WriteFile(appSpendMonthPath("mech-rms", m), data, 0o600)
+	}
+	costs := appSlackChannelCosts(config, now)
+	if len(costs) != 2 || costs[0].ID != "C0PRODLAMP" || costs[0].Month != 3 || costs[0].Total != 4 || costs[0].Units != 40 ||
+		costs[1].Month != 1 || costs[1].Total != 1 {
+		t.Fatalf("costs %+v", costs)
+	}
+	views := appSlackIngestViews(config)
+	if !views[0].Counted || views[0].CostMonth != 3 {
+		t.Fatalf("view %+v", views[0])
 	}
 }

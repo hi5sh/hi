@@ -2,7 +2,7 @@
 
 Status: Approved (2026-12-01). Decisions 1-7 taken with the owner on
 2026-12-01. Release 1 shipped in v2.6.322, release 2 in v2.6.323, release 3
-in v2.6.324, release 4 in v2.6.326.
+in v2.6.324, release 4 in v2.6.326, release 5 in v2.6.327.
 
 Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
 (the server's bot, its routing, the lead's proxy),
@@ -342,8 +342,14 @@ done, amber while working, red when stopped:
   minutes, and at once for a channel just added); else how far the
   history is, or why hi can't read it.
 - **Memory:** done when every conversation and file of the channel is
-  in the bank and Hindsight has no operation pending or processing in
-  it (`GET /operations?status=pending|processing`, asked each pass).
+  in the bank and Hindsight has stored it all: no `retain`,
+  `batch_retain` or `file_convert_retain` operation pending or
+  processing (`GET /operations?status=pending|processing`, asked each
+  pass). Consolidation (Hindsight's summaries across what it stored, its
+  "observations") runs after, in the background, for hours on a big
+  history: it doesn't keep the dot amber, and the status says "Hindsight
+  builds its summaries in the background" (release 5). What is stored is
+  searched without it.
 
 `GET $HI_SLACK_URL/channels`, `hi app slack ingest` and `hi dev slack`
 say the same: `slack_done`, `synced`, `memory_done`.
@@ -387,6 +393,18 @@ are in the channel, as the page does.
 4. **Is it done?** The Slack and Memory status with a dot, Hindsight's
    queue, `"channel"` in searches, files told by their first bytes, and
    the hi-dev-slack skill for the dev box's agents.
+5. **What it costs.** Hindsight's calls count as `memory`, not `lead`
+   (hi_model_spend.md). Each channel's cost is its share of the month's
+   memory spend (`memory` and `slack-memory`), by the conversations and
+   files it gave the memory that month beside the app's other channels;
+   the lead's own memory is in that spend, so the page says "about". The
+   Slack view shows it on each channel, and the dev page's Cost view
+   (right panel, `$`) has a table of the channels. The estimate uses what
+   a conversation or file cost this app once it has given the memory 30;
+   before, what it cost on aiw9 on 2026-12-01: about 19,000 tokens in
+   and 13,000 out each (storing, thinking, and consolidating), not the
+   3,500 the first estimate took: #dev-ocr cost $22.64, against $1.42
+   estimated.
 
 ## To check before building
 

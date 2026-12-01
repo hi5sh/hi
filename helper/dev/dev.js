@@ -2056,6 +2056,7 @@
           el("span", { class: "muted small facts", text: facts.join(" · ") }),
           status("Slack", channel.slack, channel.slack_done, !!channel.gone),
           channel.memory ? status("Memory", channel.memory, channel.memory_done, !!channel.memory_error) : null,
+          channel.counted ? el("span", { class: "muted small facts", text: "Cost: about " + spendDollars(channel.cost_month) + " this month, " + spendDollars(channel.cost_total) + " in all" }) : null,
           channel.canvases && channel.canvases.length ? el("span", { class: "muted small facts", text: "Canvases: " + channel.canvases.map(function (c) { return c.title; }).join(", ") }) : null,
           channel.memory_error ? el("span", { class: "small gone", text: "Memory: " + channel.memory_error }) : null,
         ]),
@@ -2134,6 +2135,121 @@
         renderSlack(result.view);
       }).catch(function (error) { toast(error.message); refreshSlack(); });
     });
+  }
+  // ---- Cost: what the app's model calls cost through hi, read only
+  // (hi_model_spend.md). The budget is the admins', on the admin page.
+  var spendMonth = "year";
+  var SPEND_PARTS = {
+    lead: ["Lead", "The agent in Slack, @hi"],
+    memory: ["Memory", "Hindsight, for the lead and the Slack channels"],
+    "slack-memory": ["Slack files", "Pictures, sound, and video written out"],
+    production: ["Production", "The app's own calls"],
+    preview: ["Stage", "The app's own calls on Stage"],
+    dev: ["Dev box", "The coding agents"],
+  };
+  function spendDollars(usd) {
+    usd = usd || 0;
+    if (usd > 0 && usd < 0.01) return "<$0.01";
+    return "$" + usd.toFixed(2);
+  }
+  function spendTokens(n) {
+    n = n || 0;
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+    if (n >= 1e3) return Math.round(n / 1e3) + "k";
+    return String(n);
+  }
+  function spendMonthName(m, short) {
+    if (m === "year") return "Last 12 months";
+    var parts = m.split("-");
+    return new Date(Date.UTC(+parts[0], +parts[1] - 1, 1)).toLocaleDateString(undefined, short ? { month: "short", timeZone: "UTC" } : { month: "long", year: "numeric", timeZone: "UTC" });
+  }
+  function refreshSpend() {
+    api("GET", "spend" + (spendMonth !== "year" ? "?month=" + encodeURIComponent(spendMonth) : "")).then(renderSpend).catch(function (error) {
+      $("spend-note").textContent = error.message;
+    });
+  }
+  function renderSpend(answer) {
+    $("spend-note").textContent = "";
+    var sp = answer.spend, b = answer.budget || {}, year = sp.month === "year";
+    var box = $("spend-body");
+    box.textContent = "";
+    var months = ["year"].concat(sp.months || []);
+    if (months.indexOf(sp.month) < 0) months.splice(1, 0, sp.month);
+    var pick = el("select", { "aria-label": "Period" }, months.map(function (m) {
+      var option = el("option", { value: m, text: spendMonthName(m) });
+      option.selected = m === sp.month;
+      return option;
+    }));
+    pick.addEventListener("change", function () { spendMonth = pick.value; refreshSpend(); });
+    box.appendChild(el("div", { class: "spend-head" }, [
+      el("strong", { class: "spend-total", text: spendDollars(sp.usd) }),
+      el("span", { class: "muted small", text: sp.calls + (sp.calls === 1 ? " call" : " calls") }),
+      el("span", { class: "grow" }), pick,
+    ]));
+    var budget = [];
+    if (b.monthly) budget.push("Budget: " + spendDollars(b.monthly) + " a month, " + spendDollars(b.month_usd) + " spent this month.");
+    if (b.daily) budget.push("Today: " + spendDollars(b.day_usd) + " of " + spendDollars(b.daily) + ".");
+    if (!budget.length) budget.push("No budget. An admin can set one on the admin page.");
+    box.appendChild(el("p", { class: "muted small", text: budget.join(" ") }));
+    if (b.stopped) box.appendChild(el("p", { class: "small warn", text: b.message }));
+    if (!sp.calls) {
+      box.appendChild(el("p", { class: "muted small", text: year ? "No model calls through hi in the last 12 months." : "No model calls through hi in " + spendMonthName(sp.month) + "." }));
+    }
+    // By month: a bar each of the last 12; a bar opens its month. By day,
+    // for a month.
+    var rows = year ? sp.by_month || [] : sp.by_day || [];
+    if (sp.calls && rows.length) {
+      var most = Math.max.apply(null, rows.map(function (r) { return r.usd; }).concat([0.0001]));
+      var bars = el("div", { class: "spend-days" + (year ? " spend-months" : ""), role: year ? null : "img", "aria-label": year ? null : "Cost by day" });
+      rows.forEach(function (r) {
+        var label = (year ? spendMonthName(r.name) : r.name) + ": " + spendDollars(r.usd) + ", " + r.calls + (r.calls === 1 ? " call" : " calls");
+        var bar = el("span", { style: "height:" + (r.usd ? Math.max(2, Math.round(60 * r.usd / most)) : 0) + "px" });
+        if (year) {
+          var button = el("button", { type: "button", class: "spend-day spend-month", title: label, "aria-label": label, onclick: function () { spendMonth = r.name; refreshSpend(); } },
+            [bar, el("small", { class: "muted", text: spendMonthName(r.name, true) })]);
+          button.disabled = !r.calls;
+          bars.appendChild(button);
+        } else {
+          bars.appendChild(el("div", { class: "spend-day", title: label }, [bar]));
+        }
+      });
+      box.appendChild(el("h3", { text: year ? "By month" : "By day" }));
+      box.appendChild(bars);
+      if (year) box.appendChild(el("p", { class: "muted small", text: "Select a month to see it by day." }));
+    }
+    function table(title, list, money, head, name) {
+      if (!list || !list.length) return;
+      var t = el("table", { class: "people-table spend-table" });
+      t.appendChild(el("tr", {}, [el("th", { text: head })].concat(money ? [el("th", { text: "Cost" })] : []).concat([el("th", { text: "Calls" }), el("th", { text: "In" }), el("th", { text: "Out" })])));
+      list.forEach(function (r) {
+        var cells = [el("td", {}, name ? name(r) : [document.createTextNode(r.name)])];
+        if (money) cells.push(el("td", { text: spendDollars(r.usd) }));
+        cells.push(el("td", { text: String(r.calls) }), el("td", { text: spendTokens(r.in) }), el("td", { text: spendTokens(r.out) }));
+        t.appendChild(el("tr", {}, cells));
+      });
+      box.appendChild(el("h3", { text: title }));
+      box.appendChild(el("div", { class: "spend-scroll" }, [t]));
+    }
+    table("By part", sp.by_who, true, "Part", function (r) {
+      var part = SPEND_PARTS[r.name] || [r.name, "A member of the team"];
+      return [el("span", { text: part[0] }), el("span", { class: "muted small", text: part[1] })];
+    });
+    table("By model", sp.by_model, true, "Model");
+    table("On a plan (tokens)", sp.plans, false, "Part");
+    if (answer.slack && answer.slack.length) {
+      var t = el("table", { class: "people-table spend-table" });
+      t.appendChild(el("tr", {}, [el("th", { text: "Channel" }), el("th", { text: "This month" }), el("th", { text: "In all" })]));
+      answer.slack.forEach(function (c) {
+        t.appendChild(el("tr", {}, [
+          el("td", {}, [el("span", { text: "#" + c.name }), el("span", { class: "muted small", text: c.units ? c.units + (c.units === 1 ? " conversation or file" : " conversations and files") : "Not counted yet" })]),
+          el("td", { text: c.units ? "about " + spendDollars(c.month_usd) : "–" }),
+          el("td", { text: c.units ? "about " + spendDollars(c.total_usd) : "–" }),
+        ]));
+      });
+      box.appendChild(el("h3", { text: "Slack channels' memory" }));
+      box.appendChild(el("div", { class: "spend-scroll" }, [t]));
+      if (answer.slack_per_unit) box.appendChild(el("p", { class: "muted small", text: "The memory costs about " + spendDollars(answer.slack_per_unit) + " for each conversation or file it takes in." }));
+    }
   }
 
   function openRelease() {
@@ -2291,9 +2407,9 @@
   var MODE_PARTS = [
     { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"], ["slack", "Slack"]] },
     { group: "The middle", items: [["terminal", "Terminal"], ["editor", "Editor ↗"]] },
-    { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["system", "System"]] },
+    { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["spend", "Cost"], ["system", "System"]] },
   ];
-  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "slack", "editor", "git", "logs", "data", "system"];
+  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "slack", "editor", "git", "logs", "data", "spend", "system"];
   // MODE_KEYS are the parts there are now; known, kept with the mode, the
   // parts there were when the person last chose. A part added since (such
   // as Sign-in, hi 2.6.300) starts hidden in Vibe mode, as for everyone.
@@ -2306,7 +2422,7 @@
     if (keptMode && Array.isArray(keptMode.hides)) {
       viewMode.hides = keptMode.hides;
       // Kept before hi 2.6.300, when the parts weren't: all but Sign-in.
-      var known = Array.isArray(keptMode.known) ? keptMode.known : MODE_KEYS.filter(function (key) { return key !== "signin" && key !== "slack"; });
+      var known = Array.isArray(keptMode.known) ? keptMode.known : MODE_KEYS.filter(function (key) { return key !== "signin" && key !== "slack" && key !== "spend"; });
       VIBE_HIDES.forEach(function (key) {
         if (known.indexOf(key) < 0 && viewMode.hides.indexOf(key) < 0) viewMode.hides.push(key);
       });
@@ -2429,7 +2545,7 @@
   });
   var paneViews = {
     left: ["tasks", "spaces", "files", "search", "checks", "decisions", "people", "signin", "security", "slack"],
-    right: ["git", "logs", "preview", "release", "data", "system"],
+    right: ["git", "logs", "preview", "release", "data", "spend", "system"],
   };
   var paneIds = {
     left: { panel: "left-side", toggle: "left-toggle", close: "left-close", resize: "left-resize", width: 300 },
@@ -4526,6 +4642,7 @@
     if (view === "people" && !developer()) refreshPeople();
     if (view === "signin" && !developer()) refreshSignIn();
     if (view === "slack") refreshSlack();
+    if (view === "spend") refreshSpend();
   }
   // setSide opens a view in its panel, or with view null, shows or hides
   // the panel which. On a narrow screen, opening one hides the other.

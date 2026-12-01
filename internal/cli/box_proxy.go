@@ -544,10 +544,21 @@ func newBoxOpenRouterInjector(env, upstream string, log *boxNetworkLog) http.Han
 	proxy.ModifyResponse = func(response *http.Response) error {
 		key := strings.TrimPrefix(response.Request.Header.Get("Authorization"), "Bearer ")
 		response.Body = &appCostReader{body: response.Body, call: func(call modelCall) { boxRecordCall(log, os.Getenv(boxEventsEnv), call) },
-			seed: modelCall{Who: boxCallWho(), Via: "openrouter", Key: boxKeyLabel(env, key), KFP: callKeyFingerprint(key)}}
+			seed: modelCall{Who: boxCallWhoFrom(response.Request.RemoteAddr), Via: "openrouter", Key: boxKeyLabel(env, key), KFP: callKeyFingerprint(key)}}
 		return nil
 	}
 	return proxy
+}
+
+// boxCallWhoFrom is who made a call by where it came from: the app's
+// memory box (Hindsight, at .200 on the app's network) is "memory", so its
+// spend shows apart from the lead's; else the box's own who.
+func boxCallWhoFrom(remote string) string {
+	host, _, err := net.SplitHostPort(remote)
+	if err == nil && strings.HasSuffix(host, "."+strconv.Itoa(appHindsightHostIP)) {
+		return "memory"
+	}
+	return boxCallWho()
 }
 
 // boxRouteChatGPT sends calls under chatGPTPath to chatgpt, and the rest

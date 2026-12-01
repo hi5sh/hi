@@ -19,13 +19,16 @@ import (
 const (
 	// appSlackEstimatePages is how many pages of 200 the estimate reads.
 	appSlackEstimatePages = 10
-	// Tokens the memory spends: per document, Hindsight's own prompt and
-	// answer, measured on 2026-12-01 (3,469 in and 183 out for a short
-	// thread); per file, about that again and the file's text.
-	appSlackDocIn   = 3300
-	appSlackDocOut  = 200
-	appSlackFileIn  = 7000
-	appSlackFileOut = 600
+	// Tokens the memory spends for each conversation or file, when the
+	// app has no measure of its own yet: what Hindsight spent on aiw9 on
+	// 2026-12-01 for #dev-ocr's 97 conversations and 126 files, storing and
+	// consolidating, with google/gemini-3.8-flash (its thinking is billed
+	// as output): about 19,000 in and 13,000 out each.
+	appSlackUnitIn  = 19000
+	appSlackUnitOut = 13000
+	// appSlackMeasureFrom is how many conversations and files an app's
+	// memory takes in before its own spend is the estimate.
+	appSlackMeasureFrom = 30
 	// Calls a minute a backfill makes (slackIngestPace).
 	appSlackBackfillPerMinute = 20
 )
@@ -42,8 +45,12 @@ type appSlackEstimate struct {
 	// Sampled says the counts are scaled from a part of the history.
 	Sampled bool `json:"sampled,omitempty"`
 	// Logged says hi has the history already.
-	Logged bool   `json:"logged,omitempty"`
-	Words  string `json:"words"`
+	Logged bool `json:"logged,omitempty"`
+	// PerUnit is what a conversation or file costs the memory; Measured
+	// says it is this app's own, from what its memory spent.
+	PerUnit  float64 `json:"per_unit,omitempty"`
+	Measured bool    `json:"measured,omitempty"`
+	Words    string  `json:"words"`
 }
 
 // appSlackEstimateHistory reads a channel's history for the estimate:
@@ -172,17 +179,40 @@ func appSlackIngestEstimateFor(config appConfig, text, from string, now time.Tim
 		}
 		estimate.Minutes = int(math.Ceil(calls / appSlackBackfillPerMinute))
 	}
+	units := int64(estimate.Conversations + estimate.Files)
 	textTokens := int64(chars / 4)
-	in := int64(estimate.Conversations)*appSlackDocIn + textTokens + int64(estimate.Files)*appSlackFileIn
-	out := int64(estimate.Conversations)*appSlackDocOut + textTokens/5 + int64(estimate.Files)*appSlackFileOut
+	in := units*appSlackUnitIn + textTokens
+	out := units*appSlackUnitOut + textTokens/5
 	estimate.Tokens = in + out
 	estimate.Model = appMemoryModel(config)
 	estimate.USD = -1
-	if priceIn, priceOut, ok := appSlackModelPrice(estimate.Model); ok {
+	if rate, ok := appSlackMeasuredRate(config.Name); ok {
+		estimate.USD, estimate.PerUnit, estimate.Measured = float64(units)*rate, rate, true
+	} else if priceIn, priceOut, ok := appSlackModelPrice(estimate.Model); ok {
 		estimate.USD = float64(in)*priceIn + float64(out)*priceOut
+		if units > 0 {
+			estimate.PerUnit = estimate.USD / float64(units)
+		}
 	}
 	estimate.Words = appSlackEstimateWords(config, estimate)
 	return estimate, nil
+}
+
+// appSlackMeasuredRate is what a conversation or file cost this app's
+// memory: its "memory" (Hindsight) and "slack-memory" (written-out files)
+// spend over the months it counted them, by what it gave the memory then.
+// The lead's own memory is in "memory" too; it is small beside a channel.
+func appSlackMeasuredRate(team string) (float64, bool) {
+	state := loadAppSlackMemory(team)
+	units, usd := 0, 0.0
+	for month, n := range state.Units {
+		units += n
+		usd += appMemorySpend(team, month)
+	}
+	if units < appSlackMeasureFrom || usd <= 0 {
+		return 0, false
+	}
+	return usd / float64(units), true
 }
 
 // appSlackEstimateWords says an estimate in a few short sentences.
@@ -207,7 +237,15 @@ func appSlackEstimateWords(config appConfig, e appSlackEstimate) string {
 		if e.USD < 0.01 {
 			cost = "less than $0.01"
 		}
-		text += fmt.Sprintf(" The memory takes it in for about %s with %s.", cost, e.Model)
+		text += fmt.Sprintf(" The memory takes it in for about %s with %s", cost, e.Model)
+		if e.PerUnit > 0 {
+			how := "as it cost on another app"
+			if e.Measured {
+				how = "as it cost this app so far"
+			}
+			text += fmt.Sprintf(": $%.3f for each conversation or file, %s", e.PerUnit, how)
+		}
+		text += "."
 	} else {
 		text += fmt.Sprintf(" The memory takes it in with about %s tokens of %s.", appGroupThousands(int(e.Tokens)), e.Model)
 	}

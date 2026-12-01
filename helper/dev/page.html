@@ -479,6 +479,7 @@
             <button data-side="preview" role="tab" aria-selected="false" title="Preview: see the preview or production next to your work" aria-label="Preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
             <button data-side="release" role="tab" aria-selected="false" title="Publish: where the app runs, and publish to production" aria-label="Publish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span id="release-count" class="side-badge" hidden></span></button>
             <button data-side="data" class="owners-only" role="tab" aria-selected="false" title="Data: the data of production and the preview, and the snapshots" aria-label="Data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></button>
+            <button data-side="spend" role="tab" aria-selected="false" title="Cost: what the app's model calls cost, by part and by month" aria-label="Cost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
             <button data-side="system" role="tab" aria-selected="false" title="System: what runs where, incidents, the helper, and the rules for jobs" aria-label="System"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/><path d="m7 11 2-2 2 3 2-4 2 3h2"/></svg></button>
             <span class="grow"></span>
             <button id="side-close" class="side-icon" title="Hide the panel" aria-label="Hide the panel">✕</button>
@@ -591,6 +592,24 @@
                     <li>If the preview has data that production does not have, hi does not replace it. The data stays until someone copies it to production.</li>
                   </ul>
                 </div>
+              </div>
+            </div>
+          </section>
+          <section id="side-spend" class="side-view page-view" role="tabpanel" aria-label="Cost" hidden>
+            <div class="keys-box spend-box">
+              <h2>Cost</h2>
+              <p class="muted small">What the app's model calls cost through hi: its agents, its memory, and its own code.</p>
+              <div id="spend-body"><p class="muted small">Loading…</p></div>
+              <p id="spend-note" class="muted small"></p>
+              <div class="how muted small">
+                <h3>How it works</h3>
+                <ul>
+                  <li>hi counts each model call that goes through it, with any key. The numbers change within a minute.</li>
+                  <li>Calls on a Claude or ChatGPT plan are counted in tokens, not dollars. The plan pays for them.</li>
+                  <li>An admin sets the app's budget on the admin page. At the budget, hi stops the paid calls.</li>
+                  <li>A Slack channel's cost is its share of the memory's cost that month, by how much it gave the memory. The lead's own memory is in it too, so it is about.</li>
+                  <li>Before hi 2.6.327, the memory's calls counted as the lead's.</li>
+                </ul>
               </div>
             </div>
           </section>

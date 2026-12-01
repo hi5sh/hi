@@ -71,7 +71,11 @@ daily limit), [hi_watch.md](hi_watch.md) (spend outside hi),
    "usd": 0.0123, "key": "app", "kfp": "aaf58e45", "id": "gen-…"}
   ```
 
-  - `who`: `lead`, a member's role, `dev`, `production`, or `preview`.
+  - `who`: `lead`, a member's role, `dev`, `production`, `preview`,
+    `memory` (the app's Hindsight, whose calls go through the lead's
+    proxy from its own address, `.200` on the app's network; `lead` before
+    v2.6.327), or `slack-memory` (files of the Slack channels the app
+    records, written out by a model; hi_slack_ingest.md).
   - `via`: `openrouter`, `anthropic` (Claude Code on a sign-in or a key),
     or `chatgpt` (Codex on a sign-in).
   - `key`: `app` (the app's key file: its own, a shared key, or one hi
@@ -176,6 +180,11 @@ hi app key payments openrouter --rotate       # a new one in its place; the old 
   the plans' calls in tokens;
   what OpenRouter counts on its key, where hi made it or it's the app's
   own; the budget, which an admin changes there.
+- **The dev page's Cost** (right panel, a `$`, since v2.6.327), for
+  owners and developers, read only: the same as the admin page's Spend,
+  with each `who` as a part in plain words (Lead, Memory, Slack files,
+  Production, Stage, Dev box), the budget as a line (an admin sets it),
+  and what each Slack channel the app records cost its memory.
 - **The server's Overview** has every app's month in one table, and the
   Vault's Shared keys says what each one spent, by app.
 - **Keys** (left panel) has the management key: set or not, Set, and

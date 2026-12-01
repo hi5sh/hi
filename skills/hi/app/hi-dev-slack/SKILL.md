@@ -33,9 +33,11 @@ with a dot: green is done.
 - **Slack ✓**: hi has all of the channel's history the owners asked for,
   and read Slack within the last 40 minutes. New messages come in as
   they are written.
-- **Memory ✓**: the memory has every conversation and file, and
-  Hindsight has no work left. A new message is in memory a few minutes
-  after it is written.
+- **Memory ✓**: the memory has stored every conversation and file, so a
+  search finds them. Hindsight may still build its summaries across
+  them in the background, for hours on a long history; that doesn't
+  hold anything back. A new message is in memory a few minutes after it
+  is written.
 
 In the API, `GET $HI_SLACK_URL/channels` gives `slack_done`, `synced`
 (the last read from Slack), `memory_done`, and the same words in

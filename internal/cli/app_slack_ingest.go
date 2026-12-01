@@ -217,6 +217,11 @@ type appSlackIngestView struct {
 	Memory      string `json:"memory,omitempty"`
 	MemoryDone  bool   `json:"memory_done"`
 	MemoryError string `json:"memory_error,omitempty"`
+	// CostMonth and CostTotal are what the channel cost the memory this
+	// month and since hi counted it: its share of the memory's spend.
+	CostMonth float64 `json:"cost_month"`
+	CostTotal float64 `json:"cost_total"`
+	Counted   bool    `json:"counted"`
 }
 
 type appSlackCanvasView struct {
@@ -228,6 +233,10 @@ type appSlackCanvasView struct {
 func appSlackIngestViews(config appConfig) []appSlackIngestView {
 	views := []appSlackIngestView{}
 	memory := loadAppSlackMemory(config.Name)
+	costs := map[string]appSlackChannelCost{}
+	for _, cost := range appSlackChannelCosts(config, time.Now()) {
+		costs[cost.ID] = cost
+	}
 	for _, each := range config.SlackIngest {
 		state := loadSlackIngestChannel(each.Channel)
 		_, recording := state.Apps[config.Name]
@@ -243,6 +252,9 @@ func appSlackIngestViews(config appConfig) []appSlackIngestView {
 		sort.Slice(view.Canvases, func(i, j int) bool { return view.Canvases[i].Title < view.Canvases[j].Title })
 		view.Memory, view.MemoryDone, view.MemoryError = appSlackMemoryWords(config, memory.Channels[each.Channel], memory)
 		view.Slack, view.SlackDone, view.Synced = appSlackSyncWords(state, recording, time.Now())
+		if cost := costs[each.Channel]; cost.Units > 0 {
+			view.CostMonth, view.CostTotal, view.Counted = cost.Month, cost.Total, true
+		}
 		views = append(views, view)
 	}
 	return views
@@ -304,7 +316,10 @@ func appSlackMemoryWords(config appConfig, state *appSlackMemoryChannel, bank ap
 	case state.Waiting > 0:
 		words += ", taking in the rest"
 	case bank.Queue > 0:
-		words += fmt.Sprintf(", Hindsight is still processing (%s)", count(bank.Queue, "task", "tasks"))
+		words += fmt.Sprintf(", Hindsight is still storing (%s)", count(bank.Queue, "task", "tasks"))
+	case bank.Background > 0:
+		// Searchable now; summaries across it come later.
+		words += ", all in memory; Hindsight builds its summaries in the background"
 	default:
 		words += ", all in memory"
 	}
