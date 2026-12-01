@@ -47,10 +47,14 @@ type apiHeartbeat struct {
 	Snapshot   apiWatchSnapshot        `json:"snapshot"`
 	Incidents  int                     `json:"incidents_open"`
 	Spend      float64                 `json:"spend_1h_usd"`
-	KeyUsage   *float64                `json:"key_usage_1h_usd,omitempty"`
-	Window     int                     `json:"spend_window_minutes,omitempty"`
-	Network    *apiWatchNetwork        `json:"network,omitempty"`
-	Stopping   string                  `json:"stopping,omitempty"` // "restart" or "down"
+	// SpendBefore is the hour before the last's; SpendBy the last hour's
+	// most costly sources, the most first.
+	SpendBefore float64          `json:"spend_prev_1h_usd,omitempty"`
+	SpendBy     []apiSpendSource `json:"spend_by,omitempty"`
+	KeyUsage    *float64         `json:"key_usage_1h_usd,omitempty"`
+	Window      int              `json:"spend_window_minutes,omitempty"`
+	Network     *apiWatchNetwork `json:"network,omitempty"`
+	Stopping    string           `json:"stopping,omitempty"` // "restart" or "down"
 	// Stop is how the team is stopped (release 3), and Undeclared what
 	// production's box has that its bill doesn't.
 	Stop       apiWatchStop   `json:"stop"`
@@ -328,6 +332,21 @@ type watchEvent struct {
 	note     string
 }
 
+// watchSpendSource says who spent, how, and on which model: "production,
+// on OpenRouter, anthropic/claude-opus-5.5".
+func watchSpendSource(source apiSpendSource) string {
+	parts := []string{source.Who}
+	if via := map[string]string{"openrouter": "OpenRouter", "anthropic": "the Anthropic API", "openai": "the OpenAI API"}[source.Via]; via != "" {
+		parts = append(parts, "on "+via)
+	} else if source.Via != "" {
+		parts = append(parts, "on "+source.Via)
+	}
+	if source.Model != "" {
+		parts = append(parts, source.Model)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // ruleLocked opens the rule's incident when on and none is open, and
 // closes it when off.
 func (w *appWatcher) ruleLocked(team *watchTeam, rule string, on bool, now time.Time, open func() watchIncident, cleared string) []watchEvent {
@@ -435,15 +454,30 @@ func (w *appWatcher) rulesLocked(team *watchTeam, now time.Time) []watchEvent {
 		return watchIncident{Title: fmt.Sprintf("%s's snapshots haven't been copied offsite in over 26 hours", team.Team), Tell: true}
 	})
 
-	// Spend: a loop shows as an hour over three times the week's hourly
-	// average, once there is a day of hours to average.
+	// Spend: a loop shows as two hours in a row, each over $5 and three
+	// times the week's hourly average, once there is a day of hours to
+	// average. A run someone started, such as a batch of checks, spends
+	// in one hour and ends on its own: no incident.
 	if n := len(team.Spend); n == 0 || now.Sub(team.Spend[n-1].At) >= time.Hour {
 		team.Spend = append(team.Spend, watchSample{At: now, Value: beat.Spend})
 	}
 	team.Spend = watchTrim(team.Spend, now)
 	average, hours := watchAverage(team.Spend)
-	add("spend", hours >= 24 && beat.Spend > 5 && beat.Spend > 3*average, "Model spend is back to normal.", func() watchIncident {
-		return watchIncident{Title: fmt.Sprintf("%s's model calls cost $%.2f in the last hour, %.0f times the week's hourly average", team.Team, beat.Spend, beat.Spend/max(average, 0.01)), Tell: true}
+	high := func(spent float64) bool { return spent > 5 && spent > 3*average }
+	add("spend", hours >= 24 && high(beat.Spend) && high(beat.SpendBefore), "Model spend is back to normal.", func() watchIncident {
+		title := fmt.Sprintf("%s's model calls cost $%.2f in the last hour and $%.2f in the hour before, %.0f times the week's hourly average", team.Team, beat.Spend, beat.SpendBefore, beat.Spend/max(average, 0.01))
+		if len(beat.SpendBy) > 0 {
+			title += ": " + watchSpendSource(beat.SpendBy[0])
+		}
+		var lines []string
+		for _, source := range beat.SpendBy {
+			lines = append(lines, fmt.Sprintf("%s: $%.2f", watchSpendSource(source), source.USD))
+		}
+		detail := "Paid calls only: calls on a Claude or ChatGPT plan cost nothing here."
+		if len(lines) > 0 {
+			detail = "The last hour, the most first: " + strings.Join(lines, "; ") + ". " + detail
+		}
+		return watchIncident{Title: title, Detail: detail, Tell: true}
 	})
 	// The key spending more than hi's proxies counted: someone uses it
 	// outside hi. Not told to the team: its lead may be what uses it.

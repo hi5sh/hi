@@ -113,9 +113,22 @@ func TestModelCallSums(t *testing.T) {
 	if got := appMonthUSD("payments"); got < 2.149 || got > 2.151 {
 		t.Fatal(got)
 	}
-	// The watcher counts the same calls.
+	// The watcher counts the same calls, and says whose: a plan's cost
+	// nothing.
 	if got := appSpendSince("payments", now.Add(-time.Hour)); got < 2.149 || got > 2.151 {
 		t.Fatal("the watcher:", got)
+	}
+	_, by := appSpendBetween("payments", now.Add(-time.Hour), now.Add(time.Minute))
+	if len(by) != 5 || by[0] != (apiSpendSource{Who: "lead", Via: "openrouter", Model: "m2", USD: 1.25}) || by[1].Who != "production" || by[1].Model != "m1" {
+		t.Fatalf("%+v", by)
+	}
+	for _, source := range by {
+		if source.Who == "coder" {
+			t.Fatalf("a plan's calls: %+v", by)
+		}
+	}
+	if before, _ := appSpendBetween("payments", now.Add(-2*time.Hour), now.Add(-time.Hour)); before != 0 {
+		t.Fatal("the hour before:", before)
 	}
 	var out bytes.Buffer
 	if err := appBudgetCommand([]string{"payments"}, &out); err != nil {

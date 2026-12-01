@@ -118,7 +118,7 @@ or change them.
   a day; production restarting more than 3 times in an hour; any OOM
   kill; disk or inodes over 85%, or full within 3 days; no snapshot (or
   offsite copy) in 26 hours; model spend over three times the 7-day
-  hourly average and over $5; the key spending more than the proxy
+  hourly average and over $5, two hours in a row; the key spending more than the proxy
   counted.
 - **Network**: the same rules, reading `run/proxy/network.log`,
   `resolve.log` and the member boxes' logs where they are: deny bursts,

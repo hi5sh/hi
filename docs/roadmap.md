@@ -8098,6 +8098,19 @@ Spec: [hi_model_spend.md](specs/approved/hi_model_spend.md).
   (empty ones too), and by who, by model, and the plans over the year.
   A month's bar, or the month in the list, opens it by day.
 
+### v2.6.321 — A spend alert says whose calls, and waits for a second hour
+
+Spec: [hi_watch.md](specs/approved/hi_watch.md).
+
+- [x] An app's spend incident said only "$5.38 in the last hour, 58 times
+  the week's hourly average": not whose calls, nor whether a plan paid.
+  It now names the most costly source ("production, on OpenRouter,
+  anthropic/claude-opus-5.5"), lists the hour's top three, and says calls
+  on a Claude or ChatGPT plan aren't in it.
+- [x] It opens only when two hours in a row are over $5 and three times
+  the week's hourly average. A run someone started, such as 31 checks
+  in 11 minutes, spends in one hour and ends on its own; a loop goes on.
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on

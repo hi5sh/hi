@@ -177,8 +177,26 @@ func TestWatchHealthRules(t *testing.T) {
 	if rules := openWatchRules(rig); len(rules) != 0 {
 		t.Fatal(rules)
 	}
-	send(now.Add(26*time.Hour), func(beat *apiHeartbeat) { beat.Spend = 9 })
+	// One costly hour is a run someone started, which ends on its own:
+	// no incident.
+	send(now.Add(26*time.Hour), func(beat *apiHeartbeat) { beat.Spend, beat.SpendBefore = 9, 1 })
+	if rules := openWatchRules(rig); len(rules) != 0 {
+		t.Fatal(rules)
+	}
+	// A second hour in a row is a loop: the incident says who spent, how,
+	// and on what, and that a plan's calls aren't in it.
+	send(now.Add(27*time.Hour), func(beat *apiHeartbeat) {
+		beat.Spend, beat.SpendBefore = 9, 9
+		beat.SpendBy = []apiSpendSource{{Who: "production", Via: "openrouter", Model: "anthropic/claude-opus-5.5", USD: 8.5}, {Who: "lead", USD: 0.5}}
+	})
 	if rules := openWatchRules(rig); strings.Join(rules, ",") != "spend" {
 		t.Fatal(rules)
+	}
+	rig.watch.mu.Lock()
+	spend := rig.watch.state.Incidents[rig.watch.state.Teams["payments"].Open["spend"]]
+	rig.watch.mu.Unlock()
+	if !strings.HasSuffix(spend.Title, "$9.00 in the last hour and $9.00 in the hour before, 7 times the week's hourly average: production, on OpenRouter, anthropic/claude-opus-5.5") ||
+		spend.Detail != "The last hour, the most first: production, on OpenRouter, anthropic/claude-opus-5.5: $8.50; lead: $0.50. Paid calls only: calls on a Claude or ChatGPT plan cost nothing here." {
+		t.Fatalf("%+v", spend)
 	}
 }

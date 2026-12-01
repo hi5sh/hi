@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -156,10 +157,29 @@ func appUnplannedStarts(team string, from time.Time) int {
 // app's proxy (run/spend.log) and the lead's (spend lines in the network
 // log, which Hindsight's calls go through too).
 func appSpendSince(team string, from time.Time) float64 {
+	total, _ := appSpendBetween(team, from, time.Now().UTC().Add(time.Minute))
+	return total
+}
+
+// apiSpendSource is who spent how much, on what: a call line's who, via,
+// and model, or where an older spend line was written.
+type apiSpendSource struct {
+	Who   string  `json:"who"`
+	Via   string  `json:"via,omitempty"`
+	Model string  `json:"model,omitempty"`
+	USD   float64 `json:"usd"`
+}
+
+// appSpendBetween adds up what model calls cost through hi from from to
+// to, and by whom, the most first. Calls a Claude or ChatGPT plan paid
+// cost nothing here.
+func appSpendBetween(team string, from, to time.Time) (float64, []apiSpendSource) {
 	total := 0.0
+	by := map[apiSpendSource]float64{}
 	// marker is the second field a line must have: the network log has
-	// every decision, and its spend lines say "spend".
-	add := func(path, marker string) {
+	// every decision, and its spend lines say "spend". who is a spend
+	// line's: the file says whose it is.
+	add := func(path, marker, who string) {
 		file, err := os.Open(path)
 		if err != nil {
 			return
@@ -177,35 +197,48 @@ func appSpendSince(team string, from time.Time) float64 {
 				continue
 			}
 			at, err := time.Parse(time.RFC3339, fields[0])
-			if err != nil || at.Before(from) {
+			if err != nil || at.Before(from) || !at.Before(to) {
 				continue
 			}
 			if fields[1] == "call" {
 				// A call line: what it cost is in its JSON (model_calls.go).
-				if _, call, ok := parseCallLine(scanner.Text(), ""); ok && call.USD > 0 {
+				if _, call, ok := parseCallLine(scanner.Text(), who); ok && call.USD > 0 {
 					total += call.USD
+					by[apiSpendSource{Who: firstNonEmpty(call.Who, who), Via: call.Via, Model: call.Model}] += call.USD
 				}
 				continue
 			}
 			if cost, err := strconv.ParseFloat(fields[2], 64); err == nil && cost > 0 {
 				total += cost
+				by[apiSpendSource{Who: who}] += cost
 			}
 		}
 	}
-	add(appSpendLogPath(team), "")
+	add(appSpendLogPath(team), "", "the app")
 	now := time.Now().UTC()
-	add(appCallsLogPath(team, now), "call")
+	add(appCallsLogPath(team, now), "call", "the app")
 	if from.Month() != now.Month() {
-		add(appCallsLogPath(team, from), "call")
+		add(appCallsLogPath(team, from), "call", "the app")
 	}
-	add(appNetworkLogPath(team), "spend")
+	add(appNetworkLogPath(team), "spend", "lead")
 	// Members' calls that fell back to OpenRouter (box_fallback.go).
 	if entries, err := os.ReadDir(appEventsDir(team)); err == nil {
 		for _, entry := range entries {
-			add(filepath.Join(appEventsDir(team), entry.Name()), "spend")
+			add(filepath.Join(appEventsDir(team), entry.Name()), "spend", strings.TrimSuffix(entry.Name(), ".log"))
 		}
 	}
-	return total
+	sources := make([]apiSpendSource, 0, len(by))
+	for source, usd := range by {
+		source.USD = usd
+		sources = append(sources, source)
+	}
+	sort.Slice(sources, func(i, j int) bool {
+		if sources[i].USD != sources[j].USD {
+			return sources[i].USD > sources[j].USD
+		}
+		return sources[i].Who+sources[i].Via+sources[i].Model < sources[j].Who+sources[j].Via+sources[j].Model
+	})
+	return total, sources
 }
 
 // appReadNetwork reads the network log's whole lines from offset from, at
@@ -457,8 +490,14 @@ func (b *appBroker) heartbeat(state *appWatchState, probe appWatchProbe, now tim
 	} else {
 		state.KeyUsage = nil
 	}
-	beat.Spend = appSpendSince(b.team, from)
+	beat.Spend, beat.SpendBy = appSpendBetween(b.team, from, now.Add(time.Minute))
+	if len(beat.SpendBy) > 3 {
+		beat.SpendBy = beat.SpendBy[:3]
+	}
 	beat.Window = int(now.Sub(from).Round(time.Minute) / time.Minute)
+	// The hour before: a run that ends on its own spends in one hour, a
+	// loop in both.
+	beat.SpendBefore, _ = appSpendBetween(b.team, now.Add(-2*appWatchWindow), now.Add(-appWatchWindow))
 	return beat
 }
 

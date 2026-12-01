@@ -150,6 +150,8 @@ machine's device key (`hi connect`):
 | `oom_kills_24h` | from the team's cgroups' `memory.events` |
 | `snapshot` | when the last snapshot, and the last offsite copy, finished |
 | `spend_1h_usd` | model spend through the team's proxy in the last hour |
+| `spend_prev_1h_usd` | the same, in the hour before (v2.6.321) |
+| `spend_by` | the last hour's three most costly sources: who, via, model, dollars (v2.6.321) |
 | `key_usage_1h_usd` | what OpenRouter says the team's key spent in the last hour (`GET /api/v1/key`, which the broker asks with the key it holds) |
 | `network` | the network log's lines from byte offset `from`, at most 2,000 |
 
@@ -285,8 +287,11 @@ watcher. Each opens at most one incident until it clears.
 - disk or inodes over 85%, or full within 3 days at the last week's rate;
 - no snapshot in 26 hours, or no offsite copy in 26 hours when offsite is
   set;
-- model spend through the proxy in an hour over three times the team's
-  7-day hourly average and over $5: a loop;
+- model spend through the proxy over three times the team's 7-day
+  hourly average and over $5 in two hours in a row: a loop. One such
+  hour is a run someone started, such as a batch of checks, which ends
+  on its own (v2.6.321). The incident says who spent, how, and on which
+  model, and that calls on a Claude or ChatGPT plan aren't in it;
 - the key spending more than the proxy counted, by over $1 in an hour:
   someone uses the team's key outside hi. The key never enters a box, so
   that spend can't show in the proxy, only in OpenRouter's count.
