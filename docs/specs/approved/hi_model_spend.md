@@ -170,8 +170,10 @@ hi app key payments openrouter --rotate       # a new one in its place; the old 
 
 - **An app's Overview** has its month: spent and budget, a bar, and the
   top three models.
-- **An app's Spend** (a section of its own): this month and last, by day,
-  by who, by model, tokens and dollars, and the plans' calls in tokens;
+- **An app's Spend** (a section of its own): it opens on the last 12
+  months, a bar for each month (a bar opens that month), then one month
+  at a time, by day (v2.6.320); by who, by model, tokens and dollars, and
+  the plans' calls in tokens;
   what OpenRouter counts on its key, where hi made it or it's the app's
   own; the budget, which an admin changes there.
 - **The server's Overview** has every app's month in one table, and the

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -245,5 +246,45 @@ func TestSharedKeySpentOutside(t *testing.T) {
 	rows, _ := vaultSharedRows()
 	if len(rows) != 1 || rows[0].Outside == nil {
 		t.Fatalf("%+v", rows)
+	}
+}
+
+// The admin page opens an app's Spend on the last 12 months: a bar for
+// each month, empty ones too, and who and which model over all of them.
+// A month older than 12 isn't in it.
+func TestModelSpendLastTwelveMonths(t *testing.T) {
+	setupTeamTest(t)
+	months := appSpendYearMonths(time.Now().UTC())
+	if len(months) != 12 || months[11] != time.Now().UTC().Format("2006-01") || months[0] >= months[11] {
+		t.Fatal(months)
+	}
+	old, _ := time.Parse("2006-01", months[0])
+	save := func(month string, rows ...modelRow) {
+		data, _ := json.Marshal(modelMonth{Month: month, Rows: rows})
+		os.MkdirAll(appModelsDirOf("payments"), 0o700)
+		os.WriteFile(appSpendMonthPath("payments", month), data, 0o600)
+	}
+	save(months[11], modelRow{Day: months[11] + "-01", Who: "lead", Model: "m1", Key: "app", Calls: 2, USD: 1.5},
+		modelRow{Day: months[11] + "-01", Who: "coder", Model: "m3", Via: "anthropic", Key: "plan", Calls: 4, In: 100})
+	save(months[3], modelRow{Day: months[3] + "-09", Who: "production", Model: "m1", Key: "app", Calls: 1, USD: 2})
+	save(old.AddDate(0, -1, 0).Format("2006-01"), modelRow{Day: "x", Who: "production", Model: "m1", Key: "app", Calls: 9, USD: 50})
+
+	spend := appModelSpend("payments", modelSpendYear)
+	if spend.USD != 3.5 || spend.Calls != 7 || len(spend.ByMonth) != 12 || len(spend.ByDay) != 0 {
+		t.Fatalf("%+v", spend)
+	}
+	if r := spend.ByMonth[3]; r.Name != months[3] || r.USD != 2 || r.Calls != 1 {
+		t.Fatalf("%+v", spend.ByMonth)
+	}
+	if r := spend.ByMonth[11]; r.USD != 1.5 || r.Calls != 2 || spend.ByMonth[5].Calls != 0 {
+		t.Fatalf("%+v", spend.ByMonth)
+	}
+	if len(spend.ByModel) != 1 || spend.ByModel[0].Name != "m1" || spend.ByModel[0].USD != 3.5 || len(spend.Plans) != 1 {
+		t.Fatalf("%+v %+v", spend.ByModel, spend.Plans)
+	}
+	// One month is by day, with no months' bars.
+	month := appModelSpend("payments", months[3])
+	if month.USD != 2 || len(month.ByDay) != 1 || len(month.ByMonth) != 0 || len(month.Months) != 3 {
+		t.Fatalf("%+v", month)
 	}
 }

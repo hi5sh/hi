@@ -3336,7 +3336,10 @@ function showSection(section) {
 // sectionSource is where a section reads from.
 function sectionSource(section) { return { network: "/api/app/network", data: "/api/app/data", terminal: "/api/app/terminal", spend: "/api/app/spend" }[section] || "/api/app/settings"; }
 
-async function refreshSettings() {
+// refreshSettings reads the open section again, and draws it unless
+// someone is typing in it; force draws it anyway, as after a choice in a
+// select, which keeps the focus.
+async function refreshSettings(force) {
   if (!openApp || appSection === "overview") return;
   const name = openApp;
   try {
@@ -3347,7 +3350,7 @@ async function refreshSettings() {
     const same = settings && JSON.stringify(settings) === JSON.stringify(fresh);
     settings = fresh;
     const typing = document.activeElement && $("overview").contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    if (!same && !typing) renderSection();
+    if (!same && (force || !typing)) renderSection();
   } catch (e) { if (!(e instanceof SignIn) && openApp === name) $("overview").replaceChildren(el("p", { class: "error" }, e.message)); }
 }
 
@@ -3384,12 +3387,13 @@ function renderSection() {
 
 // ---------------------------------------------------------------------------
 // an app's Spend (hi_model_spend.md): what its model calls cost through
-// hi this month, or another, by who, model, and day, and the plans' calls
-// in tokens.
+// hi in the last 12 months, by month, or in one month, by day; by who and
+// model, and the plans' calls in tokens.
 
-let spendMonth = "";
+let spendMonth = ""; // "" or "year": the last 12 months; or YYYY-MM
 const tokens = (n) => (n = Number(n) || 0) >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
-const monthName = (m) => { const [y, mo] = m.split("-"); return new Date(Date.UTC(+y, +mo - 1, 1)).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" }); };
+const monthName = (m, short) => { if (m === "year") return "Last 12 months"; const [y, mo] = m.split("-"); return new Date(Date.UTC(+y, +mo - 1, 1)).toLocaleDateString(undefined, short ? { month: "short", timeZone: "UTC" } : { month: "long", year: "numeric", timeZone: "UTC" }); };
+const openSpendMonth = (m) => { spendMonth = m; refreshSettings(true); };
 
 // spendBudget is the app's budget: how much of it is spent, and, for the
 // machine's admins, a form to change it.
@@ -3423,14 +3427,15 @@ function spendBudget(s) {
 function sectionSpend(s) {
   const sp = s.spend;
   const parts = [el("p", { class: "purpose" }, "The cost of model calls that the app makes through hi. This includes calls from its agents, its dev box, and its code in production and the preview, with any key. hi counts calls on a Claude or ChatGPT sign-in in tokens, not dollars.")];
-  const months = sp.months.length ? sp.months : [sp.month];
-  if (!months.includes(sp.month)) months.unshift(sp.month);
-  const pick = el("select", { "aria-label": "Month" }, ...months.map((m) => el("option", { value: m, selected: m === sp.month }, monthName(m))));
-  pick.addEventListener("change", () => { spendMonth = pick.value; refreshSettings(); });
+  const year = sp.month === "year";
+  const months = ["year", ...sp.months];
+  if (!months.includes(sp.month)) months.splice(1, 0, sp.month);
+  const pick = el("select", { "aria-label": "Period" }, ...months.map((m) => el("option", { value: m, selected: m === sp.month }, monthName(m))));
+  pick.addEventListener("change", () => openSpendMonth(pick.value));
   parts.push(el("div", { class: "data-actions spend-head" }, el("strong", { class: "spend-total" }, dollars(sp.usd)), el("span", { class: "muted small" }, sp.calls + (sp.calls === 1 ? " call" : " calls")), el("span", { class: "grow" }), pick));
   parts.push(spendBudget(s));
   if (!sp.calls) {
-    parts.push(el("p", { class: "muted small" }, "No model calls through hi this month yet. hi counts the calls of an agent after its box starts again on this version of hi."));
+    parts.push(el("p", { class: "muted small" }, (year ? "No model calls through hi in the last 12 months." : "No model calls through hi in " + monthName(sp.month) + ".") + " hi counts the calls of an agent after its box starts again on this version of hi."));
     return parts;
   }
   const table = (title, rows, money, name) => {
@@ -3440,8 +3445,20 @@ function sectionSpend(s) {
     for (const r of rows) t.append(el("tr", {}, el("th", { scope: "row" }, r.name), money ? el("td", {}, dollars(r.usd)) : null, el("td", {}, String(r.calls)), el("td", {}, tokens(r.in)), el("td", {}, tokens(r.out))));
     return [el("h2", {}, title), el("div", { class: "matrix-scroll" }, t)];
   };
+  // By month: a bar for each of the last 12 months, as tall as its share
+  // of the busiest; a bar opens its month.
+  if (year && sp.by_month.length) {
+    const most = Math.max(...sp.by_month.map((r) => r.usd), 0.0001);
+    const bars = el("div", { class: "spend-days spend-months" });
+    for (const r of sp.by_month) {
+      const label = monthName(r.name) + ": " + dollars(r.usd) + ", " + r.calls + (r.calls === 1 ? " call" : " calls");
+      bars.append(el("button", { type: "button", class: "spend-day spend-month", title: label, "aria-label": label, disabled: !r.calls, onclick: () => openSpendMonth(r.name) },
+        el("span", { style: "height:" + (r.usd ? Math.max(2, Math.round(60 * r.usd / most)) : 0) + "px" }), el("small", { class: "muted" }, monthName(r.name, true))));
+    }
+    parts.push(el("h2", {}, "By month"), bars, el("p", { class: "muted small" }, "Select a month to see it by day."));
+  }
   // By day: a bar each, as tall as its share of the busiest day.
-  if (sp.by_day.length) {
+  if (!year && sp.by_day.length) {
     const most = Math.max(...sp.by_day.map((r) => r.usd), 0.0001);
     const bars = el("div", { class: "spend-days", role: "img", "aria-label": "Cost by day" });
     for (const r of sp.by_day) bars.append(el("div", { class: "spend-day", title: r.name + ": " + dollars(r.usd) + ", " + r.calls + " calls" }, el("span", { style: "height:" + Math.max(2, Math.round(60 * r.usd / most)) + "px" })));

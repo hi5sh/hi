@@ -565,7 +565,12 @@ func appSumModelCalls(team string) error {
 // ---------------------------------------------------------------------------
 // a month, summed up
 
-// modelSpend is a month of an app's calls, summed for people to read.
+// modelSpendYear is the month that asks for the last 12 months, the
+// admin page's first view of an app's Spend.
+const modelSpendYear = "year"
+
+// modelSpend is a month of an app's calls, or the last 12 months',
+// summed for people to read.
 type modelSpend struct {
 	App     string          `json:"app"`
 	Month   string          `json:"month"`
@@ -574,6 +579,9 @@ type modelSpend struct {
 	ByWho   []modelSpendRow `json:"by_who"`
 	ByModel []modelSpendRow `json:"by_model"`
 	ByDay   []modelSpendRow `json:"by_day"`
+	// ByMonth is the last 12 months', oldest first, a row for each month
+	// with or without calls: only for modelSpendYear.
+	ByMonth []modelSpendRow `json:"by_month"`
 	// Plans are the calls a Claude or ChatGPT sign-in paid, by who.
 	Plans  []modelSpendRow `json:"plans"`
 	Months []string        `json:"months"`
@@ -588,9 +596,14 @@ type modelSpendRow struct {
 	USD    float64 `json:"usd"`
 }
 
+// appModelSpend sums a month (YYYY-MM), or the last 12 months to this
+// one (modelSpendYear).
 func appModelSpend(team, month string) modelSpend {
-	m := loadModelMonth(team, month)
-	spend := modelSpend{App: team, Month: month, ByWho: []modelSpendRow{}, ByModel: []modelSpendRow{}, ByDay: []modelSpendRow{}, Plans: []modelSpendRow{}, Months: []string{}}
+	months := []string{month}
+	if month == modelSpendYear {
+		months = appSpendYearMonths(time.Now().UTC())
+	}
+	spend := modelSpend{App: team, Month: month, ByWho: []modelSpendRow{}, ByModel: []modelSpendRow{}, ByDay: []modelSpendRow{}, ByMonth: []modelSpendRow{}, Plans: []modelSpendRow{}, Months: []string{}}
 	group := func(rows *[]modelSpendRow, name string, r modelRow) {
 		for i := range *rows {
 			if (*rows)[i].Name == name {
@@ -605,16 +618,25 @@ func appModelSpend(team, month string) modelSpend {
 		}
 		*rows = append(*rows, modelSpendRow{Name: name, Calls: r.Calls, In: r.In, Out: r.Out, Cached: r.Cached, USD: r.USD})
 	}
-	for _, r := range m.Rows {
-		spend.Calls += r.Calls
-		spend.USD += r.USD
-		if r.Key == "plan" {
-			group(&spend.Plans, r.Who+" ("+r.Via+")", r)
-			continue
+	for _, name := range months {
+		if month == modelSpendYear {
+			spend.ByMonth = append(spend.ByMonth, modelSpendRow{Name: name})
 		}
-		group(&spend.ByWho, r.Who, r)
-		group(&spend.ByModel, r.Model, r)
-		group(&spend.ByDay, r.Day, r)
+		for _, r := range loadModelMonth(team, name).Rows {
+			spend.Calls += r.Calls
+			spend.USD += r.USD
+			if r.Key == "plan" {
+				group(&spend.Plans, r.Who+" ("+r.Via+")", r)
+				continue
+			}
+			group(&spend.ByWho, r.Who, r)
+			group(&spend.ByModel, r.Model, r)
+			if month == modelSpendYear {
+				group(&spend.ByMonth, name, r)
+			} else {
+				group(&spend.ByDay, r.Day, r)
+			}
+		}
 	}
 	byUSD := func(rows []modelSpendRow) {
 		sort.SliceStable(rows, func(i, j int) bool {
@@ -637,6 +659,16 @@ func appModelSpend(team, month string) modelSpend {
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(spend.Months)))
 	return spend
+}
+
+// appSpendYearMonths are the 12 months to now's, oldest first.
+func appSpendYearMonths(now time.Time) []string {
+	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	months := make([]string, 0, 12)
+	for i := 11; i >= 0; i-- {
+		months = append(months, first.AddDate(0, -i, 0).Format("2006-01"))
+	}
+	return months
 }
 
 // appMonthUSD is what an app spent this month through hi, from its sums.

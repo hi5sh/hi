@@ -647,9 +647,10 @@ func (s *adminServer) routes() http.Handler {
 			reply(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
+		// The last 12 months, unless a month is asked for.
 		month := r.URL.Query().Get("month")
 		if _, err := time.Parse("2006-01", month); err != nil {
-			month = time.Now().UTC().Format("2006-01")
+			month = modelSpendYear
 		}
 		appSumModelCalls(name)
 		spend := appModelSpend(name, month)

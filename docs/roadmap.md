@@ -8087,6 +8087,17 @@ Spec: [hi_slack_one_ops_channel.md](specs/approved/hi_slack_one_ops_channel.md)
 - [x] The tests write to an admin folder of their own, not this
   machine's Activity.
 
+### v2.6.320 — Spend opens on the last 12 months
+
+Spec: [hi_model_spend.md](specs/approved/hi_model_spend.md).
+
+- [x] Picking another month in an app's Spend on the admin page showed
+  the same month: the page doesn't draw a section again while its select
+  has the focus, and after a pick it still had. A pick draws it now.
+- [x] Spend opens on **Last 12 months**: the total, a bar for each month
+  (empty ones too), and by who, by model, and the plans over the year.
+  A month's bar, or the month in the list, opens it by day.
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on
