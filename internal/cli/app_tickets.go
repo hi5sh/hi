@@ -1042,6 +1042,10 @@ func (b *appBroker) threadFiles(request appTicketRequest) []appAttachment {
 	total := 0
 	for _, message := range messages {
 		for _, file := range message.Files {
+			// The channel keeps files up to 2 GB: a big one isn't read at all.
+			if info, err := os.Stat(filepath.Join(dir, file.Path)); file.Path == "" || err != nil || info.Size() > int64(appMaxAttachment) {
+				continue
+			}
 			data, err := os.ReadFile(filepath.Join(dir, file.Path))
 			if err != nil || file.Path == "" || len(data) > appMaxAttachment || total+len(data) > appMaxAttachments/2 || have[sha256.Sum256(data)] {
 				continue

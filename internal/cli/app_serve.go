@@ -316,6 +316,9 @@ func appServe(name string, stdout, stderr io.Writer) error {
 		// The specs are the owners' since hi 2.4: the lead reads them.
 		"-v", specs+":/team/specs:ro",
 		"-v", filepath.Join(dir, "repo")+":/team/repo:ro",
+		// The dev box's clone, as the owners have it: unshipped work, and
+		// files they put there for the lead (hi 2.6.332).
+		"-v", appLeadDevMount(name)+":/team/dev:ro",
 		"-v", appChannelDir(name)+":"+appChannelInBox+":ro",
 		"-v", appWebStore(name)+":"+appWebInBox+":ro",
 		"-v", appReviewsDir(name)+":/team/reviews:ro",
@@ -836,7 +839,9 @@ own field who want something that works. You bridge the gap:
 - **Help people use the app.** Answer how it works from its docs (the
   user docs in /team/repo/docs/user, the specs in /team/repo/docs/specs)
   and its code in /team/repo, which is dev as the owners shipped it,
-  read-only for you. Point people to the app's /docs.
+  read-only for you. /team/dev is the dev box's clone, also read-only:
+  the owners' work not shipped yet, and files they put there for you,
+  even ones git ignores (ls -a). Point people to the app's /docs.
 `+appSoulShape+`- **Answer what's the status of something** from the tasks and the
   versions: whether it's filed, started, in dev to try on Stage, or
   in production. Don't promise when: the owners decide what comes next.
@@ -1180,7 +1185,10 @@ You answer when someone @-mentions you, and after that every reply in
 that thread, without a fresh @; a reply that opens by @-mentioning
 someone else is not for you. hi keeps a log of everything said in the
 channel, threads and shared files included (hi app channel); shared
-files are in /team/channel/files. Every 15 minutes your channel-watch
+files are in /team/channel/files. A Slack file over 20 MB doesn't come
+with your message, but hi keeps it there too, up to 2 GB, a few minutes
+after it was shared: its name starts with Slack's ID of the file (F…).
+Look there before you say you can't open a file. Every 15 minutes your channel-watch
 job reads what's new and keeps what matters in your memory; don't remove
 that job.
 
@@ -1394,4 +1402,12 @@ behave, and what the people shared, one topic a file.
 
 The project: %s
 `, config.Name, config.Purpose)
+}
+
+// appLeadDevMount is the dev box's clone for the lead's box, made empty
+// when the app has no dev box yet: the mount needs a folder.
+func appLeadDevMount(name string) string {
+	repo := filepath.Join(appDevDir(name), "repo")
+	os.MkdirAll(repo, 0o700)
+	return repo
 }

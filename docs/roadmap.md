@@ -8111,6 +8111,21 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.332 — The lead finds big Slack files, and the dev box's files
+
+- [x] A Slack file over 20 MB never reached the lead: Hermes skips it,
+  and says so only in its own log. The lead then guessed that "Slack
+  denied the download". The channel's log (`/team/channel/files`) now
+  keeps files up to 2 GB, not 50 MB, and downloads the ones it skipped
+  in the last 14 days. The lead is told that big files are there, under
+  Slack's file ID, and to look before it says it can't open one.
+- [x] The lead's box mounts the dev box's clone read-only at
+  `/team/dev`: the owners' work not shipped yet, and files they put
+  there for it, even ones git ignores. Before, the lead saw only
+  `/team/repo`, dev as shipped.
+- [x] Filing a task from a thread no longer reads a big shared file
+  into memory to see that it is too big to attach.
+
 ### v2.6.331 — Big uploads and new folders in Files
 
 - [x] Files took one upload of up to 200 MB. A bigger one (a 460 MB zip)

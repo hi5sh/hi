@@ -30,7 +30,7 @@ import (
 const (
 	appChannelEvery   = 2 * time.Minute
 	appChannelBack    = 14 * 24 * time.Hour // how far back threads are followed, and the first log reaches
-	appChannelMaxFile = 50 << 20
+	appChannelMaxFile = 2 << 30             // a file shared in the channel; Hermes takes 20 MB
 
 	appChannelJob    = "channel-watch"
 	appChannelScript = "channel-watch.sh"
@@ -455,6 +455,8 @@ func appPollChannel(team, channel string, source appChannelSource, now time.Time
 				logged = append(logged, entry)
 			}
 			state.Latest = message.Timestamp
+		} else {
+			appChannelFetchMissed(dir, message, source) // what fails, the next poll tries again
 		}
 	}
 	var failed error
@@ -550,11 +552,7 @@ func appChannelEntryUpTo(dir string, message slack.Message, thread string, sourc
 	for _, file := range message.Files {
 		shared := appChannelFile{ID: file.ID, Name: firstNonEmpty(file.Name, file.Title, file.ID), Type: file.Mimetype, Size: file.Size, Link: file.Permalink}
 		if url := firstNonEmpty(file.URLPrivateDownload, file.URLPrivate); url != "" && (maxFile <= 0 || file.Size <= maxFile) {
-			path := filepath.Join("files", file.ID+"-"+appSafeFileName(shared.Name))
-			// A canvas shared in a message downloads as HTML.
-			if file.Filetype == "quip" && filepath.Ext(path) == "" {
-				path += ".html"
-			}
+			path := appChannelFilePath(file)
 			if appDownload(source, url, filepath.Join(dir, path)) == nil {
 				shared.Path = path
 			}
@@ -565,6 +563,68 @@ func appChannelEntryUpTo(dir string, message slack.Message, thread string, sourc
 		return entry, false
 	}
 	return entry, true
+}
+
+// appChannelFilePath is where a shared file goes, under channel/.
+func appChannelFilePath(file slack.File) string {
+	path := filepath.Join("files", file.ID+"-"+appSafeFileName(firstNonEmpty(file.Name, file.Title, file.ID)))
+	// A canvas shared in a message downloads as HTML.
+	if file.Filetype == "quip" && filepath.Ext(path) == "" {
+		path += ".html"
+	}
+	return path
+}
+
+// appChannelFetchMissed downloads the files of a message already logged
+// that its line went without: one over the limit before hi 2.6.332 (50
+// MB), or a download that failed. Its line then gets their paths.
+func appChannelFetchMissed(dir string, message slack.Message, source appChannelReader) error {
+	got := map[string]string{}
+	for _, file := range message.Files {
+		url := firstNonEmpty(file.URLPrivateDownload, file.URLPrivate)
+		path := appChannelFilePath(file)
+		if url == "" || file.Size > appChannelMaxFile || fileExists(filepath.Join(dir, path)) {
+			continue
+		}
+		if err := appDownload(source, url, filepath.Join(dir, path)); err != nil {
+			return err
+		}
+		got[file.ID] = path
+	}
+	if len(got) == 0 {
+		return nil
+	}
+	return appChannelSetPaths(dir, message.Timestamp, got)
+}
+
+// appChannelSetPaths gives a logged message's files the paths they were
+// downloaded to, by their IDs, in its day's file.
+func appChannelSetPaths(dir, ts string, paths map[string]string) error {
+	day := filepath.Join(dir, appTSTime(ts).Local().Format("2006-01-02")+".jsonl")
+	data, err := os.ReadFile(day)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	changed := false
+	for i, line := range lines {
+		var entry appChannelMessage
+		if json.Unmarshal([]byte(line), &entry) != nil || entry.TS != ts || entry.Thread != "" {
+			continue
+		}
+		for j, file := range entry.Files {
+			if path, ok := paths[file.ID]; ok && file.Path == "" {
+				entry.Files[j].Path = path
+				changed = true
+			}
+		}
+		out, _ := json.Marshal(entry)
+		lines[i] = string(out)
+	}
+	if !changed {
+		return nil
+	}
+	return writeFileAtomic(day, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
 func appDownload(source appChannelReader, url, path string) error {
@@ -826,6 +886,8 @@ func printTeamChannel(messages []appChannelMessage, dir string, ids bool, w io.W
 
 func formatTeamSize(size int) string {
 	switch {
+	case size >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(size)/(1<<30))
 	case size >= 1<<20:
 		return fmt.Sprintf("%.1f MB", float64(size)/(1<<20))
 	case size >= 1<<10:

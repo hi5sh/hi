@@ -191,7 +191,7 @@ func TestTeamChannelLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "euros") || !strings.Contains(out.String(), "Bo: Look at this") ||
-		!strings.Contains(out.String(), "Bo, in Anna's thread from") || !strings.Contains(out.String(), "[file: huge.mov, unknown type, 50.0 MB: https://slack.com/F2]") {
+		!strings.Contains(out.String(), "Bo, in Anna's thread from") || !strings.Contains(out.String(), "[file: huge.mov, unknown type, 2.0 GB: https://slack.com/F2]") {
 		t.Fatal(out.String())
 	}
 
@@ -296,4 +296,39 @@ func (f *fakeTeamChannel) callsNow() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+// A file the log went without, over the old 50 MB limit, is downloaded
+// at a later poll, and its line gets its path.
+func TestTeamChannelFetchesMissedFiles(t *testing.T) {
+	setupTeamTest(t)
+	os.MkdirAll(appDir("payments"), 0o700)
+	if err := saveTeam(testTeamConfig()); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	shared := appTestMessage(appSlackTS(now.Add(-time.Hour)), "U2", "and this file for inputs")
+	shared.Files = []slack.File{{ID: "F9", Name: "Auto Check.zip", Size: 480 << 20, URLPrivateDownload: "https://files.slack.com/F9"}}
+	dir := appChannelDir("payments")
+	os.MkdirAll(filepath.Join(dir, "files"), 0o700)
+	other := appChannelMessage{TS: appSlackTS(now.Add(-2 * time.Hour)), Name: "Anna", Text: "hello"}
+	old := appChannelMessage{TS: shared.Timestamp, Name: "Bo", Text: "and this file for inputs", Files: []appChannelFile{{ID: "F9", Name: "Auto Check.zip", Size: 480 << 20}}}
+	if err := appAppendChannel(dir, []appChannelMessage{other, old}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, ".watch.json"), []byte(`{"latest":"`+shared.Timestamp+`"}`), 0o600)
+	source := &fakeTeamChannel{messages: []slack.Message{shared}}
+	if err := appPollChannel("payments", "C07PAYMENTS", source, now); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := readTeamChannel(dir, "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 2 || messages[0].Text != "hello" || len(messages[1].Files) != 1 || messages[1].Files[0].Path != "files/F9-Auto_Check.zip" {
+		t.Fatalf("%+v", messages)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "files", "F9-Auto_Check.zip")); string(data) != "video bytes from https://files.slack.com/F9" {
+		t.Fatal(string(data))
+	}
 }
