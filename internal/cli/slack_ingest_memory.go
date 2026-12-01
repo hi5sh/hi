@@ -46,8 +46,6 @@ const (
 	// appSlackMemoryVersion goes up when hi reads files it skipped before:
 	// 2 reads HTML and text saved without an extension.
 	appSlackMemoryVersion = 2
-	// appSlackConvertModel writes out images, audio, and video.
-	appSlackConvertModel = "google/gemini-3.8-flash"
 )
 
 // appSlackMemoryDefault is what the bank keeps when the owners said
@@ -787,8 +785,13 @@ var appSlackConvert = func(team, path, ext string) (string, error) {
 		ask += "Write a transcript of what is said, then what it shows, step by step: a screen recording's screens and clicks."
 	}
 	ask += " No preamble."
-	body, _ := json.Marshal(map[string]any{"model": appSlackConvertModel,
-		"messages": []any{map[string]any{"role": "user", "content": []any{map[string]string{"type": "text", "text": ask}, part}}}})
+	choice := loadServerModels().SlackFiles
+	ask_ := map[string]any{"model": choice.Model,
+		"messages": []any{map[string]any{"role": "user", "content": []any{map[string]string{"type": "text", "text": ask}, part}}}}
+	if choice.Thinking != "" {
+		ask_["reasoning_effort"] = choice.Thinking
+	}
+	body, _ := json.Marshal(ask_)
 	request, err := http.NewRequest("POST", "http://hi/api/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return "", err

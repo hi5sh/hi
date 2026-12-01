@@ -171,6 +171,9 @@ type adminOrgSettings struct {
 	// NetBird says the server keeps a NetBird setup key for its apps.
 	NetBird  bool     `json:"netbird"`
 	Problems []string `json:"problems,omitempty"`
+	// HiModels are the models hi itself picks on OpenRouter (Server →
+	// Models; server_models.go).
+	HiModels adminHiModels `json:"hi_models"`
 }
 
 type adminProvider struct {
@@ -225,7 +228,7 @@ var adminSlackMissingCache struct {
 
 func adminOrgSettingsOf() (adminOrgSettings, error) {
 	dir := adminOrgDir()
-	settings := adminOrgSettings{People: loadOrgPeople(dir), Walls: adminWallViews()}
+	settings := adminOrgSettings{People: loadOrgPeople(dir), Walls: adminWallViews(), HiModels: adminHiModelsView()}
 	if data, err := os.ReadFile(filepath.Join(dir, "config.json")); err == nil {
 		var config serverConfig
 		json.Unmarshal(data, &config)
@@ -293,6 +296,8 @@ type adminOrgChange struct {
 	Text   string   `json:"text"` // the policy
 	Slack  string   `json:"slack"`
 	Email  string   `json:"email"`
+	// Thinking is a model's reasoning effort, for what "hi_models".
+	Thinking string `json:"thinking"`
 	// The server's Slack app, for what "slack": written, never read back.
 	AppToken string `json:"app_token"`
 	BotToken string `json:"bot_token"`
@@ -309,6 +314,12 @@ func adminOrgDo(admin adminPerson, change adminOrgChange) (any, error) {
 		return answer, err
 	}
 	switch change.What {
+	case "hi_models":
+		if !admin.Org && !admin.Owner {
+			return nil, errors.New("the server's owner and admins pick the models hi uses")
+		}
+		text, err := adminSetHiModel(change, admin.Name)
+		return map[string]string{"text": text}, err
 	case "decide":
 		if change.Action != "approve" && change.Action != "deny" {
 			return nil, errors.New("approve or deny")

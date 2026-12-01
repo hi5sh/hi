@@ -1553,7 +1553,8 @@ func adminModelListsOf(draftName, app string) (modelLists, error) {
 			claudeToken = secrets.ClaudeToken
 		}
 	default:
-		return modelLists{}, errors.New("name the new app (draft) or the app")
+		// The server's own parts (Server → Models): OpenRouter's list.
+		return appModelLists(nil, nil, ""), nil
 	}
 	if grant == nil && len(chatgpt) == 0 {
 		if found, err := readCodexChatGPT(); err == nil {

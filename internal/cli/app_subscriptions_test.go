@@ -946,11 +946,11 @@ func TestClaudeTasksAreToldToUseReadAndEdit(t *testing.T) {
 func TestTeamMemoryModel(t *testing.T) {
 	setupTeamTest(t)
 	config := testTeamConfig()
-	// A lead on ChatGPT: the memory keeps to this machine's Hermes default,
-	// not the lead's fallback.
+	// A lead on ChatGPT: the memory keeps to the server's model (hi's
+	// default here), not the lead's.
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
-	if got := appMemoryModel(config); got != "qwen/qwen3.8-max" {
-		t.Fatal(got)
+	if got := appMemoryModel(config); got != defaultMemoryModel || appMemoryThinking(config) != "medium" {
+		t.Fatal(got, appMemoryThinking(config))
 	}
 	config.MemoryModel = "google/gemini-3.8-flash"
 	if got := appMemoryModel(config); got != "google/gemini-3.8-flash" {

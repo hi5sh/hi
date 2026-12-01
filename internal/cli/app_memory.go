@@ -208,20 +208,24 @@ func appPrepareMemory(engine boxEngine, config appConfig, runtime hermesRuntime,
 	return site, true
 }
 
-// appMemoryModel is the model Hindsight keeps the lead's memory with, by
-// chat completions on OpenRouter: the team's memory_model, else this
-// machine's Hermes default, a cheap one for work that needs no more, else
-// the lead's own model there. Never the lead's fallback by default: on
-// team orbit, 2026-10-23, saving and condensing memories on
-// openai/gpt-6.1-sol cost about $2 in five hours.
+// appMemoryModel is the model Hindsight keeps the app's memory with, by
+// chat completions on OpenRouter: the app's memory_model, else the
+// server's (Server → Models on the admin page, server_models.go), whose
+// default is google/gemini-4-hydrogen at medium thinking. Never the lead's
+// model by default: on team orbit, 2026-10-23, saving and condensing
+// memories on openai/gpt-6.1-sol cost about $2 in five hours.
 func appMemoryModel(config appConfig) string {
 	if config.MemoryModel != "" {
 		return config.MemoryModel
 	}
-	if model := readHermesModelConfig(filepath.Join(hermesHome(), "config.yaml")).Default; model != "" && strings.Contains(model, "/") {
-		return model
-	}
-	return appLeadOpenRouterModel(config)
+	return loadServerModels().Memory.Model
+}
+
+// appMemoryLabel is what a memory box was started with: its model and
+// thinking, as a label on the box, so a change restarts it
+// (appKeepMemoryModel).
+func appMemoryLabel(config appConfig) string {
+	return appMemoryModel(config) + " " + firstNonEmpty(appMemoryThinking(config), "-")
 }
 
 // startTeamMemory starts the team's Hindsight server on its network.
@@ -233,6 +237,7 @@ func startTeamMemory(engine boxEngine, config appConfig, proxyIP string) error {
 	model := appMemoryModel(config)
 	proxy := fmt.Sprintf("http://%s:%d", proxyIP, boxProxyPort)
 	run := []string{"run", "-d", "--rm", "--init", "--name", appMemoryContainer(config.Name), "--hostname", config.Name + "-memory",
+		"--label", "hi.memory-model=" + appMemoryLabel(config),
 		"--network", "hi-box-app-" + config.Name, "--ip", appMemoryIP(proxyIP), "--dns", "127.0.0.1"}
 	run = append(run, engine.userArgs()...)
 	run = append(run, boxHardening("4g")...)
@@ -245,6 +250,10 @@ func startTeamMemory(engine boxEngine, config appConfig, proxyIP string) error {
 		"-e", "HINDSIGHT_API_LLM_API_KEY="+boxClaudePlacehold)
 	if model != "" {
 		run = append(run, "-e", "HINDSIGHT_API_LLM_MODEL="+model)
+	}
+	// How much it thinks: storing, consolidating and reflecting alike.
+	if thinking := appMemoryThinking(config); thinking != "" {
+		run = append(run, "-e", "HINDSIGHT_API_LLM_REASONING_EFFORT="+thinking)
 	}
 	run = append(run, appHindsightImage)
 	if out, err := engine.output(run...); err != nil {
@@ -268,5 +277,37 @@ func appWaitMemory(engine boxEngine, team string) error {
 			return fmt.Errorf("Hindsight didn't answer within %s: %s", appHindsightReady, qFirstLine(strings.TrimSpace(logs), qFirstLine(out, err.Error())))
 		}
 		time.Sleep(3 * time.Second)
+	}
+}
+
+// appKeepMemoryModel starts the app's memory box again when the model or
+// thinking it should run with is no longer the one it runs with: what it
+// stores is on disk, and the box is back in a minute or so.
+func appKeepMemoryModel(done <-chan struct{}, engine boxEngine, team, proxyIP string, stderr io.Writer) {
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(time.Minute):
+		}
+		config, err := loadTeam(team)
+		if err != nil || !appMemoryOn(config) {
+			continue
+		}
+		want := appMemoryLabel(config)
+		out, err := engine.output("container", "inspect", "--format", `{{index .Config.Labels "hi.memory-model"}}`, appMemoryContainer(team))
+		if err != nil || strings.TrimSpace(out) == want {
+			continue
+		}
+		fmt.Fprintf(stderr, "hi: the memory runs with %s now; starting it again\n", want)
+		engine.output("stop", "-t", "20", appMemoryContainer(team))
+		engine.output("rm", "-f", appMemoryContainer(team))
+		if err := startTeamMemory(engine, config, proxyIP); err != nil {
+			fmt.Fprintf(stderr, "hi: starting the memory again: %v\n", err)
+			continue
+		}
+		if err := appWaitMemory(engine, team); err != nil {
+			fmt.Fprintf(stderr, "hi: the memory after its new model: %v\n", err)
+		}
 	}
 }

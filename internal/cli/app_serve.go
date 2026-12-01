@@ -183,6 +183,11 @@ func appServe(name string, stdout, stderr io.Writer) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	// A new memory model or thinking (Server → Models, or the app's own)
+	// starts the memory box again, not the app.
+	if memoryIP != "" {
+		go appKeepMemoryModel(ctx.Done(), engine, name, meta.ProxyIP, stderr)
+	}
 	// A deploy the last broker didn't finish gives the old box its
 	// workers back.
 	clearWorkersYields(name)

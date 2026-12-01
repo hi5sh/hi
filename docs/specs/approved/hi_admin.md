@@ -314,6 +314,23 @@ and one Activity for both.
   (the provider keys, the org's OpenRouter key), **Templates**,
   **Data**, **Models**, **Slack**, **Wall screens**. The org's users
   leave People, and its keys leave Keys.
+- **Models** (v2.6.328) starts with **Models hi uses**: the models hi
+  itself picks on OpenRouter for every app on the machine, each with its
+  thinking (`reasoning_effort`: none, minimal, low, medium, high, or the
+  model's own), kept in the server's `models.json`:
+  - **Memory**, Hindsight for each app's lead and the Slack channels it
+    records: hi's default is `google/gemini-4-hydrogen` at medium (on
+    2026-12-01 it thought about a third of what it does with nothing
+    said). A change starts each app's memory box again within a minute,
+    by its label `hi.memory-model`; what it stored stays.
+  - **Slack files**, written out from pictures, sound and video:
+    `google/gemini-3.8-flash`, its own thinking.
+  - **Each app's memory**: the server's, or a model of the app's own
+    (`memory_model`, `memory_thinking` in app.json), with **Use the
+    server's**.
+  - The lead and roles stay on each app's Agents card, and hi q's default
+    with `hi server ai set --model`. The org's owner and admins change
+    them; the model box searches OpenRouter's list.
 - **The right panel is about what's open:** with the org, **Requests**,
   **Running**, **Spend**, **Logs**, **Incidents**; with an app, **Jobs**,
   **Logs**, **Incidents**, **Advisories**; with nothing open, as with an

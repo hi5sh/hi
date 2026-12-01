@@ -8111,6 +8111,21 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.328 — Pick the models hi uses, and how much they think
+
+Spec: [hi_admin.md](specs/approved/hi_admin.md).
+
+- [x] The admin page's Server → Models has **Models hi uses**: the
+  memory (Hindsight) and the Slack files' model, each with its thinking,
+  for every app on the machine, and each app's memory with Use the
+  server's or a model of its own.
+- [x] The memory's default is `google/gemini-4-hydrogen` at medium
+  thinking on every machine (it was this machine's Hermes default, with
+  the model's own thinking). Each app's memory starts again with a new
+  model within a minute, not the app.
+- [x] The model box on the admin page lists OpenRouter's models where no
+  app is named, too.
+
 ### v2.6.327 — What the app's parts cost, and each Slack channel
 
 Spec: [hi_model_spend.md](specs/approved/hi_model_spend.md),

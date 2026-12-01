@@ -75,8 +75,11 @@ type appConfig struct {
 	Memory         string               `json:"memory,omitempty"` // "off": Hermes' built-in memory only, no Hindsight
 	// MemoryModel is the OpenRouter model Hindsight keeps the lead's memory
 	// with; this machine's Hermes default unless set (app_memory.go).
-	MemoryModel string      `json:"memory_model,omitempty"`
-	Backups     *appBackups `json:"backups,omitempty"`
+	MemoryModel string `json:"memory_model,omitempty"`
+	// MemoryThinking is how much that model thinks (reasoning_effort):
+	// none, minimal, low, medium, high, or "" for its own.
+	MemoryThinking string      `json:"memory_thinking,omitempty"`
+	Backups        *appBackups `json:"backups,omitempty"`
 	// Helper turns the helper, help and feedback in the app, off for an
 	// address (preview, production); on unless set (app_helper.go).
 	Helper map[string]bool `json:"helper,omitempty"`
@@ -366,6 +369,9 @@ func validateTeam(config appConfig) error {
 		if member.Fallback != "" && !agentModelName.MatchString(member.Fallback) {
 			return fmt.Errorf("%s: %q isn't a model name", role, member.Fallback)
 		}
+	}
+	if !slices.Contains(serverThinkings, config.MemoryThinking) {
+		return fmt.Errorf("the memory's thinking is none, minimal, low, medium, high, or empty, not %q", config.MemoryThinking)
 	}
 	if config.MemoryModel != "" && (!agentModelName.MatchString(config.MemoryModel) || !strings.Contains(config.MemoryModel, "/")) {
 		return fmt.Errorf("the memory model is an OpenRouter model, such as google/gemini-3.8-flash, not %q", config.MemoryModel)

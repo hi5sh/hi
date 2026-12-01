@@ -2081,7 +2081,66 @@ function orgModels(s) {
       el("span", { class: "actions" }, el("button", { class: "danger", onclick: async () => { if (await ask({ title: "Stop sending requests to " + m.name + "?", text: "hi q stops sending server requests to this model. The machine continues to serve it.", ok: "Stop" })) orgDo({ what: "served", name: m.name }, "Stopped sending requests to " + m.name + "."); } }, "Remove"))));
   }
   if (!list.length) served.append(el("li", { class: "plain muted small" }, "None. To add one, run hi serve llm --org on a machine."));
-  return [el("p", { class: "purpose" }, "Models that team machines serve. hi q sends server requests to these models."), served];
+  return [...hiModelsSection(s.hi_models), el("h2", {}, "Served on team machines"), el("p", { class: "purpose" }, "Models that team machines serve. hi q sends server requests to these models."), served];
+}
+
+// The models hi itself picks on OpenRouter (server_models.go): each part's
+// model and thinking, and each app's memory. What's typed lives in
+// hiModelDraft, so the page drawing again keeps it.
+const hiModelDraft = {};
+function thinkingWords(t) { return t ? t : "the model's own"; }
+function hiModelRow(key, current, thinkings, can, save) {
+  const draft = hiModelDraft[key] || (hiModelDraft[key] = { model: current.model, thinking: current.thinking || "" });
+  const model = input({ value: draft.model, placeholder: "provider/model", "aria-label": "Model", disabled: !can });
+  model.addEventListener("input", () => { draft.model = model.value; });
+  model.addEventListener("change", () => { draft.model = model.value; });
+  const thinking = el("select", { "aria-label": "Thinking", disabled: !can });
+  for (const t of thinkings) thinking.append(el("option", { value: t, selected: draft.thinking === t }, "Thinking: " + thinkingWords(t)));
+  thinking.addEventListener("change", () => { draft.thinking = thinking.value; });
+  const button = el("button", { type: "button", class: "small", disabled: !can, onclick: async () => {
+    button.disabled = true;
+    const a = await save(model.value.trim(), thinking.value);
+    button.disabled = false;
+    if (a) { delete hiModelDraft[key]; toast(a.text || "Saved.", true); }
+  } }, "Save");
+  return el("div", { class: "hi-model-row" }, modelSearch(model, "", () => "openrouter"), thinking, button);
+}
+function hiModelsSection(hm) {
+  if (!hm) return [];
+  const can = orgCanChange();
+  const parts = [el("h2", {}, "Models hi uses"), el("p", { class: "purpose" }, "The models hi picks itself on OpenRouter, for every app on this machine. Thinking is how much the model thinks before it answers. More thinking costs more.")];
+  for (const p of hm.parts) {
+    const isDefault = p.model === p.default && (p.thinking || "") === (p.default_thinking || "");
+    parts.push(el("div", { class: "machine-block hi-model" },
+      el("strong", {}, p.name), el("p", { class: "muted small" }, p.what),
+      hiModelRow("part:" + p.id, p, hm.thinkings, can, (model, thinking) => orgDo({ what: "hi_models", action: "part", name: p.id, model, thinking })),
+      el("p", { class: "muted small" }, isDefault ? "hi's default." : "hi's default is " + p.default + ", thinking " + thinkingWords(p.default_thinking) + ".",
+        !isDefault && can ? " " : null, !isDefault && can ? el("button", { type: "button", class: "link-button small", onclick: () => { delete hiModelDraft["part:" + p.id]; orgDo({ what: "hi_models", action: "part", name: p.id, model: p.default, thinking: p.default_thinking }); } }, " Use hi's default") : null)));
+  }
+  if (hm.apps.length) {
+    const t = el("table", { class: "people-matrix hi-model-apps" });
+    t.append(el("tr", {}, el("th", {}, "App"), el("th", {}, "Memory model"), el("th", {}, "")));
+    for (const a of hm.apps) {
+      const key = "app:" + a.name;
+      const editing = !!hiModelDraft[key + ":open"];
+      let cell;
+      if (!a.memory) cell = el("span", { class: "muted small" }, "Memory off");
+      else if (editing) cell = hiModelRow(key, a, hm.thinkings, can, (model, thinking) => orgDo({ what: "hi_models", action: "app", name: a.name, model, thinking }).then((r) => { if (r) delete hiModelDraft[key + ":open"]; return r; }));
+      else cell = el("span", {}, a.model + ", thinking " + thinkingWords(a.thinking), el("span", { class: "muted small block" }, a.own ? "Its own model" : "The server's"));
+      const actions = !can || !a.memory ? null : editing ? el("button", { type: "button", class: "small", onclick: () => { delete hiModelDraft[key + ":open"]; delete hiModelDraft[key]; renderOrgSection(); } }, "Cancel")
+        : el("span", {}, el("button", { type: "button", class: "small", onclick: () => { hiModelDraft[key + ":open"] = true; renderOrgSection(); } }, "Change…"),
+          a.own ? el("button", { type: "button", class: "small", onclick: () => orgDo({ what: "hi_models", action: "default", name: a.name }) }, "Use the server's") : null);
+      t.append(el("tr", {}, el("th", { scope: "row" }, a.name), el("td", {}, cell), el("td", {}, actions)));
+    }
+    parts.push(el("h3", {}, "Each app's memory"), el("div", { class: "matrix-scroll" }, t));
+  }
+  parts.push(el("div", { class: "how muted small" }, el("h3", {}, "How it works"), el("ul", {},
+    el("li", {}, "A new memory model starts each app's memory again within a minute. What it stored stays."),
+    el("li", {}, "An app with its own memory model keeps it. Use the server's to follow the model above."),
+    el("li", {}, "The lead and the roles of each app: the app's Agents card."),
+    el("li", {}, "hi q's default model: hi server ai set --model on the machine."),
+    el("li", {}, "The cost of each part is in each app's Spend."))));
+  return parts;
 }
 
 // The server's Slack app, set up here as hi server slack setup does on the
