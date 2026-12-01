@@ -341,7 +341,7 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 		detail += "No box by that name runs. hi app jobs restart gives production a new box."
 	}
 	alert := title + ".\nIts pages answer; its background work waits. The lead looks into it here."
-	incident, err := b.openIncident(appIncident{Kind: "workers", Slot: appSlotProduction, Title: title, Detail: detail, Opened: now.UTC()}, alert, "", appIncidentPrompt)
+	incident, err := b.openIncident(appIncident{Kind: "workers", Type: "workers stuck", Slot: appSlotProduction, Title: title, Detail: detail, Opened: now.UTC()}, alert, "", appIncidentPrompt)
 	if err != nil {
 		return err
 	}

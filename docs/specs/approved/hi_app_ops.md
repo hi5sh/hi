@@ -469,3 +469,25 @@ split likewise).
   switch and the machine has no heartbeat, to send it with
   `hi heartbeat`. `hi server init` suggests `hi heartbeat`.
 
+
+## The kind of trouble, in its first line (v2.6.330)
+
+An incident's first line, the one the ops channel shows, says what kind
+of trouble it is, in capitals, between two sirens:
+
+```
+mech-portal · :rotating_light: Incident i-9 · SECURITY / CVE ALERT :rotating_light:
+patman · :rotating_light: Incident i-3 · JOB FAILED · production's job import :rotating_light:
+```
+
+- **The watcher's** come from its rule: an advisory is SECURITY / CVE
+  ALERT; DISK FULL, OUT OF MEMORY, RESTART LOOP, HEARTBEAT MISSING,
+  BACKUP MISSED, OFFSITE BACKUP MISSED, SPEND ALERT, KEY SPEND, UNKNOWN
+  SOFTWARE.
+- **hi's own:** PRODUCTION DOWN, PRODUCTION NOT ANSWERING, WORKERS
+  STUCK, TASK FAILED; a job's by its state: JOB FAILED, JOB BLOCKED, JOB
+  STALLED, with the job's name after it.
+- **An alert** (`hi app alert`) says its own: `--type "<a word or
+  two>"`, which the lead is told to give. Without it, hi reads the words:
+  a GHSA or CVE, an advisory or a vulnerability is SECURITY / CVE ALERT;
+  then SPEND ALERT, RESOURCES, DATA ALERT, OUTAGE, SLOW; else ALERT.

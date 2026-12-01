@@ -8111,6 +8111,16 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.330 — An incident says what kind of trouble it is
+
+Spec: [hi_app_ops.md](specs/approved/hi_app_ops.md).
+
+- [x] An incident's first line in the ops channel says what kind of
+  trouble it is: "Incident i-9 · SECURITY / CVE ALERT", "DISK FULL",
+  "PRODUCTION DOWN", "JOB FAILED · production's job import", not
+  "alert". The watcher's come from its rule, hi's from what it saw, an
+  alert from `hi app alert --type`, or from its words.
+
 ### v2.6.329 — Pick the models hi uses, and how much they think
 
 (Tagged first as v2.6.328, whose release failed on a test; nothing was

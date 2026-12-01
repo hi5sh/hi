@@ -154,3 +154,21 @@ func TestTeamOpsPermissions(t *testing.T) {
 		t.Fatal("the lead isn't told")
 	}
 }
+
+func TestIncidentHeadSaysWhatKind(t *testing.T) {
+	cases := map[string]appIncident{
+		":rotating_light: *Incident i-9 · SECURITY / CVE ALERT* :rotating_light:":                 {ID: "i-9", Kind: "watch", Type: appWatchRuleType("advisory:GHSA-ghv9-86vm-4v8m:cross-spawn")},
+		":rotating_light: *Incident i-4 · SECURITY / CVE ALERT* :rotating_light:":                 {ID: "i-4", Kind: "alert", Title: "mech-portal's production runs cross-spawn 7.0.6, which has GHSA-ghv9-86vm-4v8m, critical"},
+		":rotating_light: *Incident i-5 · OUTAGE* :rotating_light:":                               {ID: "i-5", Kind: "alert", Title: "production's export returns 500"},
+		":rotating_light: *Incident i-6 · DATA LOSS* :rotating_light:":                            {ID: "i-6", Kind: "alert", Type: "data loss", Title: "rows vanished"},
+		":rotating_light: *Incident i-7 · ALERT* :rotating_light:":                                {ID: "i-7", Kind: "alert", Title: "something looks odd"},
+		":rotating_light: *Incident i-8 · DISK FULL* :rotating_light:":                            {ID: "i-8", Kind: "watch", Type: appWatchRuleType("disk")},
+		":rotating_light: *Incident i-2 · PRODUCTION DOWN* :rotating_light:":                      {ID: "i-2", Kind: "app", Slot: appSlotProduction},
+		":rotating_light: *Incident i-3 · JOB FAILED · production's job import* :rotating_light:": {ID: "i-3", Kind: "job", Type: appJobConditionType("failed"), Slot: appSlotProduction, Job: "import"},
+	}
+	for want, incident := range cases {
+		if got := appIncidentHead(incident); got != want {
+			t.Errorf("%s:\n got %s\nwant %s", incident.ID, got, want)
+		}
+	}
+}

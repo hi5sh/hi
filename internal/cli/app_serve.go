@@ -1056,7 +1056,7 @@ watch the system.
 | hi app incidents [<id>] | What went wrong while nobody looked, and each one's timeline; --rules, the owners' rules for the jobs |
 | hi app incidents note\|ask i-3 "<text>" | Keep a note of your own, or ask the owners (hi reminds them in a day) |
 | hi app incidents close i-3 --because "<what resolved it>" | Close an incident hi hasn't closed |
-| hi app alert "text" | Raise something you noticed as an incident, such as production broken |
+| hi app alert --type "<kind>" "text" | Raise something you noticed as an incident, such as production broken. --type says what kind of trouble, in a word or two: security, production down, data loss, spend; the ops channel shows it |
 | hi app agy "<what to make or find>" | Once the person agreed: Antigravity makes pictures, speech, music, or a short video, reads the thread's files, or researches on the web; hi posts what it made in the thread |
 | hi app agy show [a-3] | The latest Antigravity runs, or one: what it made and its summary |
 

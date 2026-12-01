@@ -115,7 +115,7 @@ func TestTeamJobsAlertOncePerIncident(t *testing.T) {
 	writeTeamTestJob(t, appSlotProduction, blocked)
 	check(now.Add(3 * time.Hour))
 	check(now.Add(3*time.Hour + time.Minute))
-	if len(channel.calls) != 1 || !strings.Contains(channel.calls[0], "Incident i-1 · production's job backfill") || !strings.Contains(channel.calls[0], "338809a1") {
+	if len(channel.calls) != 1 || !strings.Contains(channel.calls[0], "Incident i-1 · JOB BLOCKED · production's job backfill") || !strings.Contains(channel.calls[0], "338809a1") {
 		t.Fatal(channel.calls)
 	}
 	if len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-incident-i-1 slack:C07PAYMENTS:1700000000.000001 ") {
@@ -303,20 +303,20 @@ func TestTeamAlertLimits(t *testing.T) {
 	b := newTeamTestBroker(t)
 	b.channel = &fakeTeamChannel{}
 	woken := appTestWakes(b.appBroker)
-	if _, err := b.alert(" ", "the lead"); err == nil {
+	if _, err := b.alert(" ", "", "the lead"); err == nil {
 		t.Fatal("an empty alert")
 	}
-	if _, err := b.alert("production's export returns 500", "the lead"); err != nil || len(*woken) != 1 {
+	if _, err := b.alert("production's export returns 500", "", "the lead"); err != nil || len(*woken) != 1 {
 		t.Fatal(err, *woken)
 	}
-	if _, err := b.alert("and again", "the lead"); err == nil || !strings.Contains(err.Error(), "less than a minute ago") {
+	if _, err := b.alert("and again", "", "the lead"); err == nil || !strings.Contains(err.Error(), "less than a minute ago") {
 		t.Fatal(err)
 	}
 	b.updateIncident("i-1", func(i *appIncident) { i.Opened = i.Opened.Add(-2 * time.Minute) })
 	for i := 2; i <= appAlertsPerDay; i++ {
 		saveTeamIncident("payments", appIncident{ID: fmt.Sprintf("i-%d", i+10), Kind: "alert", Status: "closed", Opened: time.Now().Add(-time.Hour)})
 	}
-	if _, err := b.alert("more", "the lead"); err == nil || !strings.Contains(err.Error(), "most hi sends") {
+	if _, err := b.alert("more", "", "the lead"); err == nil || !strings.Contains(err.Error(), "most hi sends") {
 		t.Fatal(err)
 	}
 }
@@ -327,7 +327,7 @@ func TestTeamIncidentCommands(t *testing.T) {
 	b.channel = &fakeTeamChannel{}
 	appTestWakes(b.appBroker)
 	writeTeamTestJob(t, appSlotProduction, appJob{Job: "backfill", State: "running", Done: 8272, Total: 533386, Unit: "releases", At: time.Now()})
-	b.alert("the export is slow", "the lead")
+	b.alert("the export is slow", "", "the lead")
 
 	// On the machine, from the team's folder.
 	var out strings.Builder

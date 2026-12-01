@@ -97,7 +97,7 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 			detail += "\n\nThe app's last lines:\n" + logs
 		}
 	}
-	incident, err := b.openIncident(appIncident{Kind: "app", Slot: appSlotProduction, Title: title, Detail: detail, Opened: now.UTC()}, alert, "", appIncidentPrompt)
+	incident, err := b.openIncident(appIncident{Kind: "app", Type: "production not answering", Slot: appSlotProduction, Title: title, Detail: detail, Opened: now.UTC()}, alert, "", appIncidentPrompt)
 	if err != nil {
 		return err
 	}

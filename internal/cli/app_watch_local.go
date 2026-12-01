@@ -209,7 +209,7 @@ func (b *appBroker) tellLocal(state *appWatchState, events []watchEvent) {
 		if incident.Rule == "key" {
 			prompt = nil
 		}
-		local, err := b.openIncident(appIncident{Kind: "watch", Slot: appSlotProduction, Title: incident.Title, Detail: incident.Detail, Opened: time.Now().UTC()}, text, "", prompt)
+		local, err := b.openIncident(appIncident{Kind: "watch", Type: appWatchRuleType(incident.Rule), Slot: appSlotProduction, Title: incident.Title, Detail: incident.Detail, Opened: time.Now().UTC()}, text, "", prompt)
 		if err != nil {
 			continue
 		}

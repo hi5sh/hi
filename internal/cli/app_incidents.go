@@ -43,8 +43,11 @@ const (
 )
 
 type appIncident struct {
-	ID    string `json:"id"`
-	Kind  string `json:"kind"` // job, app, task, or alert
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // job, app, task, workers, watch, or alert
+	// Type is what kind of trouble it is, in a word or two, as the head of
+	// its post says it: SECURITY / CVE ALERT, DISK FULL (appIncidentType).
+	Type  string `json:"type,omitempty"`
 	Slot  string `json:"slot,omitempty"`
 	Job   string `json:"job,omitempty"`
 	Task  string `json:"task,omitempty"`
@@ -198,7 +201,7 @@ func (b *appBroker) openIncident(incident appIncident, alert, thread string, pro
 	if err != nil {
 		return appIncident{}, err
 	}
-	text := fmt.Sprintf(":rotating_light: *Incident %s · %s*\n%s", incident.ID, appIncidentWhere(incident), appSlackEscape(alert))
+	text := appIncidentHead(incident) + "\n" + appSlackEscape(alert)
 	// A task's incident is told only in its work's thread; without one, the
 	// lead's wait says it.
 	// In a work's thread, in the main channel where that thread is; on its
@@ -263,6 +266,105 @@ func appIncidentWhere(incident appIncident) string {
 		return appSlotName(incident.Slot) + "'s workers"
 	}
 	return "alert"
+}
+
+// appIncidentHead is an incident's first line, the one the ops channel
+// shows: its number, what kind of trouble it is, and where.
+//
+//	:rotating_light: *Incident i-9 · SECURITY / CVE ALERT* :rotating_light:
+//	:rotating_light: *Incident i-3 · JOB FAILED · production's job import* :rotating_light:
+func appIncidentHead(incident appIncident) string {
+	head := "Incident " + incident.ID + " · " + appIncidentType(incident)
+	// Where, when it names something: the job, or the task.
+	if incident.Kind == "job" || incident.Kind == "task" {
+		head += " · " + appIncidentWhere(incident)
+	}
+	return ":rotating_light: *" + head + "* :rotating_light:"
+}
+
+// appIncidentType is what kind of trouble an incident is, in capitals:
+// the one it was opened with, else from its kind, else from its words.
+func appIncidentType(incident appIncident) string {
+	if incident.Type != "" {
+		return strings.ToUpper(incident.Type)
+	}
+	switch incident.Kind {
+	case "app":
+		return "PRODUCTION DOWN"
+	case "workers":
+		return "WORKERS STUCK"
+	case "task":
+		return "TASK FAILED"
+	case "job":
+		return "JOB PROBLEM"
+	}
+	return appAlertType(incident.Title + " " + incident.Detail)
+}
+
+// appWatchRuleType is the type of a watcher's rule (app_watch_rules.go).
+func appWatchRuleType(rule string) string {
+	switch {
+	case strings.HasPrefix(rule, "advisory:"):
+		return "security / CVE alert"
+	case rule == "production-restarts" || rule == "serve-restarts":
+		return "restart loop"
+	case rule == "oom":
+		return "out of memory"
+	case rule == "disk":
+		return "disk full"
+	case rule == "heartbeat":
+		return "heartbeat missing"
+	case rule == "snapshot":
+		return "backup missed"
+	case rule == "offsite":
+		return "offsite backup missed"
+	case rule == "spend":
+		return "spend alert"
+	case rule == "key":
+		return "key spend"
+	case rule == "undeclared" || rule == "uncovered":
+		return "unknown software"
+	}
+	return ""
+}
+
+// appJobConditionType is a job incident's type, by its condition.
+func appJobConditionType(condition string) string {
+	switch condition {
+	case "failed":
+		return "job failed"
+	case "blocked":
+		return "job blocked"
+	case "silent", "stalled":
+		return "job stalled"
+	}
+	return ""
+}
+
+// appAlertTypes are the words that tell what an alert is about, for an
+// alert raised without --type, first match first.
+var appAlertTypes = []struct {
+	words []string
+	kind  string
+}{
+	{[]string{"ghsa-", "cve-", "advisory", "vulnerab", "exploit", "security", "leaked", "secret"}, "SECURITY / CVE ALERT"},
+	{[]string{"spend", "cost", "budget", "$"}, "SPEND ALERT"},
+	{[]string{"disk", "out of memory", "oom", "memory"}, "RESOURCES"},
+	{[]string{"backup", "snapshot", "data loss", "database", "corrupt"}, "DATA ALERT"},
+	{[]string{"down", "not answering", "doesn't answer", "unreachable", "500", "502", "503", "timeout", "crash", "broken", "error"}, "OUTAGE"},
+	{[]string{"slow", "latency"}, "SLOW"},
+}
+
+func appAlertType(text string) string {
+	lower := strings.ToLower(text)
+	for _, each := range appAlertTypes {
+		for _, word := range each.words {
+			if strings.Contains(lower, word) {
+				return each.kind
+			}
+		}
+	}
+	return "ALERT"
 }
 
 // updateIncident changes a saved incident.
@@ -385,7 +487,7 @@ func (b *appBroker) openJobIncident(slot string, job appJob, condition string, n
 		alert += "\n" + restarted
 		detail += "\n\n" + restarted
 	}
-	incident := appIncident{Kind: "job", Slot: slot, Job: job.Job, Title: title, Detail: detail, Opened: now.UTC()}
+	incident := appIncident{Kind: "job", Type: appJobConditionType(condition), Slot: slot, Job: job.Job, Title: title, Detail: detail, Opened: now.UTC()}
 	if slot == appSlotPreview {
 		// A preview is an owner's work in progress: hi app jobs --preview,
 		// and the dev page, show it.
@@ -439,8 +541,12 @@ func (b *appBroker) appStopped(state appPreview) {
 }
 
 // alert is hi app alert: something the lead or a member noticed.
-func (b *appBroker) alert(text, who string) (appIncident, error) {
+func (b *appBroker) alert(text, kind, who string) (appIncident, error) {
 	text = strings.TrimSpace(text)
+	kind = strings.TrimSpace(kind)
+	if len([]rune(kind)) > 30 || strings.ContainsAny(kind, "*_~`<>\n") {
+		return appIncident{}, errors.New(`--type is a word or two, such as "security" or "production down"`)
+	}
 	if text == "" {
 		return appIncident{}, errors.New(`say what's wrong: hi app alert "<what you noticed>"`)
 	}
@@ -466,7 +572,7 @@ func (b *appBroker) alert(text, who string) (appIncident, error) {
 	if today >= appAlertsPerDay {
 		return appIncident{}, fmt.Errorf("%d alerts went out in the last day, the most hi sends; say it in the channel instead", appAlertsPerDay)
 	}
-	incident := appIncident{Kind: "alert", Title: appClipText(text, 300), Detail: who + ": " + text}
+	incident := appIncident{Kind: "alert", Type: kind, Title: appClipText(text, 300), Detail: who + ": " + text}
 	return b.openIncident(incident, text+"\n(from "+who+") The lead looks into it here.", "", appIncidentPrompt)
 }
 
@@ -537,8 +643,10 @@ func appIncidentStands(incident appIncident, now time.Time) bool {
 // what the lead does with one
 
 type appIncidentRequest struct {
-	ID      string `json:"id,omitempty"`
-	Text    string `json:"text,omitempty"`
+	ID   string `json:"id,omitempty"`
+	Text string `json:"text,omitempty"`
+	// Type is an alert's kind of trouble, in a word or two.
+	Type    string `json:"type,omitempty"`
 	Because string `json:"because,omitempty"`
 	Job     string `json:"job,omitempty"`
 	Who     string `json:"who,omitempty"`
@@ -880,7 +988,7 @@ func (b *appBroker) incidentRoutes(mux *http.ServeMux, reply func(http.ResponseW
 			reply(w, nil, err)
 			return
 		}
-		incident, err := b.alert(request.Text, "the lead")
+		incident, err := b.alert(request.Text, request.Type, "the lead")
 		reply(w, incident, err)
 	})
 }
@@ -895,7 +1003,7 @@ func runTeamIncidentLeadCommand(command string, args []string, stdout io.Writer,
 		switch arg := args[i]; arg {
 		case "--preview", "--json", "--rules":
 			bools[arg] = true
-		case "--incident", "--because":
+		case "--incident", "--because", "--type":
 			if i+1 >= len(args) {
 				return usageError{arg + " needs a value"}
 			}
@@ -916,10 +1024,10 @@ func runTeamIncidentLeadCommand(command string, args []string, stdout io.Writer,
 	case "alert":
 		text := strings.TrimSpace(strings.Join(words, " "))
 		if text == "" {
-			return usageError{`usage: hi app alert "<what you noticed>"`}
+			return usageError{`usage: hi app alert [--type "<kind of trouble>"] "<what you noticed>"`}
 		}
 		var incident appIncident
-		if err := call("POST", "/alert", appIncidentRequest{Text: text}, &incident); err != nil {
+		if err := call("POST", "/alert", appIncidentRequest{Text: text, Type: flags["--type"]}, &incident); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "Opened %s; hi posted it in the channel and wakes you there.\n", incident.ID)
