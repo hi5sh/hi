@@ -49,7 +49,7 @@ const (
 
 // appSlackMemoryDefault is what the bank keeps when the owners said
 // nothing.
-const appSlackMemoryDefault = "Slack channels where people talk about the app's products. Keep requirements, decisions, open questions, problems people report, ideas, and who asked for what, for each product. Keep what shared files and canvases say."
+const appSlackMemoryDefault = "Slack channels where people talk about development. Keep requirements, decisions, open questions, problems people report, ideas, and who asked for what for each product. Keep what shared files and canvases say."
 
 // appSlackBank is the app's bank for its ingestion channels.
 func appSlackBank(config appConfig) string { return config.madeAs() + "-slack" }

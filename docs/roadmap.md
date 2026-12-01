@@ -8111,6 +8111,16 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.325 — The Slack memory's default is about development
+
+Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md).
+
+- [x] What the memory of an app's Slack channels keeps, unless its
+  owners said otherwise: "Slack channels where people talk about
+  development. Keep requirements, decisions, open questions, problems
+  people report, ideas, and who asked for what for each product. Keep
+  what shared files and canvases say."
+
 ### v2.6.324 — What a channel's history costs, and who sees a private one
 
 Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 3.

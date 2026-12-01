@@ -202,9 +202,13 @@ lead's bank (operations, keys, people).
 - **Files** go in with `retain_files`, tagged as their message, with
   their message's text as context (see "Files in memory").
 - **The memory model** is the app's (`appMemoryModel`), a cheap one.
-- **Retain instructions** are the owner's, on the dev page: "Keep
-  requirements, decisions, open questions and who asked for what, for
-  each product."
+- **Retain instructions** (the bank's retain mission) are the owners',
+  on the dev page ("What the memory keeps"). hi's default, since
+  v2.6.325: "Slack channels where people talk about development. Keep
+  requirements, decisions, open questions, problems people report,
+  ideas, and who asked for what for each product. Keep what shared
+  files and canvases say." An app that kept the default gets a new one
+  on the next pass; it applies to what the memory takes in from then.
 - Each app's broker reads the server's store for its channels, and keeps
   how far it has stored in memory. A new app on an old channel stores
   from where the owner says (decided, 3), from the raw log: no new calls
