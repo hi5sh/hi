@@ -582,10 +582,11 @@ func appChannelFetchMissed(dir string, message slack.Message, source appChannelR
 	got := map[string]string{}
 	for _, file := range message.Files {
 		url := firstNonEmpty(file.URLPrivateDownload, file.URLPrivate)
-		path := appChannelFilePath(file)
-		if url == "" || file.Size > appChannelMaxFile || fileExists(filepath.Join(dir, path)) {
+		if url == "" || file.Size > appChannelMaxFile {
 			continue
 		}
+		// Downloaded already, its line may still lack the path: set it.
+		path := appChannelFilePath(file)
 		if err := appDownload(source, url, filepath.Join(dir, path)); err != nil {
 			return err
 		}
@@ -613,9 +614,12 @@ func appChannelSetPaths(dir, ts string, paths map[string]string) error {
 			continue
 		}
 		for j, file := range entry.Files {
-			if path, ok := paths[file.ID]; ok && file.Path == "" {
-				entry.Files[j].Path = path
-				changed = true
+			for id, path := range paths {
+				// Older lines have no ID; their link has it.
+				if file.Path == "" && (file.ID == id || file.ID == "" && strings.Contains(file.Link, "/"+id+"/")) {
+					entry.Files[j].ID, entry.Files[j].Path = id, path
+					changed = true
+				}
 			}
 		}
 		out, _ := json.Marshal(entry)

@@ -8111,6 +8111,13 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.333 — A file the channel's log fetched later gets its path
+
+- [x] v2.6.332 downloaded the 480 MB zip it had skipped, but its line in
+  the log kept no path: lines written before the log saved Slack's file
+  ID have none, so the line wasn't found. It is now also found by the ID
+  in its Slack link, and a file already on disk still gets its path.
+
 ### v2.6.332 — The lead finds big Slack files, and the dev box's files
 
 - [x] A Slack file over 20 MB never reached the lead: Hermes skips it,

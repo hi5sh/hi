@@ -312,7 +312,7 @@ func TestTeamChannelFetchesMissedFiles(t *testing.T) {
 	dir := appChannelDir("payments")
 	os.MkdirAll(filepath.Join(dir, "files"), 0o700)
 	other := appChannelMessage{TS: appSlackTS(now.Add(-2 * time.Hour)), Name: "Anna", Text: "hello"}
-	old := appChannelMessage{TS: shared.Timestamp, Name: "Bo", Text: "and this file for inputs", Files: []appChannelFile{{ID: "F9", Name: "Auto Check.zip", Size: 480 << 20}}}
+	old := appChannelMessage{TS: shared.Timestamp, Name: "Bo", Text: "and this file for inputs", Files: []appChannelFile{{Name: "Auto Check.zip", Size: 480 << 20, Link: "https://example.slack.com/files/U1/F9/auto_check.zip"}}}
 	if err := appAppendChannel(dir, []appChannelMessage{other, old}); err != nil {
 		t.Fatal(err)
 	}
@@ -330,5 +330,18 @@ func TestTeamChannelFetchesMissedFiles(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "files", "F9-Auto_Check.zip")); string(data) != "video bytes from https://files.slack.com/F9" {
 		t.Fatal(string(data))
+	}
+	// Downloaded before its line was set (v2.6.332): the next poll sets it.
+	if err := appAppendChannel(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	day := filepath.Join(dir, appTSTime(shared.Timestamp).Local().Format("2006-01-02")+".jsonl")
+	data, _ := os.ReadFile(day)
+	os.WriteFile(day, []byte(strings.Replace(string(data), `"path":"files/F9-Auto_Check.zip",`, "", 1)), 0o600)
+	if err := appPollChannel("payments", "C07PAYMENTS", source, now); err != nil {
+		t.Fatal(err)
+	}
+	if messages, _ := readTeamChannel(dir, "0"); messages[1].Files[0].Path != "files/F9-Auto_Check.zip" || messages[1].Files[0].ID != "F9" {
+		t.Fatalf("%+v", messages[1])
 	}
 }
