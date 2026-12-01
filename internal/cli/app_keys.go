@@ -68,7 +68,7 @@ func appSlotFilesDir(team, slot string) string {
 
 // appBoxEnvReserved are the variables hi sets in an app's box itself.
 var appBoxEnvReserved = map[string]bool{"HOME": true, "PORT": true, "HOST": true, "PATH": true,
-	"HI_PUBLIC_URL_FILE": true, "HI_DATA_DIR": true, "HI_SLOT": true, "HI_WORKERS_FILE": true, "OPENROUTER_BASE_URL": true, "OPENROUTER_API_KEY": true, "HI_SAY_URL": true,
+	"HI_PUBLIC_URL_FILE": true, "HI_DATA_DIR": true, "HI_SLOT": true, "HI_WORKERS_FILE": true, "OPENROUTER_BASE_URL": true, "OPENROUTER_API_KEY": true, "HI_SAY_URL": true, "HI_SLACK_URL": true,
 	appSettingsDirEnv: true, appSettingsFileEnv: true}
 
 // appModelsDir holds the broker's models socket; app boxes mount it.
@@ -277,6 +277,8 @@ func appBoxOwnEnv(name, slot string, port int) map[string]string {
 	env["HI"] = appBoxRelay
 	// The app's messages to Slack, sent by hi (app_appsay.go).
 	env["HI_SAY_URL"] = appAppSayURL
+	// The Slack channels the app records (app_slack_ingest.go).
+	env["HI_SLACK_URL"] = appSlackIngestURL
 	env["OPENROUTER_BASE_URL"] = fmt.Sprintf("http://127.0.0.1:%d/api/v1", appBoxModelsPort)
 	env["OPENROUTER_API_KEY"] = boxClaudePlacehold
 	return env
@@ -368,6 +370,8 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 		// (app_appsay.go).
 		mux := http.NewServeMux()
 		mux.Handle(appAppSayPath, b.appSayHandler(slot))
+		// Its ingestion channels, read alike in every slot (app_slack_ingest.go).
+		mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
 		mux.Handle("/", newTeamModelsProxy(b.team, appOpenRouterUpstream, slot))
 		server := &http.Server{Handler: mux}
 		go func() {

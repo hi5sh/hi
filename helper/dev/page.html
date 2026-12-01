@@ -64,6 +64,7 @@
             <button data-side="people" class="owners-only" role="tab" aria-selected="false" title="Users: who may do what in the app" aria-label="Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
             <button data-side="signin" class="owners-only" role="tab" aria-selected="false" title="Sign-in: who must sign in to the app, and who may" aria-label="Sign-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></button>
             <button data-side="security" role="tab" aria-selected="false" title="Keys: your SSH key, Env variables, keys and sign-ins, and the sites the dev box can reach" aria-label="Keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg><span id="security-count" class="side-badge" hidden></span></button>
+            <button data-side="slack" role="tab" aria-selected="false" title="Slack: the Slack channels the app records" aria-label="Slack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="3" height="8" x="13" y="2" rx="1.5"/><path d="M19 8.5V10h1.5A1.5 1.5 0 1 0 19 8.5"/><rect width="3" height="8" x="8" y="14" rx="1.5"/><path d="M5 15.5V14H3.5A1.5 1.5 0 1 0 5 15.5"/><rect width="8" height="3" x="14" y="13" rx="1.5"/><path d="M15.5 19H14v1.5a1.5 1.5 0 1 0 1.5-1.5"/><rect width="8" height="3" x="2" y="8" rx="1.5"/><path d="M8.5 5H10V3.5A1.5 1.5 0 1 0 8.5 5"/></svg></button>
             <span class="grow"></span>
             <button id="left-close" class="side-icon" title="Hide the panel" aria-label="Hide the panel">✕</button>
           </nav>
@@ -217,6 +218,45 @@
                       <li>A link to <code>/__hi/sign-out</code> in the app signs the person out.</li>
                       <li>Guests of the Slack workspace cannot sign in with "Anyone in the Slack workspace".</li>
                       <li>hi asks Slack again every few minutes. A person who leaves the channel or the workspace cannot get in after that.</li>
+                      <li>The app's channel gets a message for each change here.</li>
+                    </ul>
+                  </div>
+                </section>
+            </div>
+          </section>
+          <section id="side-slack" class="side-view page-view" role="tabpanel" aria-label="Slack" hidden>
+            <div class="keys-box">
+                <section id="slack-box">
+                  <h2>Slack channels</h2>
+                  <p class="muted small">The channels the app records. @hi listens there. It does not talk there.</p>
+                  <form id="slack-form" class="slack-form owners-only">
+                    <input id="slack-channel" list="slack-offer" placeholder="Channel ID or link" aria-label="Channel ID or link" autocomplete="off" spellcheck="false" required>
+                    <datalist id="slack-offer"></datalist>
+                    <input id="slack-label" placeholder="Label, for example the product (optional)" aria-label="Label" maxlength="40" autocomplete="off">
+                    <select id="slack-from" aria-label="How much history to read">
+                      <option value="now">History: none, from now on</option>
+                      <option value="7d">History: the last 7 days</option>
+                      <option value="30d" selected>History: the last 30 days</option>
+                      <option value="90d">History: the last 90 days</option>
+                      <option value="date">History: from a date…</option>
+                      <option value="all">History: all of it</option>
+                    </select>
+                    <input id="slack-date" type="date" aria-label="From this date" hidden>
+                    <button type="submit" data-busy="slack-add">Add</button>
+                  </form>
+                  <p id="slack-warn" class="small warn owners-only" hidden></p>
+                  <p id="slack-note" class="muted small"></p>
+                  <ul id="slack-list" class="list"></ul>
+                  <div class="how muted small">
+                    <h3>How it works</h3>
+                    <ul>
+                      <li>First, invite @hi to the channel: type <code>/invite @hi</code> in it.</li>
+                      <li>Only owners add and remove channels. You must be in the channel to add it.</li>
+                      <li>@hi posts a welcome in the channel. Everyone there sees that the app records it.</li>
+                      <li>@hi does not answer in the channel.</li>
+                      <li>Pick how much history to read. A long history takes time, because Slack limits how fast hi can read.</li>
+                      <li>hi keeps all messages and files, also after you remove the channel. A message deleted in Slack is deleted here too.</li>
+                      <li>The app reads the channels at <code>$HI_SLACK_URL</code>. In the dev box, type <code>hi dev slack</code>.</li>
                       <li>The app's channel gets a message for each change here.</li>
                     </ul>
                   </div>

@@ -157,7 +157,7 @@ func TestTeamDevPageRoutesByLevel(t *testing.T) {
 	}
 	// Rollbacks, data, settings, keys, sites, addresses, and People are
 	// the owners'; the rest is a developer's.
-	for _, owners := range []string{"POST api/rollback", "POST api/dev/reset", "GET api/data", "POST api/data/copy", "POST api/settings", "POST api/site", "POST api/public", "POST api/helper", "POST api/incident", "POST api/rule", "GET api/people", "POST api/people"} {
+	for _, owners := range []string{"POST api/rollback", "POST api/dev/reset", "GET api/data", "POST api/data/copy", "POST api/settings", "POST api/site", "POST api/public", "POST api/helper", "POST api/incident", "POST api/rule", "GET api/people", "POST api/people", "POST api/slack"} {
 		method, path, _ := strings.Cut(owners, " ")
 		if appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] {
 			t.Errorf("%s is a developer's", owners)
@@ -165,7 +165,7 @@ func TestTeamDevPageRoutesByLevel(t *testing.T) {
 	}
 	// The views the page shows a developer: source control, search,
 	// checks, logs, and the editor.
-	for _, builders := range []string{"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "GET api/checks", "POST api/checks", "GET api/logs", "GET api/files/stat", "POST api/files/save"} {
+	for _, builders := range []string{"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "GET api/checks", "POST api/checks", "GET api/logs", "GET api/files/stat", "POST api/files/save", "GET api/slack"} {
 		method, path, _ := strings.Cut(builders, " ")
 		if !appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] {
 			t.Errorf("%s isn't a developer's", builders)

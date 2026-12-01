@@ -440,6 +440,12 @@ func (b *appBroker) devHandler() http.Handler {
 		// Attached files come base64-encoded, a third larger.
 		return json.NewDecoder(io.LimitReader(r.Body, appMaxAttachments*4/3+1<<20)).Decode(into)
 	}
+	// The app's ingestion channels, as the app reads them (app_slack_ingest.go).
+	mux.Handle("GET "+appSlackIngestPath+"/", b.slackIngestHandler())
+	mux.HandleFunc("GET /slack/file", func(w http.ResponseWriter, r *http.Request) {
+		file, err := b.devSlackFile(r.URL.Query().Get("id"))
+		reply(w, file, err)
+	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
 		status, err := b.devStatus()
 		reply(w, status, err)
@@ -582,6 +588,9 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev ship --pushed <branch> [-m <title>]
                                     merge a pushed branch into dev, as its author's work
   hi dev say [--thread <ts>] <text|->  post in the app's Slack channel
+  hi dev slack [messages <channel> [--since 7d] [--thread <ts>] [--json] | file <file ID> [<path>]]
+                                    the Slack channels the app records, as it reads them at
+                                    $HI_SLACK_URL; a file shared in one
   hi dev note "<a line>" | --clear  where this workspace's work stands, on the dev page and in
                                     Needs you, until the next ("tests pass; waiting for the API key")
   hi dev allow <site> --why <what for> [--wait]
@@ -790,6 +799,8 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		fmt.Fprintln(stdout, "Done with this branch? Done ✓ beside its workspace on the dev page (in Workspaces) removes its worktree, workspace, and branch, and closes its task.")
 		return nil
+	case "slack":
+		return appDevSlackClient(rest, stdout, call)
 	case "say":
 		request := appDevSayRequest{}
 		if len(rest) >= 2 && rest[0] == "--thread" {

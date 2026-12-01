@@ -8111,6 +8111,29 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.322 — An app records the Slack channels it is given
+
+Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 1.
+
+- [x] An owner who is in a Slack channel adds it to the app in the dev
+  page's new Slack view (pro mode), or with `hi app slack ingest <app>
+  add <channel> --by <owner>`, after someone typed `/invite @hi` there.
+  hi refuses an app's own channels and the server's ops channel.
+- [x] @hi posts a friendly welcome there that says which app records
+  it, and a goodbye when the app stops. It doesn't talk there; an
+  @-mention gets "I only listen here", once an hour.
+- [x] The server records each channel once, however many apps read it:
+  its events as they come, a catch-up every 15 minutes and when it
+  connects again, and as much history as the owner picked (none, 7, 30
+  or 90 days, from a date, or all), at most 20 calls a minute, with a
+  warning for a long one.
+- [x] Every message and every file is kept for good, also after the
+  app stops. An edit replaces the message; a message deleted in Slack
+  is deleted, with its files.
+- [x] The app reads its channels at `$HI_SLACK_URL` (channels,
+  messages, files) in production and the preview; `hi dev slack` in the
+  dev box.
+
 ### v2.6.314 — The lead runs the newest GPT Sol
 
 - [x] A new app's lead is `gpt-sol-latest`, the newest GPT Sol, on

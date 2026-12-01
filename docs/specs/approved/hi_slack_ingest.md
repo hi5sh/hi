@@ -1,14 +1,14 @@
 # Slack ingestion channels
 
-Status: Draft (2026-12-01). Decisions 1-5 taken with the owner on
-2026-12-01.
+Status: Approved (2026-12-01). Decisions 1-7 taken with the owner on
+2026-12-01. Release 1 shipped in v2.6.322.
 
-Dependencies: [hi_slack_one_app.md](../approved/hi_slack_one_app.md)
+Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
 (the server's bot, its routing, the lead's proxy),
-[hi_app_say.md](../approved/hi_app_say.md) (the relay in the app's box),
-[hi_app_dev_view.md](../approved/hi_app_dev_view.md) (the dev page's
-panels), [hi_app_roles.md](../approved/hi_app_roles.md) (owners),
-[hi_people.md](../approved/hi_people.md) (Slack IDs per person), the
+[hi_app_say.md](hi_app_say.md) (the relay in the app's box),
+[hi_app_dev_view.md](hi_app_dev_view.md) (the dev page's
+panels), [hi_app_roles.md](hi_app_roles.md) (owners),
+[hi_people.md](hi_people.md) (Slack IDs per person), the
 lead's memory (Hindsight, `app_memory.go`).
 
 ## Goal
@@ -48,7 +48,11 @@ search, sum up and understand what people say about one product.
 5. **Raw logs and files are never removed.** Not when an app stops
    reading a channel, not when the last app stops, not when an app is
    removed. Attachments are downloaded and kept, and go into memory too
-   when Hindsight can read them.
+   when Hindsight can read them, converted first when it can't.
+6. **A message deleted in Slack is deleted from the log**, with its
+   files: the one thing that takes a line out.
+7. **The workspace is on a paid Slack plan**, so "all" is all of the
+   channel's history.
 
 ## What there is today
 
@@ -102,46 +106,62 @@ memory, and the app filters by it.
 
 The server holds the one Socket Mode connection, so it records:
 
-- **Events, as they come.** For an ingestion channel, `route()` gives
-  the event to the recorder, not to a lead. Edits (`message_changed`)
-  and deletes (`message_deleted`) are logged too.
+- **Events, as they come.** An event no app's lead takes goes to the
+  recorder when its channel is an ingestion channel. An edit
+  (`message_changed`) replaces the message's line; a delete
+  (`message_deleted`) takes it out (decided, 6).
 - **Catch-up from history** when the server connects again, and every 15
-  minutes: what is new since the last message logged, and new replies in
-  threads. Events can be lost while the server restarts; this fills the
-  gap. It is the same code as the broker's log today, taking a folder in
-  place of an app.
+  minutes: the last three days, and new replies in their threads.
+  Events can be lost while the server restarts; this fills the gap.
+  Each message's line is put in place by its ts, so a message the
+  events and the catch-up both bring is logged once.
 - **Backfill** when an owner adds a channel with history (decided, 3).
 
-The store is the server's, one folder per channel:
+The store is in hi's data folder on the server's machine, one folder
+per channel. Not in the server's folder: its backups copy that whole
+each night, and this store grows with every file.
 
 ```
-<server>/slack-ingest/<channel ID>/
-  channel.json          name, private or not, who added it for which app
-  2026-12-01.jsonl      a line per message, edit, or delete
+~/.local/share/hi/slack-ingest/<channel ID>/
+  channel.json          name, private or not, which apps record it, the
+                        backfill, counts, why hi can't read it
+  2026-12-01.jsonl      a line per message, as it is now
   files/F0456-spec.pdf
-  .watch.json           how far the log goes
+  .watch.json           the threads the catch-up follows
 ```
 
-- **Nothing is removed** (decided, 5). A deleted message stays, with a
-  line that says it was deleted, and when. Memory and the read API leave
-  it out.
+- **Nothing is removed** (decided, 5), but a message deleted in Slack,
+  with its files (decided, 6).
 - **All attachments are downloaded**, whatever their size. A file
   Slack doesn't give (a link to Google Drive, a file from a Slack
   Connect workspace that doesn't share it) is logged as a link.
 - **The server keeps recording** while an app's lead or broker is
   stopped. When no app reads a channel any more, recording stops; the
   log stays.
-- The store goes into the server's backups.
+- Backing up the store is for a later release (see "To check").
 
 ### @hi in an ingestion channel
 
-- When an owner adds a channel, @hi posts there: "*mech-rms* records
-  this channel for its memory, added by Anna. Ask in #mech-rms to stop
-  it." One post for each app that subscribes, and one when it stops.
+- When an owner adds a channel, @hi posts a welcome there, light and
+  friendly, not a warning. One for each app that records it:
+
+  > :wave: Hi there! I'm here to listen in and learn. I work for the
+  > *mech-rms* app and take in what's said here, so the app can help you
+  > with smart AI features: summaries, keeping track of things, search,
+  > and more.
+  >
+  > Please note that I don't talk back in this channel. I'm just a plain
+  > old AI lurker :see_no_evil: so there's no point in @-ing me here.
+  >
+  > _@Anna added me for mech-rms._
+
+- When an app stops: ":wave: The *mech-rms* app doesn't listen here any
+  more, so I stopped taking in this channel for it. Thanks for having
+  me!"
 - The channel's topic is not changed.
 - When someone @-mentions @hi there, @hi answers in the thread, once an
-  hour per channel: "I only record this channel, for mech-rms. Ask me in
-  #mech-rms."
+  hour per channel: "I only listen in this channel, for *mech-rms*. To
+  talk to me, ask in #mech-rms."
 - When @hi is removed from the channel, recording stops, and the dev
   page says "@hi was removed from #prod-hub. Invite it again to go on."
 
@@ -171,8 +191,7 @@ lead's bank (operations, keys, people).
   either, with `any_strict`.
 - **Metadata**: channel, thread, who wrote, the Slack link.
 - **Files** go in with `retain_files`, tagged as their message, with
-  their message's text as context. Files Hindsight can't read (it says
-  so) stay in the raw store only.
+  their message's text as context (see "Files in memory").
 - **The memory model** is the app's (`appMemoryModel`), a cheap one.
 - **Retain instructions** are the owner's, on the dev page: "Keep
   requirements, decisions, open questions and who asked for what, for
@@ -182,6 +201,26 @@ lead's bank (operations, keys, people).
   from where the owner says (decided, 3), from the raw log: no new calls
   to Slack.
 - A new memory system later reads the raw logs again.
+
+### Files in memory
+
+Checked in the image hi runs (`hindsight:0.10.3`, 2026-12-01):
+`retain_files` converts with markitdown, which has pdfminer, mammoth,
+python-pptx, openpyxl, xlrd, pandas and BeautifulSoup. It has no
+`markitdown-ocr`, and nothing for audio (no `speech_recognition`,
+`pydub`).
+
+| File | In Hindsight |
+|---|---|
+| PDF with text, DOCX, PPTX, XLSX, XLS, HTML, CSV, JSON, XML, text, markdown | as it is, `retain_files` |
+| Image (PNG, JPEG, a screenshot) | hi converts: a vision model describes it and reads its text, through the app's proxy; the text goes in |
+| Scanned PDF (no text layer) | hi converts its pages as images, as above. Or turn on markitdown's OCR (`HINDSIGHT_API_FILE_PARSER_MARKITDOWN_OCR_*`), which needs `markitdown-ocr` in the image |
+| Audio, video | hi converts: a transcript from a model that takes them (Gemini, one call per file, as Hermes does with video), and for video what it shows |
+| Slack canvas, list, post | Slack's export as HTML, then as it is |
+| Archive (zip), other binary | the raw store only |
+
+The text hi made is kept beside the file (`files/F0456-spec.pdf.txt`),
+so a new memory system reads it again without a model.
 
 To build: a way from the broker to Hindsight. Today only `exec` reaches
 it. First choice: `exec` into the memory container, a request on stdin.
@@ -199,8 +238,13 @@ at the relay:
 | `GET /hi/slack/channels` | the app's ingestion channels: ID, name, label, how far the log goes |
 | `GET /hi/slack/messages?channel=&since=&until=&thread=` | raw messages, as logged |
 | `GET /hi/slack/files/<file ID>` | a file, if it is in one of the app's channels |
-| `POST /hi/slack/recall` `{query, channels, labels}` | Hindsight's memories, with their Slack links |
-| `POST /hi/slack/reflect` `{query, channels, labels}` | an answer from Hindsight, with sources |
+| `POST /hi/slack/recall` `{query, channels, labels}` | Hindsight's memories, with their Slack links (release 2) |
+| `POST /hi/slack/reflect` `{query, channels, labels}` | an answer from Hindsight, with sources (release 2) |
+
+`messages` gives at most `limit` (1,000 by default, 5,000 at most),
+oldest first, with `more` and `next`: ask again with `since=next`.
+`since` is 7 days by default; a thread comes whole. In the dev box the
+same API is on its socket, for `hi dev slack`.
 
 Only the app's channels. Read only. The app's code has
 `OPENROUTER_BASE_URL` for its own AI on top.
@@ -211,21 +255,20 @@ Only the app's channels. Read only. The app's code has
    is in (the list the new-app wizard already reads).
 2. hi checks: @hi is in the channel; it is no app's own channel; the
    owner is a member (decided, 1).
-3. hi counts the channel's history: messages, threads and files, with
-   `conversations.history` at 1,000 a call. The messages it reads are
-   kept: this is the start of the backfill.
-4. The page asks how far back, and shows for each choice:
-   - **Time:** about one call per thread for the replies, at most 20
-     calls a minute for backfills, so apps' own channels keep their share
-     of Slack's limit. 3,000 threads take about 2.5 hours.
-   - **Cost:** the text and files to store in memory, by the memory
-     model's price. hi measures the cost per 1,000 messages on each
-     backfill, and uses that for the next estimate.
-   - For more than 90 days, or all: "This takes time, because Slack
-     limits how fast hi can read. Hindsight's model costs money for each
-     message and file." The owner confirms.
-5. The backfill runs in the background, and the view shows how far it
-   is. New messages are recorded meanwhile.
+3. The owner picks how far back: none, 7, 30 (the default) or 90
+   days, from a date, or all. For all, or a date more than 90 days ago,
+   the page warns: "A long history takes time. Slack limits how fast hi
+   can read, so a busy channel can take hours. Later, the app's memory
+   takes in the channel. Its model costs money for each message and
+   file." The owner confirms.
+4. The backfill runs in the background on the server: a page of 200
+   messages, then each thread's replies, at most 20 calls a minute, so
+   apps' own channels keep their share of Slack's limit (about 3,000
+   threads take 2.5 hours). It goes on after a restart from where it
+   stopped. The view shows how far back it has read. New messages are
+   recorded meanwhile.
+5. Release 2 adds the cost of memory: hi measures it per 1,000 messages
+   on each backfill, and shows the estimate before the owner confirms.
 
 When the channel is in the store already (another app reads it), only
 the memory part costs: the raw log is there.
@@ -236,25 +279,33 @@ A Slack icon in the left panel, in pro mode, after Keys
 (`dev.js:2170`). Owners add and remove; developers see the list.
 
 ```
- [ Channel ID or link            ] [Add]
- • Invite @hi first: /invite @hi in the channel.
- • You must be in the channel.
-
- #prod-lamp-x  public   lamp-x  12,480 messages · last 3 min ago  [Remove]
- #prod-hub     private  hub     backfill 41% · about 1 h left
- #prod-dimmer  public   dimmer  ⚠ @hi was removed
+ [ Channel ID or link (the channels @hi is in, to pick)      ]
+ [ Label (optional)        ] [ History: the last 30 days  ▾ ]
+ [ Add ]
+ #prod-lamp-x · lamp-x · the last 30 days                [Remove]
+   12,480 messages · 32 files · last 3 minutes ago
+ #prod-hub · private · hub · all history                 [Remove]
+   2,204 messages · 4 files · Reading the history: back to 3 Mar 2026
+ #prod-dimmer · dimmer · from when it was added          [Remove]
+   @hi is not in the channel. Invite it again: /invite @hi.
+ How it works: short lines.
 ```
 
-Under the list: the retain instructions for the bank, and what memory
-cost this month.
+The view updates every 30 seconds while it shows. The app's channel
+gets a line for each add and remove. Release 2 adds the retain
+instructions for the bank, and what memory cost this month.
 
 ### Commands
 
 ```text
 hi app slack ingest <app>                          list
-hi app slack ingest <app> add <channel> [--label L] [--from all|90d|2026-01-01|now]
+hi app slack ingest <app> add <channel> --by <owner> [--label L] [--from now|7d|30d|90d|all|<date>]
 hi app slack ingest <app> remove <channel>
 ```
+
+In the dev box: `hi dev slack` lists the channels, `hi dev slack
+messages <channel> [--since 7d] [--thread <ts>] [--json]` shows what the
+app gets, `hi dev slack file <file ID>` saves a file.
 
 `add` on the command line names the owner who adds it, and checks they
 are in the channel, as the page does.
@@ -272,12 +323,10 @@ are in the channel, as the page does.
 
 ## To check before building
 
-- Which file types the Hindsight image reads with `retain_files`, and
-  whether OCR and transcription need more in the image or a model.
-- Disk: all files of all channels, kept for good. The view shows the
-  store's size; the admin page warns when the disk fills.
-- Slack free workspaces show only 90 days of history; "all" is then 90
-  days. The page says what Slack gave.
+- Disk: all files of all channels, kept for good. The admin page warns
+  when the disk fills.
+- Backups of the store: restic straight from its folder, with the
+  server's state, not copied to staging first.
 
 ## Considered and rejected
 

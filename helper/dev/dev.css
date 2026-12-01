@@ -987,6 +987,10 @@ button.danger { color: var(--bad); }
 .setting-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .setting-form select, .setting-form .setting-file { grid-column: 1 / -1; }
 .setting-form button { grid-column: 1 / -1; }
+/* Slack: the channels the app records (hi_slack_ingest.md). */
+.slack-form { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 8px 0; }
+.slack-list .facts { display: block; margin-top: 2px; }
+.slack-list .gone { display: block; margin-top: 2px; color: var(--warn); }
 .ended {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;

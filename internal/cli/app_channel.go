@@ -41,12 +41,14 @@ var appChannelInBox = "/team/channel"
 
 // appChannelMessage is a line of channel/<day>.jsonl.
 type appChannelMessage struct {
-	TS     string           `json:"ts"`
-	Thread string           `json:"thread,omitempty"` // the thread's first message, for a reply
-	User   string           `json:"user,omitempty"`
-	Name   string           `json:"name"`
-	Bot    bool             `json:"bot,omitempty"` // a bot's, such as the lead's
-	Text   string           `json:"text"`
+	TS     string `json:"ts"`
+	Thread string `json:"thread,omitempty"` // the thread's first message, for a reply
+	User   string `json:"user,omitempty"`
+	Name   string `json:"name"`
+	Bot    bool   `json:"bot,omitempty"` // a bot's, such as the lead's
+	Text   string `json:"text"`
+	// Edited is when the message was last edited, as Slack's ts.
+	Edited string           `json:"edited,omitempty"`
 	Files  []appChannelFile `json:"files,omitempty"`
 	// Web is set on hi's copy of a message from the app's chat.
 	Web *appChannelWeb `json:"web,omitempty"`
@@ -60,6 +62,9 @@ type appChannelWeb struct {
 }
 
 type appChannelFile struct {
+	// ID is Slack's (F…), for an ingestion channel's read API
+	// (slack_ingest.go).
+	ID   string `json:"id,omitempty"`
 	Name string `json:"name"`
 	Type string `json:"type,omitempty"`
 	Size int    `json:"size,omitempty"`
@@ -71,6 +76,13 @@ type appChannelFile struct {
 type appChannelState struct {
 	Latest  string            `json:"latest,omitempty"`  // the newest message outside threads
 	Threads map[string]string `json:"threads,omitempty"` // a thread's first message → its newest reply logged
+}
+
+// appChannelReader is what logging a message needs of Slack: who wrote
+// it, and its files.
+type appChannelReader interface {
+	userName(id string) string
+	download(url string, w io.Writer) error
 }
 
 // appChannelSource is Slack; tests replace it.
@@ -509,7 +521,13 @@ var appChannelSkip = map[string]bool{
 	"pinned_item": true, "unpinned_item": true, "message_deleted": true,
 }
 
-func appChannelEntry(dir string, message slack.Message, thread string, source appChannelSource) (appChannelMessage, bool) {
+func appChannelEntry(dir string, message slack.Message, thread string, source appChannelReader) (appChannelMessage, bool) {
+	return appChannelEntryUpTo(dir, message, thread, source, appChannelMaxFile)
+}
+
+// appChannelEntryUpTo is a message's line, with its files downloaded up
+// to maxFile bytes each; 0 downloads every file, whatever its size.
+func appChannelEntryUpTo(dir string, message slack.Message, thread string, source appChannelReader, maxFile int) (appChannelMessage, bool) {
 	if appChannelSkip[message.SubType] {
 		return appChannelMessage{}, false
 	}
@@ -526,9 +544,12 @@ func appChannelEntry(dir string, message slack.Message, thread string, source ap
 		entry.Name = firstNonEmpty(entry.Name, "a bot")
 	}
 	entry.Text = appSlackText(message.Text, source)
+	if message.Edited != nil {
+		entry.Edited = message.Edited.Timestamp
+	}
 	for _, file := range message.Files {
-		shared := appChannelFile{Name: firstNonEmpty(file.Name, file.Title, file.ID), Type: file.Mimetype, Size: file.Size, Link: file.Permalink}
-		if url := firstNonEmpty(file.URLPrivateDownload, file.URLPrivate); url != "" && file.Size <= appChannelMaxFile {
+		shared := appChannelFile{ID: file.ID, Name: firstNonEmpty(file.Name, file.Title, file.ID), Type: file.Mimetype, Size: file.Size, Link: file.Permalink}
+		if url := firstNonEmpty(file.URLPrivateDownload, file.URLPrivate); url != "" && (maxFile <= 0 || file.Size <= maxFile) {
 			path := filepath.Join("files", file.ID+"-"+appSafeFileName(shared.Name))
 			if appDownload(source, url, filepath.Join(dir, path)) == nil {
 				shared.Path = path
@@ -542,7 +563,7 @@ func appChannelEntry(dir string, message slack.Message, thread string, source ap
 	return entry, true
 }
 
-func appDownload(source appChannelSource, url, path string) error {
+func appDownload(source appChannelReader, url, path string) error {
 	if fileExists(path) {
 		return nil
 	}
@@ -600,7 +621,7 @@ var appSlackMarkup = regexp.MustCompile(`<([^<>|]+)(?:\|([^<>]*))?>`)
 
 // appSlackText turns Slack's markup into plain text: <@U1> is @Name,
 // <#C1|name> is #name, and <url|label> is label (url).
-func appSlackText(text string, source appChannelSource) string {
+func appSlackText(text string, source appChannelReader) string {
 	text = appSlackMarkup.ReplaceAllStringFunc(text, func(markup string) string {
 		parts := appSlackMarkup.FindStringSubmatch(markup)
 		target, label := parts[1], parts[2]

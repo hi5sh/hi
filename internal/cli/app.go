@@ -46,6 +46,9 @@ type appConfig struct {
 	// lead, hi posts with the server's token, and nobody DMs the lead.
 	// Empty, the app has a Slack app of its own.
 	Slack string `json:"slack,omitempty"`
+	// SlackIngest are the Slack channels the app records without taking
+	// part (slack_ingest.go): an owner adds them, the server records them.
+	SlackIngest []appSlackIngest `json:"slack_ingest,omitempty"`
 	// HeartbeatURL is where the app's heartbeat goes, and HeartbeatEvery
 	// how often, such as 5m; empty is every minute (app_heartbeat.go). The
 	// URL only lets someone send a beat, and stays here, out of the vault,
@@ -797,6 +800,9 @@ usage:
   hi app slack <name>              which Slack app the app's bot is
   hi app slack shared <name> [--ops <channel ID> | --make-ops]
                                    the server's Slack app, @hi, for the app: no Slack app of its own
+  hi app slack ingest <name> [add <channel> --by <owner> [--label L] [--from now|7d|30d|90d|all|<date>]
+                                   | remove <channel>]  the Slack channels the app records without
+                                   taking part; @hi says so there, and keeps the log for good
   hi app heartbeat <name> [<url> [--every 1m] | off | test]  a GET to an outside service, such as
                                    healthchecks.io, while the app runs: it alerts when they stop
   hi app watch <name>              the app's watcher, on its machine: health, network, advisories

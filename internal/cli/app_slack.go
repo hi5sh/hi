@@ -26,7 +26,9 @@ var appSlackLeadScopes = []string{"app_mentions:read", "channels:history", "grou
 
 const appSlackUsage = "usage: hi app slack <name>                           which Slack app the app's bot is\n" +
 	"       hi app slack shared <name>\n" +
-	"                                                    the server's Slack app, @hi, for the app"
+	"                                                    the server's Slack app, @hi, for the app\n" +
+	"       hi app slack ingest <name> [add <channel> --by <owner> [--label L] [--from F] | remove <channel>]\n" +
+	"                                                    the Slack channels the app records without taking part"
 
 func appSlackCommand(args []string, stdout io.Writer) error {
 	switch {
@@ -43,6 +45,8 @@ func appSlackCommand(args []string, stdout io.Writer) error {
 		return nil
 	case len(args) == 2 && args[0] == "shared":
 		return appSlackShare(args[1], stdout)
+	case len(args) >= 1 && args[0] == "ingest":
+		return appSlackIngestCommand(args[1:], stdout)
 	}
 	return usageError{appSlackUsage}
 }

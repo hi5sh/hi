@@ -134,6 +134,9 @@ type slackBridge struct {
 	// router hands the apps on the server's bot their events
 	// (slack_router.go).
 	router *slackRouter
+	// ingest records the channels apps record without taking part
+	// (slack_ingest.go).
+	ingest *slackIngest
 }
 
 func newSlackBridge(server *orgServer, config slackConfig, api slackAPI) *slackBridge {
@@ -910,6 +913,10 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 	switch event.Type {
 	case socketmode.EventTypeConnected:
 		fmt.Fprintln(b.server.log, "slack: connected")
+		// Events may have been lost while it wasn't.
+		if b.ingest != nil {
+			b.ingest.catchUpNow()
+		}
 		return
 	case socketmode.EventTypeConnectionError:
 		fmt.Fprintf(b.server.log, "slack: connection error: %v\n", event.Data)
@@ -919,6 +926,11 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 		if app, frame := b.router.route(*event.Request); app != "" {
 			request := *event.Request
 			go b.router.forward(app, request, frame, ack)
+			return
+		}
+		// An ingestion channel's events are recorded, never answered.
+		if b.ingest != nil && b.ingest.take(*event.Request) {
+			ack(*event.Request)
 			return
 		}
 		// A message to @hi in the ops feed that no app took is told how.
@@ -988,6 +1000,8 @@ func (s *orgServer) startSlack(ctx context.Context) error {
 	// The apps on the server's bot: their sockets, kept with their app.json.
 	router := newSlackRouter(s.slack)
 	s.slack.router = router
+	s.slack.ingest = newSlackIngest(newLiveTeamChannel(config.BotToken), s.log)
+	go s.slack.ingest.run(ctx)
 	if moved := s.alignAppsOps(*config); len(moved) > 0 {
 		fmt.Fprintf(s.log, "slack: %s post in the ops channel %s now\n", strings.Join(moved, ", "), config.Channel)
 	}

@@ -125,6 +125,10 @@ func (r *slackRouter) refresh() {
 			delete(r.hubs, app)
 		}
 	}
+	// The channels apps record without taking part (slack_ingest.go).
+	if r.bridge.ingest != nil {
+		go r.bridge.ingest.sync(slackIngestSubs(feed))
+	}
 }
 
 // close ends every app's socket.

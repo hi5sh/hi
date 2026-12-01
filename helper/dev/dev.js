@@ -2013,6 +2013,104 @@
     });
   }
 
+  // ---- Slack: the channels the app records without taking part
+  // (hi_slack_ingest.md). Everyone who builds sees them; owners add and
+  // remove them.
+  var slackView = null;
+  function refreshSlack() {
+    api("GET", "slack").then(renderSlack).catch(function (error) { $("slack-note").textContent = error.message; });
+  }
+  function renderSlack(view) {
+    slackView = view;
+    var offer = $("slack-offer");
+    offer.textContent = "";
+    (view.offer || []).forEach(function (channel) {
+      offer.appendChild(el("option", { value: channel.id, label: "#" + channel.name + (channel.private ? " (private)" : "") }));
+    });
+    var note = view.note || "";
+    if (!view.shared) note = "The app has a Slack app of its own. Move it to @" + view.bot + " first (hi app slack shared).";
+    else if (!developer() && view.offer && !view.offer.length) note = note || "@" + view.bot + " is in no channel that the app could record. Invite it to one first.";
+    $("slack-note").textContent = note;
+    var list = $("slack-list");
+    list.textContent = "";
+    if (!view.channels.length) list.appendChild(el("li", { class: "muted", text: "The app records no channel yet." }));
+    view.channels.forEach(function (channel) {
+      var facts = [channel.messages.toLocaleString() + (channel.messages === 1 ? " message" : " messages"),
+        channel.files.toLocaleString() + (channel.files === 1 ? " file" : " files")];
+      if (channel.newest) facts.push("last " + ago(new Date(parseFloat(channel.newest) * 1000)));
+      var now = !channel.recording ? "Starting. @" + view.bot + " posts its welcome within a minute." :
+        channel.backfill && !channel.backfill_done ? channel.backfill : "";
+      list.appendChild(el("li", {}, [
+        el("div", { class: "what" }, [
+          el("strong", { text: "#" + channel.name }),
+          el("span", { class: "muted small", text: (channel.private ? " · private" : "") + (channel.label ? " · " + channel.label : "") + " · " + slackFromWords(channel.from) }),
+          el("span", { class: "muted small facts", text: facts.join(" · ") + (now ? " · " + now : "") }),
+          channel.gone ? el("span", { class: "small gone", text: channel.gone }) : null,
+        ]),
+        el("div", { class: "actions owners-only" }, [el("button", {
+          text: "Remove", busy: "slack-" + channel.id, onclick: function () { removeSlack(channel); },
+        })]),
+      ]));
+    });
+  }
+  function slackFromWords(from) {
+    if (from === "now") return "from when it was added";
+    if (from === "all") return "all history";
+    var days = /^(\d+)d$/.exec(from);
+    return days ? "the last " + days[1] + " days" : "from " + from;
+  }
+  // slackFrom is the history picked: a choice, or the date.
+  function slackFrom() {
+    var from = $("slack-from").value;
+    return from === "date" ? $("slack-date").value : from;
+  }
+  // slackLong says the history picked is long: all of it, or more than
+  // 90 days.
+  function slackLong(from) {
+    if (from === "all") return true;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(from)) return Date.now() - new Date(from).getTime() > 90 * 86400000;
+    return false;
+  }
+  var SLACK_LONG = "A long history takes time. Slack limits how fast hi can read, so a busy channel can take hours. " +
+    "Later, the app's memory takes in the channel. Its model costs money for each message and file.";
+  function slackPicked() {
+    $("slack-date").hidden = $("slack-from").value !== "date";
+    $("slack-date").required = $("slack-from").value === "date";
+    var long = slackLong(slackFrom());
+    $("slack-warn").hidden = !long;
+    $("slack-warn").textContent = long ? SLACK_LONG : "";
+  }
+  // While the view shows, its numbers move: the history being read.
+  setInterval(function () { if (viewShown("slack") && !document.hidden) refreshSlack(); }, 30000);
+  $("slack-from").addEventListener("change", slackPicked);
+  $("slack-date").addEventListener("change", slackPicked);
+  $("slack-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var from = slackFrom();
+    var channel = $("slack-channel").value.trim();
+    var named = channel;
+    ((slackView && slackView.offer) || []).forEach(function (each) { if (each.id === channel) named = "#" + each.name; });
+    var question = "Record " + named + " for the app? @" + ((slackView && slackView.bot) || "hi") + " posts a welcome there, so everyone in it knows." +
+      (slackLong(from) ? " " + SLACK_LONG : "");
+    ask(question).then(function (answer) {
+      if (answer === null) return;
+      working("slack-add", api("POST", "slack", { add: channel, label: $("slack-label").value.trim(), from: from })).then(function (result) {
+        toast(result.message);
+        $("slack-channel").value = "";
+        $("slack-label").value = "";
+        renderSlack(result.view);
+      }).catch(function (error) { toast(error.message); });
+    });
+  });
+  function removeSlack(channel) {
+    ask("Stop recording #" + channel.name + "? @" + slackView.bot + " says goodbye there. hi keeps the log.").then(function (answer) {
+      if (answer === null) return;
+      working("slack-" + channel.id, api("POST", "slack", { remove: channel.id })).then(function (result) {
+        toast(result.message);
+        renderSlack(result.view);
+      }).catch(function (error) { toast(error.message); refreshSlack(); });
+    });
+  }
 
   function openRelease() {
     var next = ((state.status || {}).production || 0) + 1;
@@ -2167,11 +2265,11 @@
   // the work, the preview, and publishing; what more, they choose
   // (Customize Vibe mode). Pro shows everything.
   var MODE_PARTS = [
-    { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"]] },
+    { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"], ["slack", "Slack"]] },
     { group: "The middle", items: [["terminal", "Terminal"], ["editor", "Editor ↗"]] },
     { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["system", "System"]] },
   ];
-  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "editor", "git", "logs", "data", "system"];
+  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "slack", "editor", "git", "logs", "data", "system"];
   // MODE_KEYS are the parts there are now; known, kept with the mode, the
   // parts there were when the person last chose. A part added since (such
   // as Sign-in, hi 2.6.300) starts hidden in Vibe mode, as for everyone.
@@ -2184,7 +2282,7 @@
     if (keptMode && Array.isArray(keptMode.hides)) {
       viewMode.hides = keptMode.hides;
       // Kept before hi 2.6.300, when the parts weren't: all but Sign-in.
-      var known = Array.isArray(keptMode.known) ? keptMode.known : MODE_KEYS.filter(function (key) { return key !== "signin"; });
+      var known = Array.isArray(keptMode.known) ? keptMode.known : MODE_KEYS.filter(function (key) { return key !== "signin" && key !== "slack"; });
       VIBE_HIDES.forEach(function (key) {
         if (known.indexOf(key) < 0 && viewMode.hides.indexOf(key) < 0) viewMode.hides.push(key);
       });
@@ -2306,7 +2404,7 @@
     openModeDialog();
   });
   var paneViews = {
-    left: ["tasks", "spaces", "files", "search", "checks", "decisions", "people", "signin", "security"],
+    left: ["tasks", "spaces", "files", "search", "checks", "decisions", "people", "signin", "security", "slack"],
     right: ["git", "logs", "preview", "release", "data", "system"],
   };
   var paneIds = {
@@ -4403,6 +4501,7 @@
     if (view === "data") refreshData();
     if (view === "people" && !developer()) refreshPeople();
     if (view === "signin" && !developer()) refreshSignIn();
+    if (view === "slack") refreshSlack();
   }
   // setSide opens a view in its panel, or with view null, shows or hides
   // the panel which. On a narrow screen, opening one hides the other.

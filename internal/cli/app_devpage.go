@@ -1188,7 +1188,7 @@ func init() {
 		"GET api/term", "POST api/term/files", "GET api/chat", "POST api/chat/send", "POST api/chat/fork", "GET api/chat/image", "POST api/chat/queue", "POST api/chat/queue/steer", "POST api/chat/queue/remove", "POST api/chat/keys", "POST api/chat/answer", "POST api/chat/resume", "GET api/chat/points", "POST api/chat/rewind", "POST api/chat/model",
 		"GET api/files/roots", "GET api/files/list", "GET api/files/raw", "GET api/files/stat", "POST api/files/upload", "POST api/files/save",
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
-		"POST api/sshkey", "GET api/decisions", "POST api/decision", "GET api/presence",
+		"POST api/sshkey", "GET api/slack", "GET api/decisions", "POST api/decision", "GET api/presence",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] = true
@@ -1371,6 +1371,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		}
 	})
 	b.devPeopleRoutes(mux, builder, reply, failure)
+	b.devSlackRoutes(mux, builder, reply, failure)
 	b.devUsersRoutes(mux, builder, reply, failure)
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/tickets", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := builder(w, r); !ok {
