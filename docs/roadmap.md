@@ -8111,6 +8111,15 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.337 — The web templates pass their audit again
+
+- [x] The web and webapp templates (and hi-app, built on webapp) lock
+  ws 8.23.1, which happy-dom brings in for tests: 8.22.0 has a high
+  advisory (GHSA-37g9-w4hg-h9qr), and `bun audit` in their `make check`
+  failed on it from v2.6.331.
+- [x] The helper's tests use happy-dom 21.0.4, past its own high
+  advisory (GHSA-834v-8h66-3h79).
+
 ### v2.6.336 — Admins pick the models developers may use
 
 - [x] The server's admins pick the Claude models apps' developers may

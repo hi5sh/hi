@@ -6,6 +6,6 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "^21.0.1"
+    "@happy-dom/global-registrator": "^21.0.4"
   }
 }
