@@ -302,21 +302,48 @@ func adminNewFolder(name string) string {
 	return filepath.Join(best, "app-"+name)
 }
 
+// adminNewNameProblem says why a new app can't have this name: the admin
+// page's and /hi's own words, and the names of the machine's apps.
+func adminNewNameProblem(name string) error {
+	if !appNamePattern.MatchString(name) {
+		return fmt.Errorf("an app's name starts with a letter and has lowercase letters, digits, and dashes, up to 20: %q", name)
+	}
+	if name == "admin" {
+		return errors.New("admin is the admin page's name; pick another for the app")
+	}
+	if name == "app" {
+		return errors.New("app is a word of /hi's own (/hi app create); pick another for the app")
+	}
+	if _, err := loadTeam(name); err == nil {
+		return fmt.Errorf("app %s already exists, in %s", name, appDir(name))
+	}
+	if _, err := os.Lstat(filepath.Join(appsDir(), name)); err == nil {
+		return fmt.Errorf("there's already an app named %s on this machine", name)
+	}
+	return nil
+}
+
+// appChannelApp is the app on this machine whose main channel this is,
+// other than except, or "": a channel belongs to one app
+// (hi_slack_one_app.md).
+func appChannelApp(channel, except string) string {
+	for _, name := range adminAppNames() {
+		if name == except {
+			continue
+		}
+		if config, err := loadTeam(name); err == nil && config.Channel == channel {
+			return name
+		}
+	}
+	return ""
+}
+
 // adminStartDraft starts a new app's draft: its name and folder, and
 // answers someone wrote before (From a file), without their secrets.
 func adminStartDraft(name, folder, by string, from json.RawMessage) (adminDraft, error) {
 	name = strings.TrimSpace(name)
-	if !appNamePattern.MatchString(name) {
-		return adminDraft{}, fmt.Errorf("an app's name starts with a letter and has lowercase letters, digits, and dashes, up to 20: %q", name)
-	}
-	if name == "admin" {
-		return adminDraft{}, errors.New("admin is the admin page's name; pick another for the app")
-	}
-	if _, err := loadTeam(name); err == nil {
-		return adminDraft{}, fmt.Errorf("app %s already exists, in %s", name, appDir(name))
-	}
-	if _, err := os.Lstat(filepath.Join(appsDir(), name)); err == nil {
-		return adminDraft{}, fmt.Errorf("there's already an app named %s on this machine", name)
+	if err := adminNewNameProblem(name); err != nil {
+		return adminDraft{}, err
 	}
 	folder = strings.TrimSpace(folder)
 	if folder == "" {
@@ -542,6 +569,9 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 			channel, ops := strings.TrimSpace(input.Channel), strings.TrimSpace(input.OpsChannel)
 			if _, err := appCheckChannel(handle, token, channel); err != nil {
 				return err
+			}
+			if other := appChannelApp(channel, draft.Name); other != "" {
+				return fmt.Errorf("that's the %s app's channel; an app's channel is its own", other)
 			}
 			if appUsesServerSlack(*config) {
 				// The server's ops channel, always (hi_slack_one_ops_channel.md).

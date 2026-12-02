@@ -936,6 +936,14 @@ func (b *appBroker) hostHandler() http.Handler {
 		said, err := b.say(request)
 		reply(w, said, err)
 	})
+	mux.HandleFunc("POST /greet", func(w http.ResponseWriter, r *http.Request) {
+		var request appGreetRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, struct{}{}, b.greet(request))
+	})
 	return mux
 }
 

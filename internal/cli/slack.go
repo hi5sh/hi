@@ -612,6 +612,12 @@ func (b *slackBridge) handleInteraction(callback slack.InteractionCallback) {
 		strings.HasPrefix(callback.ActionCallback.BlockActions[0].ActionID, homeLinkAction) {
 		return
 	}
+	// Create app, for the admin page's admins too (slack_app_create.go).
+	if callback.Type == slack.InteractionTypeBlockActions && len(callback.ActionCallback.BlockActions) > 0 &&
+		callback.ActionCallback.BlockActions[0].ActionID == appCreateAction {
+		b.appCreateOpen(callback)
+		return
+	}
 	actor, ok := b.approver(callback.User.ID)
 	reply := func(text string) {
 		channel := callback.Channel.ID
@@ -764,6 +770,11 @@ func (b *slackBridge) slashResponse(command slack.SlashCommand) map[string]any {
 	if strings.TrimSpace(command.Text) == "unlink" {
 		return respond(b.unlink(command.UserID))
 	}
+	// /hi app …: the admin page's admins too, who may not be approvers
+	// (hi_app_from_slack.md).
+	if fields := strings.Fields(command.Text); len(fields) > 0 && strings.ToLower(fields[0]) == "app" {
+		return b.appCommand(command, fields[1:])
+	}
 	if _, ok := b.approver(command.UserID); !ok {
 		s.audit("slack:"+command.UserID, "refused command", "/hi "+command.Text, "not an approver")
 		return respond("Only approvers can use /hi. An admin adds approvers with `hi server approvers add`.")
@@ -870,7 +881,7 @@ func (b *slackBridge) slashResponse(command slack.SlashCommand) map[string]any {
 		return respond(text)
 	}
 	return respond("Usage: `/hi status`, `/hi stop <name | @user | all>`, `/hi spend`, `/hi users`, " +
-		"`/hi audit [user]`, `/hi budget <group> <usd>` (each user), `/hi budget <group> total <usd>`")
+		"`/hi audit [user]`, `/hi budget <group> <usd>` (each user), `/hi budget <group> total <usd>`, `/hi app create`")
 }
 
 // ---------------------------------------------------------------------------
@@ -940,6 +951,18 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 	switch event.Type {
 	case socketmode.EventTypeInteractive:
 		callback, ok := event.Data.(slack.InteractionCallback)
+		// The Create app form is checked while Slack waits: its errors go
+		// back with the ack, and the form stays open.
+		if ok && callback.Type == slack.InteractionTypeViewSubmission && callback.View.CallbackID == appCreateCallback {
+			if event.Request != nil {
+				if response := b.appCreateSubmit(callback); response != nil {
+					ack(*event.Request, response)
+				} else {
+					ack(*event.Request)
+				}
+			}
+			return
+		}
 		if event.Request != nil {
 			ack(*event.Request)
 		}
@@ -972,7 +995,12 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 			ack(*event.Request)
 			return
 		}
-		ack(*event.Request, b.slashResponse(command))
+		// A command that opened a form answers nothing more.
+		if response := b.slashResponse(command); response != nil {
+			ack(*event.Request, response)
+		} else {
+			ack(*event.Request)
+		}
 	}
 }
 

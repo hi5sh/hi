@@ -164,7 +164,8 @@ func (b *slackBridge) publishHome(slackUser string) {
 	// Your apps first, for everyone (hi_slack_one_app.md); the admin page
 	// above them for the server's admins and owner.
 	email := b.homeEmail(slackUser)
-	blocks := renderHomeApps(homeAppsOf(slackUser, email), homeAdminURL(slackUser, email, approver))
+	_, create := b.appCreator(slackUser)
+	blocks := renderHomeApps(homeAppsOf(slackUser, email), homeAdminURL(slackUser, email, approver), create)
 	blocks = append(blocks, slack.NewDividerBlock())
 	switch {
 	case approver:

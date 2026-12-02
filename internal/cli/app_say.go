@@ -210,3 +210,63 @@ func appSayCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	return nil
 }
+
+// appGreetRequest asks a new app's lead to say hello, in the thread of
+// @hi's message about the app in its channel (hi_app_from_slack.md):
+// Thread is that message, Who the Slack member who made the app.
+type appGreetRequest struct {
+	Thread string `json:"thread"`
+	Who    string `json:"who"`
+}
+
+// greet has the lead say hello in a thread of its channel: the people
+// who made the app from Slack hear from it once it runs. It answers at
+// once; the lead's words follow in the thread.
+func (b *appBroker) greet(request appGreetRequest) error {
+	switch {
+	case !appSayApproval.MatchString("say:" + request.Thread):
+		return fmt.Errorf("%q isn't a Slack message's timestamp", request.Thread)
+	case request.Who != "" && !slackIDPattern.MatchString(request.Who):
+		return fmt.Errorf("%q isn't a Slack member ID", request.Who)
+	case b.channel == nil:
+		return errors.New("hi isn't connected to Slack, so the people in the channel wouldn't see the hello")
+	}
+	config, err := loadTeam(b.team)
+	if err != nil {
+		return err
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), appLeadTimeout)
+		defer cancel()
+		input := appGreetLeadInput(config, request)
+		answer, err := b.lead(ctx, "greet-"+request.Thread, input, nil, nil)
+		// The lead's box starts with the app; it gets a while.
+		for start := time.Now(); errors.Is(err, errTeamLeadUnreachable) && time.Since(start) < appSayLeadWait; {
+			select {
+			case <-ctx.Done():
+			case <-time.After(appSayRetry):
+			}
+			answer, err = b.lead(ctx, "greet-"+request.Thread, input, nil, nil)
+		}
+		if answer = strings.TrimSpace(answer); answer == "" {
+			fmt.Fprintf(os.Stderr, "hi: the lead's hello: %v\n", err)
+			return
+		}
+		if _, err := b.channel.postIn(config.Channel, request.Thread, answer); err != nil {
+			fmt.Fprintf(os.Stderr, "hi: posting the lead's hello: %v\n", err)
+		}
+	}()
+	return nil
+}
+
+// appGreetLeadInput is what the lead reads to say hello.
+func appGreetLeadInput(config appConfig, request appGreetRequest) string {
+	who := "one of the server's admins"
+	if request.Who != "" {
+		who = "<@" + request.Who + ">"
+	}
+	return fmt.Sprintf("[hi · %s just made this app from Slack, with @hi's Create app · hi posts your answer in the thread of @hi's message about the new app in the channel]\n\n"+
+		"Say hello to the people in the channel, in two or three short lines: what you are here for (the app is for: %s), and ask what they want first. "+
+		"(Your answer ends your turn. The project is new, so don't read through it first. People talk to you by writing to @hi in the channel.)",
+		who, firstNonEmpty(config.Purpose, "not said yet; ask"))
+}

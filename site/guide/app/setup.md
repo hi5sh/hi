@@ -194,6 +194,44 @@ hi app slack shared payments --ops C0123456789   # or use an ops channel you mad
 - The lead's box never holds the server's token. Its proxy puts it in,
   and only for the app's two channels.
 
+## Create an app from Slack
+
+Since v2.6.343 the server's admins create an app from Slack, in one form
+([a new app from
+Slack](https://github.com/hi5sh/hi/blob/main/docs/specs/approved/hi_app_from_slack.md)):
+**Create app** on `@hi`'s Home tab, under Your server, or `/hi app
+create` in any channel.
+
+- **Name:** lowercase letters, digits and dashes, up to 20.
+- **Kind:** a web app, from hi's app template, or a server app with no
+  web page, from an empty project.
+- **What it is for:** the agents read it first.
+- **Channel:** leave it empty, and hi makes `#<name>` (private if you
+  tick Private). Or pick a channel, and type `/invite @hi` there first.
+  A channel belongs to one app.
+- **Owners:** you, and the people you add. hi invites them to the
+  channel.
+- **Lead's model:** an OpenRouter model, `gpt-sol-latest` by default.
+
+hi answers the other steps as the admin page offers them:
+
+- The models' key: the server's shared key `openrouter`, else this
+  machine's.
+- Claude: the shared key `claude`, else this machine's sign-in. Codex:
+  this machine's ChatGPT sign-in or key.
+- The network: the server's NetBird key, else later. The addresses on the
+  machine's domain, else NetBird names.
+- No heartbeat, no spend limit, no GitHub or GitLab.
+
+`@hi` posts in the app's channel while hi creates it. When it is done,
+the lead says hello in that thread. If something fails, `@hi` says why
+there and in the server's ops channel. The draft stays on the admin page,
+under New app: fix it there and press Create.
+
+Only the admin page's admins and the server's approvers see Create app.
+Anyone else who types `/hi app create` is told to ask their IT team.
+Inviting `@hi` to a channel creates nothing.
+
 ## Start and stop it
 
 ```sh

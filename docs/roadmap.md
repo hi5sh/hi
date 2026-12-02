@@ -8111,6 +8111,28 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.343 — Create an app from Slack
+
+Spec: [hi_app_from_slack.md](specs/approved/hi_app_from_slack.md), release 1.
+
+- [x] **Create app** on `@hi`'s Home tab, under Your server, and `/hi app
+  create` in any channel, open one form: the name, a web app or a server
+  app with no web page, what it is for, a new channel or one `@hi` is
+  in, the owners, and the lead's model. For the admin page's admins and
+  the server's approvers; anyone else is told to ask their IT team.
+- [x] What Slack allows while the form is open is checked there, under
+  its field. hi answers the wizard's other steps as the admin page
+  offers them (the server's shared keys or this machine's sign-ins, the
+  server's NetBird key and the machine's domain, no heartbeat, no spend
+  limit, no Git), and runs the admin page's Create job.
+- [x] `@hi` says in the app's channel that it is being created, and when
+  it is. Then the lead says hello in that thread. A failure is said
+  there, or in a DM before there is a channel, and in the ops channel;
+  the draft waits on the admin page.
+- [x] `/hi app …` is the server's in every channel. A channel belongs to
+  one app: the wizard's Channel step says whose it is. `app` is no
+  longer a name for an app.
+
 ### v2.6.342 — The chat's picker for Codex and agy too, with efforts
 
 - [x] The model and effort picker beside the dev page chat's message box

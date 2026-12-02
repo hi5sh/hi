@@ -1,11 +1,11 @@
 # A new app from Slack, and apps that sleep
 
-Status: Draft (2026-12-02).
+Status: Approved (2026-12-02). Release 1 built in v2.6.343.
 
-Dependencies: [hi_slack_one_app.md](../approved/hi_slack_one_app.md)
-(`@hi`, the router, the Home tab), [hi_slack_one_ops_channel.md](../approved/hi_slack_one_ops_channel.md)
-(the server's ops channel), [hi_app.md](../approved/hi_app.md),
-[hi_model_spend.md](../approved/hi_model_spend.md).
+Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
+(`@hi`, the router, the Home tab), [hi_slack_one_ops_channel.md](hi_slack_one_ops_channel.md)
+(the server's ops channel), [hi_app.md](hi_app.md),
+[hi_model_spend.md](hi_model_spend.md).
 
 ## Goal
 
@@ -58,8 +58,10 @@ Decided with the owner on 2026-12-01:
   `lead` and `slack` are skipped (`admin_new.go:1143`).
 - `adminCreate` (`admin_new.go:1124`) writes the answers and runs `hi app
   new --from`, then `hi app up`, as an admin job.
-- Templates: `hi-app` (a web app, the webapp template with a blank page)
-  and `service` (FastAPI, no web page).
+- Templates: `hi-app` (a web app, the webapp template with a blank page).
+  No app template is without a web page: `service` (FastAPI) doesn't
+  extend `hi-app`, so it isn't an app's. The wizard's **Empty** starts a
+  project with only a README and the team's rules.
 - `/hi` is for approvers only (`slack.go:767`). `app` is not one of its
   words (`slackServerWords`, `slack_router.go:283`), so `/hi app …` in an
   app's channel goes to that app's lead today.
@@ -83,37 +85,56 @@ your IT team." The button is not shown to them.
 
 | Field | Default |
 |---|---|
-| Name | empty; `^[a-z][a-z0-9-]{0,19}$`, checked as typed |
+| Name | empty; `^[a-z][a-z0-9-]{0,19}$`, not `admin` or `app`, checked on Create |
 | Kind | Web app · Server app (no web page) |
 | What it is for | empty; becomes the app's purpose and the lead's first brief |
 | Channel | New channel `#<name>` · or a channel `@hi` is in |
 | Private channel | off |
 | Owners | you; more people picked from the workspace |
-| Lead's model | the server's default for new apps |
+| Lead's model | `gpt-sol-latest`, hi's default lead model, on OpenRouter |
 
 Under the form, in one line: "Uses the server's keys. No spend limit.
 Addresses on the server's network. Change these later on the admin page."
 
 **What hi fills in:**
 
-- **Agents and models:** the server's defaults for new apps (the admin
-  page's agents card), paid with the server's shared keys or this
-  machine's sign-ins. When the server has none, the form says so and
-  points to the admin page.
-- **Code:** `hi-app` for a web app, `service` for a server app. No Git
-  remote.
+- **Agents and models:** hi's defaults for a new app, as the wizard
+  offers them (decided 2026-12-02): the lead on the form's model, the
+  coder Claude Code, the reviewer Codex. Paid as the wizard's defaults
+  are: the shared key `openrouter`, else this machine's; the shared key
+  `claude`, else this machine's Claude sign-in; this machine's Codex
+  (ChatGPT sign-in or key). When one is missing, @hi says so after
+  Create, and the draft waits on the admin page.
+- **Code:** `hi-app` for a web app. An empty project for a server app,
+  whose purpose ends "A server app with no web page: it answers / with
+  its status only", since hi asks production's `/` whether it answers
+  (`app_health.go`). No Git remote.
 - **Network:** the server's NetBird key when it has one, else "later".
   Addresses on the machine's domain when it has one, else NetBird names.
 - **Heartbeats:** none.
 - **Ops:** the server's ops channel.
 - **Spend:** no limit.
 
-**After Submit.** The form closes. `@hi` posts in the new channel, as the
-person who asked: "Creating *<name>*… The lead answers here in a few
-minutes." The job's steps update that message. When the lead is up, it
-says hello in the thread and asks what to build first. A failure is
-posted in that thread and in the ops channel, with the job's log on the
-admin page.
+**On Create.** What Slack's 3 seconds allow is checked while the form is
+open, and said under its field: the name, whether a draft has it
+already, a channel that is another app's or the ops channel or without
+`@hi`, Private with a picked channel, no owner, a model's name. Then the
+form closes, and the rest goes on in the background:
+
+1. The draft, as the admin page starts one, with the purpose.
+2. The channel: made, with the person in it, or the picked one.
+3. `@hi` posts in it: "<person> is creating the app *<name>* here. Its
+   lead answers in a few minutes."
+4. The wizard's other steps, with their checks, then the admin page's
+   Create job, which `@hi` watches.
+5. Done: the message says the app is created, `@hi` here reaches its
+   lead, and `/hi dev` opens its dev page. The server asks the app's
+   service (`POST /greet` on its socket) for the lead's hello, which the
+   lead writes and the service posts in the message's thread.
+
+A failure updates the message (or, before there is a channel, is a DM
+from `@hi`) with why, the job's last line when it was the job, and goes
+to the ops channel too.
 
 The draft is kept as the wizard's drafts are, so a failed app can be
 fixed on the admin page and created again.
@@ -227,8 +248,6 @@ subcommand.
 
 ## Open questions
 
-1. **The server's defaults for new apps:** the agents card on the admin
-   page (v2.6.316) or a separate "New apps" card.
-2. **Waking from a visit** to Production, through the relay, for apps
+1. **Waking from a visit** to Production, through the relay, for apps
    whose users never write in Slack. Not in this; the page says how to
    wake the app.

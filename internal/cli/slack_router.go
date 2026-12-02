@@ -283,9 +283,10 @@ type slackFrame struct {
 }
 
 // slackServerWords are /hi's own subcommands (slashResponse); in an app's
-// channel, /hi with any other word is the app's.
+// channel, /hi with any other word is the app's. /hi app … is the
+// server's in every channel (hi_app_from_slack.md).
 var slackServerWords = map[string]bool{"status": true, "stop": true, "spend": true, "users": true, "audit": true,
-	"budget": true, "unlink": true, "help": true}
+	"budget": true, "unlink": true, "help": true, "app": true}
 
 // slackAppWords are the words of an app's command (helper/hermes): dev,
 // signin, and link alone.
