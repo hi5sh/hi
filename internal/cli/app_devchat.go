@@ -109,6 +109,19 @@ func appDevTaskEnded(text string) []string {
 	return ended
 }
 
+// appDevTaskStoppedPattern finds the task a TaskStop result names: one it
+// stopped, or one already gone. Claude Code sends no task notification
+// for a task stopped this way, so without it the workers pill kept it.
+var appDevTaskStoppedPattern = regexp.MustCompile(`^\s*(?:\{"message":"|<tool_use_error>)?(?:Error: )?(?:Successfully stopped task|No task found with ID): ([\w-]+)`)
+
+// appDevTaskStopped is the task a TaskStop result says has ended, if any.
+func appDevTaskStopped(text string) []string {
+	if m := appDevTaskStoppedPattern.FindStringSubmatch(text); m != nil {
+		return []string{m[1]}
+	}
+	return nil
+}
+
 // appDevBackgroundTask is the task a tool's result says it started.
 func appDevBackgroundTask(raw json.RawMessage) string {
 	var result struct {
@@ -606,8 +619,9 @@ func appDevChatEntries(line []byte) []appDevChatEntry {
 		case kind == "tool_result":
 			id, _ := block["tool_use_id"].(string)
 			failed, _ := block["is_error"].(bool)
-			entries = append(entries, appDevChatEntry{T: "result", ID: id, Text: appDevClip(appDevResultText(block["content"]), appDevChatResultMax), Error: failed, At: at,
-				Task: appDevBackgroundTask(record.Result)})
+			text := appDevResultText(block["content"])
+			entries = append(entries, appDevChatEntry{T: "result", ID: id, Text: appDevClip(text, appDevChatResultMax), Error: failed, At: at,
+				Task: appDevBackgroundTask(record.Result), Ended: appDevTaskStopped(text)})
 		}
 	}
 	if len(said) > 0 {

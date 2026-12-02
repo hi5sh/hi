@@ -8442,3 +8442,10 @@ Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 1.
   `hi server slack on` connects again. Both take effect when the server
   starts again. Off is refused while an app on the machine uses the
   server's Slack app.
+
+### v2.6.346 — A stopped worker leaves the pill
+
+- [x] The dev page chat's workers pill kept a background task the agent
+  stopped with TaskStop: Claude Code sends no task notification for it,
+  and the pill waited for one. A TaskStop result that says the task
+  stopped, or that it was gone already, now ends that worker.

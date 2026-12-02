@@ -63,3 +63,35 @@ func TestDevChatWorkers(t *testing.T) {
 		t.Fatalf("workers after expiry = %q", got)
 	}
 }
+
+// A task stopped with TaskStop ends, though Claude Code sends no task
+// notification for it; so does one TaskStop finds gone. A command's
+// output that says the same in the middle is no stop.
+func TestDevChatWorkersStopped(t *testing.T) {
+	lines := []string{
+		`{"type":"assistant","timestamp":"2026-11-28T10:00:00Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"bun crawl.ts","run_in_background":true}}]}}`,
+		`{"type":"user","timestamp":"2026-11-28T10:00:01Z","toolUseResult":{"stdout":"","backgroundTaskId":"b9xlut1f1"},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"Command running in background with ID: b9xlut1f1."}]}}`,
+		`{"type":"assistant","timestamp":"2026-11-28T10:00:02Z","message":{"content":[{"type":"tool_use","id":"t2","name":"Monitor","input":{"description":"tail","command":"tail -f log"}}]}}`,
+		`{"type":"user","timestamp":"2026-11-28T10:00:03Z","toolUseResult":{"taskId":"bzl6k2zki"},"message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":"Monitor started (task bzl6k2zki)"}]}}`,
+		`{"type":"assistant","timestamp":"2026-11-28T10:00:04Z","message":{"content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"cat notes"}}]}}`,
+		`{"type":"user","timestamp":"2026-11-28T10:00:05Z","toolUseResult":{"stdout":"x"},"message":{"content":[{"type":"tool_result","tool_use_id":"t3","content":"see: Successfully stopped task: b9xlut1f1"}]}}`,
+	}
+	var entries []appDevChatEntry
+	for _, line := range lines {
+		entries = append(entries, appDevChatEntries([]byte(line))...)
+	}
+	if got := len(appDevWorkers(entries)); got != 2 {
+		t.Fatalf("workers before = %d", got)
+	}
+	for _, line := range []string{
+		`{"type":"assistant","timestamp":"2026-11-28T10:01:00Z","message":{"content":[{"type":"tool_use","id":"t4","name":"TaskStop","input":{"task_id":"b9xlut1f1"}}]}}`,
+		`{"type":"user","timestamp":"2026-11-28T10:01:01Z","toolUseResult":{"message":"Successfully stopped task: b9xlut1f1 (bun crawl.ts)","task_id":"b9xlut1f1","task_type":"local_bash"},"message":{"content":[{"type":"tool_result","tool_use_id":"t4","content":"{\"message\":\"Successfully stopped task: b9xlut1f1 (bun crawl.ts)\",\"task_id\":\"b9xlut1f1\"}"}]}}`,
+		`{"type":"assistant","timestamp":"2026-11-28T10:01:02Z","message":{"content":[{"type":"tool_use","id":"t5","name":"TaskStop","input":{"task_id":"bzl6k2zki"}}]}}`,
+		`{"type":"user","timestamp":"2026-11-28T10:01:03Z","toolUseResult":"Error: No task found with ID: bzl6k2zki","message":{"content":[{"type":"tool_result","tool_use_id":"t5","is_error":true,"content":"<tool_use_error>No task found with ID: bzl6k2zki</tool_use_error>"}]}}`,
+	} {
+		entries = append(entries, appDevChatEntries([]byte(line))...)
+	}
+	if workers := appDevWorkers(entries); len(workers) != 0 {
+		t.Fatalf("workers after TaskStop = %+v", workers)
+	}
+}
