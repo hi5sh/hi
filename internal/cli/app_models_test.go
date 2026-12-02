@@ -2,8 +2,10 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,6 +69,18 @@ func TestDevChatModels(t *testing.T) {
 			t.Fatalf("picked %v", bad)
 		}
 	}
+	// Fable only where the server's admins allow it.
+	if view := read(); slices.Contains(view.Models, "fable") || !slices.Contains(view.Models, "opus") {
+		t.Fatalf("models offered: %v", view.Models)
+	}
+	if code, body := pick(map[string]any{"model": "fable"}); code == 200 || !strings.Contains(body, "admins don't let") {
+		t.Fatalf("picked Fable: %d %s", code, body)
+	}
+	appModelsCommand([]string{"payments", "allow", "fable,opus"}, io.Discard)
+	if code, body := pick(map[string]any{"model": "fable"}); code != 200 {
+		t.Fatalf("Fable, allowed: %d %s", code, body)
+	}
+	appModelsCommand([]string{"payments", "allow", "server"}, io.Discard)
 	status = "working"
 	if code, body := pick(map[string]any{"model": "opus"}); code == 200 || !strings.Contains(body, "busy") {
 		t.Fatalf("picked while it works: %d %s", code, body)

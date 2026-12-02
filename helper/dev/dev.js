@@ -3165,7 +3165,11 @@
     if (!shown) return;
     var busy = agent.status === "working" || agent.status === "blocked";
     var now = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(view.model || "");
-    fillPick($("chat-model"), chatModels, now ? now[1] : "", "Model", function (value, label) { return now && value === now[1] ? label + " " + now[2] + "." + now[3] : label; }, busy);
+    // Only the models the server's admins let the app use; the one it
+    // answers with now stays, so the box says it.
+    var allowed = view.models || chatModels.map(function (m) { return m[0]; });
+    var models = chatModels.filter(function (m) { return allowed.indexOf(m[0]) >= 0 || (now && m[0] === now[1]); });
+    fillPick($("chat-model"), models, now ? now[1] : "", "Model", function (value, label) { return now && value === now[1] ? label + " " + now[2] + "." + now[3] : label; }, busy);
     fillPick($("chat-effort"), chatEfforts, view.effort || "", "Effort", null, busy);
   }
   function fillPick(select, options, current, empty, label, busy) {

@@ -296,8 +296,10 @@ type adminOrgChange struct {
 	Text   string   `json:"text"` // the policy
 	Slack  string   `json:"slack"`
 	Email  string   `json:"email"`
-	// Thinking is a model's reasoning effort, for what "hi_models".
-	Thinking string `json:"thinking"`
+	// Thinking is a model's reasoning effort, for what "hi_models", and
+	// Models the Claude models apps' developers may use (action "dev").
+	Thinking string   `json:"thinking"`
+	Models   []string `json:"models"`
 	// The server's Slack app, for what "slack": written, never read back.
 	AppToken string `json:"app_token"`
 	BotToken string `json:"bot_token"`

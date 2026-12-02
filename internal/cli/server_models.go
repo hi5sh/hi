@@ -48,6 +48,9 @@ type serverModelChoice struct {
 type serverModels struct {
 	Memory     serverModelChoice `json:"memory"`
 	SlackFiles serverModelChoice `json:"slack_files"`
+	// DevModels are the Claude models apps' developers may use in the dev
+	// box; nil is defaultDevModels (app_devmodels.go).
+	DevModels []string `json:"dev_models,omitzero"`
 }
 
 // serverModelsPath is models.json in the server's folder; "" without a
@@ -121,6 +124,19 @@ type adminHiModels struct {
 	Parts     []adminHiModelPart `json:"parts"`
 	Apps      []adminHiModelApp  `json:"apps"`
 	Thinkings []string           `json:"thinkings"`
+	// DevModels are the Claude models apps' developers may use, of
+	// DevModelsAll; DevModelsDefault is hi's list (app_devmodels.go), and
+	// DevModelsApps the apps with a list of their own.
+	DevModels        []string            `json:"dev_models"`
+	DevModelsAll     []string            `json:"dev_models_all"`
+	DevModelsDefault []string            `json:"dev_models_default"`
+	DevModelsApps    []adminDevModelsApp `json:"dev_models_apps"`
+}
+
+// adminDevModelsApp is an app with its own list of models.
+type adminDevModelsApp struct {
+	Name   string   `json:"name"`
+	Models []string `json:"models"`
 }
 
 type adminHiModelPart struct {
@@ -144,12 +160,13 @@ type adminHiModelApp struct {
 
 func adminHiModelsView() adminHiModels {
 	models := loadServerModels()
-	view := adminHiModels{Thinkings: serverThinkings, Apps: []adminHiModelApp{}, Parts: []adminHiModelPart{
-		{ID: serverModelMemory, Name: "Memory", What: "Hindsight: each app's long-term memory, and the Slack channels it records. It stores, sums up, and answers /reflect.",
-			Model: models.Memory.Model, Thinking: models.Memory.Thinking, Default: defaultMemoryModel, DefaultThinking: defaultMemoryThinking},
-		{ID: serverModelSlackFiles, Name: "Slack files", What: "Writes out the pictures, sound, and video shared in the Slack channels apps record. It must read images, audio, and video.",
-			Model: models.SlackFiles.Model, Thinking: models.SlackFiles.Thinking, Default: defaultSlackFilesModel, DefaultThinking: defaultSlackFilesThinking},
-	}}
+	view := adminHiModels{Thinkings: serverThinkings, Apps: []adminHiModelApp{}, DevModels: serverDevModels(), DevModelsAll: appDevModels,
+		DevModelsDefault: defaultDevModels, DevModelsApps: []adminDevModelsApp{}, Parts: []adminHiModelPart{
+			{ID: serverModelMemory, Name: "Memory", What: "Hindsight: each app's long-term memory, and the Slack channels it records. It stores, sums up, and answers /reflect.",
+				Model: models.Memory.Model, Thinking: models.Memory.Thinking, Default: defaultMemoryModel, DefaultThinking: defaultMemoryThinking},
+			{ID: serverModelSlackFiles, Name: "Slack files", What: "Writes out the pictures, sound, and video shared in the Slack channels apps record. It must read images, audio, and video.",
+				Model: models.SlackFiles.Model, Thinking: models.SlackFiles.Thinking, Default: defaultSlackFilesModel, DefaultThinking: defaultSlackFilesThinking},
+		}}
 	for _, name := range adminAppNames() {
 		config, err := loadTeam(name)
 		if err != nil {
@@ -157,6 +174,9 @@ func adminHiModelsView() adminHiModels {
 		}
 		view.Apps = append(view.Apps, adminHiModelApp{Name: name, Own: config.MemoryModel != "", Model: appMemoryModel(config),
 			Thinking: appMemoryThinking(config), Memory: appMemoryOn(config)})
+		if models, own := appDevAllowedModels(config); own {
+			view.DevModelsApps = append(view.DevModelsApps, adminDevModelsApp{Name: name, Models: models})
+		}
 	}
 	return view
 }
@@ -166,6 +186,8 @@ func adminHiModelsView() adminHiModels {
 func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 	choice := serverModelChoice{Model: strings.TrimSpace(change.Model), Thinking: strings.TrimSpace(change.Thinking)}
 	switch change.Action {
+	case "dev":
+		return adminSetDevModels(change.Models, by)
 	case "part":
 		if err := checkServerModelChoice(choice); err != nil {
 			return "", err
@@ -210,4 +232,34 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 		return fmt.Sprintf("App %s's memory uses %s, thinking %s. It starts again with it within a minute.", change.Name, appMemoryModel(config), serverThinkingWords(appMemoryThinking(config))), nil
 	}
 	return "", errors.New("part, app, or default")
+}
+
+// adminSetDevModels sets the Claude models apps' developers may use; nil
+// goes back to hi's list. Each app's box gets them at once, but an app
+// with a list of its own keeps it.
+func adminSetDevModels(models []string, by string) (string, error) {
+	if err := checkDevModels(models); err != nil {
+		return "", err
+	}
+	server := loadServerModels()
+	server.DevModels = models
+	if models != nil {
+		// In the chat's order.
+		server.DevModels = []string{}
+		for _, family := range appDevModels {
+			if slices.Contains(models, family) {
+				server.DevModels = append(server.DevModels, family)
+			}
+		}
+	}
+	if err := saveServerModels(server); err != nil {
+		return "", err
+	}
+	for _, name := range adminAppNames() {
+		if config, err := loadTeam(name); err == nil && config.DevModels == nil {
+			appDevSyncClaudeModels(config)
+		}
+	}
+	adminRecord(by, "", "let apps' developers use "+devModelsWords(serverDevModels()))
+	return fmt.Sprintf("Apps' developers may use %s, from the next pick. Apps with a list of their own keep it.", devModelsWords(serverDevModels())), nil
 }

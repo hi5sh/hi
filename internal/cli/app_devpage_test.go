@@ -253,7 +253,7 @@ func TestTeamDevPageStart(t *testing.T) {
 	}
 	all := strings.Join(*ran, "\n")
 	for _, want := range []string{"git -C /box/repo fetch -q origin", "herdr worktree create --cwd /box/repo --branch 1-chart-misses-the-last-day --base origin/main --focus",
-		"herdr pane run w3:p1 claude 'Work on task #1: Chart misses the last day!. Read it first with hi dev task show 1"} {
+		"herdr pane run w3:p1 claude --model opus --effort medium 'Work on task #1: Chart misses the last day!. Read it first with hi dev task show 1"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q in\n%s", want, all)
 		}
@@ -869,7 +869,7 @@ func TestTeamDevStartNew(t *testing.T) {
 		t.Fatal("no one started it")
 	}
 	if all := strings.Join(*ran, "\n"); !strings.Contains(all, "herdr worktree create --cwd /box/repo --branch 1-20-companies-in-the-card --base origin/main --focus") ||
-		!strings.Contains(all, "herdr pane run w3:p1 claude 'Work on task #1: 20 companies in the card!.") {
+		!strings.Contains(all, "herdr pane run w3:p1 claude --model opus --effort medium 'Work on task #1: 20 companies in the card!.") {
 		t.Fatal(all)
 	}
 	for _, bad := range []map[string]any{{"text": " ", "agent": "claude"}, {"text": "x", "agent": "gemini"}} {
@@ -941,7 +941,7 @@ func TestTeamLeadStart(t *testing.T) {
 	if want := "Task #2 is now in progress! You should follow the progress in the developer view: http://payments.corp.example:8888/__hi/dev/#task-2"; err != nil || line != want {
 		t.Fatalf("%q %v", line, err)
 	}
-	if all := strings.Join(*ran, "\n"); !strings.Contains(all, "--branch 2-a-trading-game") || !strings.Contains(all, "claude 'Work on task #2") {
+	if all := strings.Join(*ran, "\n"); !strings.Contains(all, "--branch 2-a-trading-game") || !strings.Contains(all, "claude --model opus --effort medium 'Work on task #2") {
 		t.Fatal(all)
 	}
 	shown, _ := appTicketDo("payments", appTicketRequest{Action: "show", Number: 2})

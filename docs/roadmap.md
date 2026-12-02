@@ -8111,6 +8111,21 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.336 — Admins pick the models developers may use
+
+- [x] The server's admins pick the Claude models apps' developers may
+  use in the dev box (Server → Models): all but Fable unless they say
+  otherwise. An app may have its own list (its Agents), to let one app
+  use Fable (`hi app models <name> allow fable,opus`).
+- [x] The chat's picker offers only those, the chat refuses another, and
+  Claude Code's `/model` in the box offers only those too
+  (`availableModels`).
+- [x] Each new task's Claude Code starts on the coder's model and effort,
+  as the admins set them on Agents, not on the last pick.
+- [x] Vibe mode hides the Slack and Cost tabs again when they are off:
+  they showed, but did nothing when pressed.
+- [x] The admin page's Open menu opens the app's docs.
+
 ### v2.6.335 — The dev page says who did what
 
 - [x] Each change on the preview, in Publish, shows who added it, who

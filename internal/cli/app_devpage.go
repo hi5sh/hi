@@ -944,7 +944,15 @@ func appDevStartAgent(config appConfig, branch, pane, agent, prompt string) erro
 	if pane == "" {
 		return nil
 	}
-	if err := appDevHerdrDo(config.Name, "pane", "run", pane, appDevAgentCommand(agent, prompt)); err != nil {
+	command := appDevAgentCommand(agent, prompt)
+	if agent == "claude" {
+		// On the admins' model and effort, and only the models they allow.
+		if err := appDevSyncClaudeModels(config); err != nil {
+			return fmt.Errorf("the workspace is there, but Claude Code's models: %w", err)
+		}
+		command = appDevClaudeCommand(config, prompt)
+	}
+	if err := appDevHerdrDo(config.Name, "pane", "run", pane, command); err != nil {
 		return fmt.Errorf("the workspace is there, but %s didn't start: %w", agent, err)
 	}
 	return nil

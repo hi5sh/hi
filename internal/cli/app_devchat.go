@@ -171,6 +171,8 @@ type appDevChatView struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	Choose bool   `json:"choose,omitempty"`
+	// Models are the ones the app's developers may pick.
+	Models []string `json:"models,omitempty"`
 	// Queue is the messages that wait for the agent's turn to end
 	// (app_devqueue.go).
 	Queue []appDevQueued `json:"queue,omitempty"`
@@ -830,6 +832,7 @@ func (b *appBroker) devChatLog(workspace, known, turns string, offset int64) (ap
 	view.Model, view.Effort = b.devChatModel(view.ID, host)
 	if config, err := loadTeam(b.team); err == nil {
 		view.Choose = !config.LockModels && agent.Running && agent.Agent == "claude"
+		view.Models, _ = appDevAllowedModels(config)
 	}
 	return view, nil
 }
@@ -912,6 +915,8 @@ func (b *appBroker) devChatChoose(agent appDevChatAgent, session, model, effort 
 		return errors.New("a model or an effort")
 	case model != "" && !slices.Contains(appDevModels, model):
 		return fmt.Errorf("the model is %s, not %q", strings.Join(appDevModels, ", "), model)
+	case model != "" && !appDevModelAllowed(config, model):
+		return fmt.Errorf("the server's admins don't let this app use %s: ask one of them to allow it on the admin page", model)
 	case effort != "" && !slices.Contains(agentEfforts, effort):
 		return fmt.Errorf("the effort is %s, not %q", strings.Join(agentEfforts, ", "), effort)
 	}

@@ -159,6 +159,10 @@ type appConfig struct {
 	// LockModels keeps the dev page's chat on the model and effort the
 	// sessions start with: its developers don't pick them (hi app models).
 	LockModels bool `json:"lock_models,omitempty"`
+	// DevModels are the Claude models its developers may use in the dev
+	// box, when the app has a list of its own; nil follows the server's
+	// (app_devmodels.go).
+	DevModels []string `json:"dev_models,omitzero"`
 	// MadeAs is the name the team was made with, when hi app rename has
 	// given it another since: its memory bank and its snapshots keep it.
 	MadeAs  string    `json:"made_as,omitempty"`
@@ -907,6 +911,8 @@ usage:
                                    the app gets X-Hi-Email, X-Hi-Name, X-Hi-Groups, X-Hi-Level
       [stage|production on|off]    turn it on or off for an address, from the next page load
   hi app models <name> [on|off]    whether its developers pick the dev page chat's model and effort
+  hi app models <name> allow <models>|server   the Claude models they may use (opus,sonnet,haiku,
+                                   fable, or none); server follows the server's list
   hi app addresses <name>          what its addresses on NetBird are named: this machine's domain
       [domain|netbird|<host>]      on https (hi net domain), the NetBird name, or a host name IT
                                    keeps in its DNS; asked in hi app new

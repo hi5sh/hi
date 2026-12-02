@@ -453,10 +453,14 @@ dot.
   goes to the agent as if typed in the terminal, so the chat and the
   terminal are one session; **Stop** presses Esc. Beside the box, the
   model and the effort Claude answers with (Opus 5.5, Med) pick another
-  from the next message, with Claude Code's own `/model` and `/effort`,
-  which also make it the dev box's default for new sessions. They're
-  there unless the app's admin keeps them as they are (`hi app models
-  <name> off`, or in the admin page's Agents). Paste a picture
+  from the next message, with Claude Code's own `/model` and `/effort`.
+  The box offers only the models the server's admins allow: all but
+  Fable unless they say otherwise, on the admin page's Server → Models
+  for every app, or in an app's Agents for that app (`hi app models
+  <name> allow opus,sonnet`). Each new task starts on the coder's model
+  and effort, as the admins set them on Agents, not on the last pick.
+  The picker is there unless the app's admin keeps them as they are
+  (`hi app models <name> off`, or in the admin page's Agents). Paste a picture
   (Ctrl+V), drop a file on the box, or pick one with the clip, and it
   goes with the message: a small preview over the box until you send,
   then a file in the box's `~/hi/chat/<workspace>/` that the agent is

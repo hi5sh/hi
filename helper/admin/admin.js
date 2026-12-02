@@ -828,7 +828,7 @@ function boxUsage(name, boxes) {
   }
 }
 
-// The Open ▾ menu: production, Stage, and the dev page. Each app's row in
+// The Open ▾ menu: production, Stage, the dev page, and the docs. Each app's row in
 // the apps list has its own Open button; with the list not shown (another
 // view, the panel closed, or a search that leaves the app out), the open
 // app's button is in the bar. One menu serves them all. It lives in the
@@ -864,6 +864,9 @@ function renderOpenMenu(app) {
       : el("button", { role: "menuitem", disabled: true, title: "After the app joins NetBird" }, address.what + " (waits)"));
   }
   menu.append(el("button", { role: "menuitem", onclick: () => { closeMenu(); openDevPage(app); } }, "Dev page ↗"));
+  // The app's docs, at /docs/ on its first address (hi_app_docs.md).
+  const live = addresses.find((address) => address.url);
+  if (live) menu.append(el("button", { role: "menuitem", title: "The app's docs, on " + live.what, onclick: () => { closeMenu(); window.open(live.url.replace(/\/+$/, "") + "/docs/", "_blank", "noopener,noreferrer"); } }, "Docs ↗"));
 }
 function toggleMenu(app, button) {
   const again = menuApp === app && menuButton === button;
@@ -2108,6 +2111,23 @@ function hiModelRow(key, current, thinkings, can, save) {
 function hiModelsSection(hm) {
   if (!hm) return [];
   const can = orgCanChange();
+  // First, the models of the apps' developers (app_devmodels.go).
+  const dev = [];
+  if (hm.dev_models_all) {
+    const checks = devModelChecks(hm.dev_models_all, hm.dev_models, !can);
+    const isDefault = hm.dev_models.join(",") === hm.dev_models_default.join(",");
+    dev.push(el("h2", {}, "Models developers may use"),
+      el("p", { class: "muted small" }, "The Claude models that developers can pick in the dev box, for every app. Fable uses the plan's limits fastest."),
+      checks.row,
+      el("div", { class: "data-actions" },
+        el("button", { type: "button", class: "small", disabled: !can, onclick: () => orgDo({ what: "hi_models", action: "dev", models: checks.picked() }) }, "Save"),
+        !isDefault && can ? el("button", { type: "button", class: "small", onclick: () => orgDo({ what: "hi_models", action: "dev", models: null }) }, "Use hi's default") : null),
+      el("ul", { class: "muted small how-list" },
+        el("li", {}, "hi's default: " + hm.dev_models_default.map((m) => DEV_MODEL_NAMES[m] || m).join(", ") + "."),
+        el("li", {}, "To let one app use more, open the app, then Agents."),
+        el("li", {}, "Each new task starts on the model and effort of the app's coder, on Agents."),
+        hm.dev_models_apps.length ? el("li", {}, "Apps with their own list: " + hm.dev_models_apps.map((a) => a.name + " (" + a.models.map((m) => DEV_MODEL_NAMES[m] || m).join(", ") + ")").join("; ") + ".") : null));
+  }
   const parts = [el("h2", {}, "Models hi uses"), el("p", { class: "purpose" }, "The models hi picks itself on OpenRouter, for every app on this machine. Thinking is how much the model thinks before it answers. More thinking costs more.")];
   for (const p of hm.parts) {
     const isDefault = p.model === p.default && (p.thinking || "") === (p.default_thinking || "");
@@ -2140,7 +2160,7 @@ function hiModelsSection(hm) {
     el("li", {}, "The lead and the roles of each app: the app's Agents card."),
     el("li", {}, "hi q's default model: hi server ai set --model on the machine."),
     el("li", {}, "The cost of each part is in each app's Spend."))));
-  return parts;
+  return [...dev, ...parts];
 }
 
 // The server's Slack app, set up here as hi server slack setup does on the
@@ -3724,7 +3744,8 @@ function sectionAgents(s) {
   const models = el("input", { type: "checkbox" });
   models.checked = s.models;
   models.addEventListener("change", () => change("models", { on: models.checked }));
-  parts.push(el("h2", {}, "Dev page chat"), el("label", { class: "check" }, models, " Developers can pick the model and effort next to the message box. The pick is also the default for new sessions in the dev box. When this is off, there is no picker, and each session keeps its first model (hi app models)."));
+  parts.push(el("h2", {}, "Dev page chat"), el("label", { class: "check" }, models, " Developers can pick the model and effort next to the message box. When this is off, there is no picker, and each session keeps its first model (hi app models)."));
+  parts.push(...devModelsBlock(s));
   parts.push(el("h2", {}, "Keys and sign-ins"), or);
   if (s.uses_chatgpt) {
     parts.push(el("div", { class: "machine-block" }, el("p", {}, el("strong", {}, "ChatGPT: "), s.chatgpt ? "a sign-in for this app only, " + s.chatgpt : "the Codex sign-in of this machine" + (s.machine_chatgpt ? "" : ", which is not signed in")),
@@ -3751,6 +3772,34 @@ function sectionAgents(s) {
     el("span", { class: "muted small" }, "Stage and production boxes"), app, el("button", { class: "small", onclick: () => change("memory", { box: "app", size: app.value.trim() }) }, "Save"),
     s.memory_own ? el("button", { class: "small", onclick: () => change("memory", { box: "default" }) }, "Use the hi default") : ""), el("p", { class: "muted small" }, "For example 24g or 512m. Running boxes get the change immediately."));
   return parts;
+}
+
+// The Claude models the app's developers may use in the dev box: the
+// server's list (Server → Models), or the app's own (app_devmodels.go).
+const DEV_MODEL_NAMES = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+function devModelChecks(all, on, disabled) {
+  const boxes = {};
+  const row = el("div", { class: "dev-models" });
+  for (const m of all) {
+    boxes[m] = el("input", { type: "checkbox", disabled });
+    boxes[m].checked = on.includes(m);
+    row.append(el("label", { class: "check" }, boxes[m], " " + (DEV_MODEL_NAMES[m] || m)));
+  }
+  return { row, picked: () => all.filter((m) => boxes[m].checked) };
+}
+function devModelsBlock(s) {
+  const checks = devModelChecks(s.dev_models_all || [], s.dev_models || [], false);
+  const start = (DEV_MODEL_NAMES[s.start_model] || s.start_model) + ", effort " + s.start_effort;
+  return [el("h2", {}, "Models developers may use"),
+    el("p", { class: "small" }, s.dev_models_own ? "This app has its own list." : "This app uses the server's list (Server → Models)."),
+    checks.row,
+    el("div", { class: "data-actions" },
+      el("button", { class: "small", onclick: () => change("dev_models", { models: checks.picked() }, "The app's developers may use the models you picked.") }, "Save for this app"),
+      s.dev_models_own ? el("button", { class: "small", onclick: () => change("dev_models", { server: true }, "The app uses the server's list.") }, "Use the server's list") : null),
+    el("ul", { class: "muted small how-list" },
+      el("li", {}, "Each new task starts on " + start + ": the coder's model and effort, above."),
+      el("li", {}, "The coder's model is always allowed."),
+      el("li", {}, "The list applies to the chat's picker and to /model in the Terminal."))];
 }
 
 function sectionSlack(s) {
