@@ -8466,3 +8466,12 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   the dev page's queue while the agent works.
 - [x] The app's service answers the window on its host socket (`POST
   /devwatch`), reading only what is new in the session.
+
+### v2.6.348 — The Slack dev window says when a message isn't sent
+
+Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
+
+- [x] Send in the window stayed at "Sending…" when the dev box had no
+  work open, or the app didn't answer. It now says "Not sent", and why.
+- [x] A dev box with no work open says how to start some: ask `@hi` in
+  the app's channel, or start work on the dev page.

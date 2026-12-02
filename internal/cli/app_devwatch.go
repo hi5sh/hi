@@ -17,6 +17,9 @@ import (
 // keeps for the windows: more than a window shows.
 const appDevWatchKeep = 200
 
+// appDevWatchNoWork is what the window says when the dev box has no work.
+const appDevWatchNoWork = "The dev box has no work open. Ask @hi in the app's channel for something to build, or start work on the dev page."
+
 // appDevWatchRequest is the server's: whose window, the workspace it
 // follows ("" for the one hi picks), and what the person did.
 type appDevWatchRequest struct {
@@ -120,7 +123,10 @@ func (b *appBroker) devWatch(request appDevWatchRequest) (appDevWatchView, error
 	}
 	view.Workspace = appDevWatchPick(spaces, request.Workspace)
 	if view.Workspace == "" {
-		view.Chat.Note = "The dev box has no work open."
+		view.Chat.Note = appDevWatchNoWork
+		if strings.TrimSpace(request.Send) != "" || request.Answer > 0 {
+			view.Done = "Not sent: no agent works in the dev box yet."
+		}
 		return view, nil
 	}
 	switch {

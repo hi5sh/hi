@@ -220,6 +220,11 @@ func (b *slackBridge) devWatchDraw(w *devWatch, request appDevWatchRequest) {
 			w.done = view.Done
 		}
 	}
+	if acted := request.Send != "" || request.Answer > 0; acted && problem != "" {
+		w.done = "Not sent."
+	} else if acted && (!ok || view.Done == "") && !ended {
+		w.done = ""
+	}
 	modal := devWatchModal(w, &w.last, problem)
 	data, _ := json.Marshal(modal.Blocks)
 	same := string(data) == w.drawn

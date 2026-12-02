@@ -275,7 +275,11 @@ func TestTeamDevWatch(t *testing.T) {
 		t.Fatalf("someone else: %v", err)
 	}
 	view, err := b.devWatch(appDevWatchRequest{User: "U07OWNER1"})
-	if err != nil || view.Chat.Note != "The dev box has no work open." {
+	if err != nil || view.Chat.Note != appDevWatchNoWork || view.Done != "" {
+		t.Fatalf("%+v %v", view, err)
+	}
+	// A message with no work to take it is said not sent, not left at Sending….
+	if view, err := b.devWatch(appDevWatchRequest{User: "U07OWNER1", Send: "hello"}); err != nil || !strings.HasPrefix(view.Done, "Not sent:") {
 		t.Fatalf("%+v %v", view, err)
 	}
 	pick := []appDevSpace{{ID: "w1"}, {ID: "w2", Agent: "claude", Status: "idle"}, {ID: "w3", Agent: "codex", Status: "blocked"}, {ID: "w4", Agent: "claude", Status: "working"}}
@@ -290,4 +294,24 @@ func TestTeamDevWatch(t *testing.T) {
 	if got := appDevPageAddress("https://d.example/?key=abc#chat"); got != "https://d.example/" {
 		t.Errorf("address %s", got)
 	}
+}
+
+func TestSlackDevWindowSaysWhenNotSent(t *testing.T) {
+	ts, fake, _, _ := devWatchTest(t)
+	b := ts.server.slack
+	devWatchCall = func(string, appDevWatchRequest) (appDevWatchView, bool, error) {
+		return appDevWatchView{}, false, nil // the app stopped
+	}
+	b.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
+	eventually(t, ts, "the window drawn", func() bool { return strings.Contains(fake.redrawnView("V1"), "isn't running") })
+	var submit slack.InteractionCallback
+	submit.Type = slack.InteractionTypeViewSubmission
+	submit.User.ID = "U07OWNER1"
+	submit.View.ID, submit.View.CallbackID, submit.View.PrivateMetadata = "V1", devWatchCallback, "payments"
+	submit.View.State = &slack.ViewState{Values: map[string]map[string]slack.BlockAction{"message-0": {devWatchMessage: {Value: "hello"}}}}
+	b.devWatchSubmit(submit)
+	eventually(t, ts, "Not sent. said", func() bool {
+		drawn := fake.redrawnView("V1")
+		return strings.Contains(drawn, "Not sent.") && !strings.Contains(drawn, "Sending")
+	})
 }
