@@ -195,8 +195,15 @@ func TestHomeShowsYourApps(t *testing.T) {
 	if dana := fake.home("UDANA"); !strings.Contains(dana, "contributor") || strings.Contains(dana, "Dev page") || !strings.Contains(dana, "Production") {
 		t.Fatalf("dana's home:\n%s", dana)
 	}
+	// An admin on the page's own list, by email, who isn't a Slack
+	// approver: the admin page, above the apps.
+	saveAdminConfig(adminConfig{Reach: adminReachNetBird, Admins: []adminPerson{{Name: "cleo", Email: "cleo@corp.example"}}})
+	ts.server.slack.publishHome("UCLEO")
+	if cleo := fake.home("UCLEO"); !strings.Contains(cleo, "Admin page") || strings.Index(cleo, "Admin page") > strings.Index(cleo, "Your apps") {
+		t.Fatalf("cleo's home as an admin:\n%s", cleo)
+	}
 	ts.server.slack.publishHome("USTRANGER")
-	if stranger := fake.home("USTRANGER"); !strings.Contains(stranger, "in no app on this server") {
+	if stranger := fake.home("USTRANGER"); strings.Contains(stranger, "Admin page") || !strings.Contains(stranger, "in no app on this server") {
 		t.Fatalf("a stranger's home:\n%s", stranger)
 	}
 	// A click on a link is Slack opening the page: nothing to answer.

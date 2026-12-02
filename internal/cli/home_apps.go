@@ -4,7 +4,8 @@ package cli
 // (hi_slack_one_app.md, release 1): every app on the server's machine the
 // person is in, with a button for each page their level opens (the dev
 // page for owners and developers, Stage and Production for everyone with
-// a level) and the app's channel; the admin page for the server's admins.
+// a level) and the app's channel; above them, the admin page for the
+// server's admins and owner.
 // The buttons are links: each page signs people in as it does anyway, so
 // the Home tab never holds a sign-in link.
 
@@ -85,7 +86,12 @@ func homeChannelURL(channel string) string {
 // renderHomeApps is the Your apps part of the Home tab; admin is the admin
 // page's address, for the server's admins, or "".
 func renderHomeApps(apps []homeApp, admin string) []slack.Block {
-	blocks := []slack.Block{homeHeader("Your apps")}
+	var blocks []slack.Block
+	if admin != "" {
+		blocks = append(blocks, homeHeader("Your server"),
+			slack.NewActionBlock("home-admin", homeLinkButton("admin", "Admin page", admin)))
+	}
+	blocks = append(blocks, homeHeader("Your apps"))
 	if len(apps) == 0 {
 		blocks = append(blocks, homeContext("You're in no app on this server. Ask an app's owner to add you."))
 	}
@@ -109,9 +115,6 @@ func renderHomeApps(apps []homeApp, admin string) []slack.Block {
 		} else {
 			blocks = append(blocks, homeContext("No address yet."))
 		}
-	}
-	if admin != "" {
-		blocks = append(blocks, slack.NewActionBlock("home-admin", homeLinkButton("admin", "Admin page", admin)))
 	}
 	return blocks
 }
@@ -155,12 +158,25 @@ var homeSlackEmail = func(b *slackBridge, slackUser string) string {
 	return info.Profile.Email
 }
 
-// homeAdminURL is the admin page's address for the server's admins, when
-// the machine has one.
-func homeAdminURL() string {
+// homeAdminURL is the admin page's address, when the machine has one and
+// the person is one of the server's admins or its owner: a Slack approver,
+// or on the page's own list by member ID or email.
+func homeAdminURL(slackUser, email string, approver bool) string {
 	config, ok := loadAdminConfig()
 	if !ok || config.Reach == adminReachLocal {
 		return ""
 	}
+	if !approver && !homeIsAdmin(config, slackUser, email) {
+		return ""
+	}
 	return adminURL(config)
+}
+
+func homeIsAdmin(config adminConfig, slackUser, email string) bool {
+	for _, admin := range config.Admins {
+		if admin.Slack != "" && admin.Slack == slackUser || admin.Email != "" && strings.EqualFold(admin.Email, email) {
+			return true
+		}
+	}
+	return false
 }

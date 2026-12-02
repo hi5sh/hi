@@ -8111,6 +8111,13 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.334 — The admin page sits at the top of the Slack Home tab
+
+- [x] The Admin page button came after the last app, where it looked
+  like one of that app's buttons. It now sits first, under Your server.
+- [x] Admins on the admin page's own list see it too, by Slack member ID
+  or email, not only the server's Slack approvers.
+
 ### v2.6.333 — A file the channel's log fetched later gets its path
 
 - [x] v2.6.332 downloaded the 480 MB zip it had skipped, but its line in
