@@ -8111,6 +8111,15 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.335 — The dev page says who did what
+
+- [x] Each change on the preview, in Publish, shows who added it, who
+  started its work when someone else did, its number (t-11) and when.
+  Add to Preview now records who pressed it; older changes show the
+  person whose yes started them, else the one who started the work.
+- [x] Who started a workspace is a pill with a dot in their colour, in
+  Workspaces and beside the chat's title, as in the top bar's pills.
+
 ### v2.6.334 — The admin page sits at the top of the Slack Home tab
 
 - [x] The Admin page button came after the last app, where it looked

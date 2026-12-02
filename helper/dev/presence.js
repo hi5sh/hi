@@ -8,6 +8,17 @@
   "use strict";
   var IDLE_AFTER = 3 * 60 * 1000;
   var socket = null, started = false, retry = 0, wait = 1000, idle = false, lastInput = Date.now();
+  // The colours presence.go gives people, and the ones it gave who is
+  // here now, so a name elsewhere on the page has the same colour.
+  var COLORS = ["#e5484d", "#3e9bff", "#46a758", "#f5a623", "#a66cff", "#ec5fb0", "#12b5a5"];
+  var here = {};
+  function colorOf(name) {
+    var key = String(name || "").toLowerCase();
+    if (here[key]) return here[key];
+    var h = 0;
+    for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return COLORS[h % COLORS.length];
+  }
 
   function box() { return document.getElementById("presence"); }
 
@@ -15,6 +26,8 @@
     var el = box();
     if (!el) return;
     el.textContent = "";
+    here = {};
+    people.forEach(function (p) { here[String(p.name || "").toLowerCase()] = p.color; });
     var shown = people.slice(0, 6);
     shown.forEach(function (p) {
       var pill = document.createElement("span");
@@ -93,6 +106,7 @@
   window.addEventListener("pageshow", function (event) { if (event.persisted && started) connect(); });
 
   window.hiPresence = {
+    colorOf: colorOf,
     start: function () { if (!started) { started = true; connect(); } },
     stop: function () { started = false; clearTimeout(retry); var s = socket; socket = null; if (s) s.close(); render([]); },
   };

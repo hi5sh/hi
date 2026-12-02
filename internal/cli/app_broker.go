@@ -55,6 +55,9 @@ type appTask struct {
 	Error   string       `json:"error,omitempty"`
 	Report  *agentReport `json:"report,omitempty"`
 	Merged  string       `json:"merged,omitempty"` // the merge commit
+	// AddedBy is who added the work to dev on the dev page (Add to
+	// Preview), for the record of who put what on the preview.
+	AddedBy string `json:"added_by,omitempty"`
 	// SpecsKept are the lead's spec files the task changed; the merge left
 	// those changes out.
 	SpecsKept []string `json:"specs_kept,omitempty"`

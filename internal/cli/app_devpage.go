@@ -384,6 +384,30 @@ type appDevRelease struct {
 type appDevChange struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
+	// By is who added it to the preview, or said yes to it; Started, who
+	// started the work, when someone else; At, when it was added.
+	By      string    `json:"by,omitempty"`
+	Started string    `json:"started,omitempty"`
+	At      time.Time `json:"at,omitempty"`
+}
+
+// appDevChangeOf is a change on the preview, with who put it there: the
+// person who added it on the dev page, else the one whose yes started
+// it, else the one who started its work in the dev box.
+func appDevChangeOf(task appTask, starters map[string]string) appDevChange {
+	change := appDevChange{ID: task.ID, Title: task.Title, At: task.Finished}
+	started := starters[strings.TrimPrefix(task.Branch, "box/")]
+	change.By = task.AddedBy
+	if change.By == "" && task.Approval != nil {
+		change.By = task.Approval.Name
+	}
+	if change.By == "" {
+		change.By = started
+	}
+	if started != "" && !strings.EqualFold(started, change.By) {
+		change.Started = started
+	}
+	return change
 }
 
 // appDevSpace is one of herdr's workspaces in the box, with its agent.
@@ -690,8 +714,9 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 	view.Agy = appDevHasAgy(b.team)
 	view.Status, _ = b.devStatus()
 	if report, err := appVersionsReport(b.team); err == nil {
+		starters := appDevStarters(b.team)
 		for _, task := range report.Changes {
-			view.Changes = append(view.Changes, appDevChange{ID: task.ID, Title: task.Title})
+			view.Changes = append(view.Changes, appDevChangeOf(task, starters))
 		}
 	}
 	secrets, _ := loadTeamSecrets(b.team)

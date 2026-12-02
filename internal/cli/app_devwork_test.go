@@ -54,12 +54,12 @@ func TestTeamDevPreviewAndShip(t *testing.T) {
 		t.Fatalf("%+v %v", state, err)
 	}
 
-	result, err := b.shipDevBranch(appDevShipRequest{Branch: "chart"})
+	result, err := b.shipDevBranch(appDevShipRequest{Branch: "chart", By: "Ian"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	task := result.Task
-	if task.Role != appDevRole || task.Status != "merged" || task.Title != "Show the last day on the chart" || task.Merged == "" {
+	if task.Role != appDevRole || task.Status != "merged" || task.Title != "Show the last day on the chart" || task.Merged == "" || task.AddedBy != "Ian" {
 		t.Fatalf("%+v", task)
 	}
 	if data, ok := appGitShow(b.repo, "main", "src/chart.ts"); !ok || !strings.Contains(data, "31") {
@@ -511,5 +511,24 @@ func TestAppDevHelpIsNotText(t *testing.T) {
 	}
 	if text, err := appDevText([]string{"-"}, strings.NewReader("From stdin\n")); err != nil || text != "From stdin" {
 		t.Fatal(text, err)
+	}
+}
+
+// A change on the preview says who added it, and who started its work
+// when someone else did; older changes fall back to the yes, then the
+// starter.
+func TestDevChangeSaysWho(t *testing.T) {
+	starters := map[string]string{"11-section": "Ian", "12-ci": "Patric"}
+	if c := appDevChangeOf(appTask{ID: "t-1", Branch: "box/11-section", AddedBy: "Iman"}, starters); c.By != "Iman" || c.Started != "Ian" {
+		t.Fatalf("%+v", c)
+	}
+	if c := appDevChangeOf(appTask{ID: "t-2", Branch: "box/12-ci", AddedBy: "patric"}, starters); c.By != "patric" || c.Started != "" {
+		t.Fatalf("same person, said twice: %+v", c)
+	}
+	if c := appDevChangeOf(appTask{ID: "t-3", Approval: &appApproval{Name: "Noor"}}, starters); c.By != "Noor" {
+		t.Fatalf("%+v", c)
+	}
+	if c := appDevChangeOf(appTask{ID: "t-4", Branch: "box/11-section"}, starters); c.By != "Ian" || c.Started != "" {
+		t.Fatalf("%+v", c)
 	}
 }

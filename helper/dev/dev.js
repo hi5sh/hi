@@ -8,6 +8,15 @@
   var pending = {}; // what's being done, by its button's busy key
   var tickets = null;
 
+  // whoPill is a person's name in a pill with a dot in their colour, as
+  // the top bar shows who is here: who started a piece of work, who added
+  // a change to the preview.
+  function whoPill(name, title) {
+    if (!name) return null;
+    var pill = el("span", { class: "who-pill", title: title || name }, [el("span", { class: "who-name", text: name })]);
+    pill.style.setProperty("--who", window.hiPresence ? window.hiPresence.colorOf(name) : "var(--fg-muted)");
+    return pill;
+  }
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     for (var key in attrs || {}) {
@@ -554,7 +563,8 @@
       var doing = hookLine(space);
       var what = el("div", { class: "what" }, [
         el("div", { class: "work-title", title: space.branch || space.label, text: workName(space) }),
-        el("div", { class: "muted small", text: [number ? "#" + number : "", space.agent ? agentName(space.agent) : "", space.by ? "started by " + space.by : ""].filter(Boolean).join(" · ") }),
+        el("div", { class: "muted small work-meta" }, [document.createTextNode([number ? "#" + number : "", space.agent ? agentName(space.agent) : ""].filter(Boolean).join(" · ")),
+          whoPill(space.by, "Started by " + space.by)]),
         doing ? el("div", { class: "small " + (space.status === "blocked" ? "warn" : "muted"), text: doing }) : null,
         noteLine(space),
         stage.text ? el("div", { class: "small " + stage.tone, text: stage.text }) : null,
@@ -829,6 +839,11 @@
   function renderEditorBar() {
     var bar = $("editor-bar");
     // The chat's workspace, or the project's own clone before there's work.
+    var space = state ? chatSpace() : null, owner = $("chat-owner");
+    owner.textContent = "";
+    var pill = space && space.by ? whoPill(space.by, "Started by " + space.by) : null;
+    if (pill) owner.appendChild(pill);
+    owner.hidden = !pill || chat.view !== "chat";
     bar.hidden = !state || !state.ssh;
     if (bar.hidden) return;
     bar.textContent = "";
@@ -1300,7 +1315,15 @@
     if (!s.preview_branch && !s.preview_old && s.preview) {
       preview.push(el("div", { class: "flow-what", text: changes.length ? "The next version: v" + (s.production || 0) + " + " + plural(changes.length, "change", "changes") : s.production ? "The same as production (v" + s.production + "). Nothing is new." : "The first version" }));
     }
-    if (changes.length) preview.push(el("ul", { class: "flow-changes" }, changes.map(function (c) { return el("li", { text: c.title }); })));
+    if (changes.length) preview.push(el("ul", { class: "flow-changes" }, changes.map(function (c) {
+      var when = c.at && !/^0001/.test(c.at) ? new Date(c.at) : null;
+      var title = (c.by ? "Added to the preview by " + c.by : "") + (c.started ? ". Work started by " + c.started : "") + (when ? ", " + when.toLocaleString() : "");
+      return el("li", { class: "flow-change" }, [el("span", { class: "flow-change-title", text: c.title }),
+        el("span", { class: "flow-change-who" }, [c.by ? el("span", { class: "muted small", text: "added by" }) : null, whoPill(c.by, title),
+          c.started ? el("span", { class: "muted small", text: "started by" }) : null, whoPill(c.started, "Work started by " + c.started),
+          el("span", { class: "muted small", text: c.id }),
+          when ? el("span", { class: "muted small", title: when.toLocaleString(), text: when.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) }) : null])]);
+    })));
     var next = (s.production || 0) + 1;
     if (releasing) {
       preview.push(el("div", { class: "flow-act" }, [
@@ -2707,6 +2730,7 @@
     $("editor").hidden = view !== "file";
     showChatStart();
     $("chat-title").hidden = view !== "chat";
+    if (state) renderEditorBar();
     $("chat-status").hidden = view !== "chat";
     renderSide();
     renderTabs();

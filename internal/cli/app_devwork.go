@@ -308,7 +308,8 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 		agent = fmt.Sprintf("pushed to %s by %s", appForgeName(config.Remote), request.Author)
 	}
 	task := appTask{ID: fmt.Sprintf("t-%d", n), Role: appDevRole, Agent: agent, Kind: "task", Title: title, Status: "merged",
-		Branch: request.ref(), Merged: boxGit(b.repo, "rev-parse", "HEAD"), Created: now, Finished: now, Packages: appDependencyText(packages)}
+		Branch: request.ref(), Merged: boxGit(b.repo, "rev-parse", "HEAD"), Created: now, Finished: now, Packages: appDependencyText(packages),
+		AddedBy: request.By}
 	if err := saveTeamTask(b.team, task); err != nil {
 		return task, err
 	}

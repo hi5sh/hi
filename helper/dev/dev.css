@@ -1386,3 +1386,14 @@ body.layout-one .side-tabs { flex-wrap: wrap; }
 .mode-group-items { display: flex; flex-direction: column; gap: 6px; }
 .mode-groups > p { grid-column: 1 / -1; margin: 0; }
 .mode-group .check input { flex: none; }
+
+/* A person's name in a pill: who started a piece of work, who added a
+   change to the preview. Their dot has their colour, as in the top bar. */
+.who-pill { --who: var(--fg-muted); display: inline-flex; align-items: center; gap: 5px; max-width: 160px; padding: 1px 8px 1px 7px; border-radius: var(--pill); background: color-mix(in srgb, var(--who) 18%, var(--secondary)); border: 1px solid color-mix(in srgb, var(--who) 45%, transparent); color: var(--text); font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; vertical-align: middle; }
+.who-pill::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--who); }
+.who-name { overflow: hidden; text-overflow: ellipsis; }
+.work-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.flow-change { margin-bottom: 4px; }
+.flow-change-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.chat-owner { flex: none; display: inline-flex; }
+.chat-owner[hidden] { display: none; }

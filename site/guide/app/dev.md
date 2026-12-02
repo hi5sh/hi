@@ -645,7 +645,9 @@ dot.
   Preview** (and with two or more, **Merge N changes into preview**,
   which adds each in turn; one that clashes has its agent asked to
   combine them, which adds it when it's done); the **Preview** with its address, what it shows (the next
-  version, "v15 + 2 changes", and those changes; or "Shows only …" with
+  version, "v15 + 2 changes", and those changes, each with who added
+  it, who started its work when someone else did, its number and when;
+  or "Shows only …" with
   **Restore**), and **Publish v16**; and **Production**,
   the version everyone uses. Under it:
   - **Publish v16** puts the next version in production, with notes for
