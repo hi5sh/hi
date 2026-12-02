@@ -3155,26 +3155,26 @@
     chatPending(agent);
   }
   // The model and effort, beside the message box, when the app's admin
-  // lets its developers pick them: Claude Code's /model and /effort,
-  // from the next message.
-  var chatModels = [["fable", "Fable"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]];
-  var chatEfforts = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "XHigh"], ["max", "Max"]];
+  // lets its developers pick them: the agent's own /model and /effort
+  // (Claude Code, Codex, agy), from the next message. The server says what
+  // to offer: the families and efforts the admins show (app_devmodels.go),
+  // and what the agent answers with now.
+  var EFFORT_NAMES = { low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" };
   function chatPick(view, agent) {
-    var shown = !!view.choose && agent.agent === "claude" && !view.note;
+    var pick = view.pick;
+    var shown = !!view.choose && !!pick && !view.note;
     $("chat-pick").hidden = !shown;
     if (!shown) return;
     var busy = agent.status === "working" || agent.status === "blocked";
-    var now = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(view.model || "");
-    // Only the models the server's admins let the app use; the one it
-    // answers with now stays, so the box says it.
-    var allowed = view.models || chatModels.map(function (m) { return m[0]; });
-    var models = chatModels.filter(function (m) { return allowed.indexOf(m[0]) >= 0 || (now && m[0] === now[1]); });
-    fillPick($("chat-model"), models, now ? now[1] : "", "Model", function (value, label) { return now && value === now[1] ? label + " " + now[2] + "." + now[3] : label; }, busy);
-    fillPick($("chat-effort"), chatEfforts, view.effort || "", "Effort", null, busy);
+    var who = agentName(agent.agent);
+    var models = pick.models.map(function (m) { return [m.id, m.id === pick.model && pick.label ? pick.label : m.label]; });
+    var efforts = pick.efforts.map(function (e) { return [e, EFFORT_NAMES[e] || e]; });
+    fillPick($("chat-model"), models, pick.model || "", pick.label || "Model", null, busy, who);
+    fillPick($("chat-effort"), efforts, pick.effort || "", "Effort", null, busy, who);
   }
-  function fillPick(select, options, current, empty, label, busy) {
+  function fillPick(select, options, current, empty, label, busy, who) {
     select.disabled = busy;
-    select.title = busy ? "Claude is busy. Change this when Claude is done." : select.getAttribute("aria-label") === "The model" ? "The model that Claude uses, from the next message" : "How much Claude thinks, from the next message";
+    select.title = busy ? who + " is busy. Change this when " + who + " is done." : select.getAttribute("aria-label") === "The model" ? "The model that " + who + " uses, from the next message" : "How much " + who + " thinks, from the next message";
     if (document.activeElement === select) return;
     var key = current + "|" + options.map(function (o) { return label ? label(o[0], o[1]) : o[1]; }).join(",");
     if (select.dataset.key === key) return;

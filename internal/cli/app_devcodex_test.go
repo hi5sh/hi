@@ -75,8 +75,27 @@ func TestAppDevCodexChat(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &view) != nil {
 		t.Fatal(code, body)
 	}
-	if view.Session != codexBox || view.ID != codexID || view.SessionAgent != "codex" || view.Note != "" || view.Choose {
+	if view.Session != codexBox || view.ID != codexID || view.SessionAgent != "codex" || view.Note != "" || !view.Choose || view.Pick == nil || len(view.Pick.Models) != 3 {
 		t.Fatalf("%+v", view)
+	}
+	// The picker: Codex's /model, with the newest Sol Codex lists.
+	home := appDevHome("payments")
+	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
+	os.WriteFile(filepath.Join(home, ".codex", "models_cache.json"), []byte(`{"models":[{"slug":"gpt-6.2-sol"},{"slug":"gpt-6.2-astra"}]}`), 0o600)
+	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/chat/model", map[string]any{"workspace": "w2", "session": codexID, "model": "sol", "effort": "high"}); code != 200 {
+		t.Fatal(code, body)
+	}
+	if !strings.Contains(strings.Join(*ran, "\n"), "herdr agent prompt w2:p1 /model gpt-6.2-sol --reasoning=high") {
+		t.Fatal(strings.Join(*ran, "\n"))
+	}
+	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/chat/model", map[string]any{"workspace": "w2", "model": "astra"}); code == 200 || !strings.Contains(body, "admins don't let") {
+		t.Fatalf("picked Astra: %d %s", code, body)
+	}
+	var picked appDevChatView
+	_, body = appTestDevPageCall(t, handler, appTestOwnerKey, "GET", "api/chat?workspace=w2", nil)
+	json.Unmarshal([]byte(body), &picked)
+	if picked.Pick == nil || picked.Pick.Model != "sol" || picked.Pick.Label != "Sol 6.2" || picked.Pick.Effort != "high" {
+		t.Fatalf("after the pick: %+v", picked.Pick)
 	}
 	var got []string
 	for _, entry := range view.Entries {

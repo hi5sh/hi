@@ -452,14 +452,16 @@ dot.
   commands and what they gave, and what it's doing now. What you write
   goes to the agent as if typed in the terminal, so the chat and the
   terminal are one session; **Stop** presses Esc. Beside the box, the
-  model and the effort Claude answers with (Opus 5.5, Med) pick another
-  from the next message, with Claude Code's own `/model` and `/effort`.
-  The picker offers only the models the server's admins allow: all but
-  Fable unless they say otherwise, on the admin page's Server → Models
-  for every app, or in an app's Agents for that app (`hi app models
-  <name> allow opus,sonnet`). Each new task starts on the coder's model
-  and effort, as the admins set them on Agents, not on the last pick.
-  `/model` in the Terminal isn't limited.
+  model and the effort the agent answers with (Opus 5.5, Medium) pick
+  another from the next message, with the agent's own commands: Claude
+  Code's `/model` and `/effort`, Codex's `/model` with `--reasoning`
+  (for that session only), agy's `/model` and `/effort`. The picker shows
+  only the model families and efforts the server's admins show: all but
+  Claude's Fable and Codex's Astra unless they say otherwise, on the
+  admin page's Server → Models for every app, or in an app's Agents for
+  that app (`hi app models <name> show codex models sol,luna`). Each new
+  Claude task starts on the coder's model and effort, as the admins set
+  them on Agents. `/model` in the Terminal isn't limited.
   The picker is there unless the app's admin keeps them as they are
   (`hi app models <name> off`, or in the admin page's Agents). Paste a picture
   (Ctrl+V), drop a file on the box, or pick one with the clip, and it

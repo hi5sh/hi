@@ -72,20 +72,17 @@ type adminAppSettings struct {
 	Helper     map[string]bool `json:"helper"`
 	AutoFreeze bool            `json:"auto_freeze"`
 	Models     bool            `json:"models"` // developers pick the chat's model and effort
-	// DevModels are the Claude models its developers may use, DevModelsOwn
-	// says the list is the app's own, not the server's, and DevModelsAll
-	// are all there are; StartModel and StartEffort are what each new
-	// workspace starts with (app_devmodels.go).
-	DevModels    []string      `json:"dev_models"`
-	DevModelsOwn bool          `json:"dev_models_own"`
-	DevModelsAll []string      `json:"dev_models_all"`
-	StartModel   string        `json:"start_model"`
-	StartEffort  string        `json:"start_effort"`
-	Remote       string        `json:"remote,omitempty"`
-	Forge        string        `json:"forge"` // github, gitlab, or hi
-	Adopted      *adminAdopted `json:"adopted,omitempty"`
-	Heartbeat    bool          `json:"heartbeat"`
-	Every        string        `json:"every,omitempty"`
+	// Pickers are what the dev page chat's picker shows for each agent,
+	// and StartModel and StartEffort what each new Claude workspace starts
+	// with (app_devmodels.go).
+	Pickers     []adminDevPicker `json:"pickers"`
+	StartModel  string           `json:"start_model"`
+	StartEffort string           `json:"start_effort"`
+	Remote      string           `json:"remote,omitempty"`
+	Forge       string           `json:"forge"` // github, gitlab, or hi
+	Adopted     *adminAdopted    `json:"adopted,omitempty"`
+	Heartbeat   bool             `json:"heartbeat"`
+	Every       string           `json:"every,omitempty"`
 }
 
 type adminAppPerson struct {
@@ -195,8 +192,12 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 		Remote:        config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Models: !config.LockModels,
 		Heartbeat: appHeartbeatURL(config) != "", Every: config.HeartbeatEvery,
 		Helper: map[string]bool{appSlotPreview: appHelperOn(config, appSlotPreview), appSlotProduction: appHelperOn(config, appSlotProduction)}}
-	view.DevModels, view.DevModelsOwn = appDevAllowedModels(config)
-	view.DevModelsAll = appDevModels
+	for _, agent := range appDevAgents {
+		kind := appDevPickerKinds[agent]
+		picks, ownModels, ownEfforts := appDevAllowed(config, agent)
+		view.Pickers = append(view.Pickers, adminDevPicker{Agent: agent, Name: kind.Name, Models: kind.Models, Efforts: kind.Efforts,
+			ShowModels: picks.Models, ShowEfforts: picks.Efforts, OwnModels: ownModels, OwnEfforts: ownEfforts})
+	}
 	view.StartModel, view.StartEffort = appDevStartChoice(config)
 	if view.OnServerSlack {
 		view.OpsFeed = appServerOpsFeed()
@@ -302,6 +303,8 @@ type adminSettingChange struct {
 	// follows the server's list.
 	Models []string `json:"models"`
 	Server bool     `json:"server"`
+	Agent  string   `json:"agent"`
+	Kind   string   `json:"kind"` // models or efforts
 	Repo   string   `json:"repo"`
 	URL    string   `json:"url"`
 	Every  string   `json:"every"`
@@ -587,18 +590,19 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 		args = []string{"app", "models", app, on}
 		said = map[bool]string{true: "let the developers pick the chat's model and effort", false: "kept the chat's model and effort as the sessions start"}[change.On]
 	case "dev_models":
+		what := firstNonEmpty(change.Kind, "models")
 		if change.Server {
-			args, said = []string{"app", "models", app, "allow", "server"}, "let the developers use the server's models"
+			args, said = []string{"app", "models", app, "show", change.Agent, what, "server"}, "showed the server's "+what+" in the chat's picker"
 			break
 		}
-		if err := checkDevModels(change.Models); err != nil {
+		if err := checkDevPicks(change.Agent, what, change.Models); err != nil {
 			return nil, err
 		}
 		list := strings.Join(change.Models, ",")
 		if list == "" {
 			list = "none"
 		}
-		args, said = []string{"app", "models", app, "allow", list}, "let the developers use "+devModelsWords(change.Models)
+		args, said = []string{"app", "models", app, "show", change.Agent, what, list}, "showed "+devModelsWords(change.Models)+" in the chat's picker"
 	case "watch":
 		on := map[bool]string{true: "on", false: "off"}[change.On]
 		args = []string{"app", "watch", app, "--auto-freeze", on}

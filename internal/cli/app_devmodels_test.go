@@ -4,65 +4,133 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
 
-// TestDevModelsAllowed: without a word from the admins, every model but
-// Fable; the server's list for every app; an app's own; and the coder's
-// model always, which a new workspace starts on.
-func TestDevModelsAllowed(t *testing.T) {
+// TestDevPicks: without a word from the admins, every family but Fable
+// and Astra, and every effort; the server's lists for every app; an
+// app's own; and the coder's model and effort always.
+func TestDevPicks(t *testing.T) {
 	setupServerModelsTest(t)
 	config := testTeamConfig()
 	config.Members = map[string]appMember{"lead": {Agent: "hermes"}, "coder": {Agent: "claude", Model: "sonnet", Effort: "high"}}
 	writeTeamForAdmin(t, config)
-	if models, own := appDevAllowedModels(config); own || strings.Join(models, ",") != "opus,sonnet,haiku" {
-		t.Fatalf("default %v %v", models, own)
+	want := func(agent, models, efforts string) {
+		t.Helper()
+		picks, _, _ := appDevAllowed(config, agent)
+		if strings.Join(picks.Models, ",") != models || strings.Join(picks.Efforts, ",") != efforts {
+			t.Fatalf("%s: %v %v, not %s %s", agent, picks.Models, picks.Efforts, models, efforts)
+		}
 	}
-	if appDevModelAllowed(config, "fable") {
-		t.Fatal("Fable without an admin's yes")
-	}
-	if model, effort := appDevStartChoice(config); model != "sonnet" || effort != "high" {
-		t.Fatalf("start %s %s", model, effort)
-	}
+	want("claude", "opus,sonnet,haiku", "low,medium,high,xhigh,max")
+	want("codex", "sol,terra,luna", "low,medium,high,xhigh,max")
+	want("agy", "neon,carbon,hydrogen,orchestrator,opus,sonnet", "low,medium,high,xhigh")
 	if command := appDevClaudeCommand(config, "Work on task #1"); command != "claude --model sonnet --effort high 'Work on task #1'" {
 		t.Fatalf("command %q", command)
 	}
-	// The server's list: Haiku only, and the coder's Sonnet.
-	if _, err := adminSetHiModel(adminOrgChange{Action: "dev", Models: []string{"haiku"}}, "Olga"); err != nil {
+	// The server's: Haiku only, and the coder's Sonnet; low and medium,
+	// and the coder's high.
+	if _, err := adminSetHiModel(adminOrgChange{Action: "dev", Agent: "claude", Kind: "models", Models: []string{"haiku"}}, "Olga"); err != nil {
 		t.Fatal(err)
 	}
-	if models, _ := appDevAllowedModels(config); strings.Join(models, ",") != "sonnet,haiku" {
-		t.Fatalf("server's %v", models)
+	if _, err := adminSetHiModel(adminOrgChange{Action: "dev", Agent: "claude", Kind: "efforts", Models: []string{"low", "medium"}}, "Olga"); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := adminSetHiModel(adminOrgChange{Action: "dev", Models: []string{"gpt"}}, "Olga"); err == nil {
-		t.Fatal("took a model that isn't Claude Code's")
+	want("claude", "sonnet,haiku", "low,medium,high")
+	for _, bad := range []adminOrgChange{{Agent: "claude", Kind: "models", Models: []string{"sol"}}, {Agent: "gemini", Kind: "models"}, {Agent: "agy", Kind: "efforts", Models: []string{"max"}}, {Agent: "codex", Kind: "speed"}} {
+		bad.Action = "dev"
+		if _, err := adminSetHiModel(bad, "Olga"); err == nil {
+			t.Fatalf("took %+v", bad)
+		}
 	}
-	// None at all is a list, not hi's default.
-	adminSetHiModel(adminOrgChange{Action: "dev", Models: []string{}}, "Olga")
-	if models := serverDevModels(); models == nil || len(models) != 0 {
-		t.Fatalf("none: %v", models)
-	}
-	adminSetHiModel(adminOrgChange{Action: "dev"}, "Olga")
-	if models := serverDevModels(); !slices.Equal(models, defaultDevModels) {
-		t.Fatalf("hi's default again: %v", models)
-	}
-	// One app's own, with Fable, from hi app models.
+	// None at all is a list, not hi's default; nil is hi's default again.
+	adminSetHiModel(adminOrgChange{Action: "dev", Agent: "codex", Kind: "models", Models: []string{}}, "Olga")
+	want("codex", "", "low,medium,high,xhigh,max")
+	adminSetHiModel(adminOrgChange{Action: "dev", Agent: "codex", Kind: "models"}, "Olga")
+	want("codex", "sol,terra,luna", "low,medium,high,xhigh,max")
+	// hi 2.6.336's Claude list still counts.
+	server := loadServerModels()
+	server.DevPicks, server.DevModels = nil, []string{"opus"}
+	saveServerModels(server)
+	want("claude", "opus,sonnet", "low,medium,high,xhigh,max")
+	// One app's own, with Astra and no max, from hi app models.
 	var out bytes.Buffer
-	if err := appModelsCommand([]string{config.Name, "allow", "fable,opus"}, &out); err != nil {
+	if err := appModelsCommand([]string{config.Name, "show", "codex", "models", "astra,sol"}, &out); err != nil {
 		t.Fatal(err)
 	}
+	appModelsCommand([]string{config.Name, "show", "codex", "efforts", "low,medium,high"}, &out)
 	config, _ = loadTeam(config.Name)
-	if models, own := appDevAllowedModels(config); !own || strings.Join(models, ",") != "fable,opus,sonnet" || !strings.Contains(out.String(), "its own list") {
-		t.Fatalf("own %v %v\n%s", models, own, out.String())
+	want("codex", "sol,astra", "low,medium,high")
+	if !strings.Contains(out.String(), "Codex: models sol, astra (its own), efforts low, medium, high (its own).") {
+		t.Fatal(out.String())
 	}
-	if err := appModelsCommand([]string{config.Name, "allow", "gpt-6"}, &out); err == nil {
-		t.Fatal("took a model that isn't Claude Code's")
+	for _, bad := range [][]string{{"show", "codex", "models", "opus"}, {"show", "claude", "efforts", "turbo"}, {"show", "gemini", "models", "x"}, {"allow", "opus"}} {
+		if err := appModelsCommand(append([]string{config.Name}, bad...), &out); err == nil {
+			t.Fatalf("took %v", bad)
+		}
 	}
-	appModelsCommand([]string{config.Name, "allow", "server"}, &out)
-	if config, _ = loadTeam(config.Name); config.DevModels != nil {
-		t.Fatalf("still its own: %v", config.DevModels)
+	appModelsCommand([]string{config.Name, "show", "codex", "models", "server"}, &out)
+	appModelsCommand([]string{config.Name, "show", "codex", "efforts", "server"}, &out)
+	if config, _ = loadTeam(config.Name); config.DevPicks != nil {
+		t.Fatalf("still its own: %v", config.DevPicks)
+	}
+}
+
+// TestDevPickCommands: what the picker types for each agent.
+func TestDevPickCommands(t *testing.T) {
+	setupServerModelsTest(t)
+	config := testTeamConfig()
+	writeTeamForAdmin(t, config)
+	home := appDevHome(config.Name)
+	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
+	os.WriteFile(filepath.Join(home, ".codex", "models_cache.json"), []byte(`{"models":[{"slug":"gpt-6.1-sol","visibility":"list"},{"slug":"gpt-6.2-sol","visibility":"list"},{"slug":"gpt-6-luna","visibility":"list"},{"slug":"gpt-7-sol","visibility":"hide"}]}`), 0o600)
+	for _, c := range []struct{ agent, model, effort, want string }{
+		{"claude", "opus", "high", "/model opus|/effort high"},
+		{"claude", "", "low", "/effort low"},
+		{"codex", "sol", "xhigh", "/model gpt-6.2-sol --reasoning=xhigh"},
+		{"codex", "luna", "", "/model gpt-6-luna"},
+		{"codex", "", "max", "/model --reasoning=max"},
+		{"agy", "hydrogen", "xhigh", "/model gemini-4-hydrogen|/effort xhigh"},
+		{"agy", "opus", "", "/model claude-opus-5-5"},
+	} {
+		commands, err := appDevPickCommands(config.Name, c.agent, c.model, c.effort)
+		if err != nil || strings.Join(commands, "|") != c.want {
+			t.Errorf("%s %s %s: %v %v", c.agent, c.model, c.effort, commands, err)
+		}
+	}
+	if _, err := appDevPickCommands(config.Name, "codex", "astra", ""); err == nil {
+		t.Error("a family Codex doesn't list")
+	}
+}
+
+// TestDevPickReading: what each agent answers with now, for the picker.
+func TestDevPickReading(t *testing.T) {
+	for model, want := range map[string]string{"claude-opus-5-5": "Opus 5.5", "claude-sonnet": "Sonnet", "claude-haiku-5-5-20261001": "Haiku 5.5", "claude-fable-6": "Fable 6"} {
+		if got := appClaudeLabel(model); got != want {
+			t.Errorf("%s: %q", model, got)
+		}
+	}
+	for model, want := range map[string]string{"gpt-6.2-sol": "Sol 6.2", "gpt-6-luna": "Luna 6", "codex-auto-review": "codex-auto-review"} {
+		if got := appCodexLabel(model); got != want {
+			t.Errorf("%s: %q", model, got)
+		}
+	}
+	screen := "> \n────────────\n? for shortcuts                                       Gemini 4 Hydrogen · xhigh\n"
+	if name, effort := appDevAgyNow(screen); name != "Gemini 4 Hydrogen" || effort != "xhigh" || appAgyFamily(name) != "hydrogen" {
+		t.Fatalf("agy: %q %q", name, effort)
+	}
+	if name, _ := appDevAgyNow("esc to cancel                                Claude Opus 5.5 · medium"); appAgyFamily(name) != "opus" {
+		t.Fatalf("agy's Claude: %q", name)
+	}
+	dir := t.TempDir()
+	host := filepath.Join(dir, "rollout.jsonl")
+	os.WriteFile(host, []byte(`{"timestamp":"2026-12-02T10:00:00Z","type":"turn_context","payload":{"model":"gpt-6.1-sol","effort":"medium"}}
+{"timestamp":"2026-12-02T10:01:00Z","type":"response_item","payload":{}}
+{"timestamp":"2026-12-02T10:02:00Z","type":"turn_context","payload":{"model":"gpt-6-luna","effort":"high"}}
+`), 0o600)
+	if model, effort, at := appDevCodexNow(host); model != "gpt-6-luna" || effort != "high" || at.IsZero() {
+		t.Fatalf("codex: %s %s %v", model, effort, at)
 	}
 }
 

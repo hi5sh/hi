@@ -8111,6 +8111,17 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.342 — The chat's picker for Codex and agy too, with efforts
+
+- [x] The model and effort picker beside the dev page chat's message box
+  works for Codex (`/model <model> --reasoning=<effort>`, the newest of
+  the family Codex lists) and agy (`/model`, `/effort`) as for Claude
+  Code, and says which agent it is for.
+- [x] Admins show or hide each model family and each effort level, for
+  each agent: for every app on Server → Models, or for one app on its
+  Agents (`hi app models <name> show <agent> models|efforts <list>`).
+  hi's default shows all but Claude's Fable and Codex's Astra.
+
 ### v2.6.341 — The model lists are the chat's picker only
 
 - [x] v2.6.339 and v2.6.340's Codex lists, held by the dev box's proxy,

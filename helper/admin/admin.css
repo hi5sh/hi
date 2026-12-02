@@ -449,3 +449,6 @@ button.spend-month:not(:disabled):hover span { opacity: 0.8; }
 .dev-models label { display: inline-flex; align-items: center; gap: 6px; }
 .how-list { margin: 8px 0 0; padding-left: 18px; }
 .how-list li { margin: 2px 0; }
+.dev-pick-part { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin: 2px 0; }
+.dev-pick-part .dev-models { margin: 0; }
+.dev-pick-part .data-actions { margin: 0; flex-wrap: nowrap; }

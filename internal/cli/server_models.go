@@ -51,6 +51,10 @@ type serverModels struct {
 	// DevModels are the Claude models apps' developers may use in the dev
 	// box; nil is defaultDevModels (app_devmodels.go).
 	DevModels []string `json:"dev_models,omitzero"`
+	// DevPicks are the families and efforts the dev page chat's picker
+	// shows for each agent; DevModels is Claude's families as hi 2.6.336
+	// kept them (app_devmodels.go).
+	DevPicks map[string]appDevPicks `json:"dev_picks,omitempty"`
 }
 
 // serverModelsPath is models.json in the server's folder; "" without a
@@ -124,19 +128,50 @@ type adminHiModels struct {
 	Parts     []adminHiModelPart `json:"parts"`
 	Apps      []adminHiModelApp  `json:"apps"`
 	Thinkings []string           `json:"thinkings"`
-	// DevModels are the Claude models apps' developers may use, of
-	// DevModelsAll; DevModelsDefault is hi's list (app_devmodels.go), and
-	// DevModelsApps the apps with a list of their own.
-	DevModels        []string            `json:"dev_models"`
-	DevModelsAll     []string            `json:"dev_models_all"`
-	DevModelsDefault []string            `json:"dev_models_default"`
-	DevModelsApps    []adminDevModelsApp `json:"dev_models_apps"`
+	// Pickers are what the dev page chat's picker shows for each agent
+	// (app_devmodels.go).
+	Pickers []adminDevPicker `json:"pickers"`
 }
 
-// adminDevModelsApp is an app with its own list of models.
-type adminDevModelsApp struct {
-	Name   string   `json:"name"`
-	Models []string `json:"models"`
+// adminDevPicker is an agent's picker on the admin page: all it can show,
+// what it shows, hi's defaults, and, for the server, the apps with lists
+// of their own; for an app, whether its lists are its own.
+type adminDevPicker struct {
+	Agent          string            `json:"agent"`
+	Name           string            `json:"name"`
+	Models         []appDevPickModel `json:"models"`
+	Efforts        []string          `json:"efforts"`
+	ShowModels     []string          `json:"show_models"`
+	ShowEfforts    []string          `json:"show_efforts"`
+	DefaultModels  []string          `json:"default_models,omitempty"`
+	DefaultEfforts []string          `json:"default_efforts,omitempty"`
+	OwnModels      bool              `json:"own_models,omitempty"`
+	OwnEfforts     bool              `json:"own_efforts,omitempty"`
+	Apps           []string          `json:"apps,omitempty"`
+}
+
+// adminDevPickers are the server's pickers.
+func adminDevPickers() []adminDevPicker {
+	var pickers []adminDevPicker
+	for _, agent := range appDevAgents {
+		kind, picks := appDevPickerKinds[agent], serverDevPicks(agent)
+		picker := adminDevPicker{Agent: agent, Name: kind.Name, Models: kind.Models, Efforts: kind.Efforts,
+			ShowModels: picks.Models, ShowEfforts: picks.Efforts, DefaultEfforts: kind.Efforts, Apps: []string{}}
+		for _, id := range appDevKindIDs(agent) {
+			if !slices.Contains(kind.Off, id) {
+				picker.DefaultModels = append(picker.DefaultModels, id)
+			}
+		}
+		for _, name := range adminAppNames() {
+			if config, err := loadTeam(name); err == nil {
+				if _, ownModels, ownEfforts := appDevAllowed(config, agent); ownModels || ownEfforts {
+					picker.Apps = append(picker.Apps, name)
+				}
+			}
+		}
+		pickers = append(pickers, picker)
+	}
+	return pickers
 }
 
 type adminHiModelPart struct {
@@ -160,13 +195,12 @@ type adminHiModelApp struct {
 
 func adminHiModelsView() adminHiModels {
 	models := loadServerModels()
-	view := adminHiModels{Thinkings: serverThinkings, Apps: []adminHiModelApp{}, DevModels: serverDevModels(), DevModelsAll: appDevModels,
-		DevModelsDefault: defaultDevModels, DevModelsApps: []adminDevModelsApp{}, Parts: []adminHiModelPart{
-			{ID: serverModelMemory, Name: "Memory", What: "Hindsight: each app's long-term memory, and the Slack channels it records. It stores, sums up, and answers /reflect.",
-				Model: models.Memory.Model, Thinking: models.Memory.Thinking, Default: defaultMemoryModel, DefaultThinking: defaultMemoryThinking},
-			{ID: serverModelSlackFiles, Name: "Slack files", What: "Writes out the pictures, sound, and video shared in the Slack channels apps record. It must read images, audio, and video.",
-				Model: models.SlackFiles.Model, Thinking: models.SlackFiles.Thinking, Default: defaultSlackFilesModel, DefaultThinking: defaultSlackFilesThinking},
-		}}
+	view := adminHiModels{Thinkings: serverThinkings, Apps: []adminHiModelApp{}, Pickers: adminDevPickers(), Parts: []adminHiModelPart{
+		{ID: serverModelMemory, Name: "Memory", What: "Hindsight: each app's long-term memory, and the Slack channels it records. It stores, sums up, and answers /reflect.",
+			Model: models.Memory.Model, Thinking: models.Memory.Thinking, Default: defaultMemoryModel, DefaultThinking: defaultMemoryThinking},
+		{ID: serverModelSlackFiles, Name: "Slack files", What: "Writes out the pictures, sound, and video shared in the Slack channels apps record. It must read images, audio, and video.",
+			Model: models.SlackFiles.Model, Thinking: models.SlackFiles.Thinking, Default: defaultSlackFilesModel, DefaultThinking: defaultSlackFilesThinking},
+	}}
 	for _, name := range adminAppNames() {
 		config, err := loadTeam(name)
 		if err != nil {
@@ -174,9 +208,6 @@ func adminHiModelsView() adminHiModels {
 		}
 		view.Apps = append(view.Apps, adminHiModelApp{Name: name, Own: config.MemoryModel != "", Model: appMemoryModel(config),
 			Thinking: appMemoryThinking(config), Memory: appMemoryOn(config)})
-		if models, own := appDevAllowedModels(config); own {
-			view.DevModelsApps = append(view.DevModelsApps, adminDevModelsApp{Name: name, Models: models})
-		}
 	}
 	return view
 }
@@ -187,7 +218,7 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 	choice := serverModelChoice{Model: strings.TrimSpace(change.Model), Thinking: strings.TrimSpace(change.Thinking)}
 	switch change.Action {
 	case "dev":
-		return adminSetDevModels(change.Models, by)
+		return adminSetDevPicks(change.Agent, change.Kind, change.Models, by)
 	case "part":
 		if err := checkServerModelChoice(choice); err != nil {
 			return "", err
@@ -234,26 +265,27 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 	return "", errors.New("part, app, or default")
 }
 
-// adminSetDevModels sets the Claude models apps' developers may use; nil
-// goes back to hi's list. An app with a list of its own keeps it.
-func adminSetDevModels(models []string, by string) (string, error) {
-	if err := checkDevModels(models); err != nil {
+// adminSetDevPicks sets what the picker shows for an agent, its
+// families or its efforts, for every app; nil goes back to hi's list. An
+// app with a list of its own keeps it.
+func adminSetDevPicks(agent, what string, list []string, by string) (string, error) {
+	if err := checkDevPicks(agent, what, list); err != nil {
 		return "", err
 	}
 	server := loadServerModels()
-	server.DevModels = models
-	if models != nil {
-		// In the chat's order.
-		server.DevModels = []string{}
-		for _, family := range appDevModels {
-			if slices.Contains(models, family) {
-				server.DevModels = append(server.DevModels, family)
-			}
-		}
+	server.DevPicks = setDevPicks(server.DevPicks, agent, what, list)
+	if agent == "claude" && what == "models" {
+		server.DevModels = nil
 	}
 	if err := saveServerModels(server); err != nil {
 		return "", err
 	}
-	adminRecord(by, "", "let apps' developers use "+devModelsWords(serverDevModels()))
-	return fmt.Sprintf("Apps' developers may use %s, from the next pick. Apps with a list of their own keep it.", devModelsWords(serverDevModels())), nil
+	picks := serverDevPicks(agent)
+	shown := picks.Models
+	if what == "efforts" {
+		shown = picks.Efforts
+	}
+	name := appDevPickerKinds[agent].Name
+	adminRecord(by, "", fmt.Sprintf("set the %s %s the dev page chat shows: %s", name, what, devModelsWords(shown)))
+	return fmt.Sprintf("The dev page chat shows these %s %s: %s, from the next look. Apps with a list of their own keep it.", name, what, devModelsWords(shown)), nil
 }

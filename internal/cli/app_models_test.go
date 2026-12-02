@@ -70,17 +70,31 @@ func TestDevChatModels(t *testing.T) {
 		}
 	}
 	// Fable only where the server's admins allow it.
-	if view := read(); slices.Contains(view.Models, "fable") || !slices.Contains(view.Models, "opus") {
-		t.Fatalf("models offered: %v", view.Models)
+	view := read()
+	ids := []string{}
+	for _, m := range view.Pick.Models {
+		ids = append(ids, m.ID)
+	}
+	if slices.Contains(ids, "fable") || !slices.Contains(ids, "opus") || view.Pick.Model != "sonnet" || view.Pick.Label != "Sonnet" || len(view.Pick.Efforts) != 5 {
+		t.Fatalf("the picker: %+v", view.Pick)
 	}
 	if code, body := pick(map[string]any{"model": "fable"}); code == 200 || !strings.Contains(body, "admins don't let") {
 		t.Fatalf("picked Fable: %d %s", code, body)
 	}
-	appModelsCommand([]string{"payments", "allow", "fable,opus"}, io.Discard)
+	appModelsCommand([]string{"payments", "show", "claude", "models", "fable,opus"}, io.Discard)
 	if code, body := pick(map[string]any{"model": "fable"}); code != 200 {
 		t.Fatalf("Fable, allowed: %d %s", code, body)
 	}
-	appModelsCommand([]string{"payments", "allow", "server"}, io.Discard)
+	appModelsCommand([]string{"payments", "show", "claude", "models", "server"}, io.Discard)
+	// An effort the admins hide isn't picked either.
+	appModelsCommand([]string{"payments", "show", "claude", "efforts", "low,medium"}, io.Discard)
+	if code, body := pick(map[string]any{"effort": "max"}); code == 200 || !strings.Contains(body, "admins don't let") {
+		t.Fatalf("picked max: %d %s", code, body)
+	}
+	if view := read(); strings.Join(view.Pick.Efforts, ",") != "low,medium,high" { // high: what it answers with now
+		t.Fatalf("efforts: %v", view.Pick.Efforts)
+	}
+	appModelsCommand([]string{"payments", "show", "claude", "efforts", "server"}, io.Discard)
 	status = "working"
 	if code, body := pick(map[string]any{"model": "opus"}); code == 200 || !strings.Contains(body, "busy") {
 		t.Fatalf("picked while it works: %d %s", code, body)

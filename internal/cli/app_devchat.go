@@ -171,8 +171,9 @@ type appDevChatView struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	Choose bool   `json:"choose,omitempty"`
-	// Models are the ones the app's developers may pick.
-	Models []string `json:"models,omitempty"`
+	// Pick is the picker: the models and efforts the admins let the
+	// app's developers pick, and what the agent answers with now.
+	Pick *appDevPickView `json:"pick,omitempty"`
 	// Queue is the messages that wait for the agent's turn to end
 	// (app_devqueue.go).
 	Queue []appDevQueued `json:"queue,omitempty"`
@@ -732,6 +733,12 @@ func (b *appBroker) devChat(workspace, known, turns string, offset int64) (appDe
 					view.Agent.Status, view.Activity = "working", activity
 				}
 			}
+			if agent.Agent == "agy" && view.SessionAgent == "agy" {
+				// agy says its model and effort under its box.
+				name, effort := appDevAgyNow(text)
+				view.Model, view.Effort = name, effort
+				b.devChatPicker(&view, appAgyFamily(name), name, effort)
+			}
 		}
 	}
 	return view, nil
@@ -826,15 +833,46 @@ func (b *appBroker) devChatLog(workspace, known, turns string, offset int64) (ap
 		view.Hidden, entries = cut, entries[cut:]
 	}
 	view.Entries = entries
-	if codex {
-		return view, nil // the model and effort are picked for Claude Code
-	}
-	view.Model, view.Effort = b.devChatModel(view.ID, host)
-	if config, err := loadTeam(b.team); err == nil {
-		view.Choose = !config.LockModels && agent.Running && agent.Agent == "claude"
-		view.Models, _ = appDevAllowedModels(config)
+	// The picker: what the session's agent answers with now, and what the
+	// admins let its developers pick (app_devmodels.go). agy's is on its
+	// screen, which devChat reads.
+	switch view.SessionAgent {
+	case "claude":
+		view.Model, view.Effort = b.devChatModel(view.ID, host)
+		b.devChatPicker(&view, appClaudeFamily(view.Model), appClaudeLabel(view.Model), view.Effort)
+	case "codex":
+		model, effort, at := appDevCodexNow(host)
+		model, effort = b.devChatChosen(view.ID, at, model, effort)
+		view.Model, view.Effort = model, effort
+		family, _ := appCodexFamily(model)
+		b.devChatPicker(&view, family, appCodexLabel(model), effort)
 	}
 	return view, nil
+}
+
+// devChatPicker puts the picker in the view, when the app's admin lets
+// its developers pick, and the session's agent is the one running.
+func (b *appBroker) devChatPicker(view *appDevChatView, model, label, effort string) {
+	config, err := loadTeam(b.team)
+	if err != nil || config.LockModels || !view.Agent.Running || view.Agent.Agent != view.SessionAgent {
+		return
+	}
+	view.Choose = true
+	view.Pick = appDevPickFor(config, view.SessionAgent, model, label, effort)
+}
+
+// devChatChosen is the model and effort a session answers with: its last
+// turn's, or what was picked in the chat since.
+func (b *appBroker) devChatChosen(session string, at time.Time, model, effort string) (string, string) {
+	b.devChoiceMu.Lock()
+	defer b.devChoiceMu.Unlock()
+	if choice, ok := b.devChoices[session]; ok {
+		if choice.At.After(at) {
+			return firstNonEmpty(choice.Model, model), firstNonEmpty(choice.Effort, effort)
+		}
+		delete(b.devChoices, session)
+	}
+	return model, effort
 }
 
 // appDevModels are the models the chat picks from, as Claude Code's
@@ -851,16 +889,7 @@ type appDevChoice struct {
 // session: its last answer's, or what was picked since.
 func (b *appBroker) devChatModel(session, host string) (model, effort string) {
 	model, effort, at := appDevChatModel(host)
-	b.devChoiceMu.Lock()
-	defer b.devChoiceMu.Unlock()
-	if choice, ok := b.devChoices[session]; ok {
-		if choice.At.After(at) {
-			model, effort = firstNonEmpty(choice.Model, model), firstNonEmpty(choice.Effort, effort)
-		} else {
-			delete(b.devChoices, session)
-		}
-	}
-	return model, effort
+	return b.devChatChosen(session, at, model, effort)
 }
 
 // appDevChatModel reads the transcript's last answer for its model and
@@ -897,36 +926,39 @@ func appDevChatModel(host string) (model, effort string, at time.Time) {
 	return "", "", at
 }
 
-// devChatChoose picks the session's model or effort, with Claude Code's
-// own /model and /effort, as someone would type them.
+// devChatChoose picks the session's model or effort with the agent's own
+// commands, as someone would type them: Claude Code's /model and /effort,
+// Codex's /model with --reasoning, agy's /model and /effort. Only what
+// the admins let the app's developers pick.
 func (b *appBroker) devChatChoose(agent appDevChatAgent, session, model, effort string) error {
 	config, err := loadTeam(b.team)
 	if err != nil {
 		return err
 	}
+	kind, known := appDevPickerKinds[agent.Agent]
+	picks, _, _ := appDevAllowed(config, agent.Agent)
 	switch {
 	case config.LockModels:
 		return errors.New("the app's admin keeps the chat's model and effort as they are")
-	case !agent.Running || agent.Agent != "claude":
-		return errors.New("the model and effort are picked for Claude Code, and it isn't running here")
+	case !agent.Running || !known:
+		return errors.New("the model and effort are picked for Claude Code, Codex, or agy, and none runs here")
 	case agent.Status == "working" || agent.Status == "blocked":
-		return errors.New("Claude is busy: pick it when it's done")
+		return fmt.Errorf("%s is busy: pick it when it's done", appDevPickerKinds[agent.Agent].Name)
 	case model == "" && effort == "":
 		return errors.New("a model or an effort")
-	case model != "" && !slices.Contains(appDevModels, model):
-		return fmt.Errorf("the model is %s, not %q", strings.Join(appDevModels, ", "), model)
-	case model != "" && !appDevModelAllowed(config, model):
-		return fmt.Errorf("the server's admins don't let this app use %s: ask one of them to allow it on the admin page", model)
-	case effort != "" && !slices.Contains(agentEfforts, effort):
-		return fmt.Errorf("the effort is %s, not %q", strings.Join(agentEfforts, ", "), effort)
+	case model != "" && !slices.Contains(appDevKindIDs(agent.Agent), model):
+		return fmt.Errorf("the model is %s, not %q", strings.Join(appDevKindIDs(agent.Agent), ", "), model)
+	case effort != "" && !slices.Contains(kind.Efforts, effort):
+		return fmt.Errorf("the effort is %s, not %q", strings.Join(kind.Efforts, ", "), effort)
+	case model != "" && !slices.Contains(picks.Models, model), effort != "" && !slices.Contains(picks.Efforts, effort):
+		return fmt.Errorf("the server's admins don't let this app use %s: ask one of them to allow it on the admin page", firstNonEmpty(model, effort))
 	}
-	if model != "" {
-		if err := appDevHerdrDo(b.team, "agent", "prompt", agent.Pane, "/model "+model); err != nil {
-			return err
-		}
+	commands, err := appDevPickCommands(b.team, agent.Agent, model, effort)
+	if err != nil {
+		return err
 	}
-	if effort != "" {
-		if err := appDevHerdrDo(b.team, "agent", "prompt", agent.Pane, "/effort "+effort); err != nil {
+	for _, command := range commands {
+		if err := appDevHerdrDo(b.team, "agent", "prompt", agent.Pane, command); err != nil {
 			return err
 		}
 	}
@@ -937,7 +969,12 @@ func (b *appBroker) devChatChoose(agent appDevChatAgent, session, model, effort 
 		}
 		choice := b.devChoices[session]
 		if model != "" {
-			choice.Model = "claude-" + model
+			choice.Model = model
+			if agent.Agent == "claude" {
+				choice.Model = "claude-" + model
+			} else if slug := strings.TrimPrefix(commands[0], "/model "); agent.Agent == "codex" {
+				choice.Model, _, _ = strings.Cut(slug, " ")
+			}
 		}
 		if effort != "" {
 			choice.Effort = effort

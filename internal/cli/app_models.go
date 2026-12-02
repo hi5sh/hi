@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 // hi app models: whether the developers pick the dev page chat's model
@@ -12,8 +13,8 @@ import (
 // pick (app_devmodels.go).
 
 func appModelsCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app models <name> [on|off | allow <models>|server]"}
-	if len(args) < 1 || len(args) > 3 {
+	usage := usageError{"usage: hi app models <name> [on|off | show <claude|codex|agy> <models|efforts> <list>|none|server]"}
+	if len(args) < 1 {
 		return usage
 	}
 	config, err := loadTeam(args[0])
@@ -21,15 +22,24 @@ func appModelsCommand(args []string, stdout io.Writer) error {
 		return err
 	}
 	switch {
+	case len(args) == 1:
 	case len(args) == 2 && (args[1] == "on" || args[1] == "off"):
 		config.LockModels = args[1] == "off"
-	case len(args) == 3 && args[1] == "allow" && args[2] == "server":
-		config.DevModels = nil
-	case len(args) == 3 && args[1] == "allow":
-		if config.DevModels, err = parseDevModels(args[2]); err != nil {
+	case len(args) == 5 && args[1] == "show":
+		agent, what := args[2], args[3]
+		var list []string
+		if args[4] != "server" {
+			if list, err = parseDevPicks(agent, what, args[4]); err != nil {
+				return err
+			}
+		} else if err := checkDevPicks(agent, what, nil); err != nil {
 			return err
 		}
-	case len(args) != 1:
+		config.DevPicks = setDevPicks(config.DevPicks, agent, what, list)
+		if agent == "claude" && what == "models" {
+			config.DevModels = nil
+		}
+	default:
 		return usage
 	}
 	if len(args) > 1 {
@@ -38,20 +48,28 @@ func appModelsCommand(args []string, stdout io.Writer) error {
 		}
 	}
 	fmt.Fprintln(stdout, appModelsLine(config))
-	fmt.Fprintln(stdout, appDevModelsLine(config))
+	fmt.Fprint(stdout, appDevModelsLines(config))
 	return nil
 }
 
-// appDevModelsLine says which models the developers may use, and what a
-// new workspace starts with.
-func appDevModelsLine(config appConfig) string {
-	models, own := appDevAllowedModels(config)
-	whose := "the server's list"
-	if own {
-		whose = "its own list"
+// appDevModelsLines say what the chat's picker shows for each agent, and
+// what a new Claude workspace starts with.
+func appDevModelsLines(config appConfig) string {
+	var lines strings.Builder
+	for _, agent := range appDevAgents {
+		picks, ownModels, ownEfforts := appDevAllowed(config, agent)
+		whose := func(own bool) string {
+			if own {
+				return "its own"
+			}
+			return "the server's"
+		}
+		fmt.Fprintf(&lines, "%s: models %s (%s), efforts %s (%s).\n", appDevPickerKinds[agent].Name,
+			devModelsWords(picks.Models), whose(ownModels), devModelsWords(picks.Efforts), whose(ownEfforts))
 	}
 	model, effort := appDevStartChoice(config)
-	return fmt.Sprintf("Models its developers may use: %s (%s). Each new workspace starts on %s, effort %s (the coder's, on hi app member).", devModelsWords(models), whose, model, effort)
+	fmt.Fprintf(&lines, "Each new Claude workspace starts on %s, effort %s (the coder's, on hi app member).\n", model, effort)
+	return lines.String()
 }
 
 func appModelsLine(config appConfig) string {

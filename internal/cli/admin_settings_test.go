@@ -50,9 +50,9 @@ func TestAdminAppSettingsRunTheCommands(t *testing.T) {
 		{map[string]any{"what": "helper", "slot": "preview", "on": false}, "app helper payments preview off", ""},
 		{map[string]any{"what": "watch", "on": true}, "app watch payments --auto-freeze on", ""},
 		{map[string]any{"what": "models", "on": false}, "app models payments off", ""},
-		{map[string]any{"what": "dev_models", "models": []string{"opus", "fable"}}, "app models payments allow opus,fable", ""},
-		{map[string]any{"what": "dev_models", "models": []string{}}, "app models payments allow none", ""},
-		{map[string]any{"what": "dev_models", "server": true}, "app models payments allow server", ""},
+		{map[string]any{"what": "dev_models", "agent": "claude", "kind": "models", "models": []string{"opus", "fable"}}, "app models payments show claude models opus,fable", ""},
+		{map[string]any{"what": "dev_models", "agent": "codex", "kind": "efforts", "models": []string{}}, "app models payments show codex efforts none", ""},
+		{map[string]any{"what": "dev_models", "agent": "agy", "kind": "models", "server": true}, "app models payments show agy models server", ""},
 	} {
 		runs = nil
 		c.change["app"] = "payments"
