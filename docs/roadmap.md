@@ -8428,3 +8428,17 @@ Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 1.
   and its call count leaves those calls out. A Claude or ChatGPT plan
   pays for them, so they are not the app's cost. `hi app budget` and the
   admin page still show them.
+
+### v2.6.345 — Two servers on one Slack app
+
+- [x] Slack gives each event to one Socket Mode connection only. Two hi
+  servers with the same Slack app each got about half the events: a
+  reply in a thread without `@hi` is one event, so about half were lost
+  on the server that has no app for the channel (an @-mention is two
+  events and mostly got through). The server now reads Slack's hello
+  and, when more than one program holds the app, logs it and warns in
+  the ops channel once a day.
+- [x] `hi server slack off` keeps the tokens and holds no connection;
+  `hi server slack on` connects again. Both take effect when the server
+  starts again. Off is refused while an app on the machine uses the
+  server's Slack app.

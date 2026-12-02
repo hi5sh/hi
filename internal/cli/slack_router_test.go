@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net"
 	"os"
@@ -153,3 +154,72 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 }
 
 func ptr[T any](value T) *T { return &value }
+
+// Slack's hello says how many programs hold the server's Slack app: with
+// two, each gets only some of the events, and the ops channel hears it
+// once a day.
+func TestSlackHelloWarnsOfASharedApp(t *testing.T) {
+	ts := newTestServer(t)
+	fake := withSlack(t, ts)
+	ack := func(socketmode.Request, ...interface{}) {}
+	hello := func(n int) {
+		ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeHello,
+			Request: &socketmode.Request{Type: socketmode.RequestTypeHello, NumConnections: n}}, ack)
+	}
+	posts := func() string {
+		ts.server.slack.flush()
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		return strings.Join(fake.posts, "\n")
+	}
+	hello(1)
+	if got := posts(); got != "" {
+		t.Fatalf("one connection is no warning: %q", got)
+	}
+	hello(2)
+	hello(2)
+	got := posts()
+	if strings.Count(got, "2 programs are connected") != 1 || !strings.Contains(got, "hi server slack manifest") {
+		t.Fatalf("one warning a day: %q", got)
+	}
+	ts.server.slack.noteConnections(3, time.Now().Add(slackSharedWarnEvery+time.Minute))
+	if got := posts(); !strings.Contains(got, "3 programs are connected") {
+		t.Fatalf("again a day later: %q", got)
+	}
+}
+
+// hi server slack off keeps the tokens and holds no connection; on
+// connects again. Off is refused while an app is on the server's bot.
+func TestSlackOffKeepsTheTokens(t *testing.T) {
+	ts := newTestServer(t)
+	withSlack(t, ts)
+	var out strings.Builder
+	if err := orgSlackOnOff(ts.dir, false, &out); err != nil || !strings.Contains(out.String(), "is off; its tokens stay") {
+		t.Fatalf("off: %v %q", err, out.String())
+	}
+	config, err := loadSlackConfig(ts.dir)
+	if err != nil || config == nil || !config.Off || config.BotToken != "xoxb-test" {
+		t.Fatalf("saved: %+v %v", config, err)
+	}
+	ts.server.slack = nil
+	if err := ts.server.startSlack(context.Background()); err != nil || ts.server.slack != nil {
+		t.Fatalf("an off server connects: %v %v", err, ts.server.slack)
+	}
+	out.Reset()
+	if err := orgSlackOnOff(ts.dir, true, &out); err != nil || !strings.Contains(out.String(), "is on") {
+		t.Fatalf("on: %v %q", err, out.String())
+	}
+	if config, _ := loadSlackConfig(ts.dir); config.Off {
+		t.Fatal("still off")
+	}
+
+	app := testTeamConfig()
+	app.Name, app.Channel, app.Slack = "patman", "C1", appSlackServer
+	os.MkdirAll(appDir("patman"), 0o700)
+	if err := saveTeam(app); err != nil {
+		t.Fatal(err)
+	}
+	if err := orgSlackOnOff(ts.dir, false, &out); err == nil || !strings.Contains(err.Error(), "patman") {
+		t.Fatalf("off with an app on it: %v", err)
+	}
+}

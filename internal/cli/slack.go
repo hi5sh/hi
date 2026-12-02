@@ -74,6 +74,9 @@ type slackConfig struct {
 	// Links maps Slack members to hi users who linked their account from
 	// their own device, for the Home tab and direct messages.
 	Links map[string]string `json:"links,omitempty"`
+	// Off keeps the tokens but holds no connection: hi server slack off,
+	// for a server that shared its Slack app with another (noteConnections).
+	Off bool `json:"off,omitempty"`
 }
 
 func slackConfigPath(dir string) string { return filepath.Join(dir, "slack.json") }
@@ -137,6 +140,9 @@ type slackBridge struct {
 	// ingest records the channels apps record without taking part
 	// (slack_ingest.go).
 	ingest *slackIngest
+	// sharedWarned is when the ops channel last heard that another
+	// program holds the same Slack app (noteConnections).
+	sharedWarned time.Time
 }
 
 func newSlackBridge(server *orgServer, config slackConfig, api slackAPI) *slackBridge {
@@ -918,6 +924,34 @@ func (b *slackBridge) run(ctx context.Context) {
 	}
 }
 
+// slackSharedWarnEvery is how often the ops channel hears that another
+// program holds the server's Slack app.
+const slackSharedWarnEvery = 24 * time.Hour
+
+// noteConnections reads Slack's hello: how many programs hold a Socket
+// Mode connection for this Slack app, this one too. Slack gives each event
+// to one of them only, so with two hi servers on one Slack app each gets
+// about half: a reply in a thread without @hi is one event and may go to
+// the other server, which drops it (an @-mention is two events, so it
+// mostly gets through).
+func (b *slackBridge) noteConnections(n int, now time.Time) {
+	if n <= 1 {
+		return
+	}
+	fmt.Fprintf(b.server.log, "slack: Slack says %d programs are connected with this server's Slack app; each gets only some of the events\n", n)
+	b.mu.Lock()
+	if !b.sharedWarned.IsZero() && now.Sub(b.sharedWarned) < slackSharedWarnEvery {
+		b.mu.Unlock()
+		return
+	}
+	b.sharedWarned = now
+	b.mu.Unlock()
+	b.server.notifyChannel(fmt.Sprintf("Warning: %d programs are connected with this server's Slack app (@%s). "+
+		"Slack gives each message to one of them only. So the apps on this server miss some messages, most often replies in a thread without @%s. "+
+		"Each hi server must have its own Slack app: make one from `hi server slack manifest`, then run `hi server slack setup` on the other server.",
+		n, appServerBotHandle, appServerBotHandle))
+}
+
 // dispatch handles one Socket Mode event: an app's goes to its lead
 // (slack_router.go), the rest to the server's own handlers.
 func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Request, ...interface{})) {
@@ -931,6 +965,11 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 		return
 	case socketmode.EventTypeConnectionError:
 		fmt.Fprintf(b.server.log, "slack: connection error: %v\n", event.Data)
+		return
+	case socketmode.EventTypeHello:
+		if event.Request != nil {
+			b.noteConnections(event.Request.NumConnections, time.Now())
+		}
 		return
 	}
 	if event.Request != nil && b.router != nil {
@@ -1010,6 +1049,10 @@ func (s *orgServer) startSlack(ctx context.Context) error {
 	if err != nil || config == nil {
 		return err
 	}
+	if config.Off {
+		fmt.Fprintln(s.log, "slack: off; hi server slack on connects it again")
+		return nil
+	}
 	// A server that had two channels, approvals and the ops feed, keeps
 	// the feed alone (loadSlackConfig): the file says so from now on.
 	var was slackConfig
@@ -1067,9 +1110,11 @@ func orgSlackCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) e
 		return nil
 	case len(positional) >= 1 && len(positional) <= 2 && positional[0] == "ops":
 		return orgSlackOpsCommand(*dirFlag, positional[1:], stdout)
+	case len(positional) == 1 && (positional[0] == "off" || positional[0] == "on"):
+		return orgSlackOnOff(*dirFlag, positional[0] == "on", stdout)
 	case len(positional) == 1 && positional[0] == "setup":
 	default:
-		return usageError{"usage: hi server slack setup | manifest | ops [<channel ID>]"}
+		return usageError{"usage: hi server slack setup | manifest | ops [<channel ID>] | off | on"}
 	}
 	dir, err := orgDirectory(*dirFlag)
 	if err != nil {
@@ -1536,6 +1581,49 @@ func (s *orgServer) alignAppsOps(config slackConfig) []string {
 		s.slack.router.refresh()
 	}
 	return moved
+}
+
+// orgSlackOnOff is hi server slack off and on: off keeps the tokens and
+// settings but the server holds no connection to Slack, so another server
+// on the same Slack app gets every event; on connects again. Both take
+// effect when the server starts again. Off is refused while an app on this
+// machine is on the server's Slack app: its lead would hear nothing.
+func orgSlackOnOff(dirFlag string, on bool, stdout io.Writer) error {
+	dir, err := orgDirectory(dirFlag)
+	if err != nil {
+		return err
+	}
+	config, err := loadSlackConfig(dir)
+	if err != nil {
+		return err
+	}
+	if config == nil {
+		return errors.New("the server's Slack app isn't set up: hi server slack setup")
+	}
+	if !on {
+		var apps []string
+		for name := range slackSharedApps() {
+			apps = append(apps, name)
+		}
+		if len(apps) > 0 {
+			sort.Strings(apps)
+			return fmt.Errorf("these apps use the server's Slack app, so it stays on: %s", strings.Join(apps, ", "))
+		}
+	}
+	if config.Off == !on {
+		fmt.Fprintf(stdout, "The server's Slack app is %s already.\n", map[bool]string{true: "on", false: "off"}[on])
+		return nil
+	}
+	config.Off = !on
+	if err := saveSlackConfig(dir, *config); err != nil {
+		return err
+	}
+	if on {
+		fmt.Fprintln(stdout, "The server's Slack app is on. It connects when the server starts again: systemctl --user restart hi-server.service")
+	} else {
+		fmt.Fprintln(stdout, "The server's Slack app is off; its tokens stay. It disconnects when the server starts again: systemctl --user restart hi-server.service. hi server slack on turns it on.")
+	}
+	return nil
 }
 
 // orgSlackOpsCommand is hi server slack ops: the server's ops channel, one

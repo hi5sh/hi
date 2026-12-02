@@ -435,6 +435,10 @@ an outbound connection, so the server needs no public address.
 2. Create a private channel, such as `#compute-approvals`, and invite the
    app with `/invite @hi server` (or the name you gave it, for an app made
    from an older manifest).
+   Each hi server needs its own Slack app. Slack gives each event to one
+   connection only, so two servers on one app each miss about half the
+   messages. The server warns in its ops channel when it sees this. To
+   disconnect a server and keep its tokens: `hi server slack off`.
 3. On the server box, run `hi server slack setup`. It asks for an **App-Level
    Token** with `connections:write` (`xapp-…`, under Basic Information),
    the **Bot User OAuth Token** (`xoxb-…`), and the channel's ID (at the bottom
