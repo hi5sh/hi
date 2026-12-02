@@ -1,0 +1,293 @@
+package cli
+
+import (
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/slack-go/slack"
+)
+
+// devWatchTest is the server's Slack bridge with the payments app, whose
+// owner is U07OWNER1, and its service answering the window's requests
+// with what the test sets; the requests are kept.
+func devWatchTest(t *testing.T) (*testServer, *fakeSlack, func() []appDevWatchRequest, func(appDevWatchView)) {
+	t.Helper()
+	ts, fake, _ := appCreateTest(t)
+	call, every, most := devWatchCall, devWatchEvery, devWatchMost
+	t.Cleanup(func() {
+		devWatching.mu.Lock()
+		var open []string
+		for id := range devWatching.open {
+			open = append(open, id)
+		}
+		devWatching.mu.Unlock()
+		for _, id := range open {
+			devWatching.drop(id)
+		}
+		devWatchRunning.Wait()
+		devWatchCall, devWatchEvery, devWatchMost = call, every, most
+	})
+	devWatchEvery = 10 * time.Millisecond
+	var mu sync.Mutex
+	var requests []appDevWatchRequest
+	view := appDevWatchView{}
+	devWatchCall = func(app string, request appDevWatchRequest) (appDevWatchView, bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		requests = append(requests, request)
+		answer := view
+		if request.Send != "" {
+			answer.Done = "Sent."
+		}
+		if request.Workspace != "" {
+			answer.Workspace = request.Workspace
+		}
+		return answer, true, nil
+	}
+	got := func() []appDevWatchRequest {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]appDevWatchRequest{}, requests...)
+	}
+	set := func(v appDevWatchView) {
+		mu.Lock()
+		defer mu.Unlock()
+		view = v
+	}
+	return ts, fake, got, set
+}
+
+func devWatchCommand(user, channel, text string) slack.SlashCommand {
+	return slack.SlashCommand{Command: "/hi", Text: text, UserID: user, UserName: "olga", ChannelID: channel, TriggerID: "trigger"}
+}
+
+// redrawn is the window as last drawn, as JSON.
+func (f *fakeSlack) redrawnView(id string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	view, ok := f.redrawn[id]
+	if !ok {
+		return ""
+	}
+	data, _ := json.Marshal(view)
+	return string(data)
+}
+
+func TestSlackDevHereOpensTheWindowForDevelopersOnly(t *testing.T) {
+	ts, fake, _, _ := devWatchTest(t)
+	b := ts.server.slack
+	if answer := b.slashResponse(devWatchCommand("UBOB", "C07PAYMENTS", "dev here")); answer == nil ||
+		!strings.Contains(answer["text"].(string), "Only payments's owners and developers") {
+		t.Fatalf("someone else got %v", answer)
+	}
+	if answer := b.slashResponse(devWatchCommand("U07OWNER1", "C9", "dev here")); answer == nil ||
+		!strings.Contains(answer["text"].(string), "No app has this channel") {
+		t.Fatalf("a channel without an app: %v", answer)
+	}
+	fake.mu.Lock()
+	opened := len(fake.views)
+	fake.mu.Unlock()
+	if opened != 0 {
+		t.Fatal("a window opened for someone who may not see it")
+	}
+	if answer := b.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here")); answer != nil {
+		t.Fatalf("the owner got %v", answer)
+	}
+	if answer := b.slashResponse(devWatchCommand("U07OWNER1", "C9", "payments dev here")); answer != nil {
+		t.Fatalf("/hi payments dev here got %v", answer)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.views) != 2 || fake.views[0].CallbackID != devWatchCallback || !fake.views[0].NotifyOnClose || fake.views[0].PrivateMetadata != "payments" {
+		t.Fatalf("windows: %+v", fake.views)
+	}
+}
+
+func TestSlackDevWindowFollowsTheWork(t *testing.T) {
+	ts, fake, requests, set := devWatchTest(t)
+	b := ts.server.slack
+	set(appDevWatchView{
+		Spaces:    []appDevWatchSpace{{ID: "w1", Label: "12-chart · Chart misses the last day", Agent: "claude", Status: "working"}, {ID: "w2", Label: "main"}},
+		Workspace: "w1",
+		DevPage:   "https://payments-dev.example.com/",
+		Chat: appDevChatView{
+			Agent:    appDevChatAgent{Agent: "claude", Status: "working", Running: true},
+			Activity: "Crafting… (7s)",
+			Entries: []appDevChatEntry{
+				{T: "user", Text: "fix the chart <today>"},
+				{T: "thinking", Text: "secret thoughts"},
+				{T: "text", Text: "I'll look at **how** the chart picks its days."},
+				{T: "tool", ID: "t1", Name: "Bash", Summary: "npm test"},
+				{T: "result", ID: "t1", Text: "12 passed"},
+				{T: "tool", ID: "t2", Name: "Bash", Summary: "go vet ./..."},
+				{T: "result", ID: "t2", Text: "exit status 1\nmore", Error: true},
+				{T: "tool", ID: "t3", Name: "Edit", Summary: "web/src/chart.ts"},
+			},
+			Queue: []appDevQueued{{Text: "and the legend"}},
+		},
+	})
+	b.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
+	var drawn string
+	eventually(t, ts, "the window drawn", func() bool {
+		drawn = fake.redrawnView("V1")
+		return strings.Contains(drawn, "web/src/chart.ts")
+	})
+	for _, want := range []string{
+		"Claude Code", "Crafting… (7s)", `fix the chart \u0026lt;today\u0026gt;`, "*how*",
+		":white_check_mark: *Bash*  npm test", ":x: *Bash*  go vet ./... · exit status 1", "… *Edit*",
+		"1 message waits", "Chart misses the last day", "https://payments-dev.example.com/", `"block_id":"message-0"`,
+	} {
+		if !strings.Contains(drawn, want) {
+			t.Errorf("the window lacks %q:\n%s", want, drawn)
+		}
+	}
+	if strings.Contains(drawn, "secret thoughts") {
+		t.Error("the window shows thinking")
+	}
+	if got := requests(); got[0].User != "U07OWNER1" || got[0].Workspace != "" {
+		t.Fatalf("first request: %+v", got[0])
+	}
+
+	// Send: the window stays open, its box emptied, and the message goes.
+	var submit slack.InteractionCallback
+	submit.Type = slack.InteractionTypeViewSubmission
+	submit.User.ID = "U07OWNER1"
+	submit.View.ID, submit.View.CallbackID, submit.View.PrivateMetadata = "V1", devWatchCallback, "payments"
+	submit.View.State = &slack.ViewState{Values: map[string]map[string]slack.BlockAction{"message-0": {devWatchMessage: {Value: " and the axis "}}}}
+	response := b.devWatchSubmit(submit)
+	data, _ := json.Marshal(response)
+	if response["response_action"] != "update" || !strings.Contains(string(data), `"block_id":"message-1"`) || !strings.Contains(string(data), "Sending…") {
+		t.Fatalf("Send answered %s", data)
+	}
+	eventually(t, ts, "the message sent", func() bool {
+		for _, request := range requests() {
+			if request.Send == "and the axis" && request.Name == "olga" {
+				return true
+			}
+		}
+		return false
+	})
+	eventually(t, ts, "Sent. said", func() bool { return strings.Contains(fake.redrawnView("V1"), "Sent.") })
+
+	// The picker follows another work.
+	pick := click(devWatchSpaceAction, "", "U07OWNER1")
+	pick.View.ID, pick.View.CallbackID = "V1", devWatchCallback
+	pick.ActionCallback.BlockActions[0].SelectedOption.Value = "w2"
+	b.handleInteraction(pick)
+	eventually(t, ts, "w2 followed", func() bool {
+		got := requests()
+		return got[len(got)-1].Workspace == "w2"
+	})
+
+	// Closed: no more redraws.
+	var closed slack.InteractionCallback
+	closed.Type = slack.InteractionTypeViewClosed
+	closed.User.ID = "U07OWNER1"
+	closed.View.ID, closed.View.CallbackID = "V1", devWatchCallback
+	b.handleInteraction(closed)
+	if devWatching.get("V1") != nil {
+		t.Fatal("the closed window is still followed")
+	}
+	n := len(requests())
+	time.Sleep(50 * time.Millisecond)
+	if len(requests()) > n+1 {
+		t.Fatal("the closed window is still redrawn")
+	}
+}
+
+func TestSlackDevWindowAnswersAndStops(t *testing.T) {
+	ts, fake, requests, set := devWatchTest(t)
+	b := ts.server.slack
+	set(appDevWatchView{
+		Spaces:    []appDevWatchSpace{{ID: "w1", Label: "main", Agent: "codex", Status: "blocked"}},
+		Workspace: "w1",
+		Chat: appDevChatView{
+			Agent: appDevChatAgent{Agent: "codex", Status: "blocked", Running: true},
+			Ask:   &appDevAsk{Text: []string{"Run the migration?"}, Options: []appDevAskOption{{Label: "Yes"}, {Label: "No"}}},
+		},
+	})
+	b.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
+	eventually(t, ts, "the question drawn", func() bool { return strings.Contains(fake.redrawnView("V1"), "Run the migration?") })
+	if drawn := fake.redrawnView("V1"); !strings.Contains(drawn, `"value":"2|No"`) || !strings.Contains(drawn, "*Work:* main") {
+		t.Fatalf("the question's buttons: %s", drawn)
+	}
+	answer := click(devWatchAnswerAction+"2", "2|No", "U07OWNER1")
+	answer.View.ID, answer.View.CallbackID = "V1", devWatchCallback
+	b.handleInteraction(answer)
+	found := false
+	for _, request := range requests() {
+		found = found || request.Answer == 2 && request.Label == "No"
+	}
+	if !found {
+		t.Fatalf("the answer wasn't asked for: %+v", requests())
+	}
+	// Closed without telling: the next redraw fails, and it stops.
+	set(appDevWatchView{Workspace: "w1", Chat: appDevChatView{Note: "changed"}})
+	fake.mu.Lock()
+	fake.gone = true
+	fake.mu.Unlock()
+	eventually(t, ts, "the window dropped", func() bool { return devWatching.get("V1") == nil })
+}
+
+func TestSlackDevWindowStopsAfterItsTime(t *testing.T) {
+	ts, fake, _, _ := devWatchTest(t)
+	devWatchMost = 30 * time.Millisecond
+	ts.server.slack.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
+	eventually(t, ts, "stopped following", func() bool { return strings.Contains(fake.redrawnView("V1"), "Stopped following") })
+	eventually(t, ts, "the window dropped", func() bool { return devWatching.get("V1") == nil })
+}
+
+func TestSlackDevWindowKeepsToSlacksLimits(t *testing.T) {
+	var entries []appDevChatEntry
+	for i := 0; i < 300; i++ {
+		entries = append(entries, appDevChatEntry{T: "text", Text: strings.Repeat("word ", 1000)},
+			appDevChatEntry{T: "tool", ID: "x", Name: "Read", Summary: "a.go"})
+	}
+	w := &devWatch{app: "a-very-long-app-name-x"}
+	modal := devWatchModal(w, &appDevWatchView{Chat: appDevChatView{Agent: appDevChatAgent{Running: true}, Entries: entries}, DevPage: "https://x/"}, "")
+	data, _ := json.Marshal(modal)
+	if n := len(modal.Blocks.BlockSet); n > 100 || len(data) > 250<<10 {
+		t.Fatalf("%d blocks, %d bytes", n, len(data))
+	}
+	if !strings.Contains(string(data), "Earlier steps are on the dev page") || len(modal.Title.Text) > 24 {
+		t.Fatalf("the window: %.300s", data)
+	}
+}
+
+func TestDevWatchMrkdwn(t *testing.T) {
+	got := devWatchMrkdwn("## Done\n**Tests** pass: see [the PR](https://x.test/1?a=b) & <this>")
+	want := "*Done*\n*Tests* pass: see <https://x.test/1?a=b|the PR> &amp; &lt;this&gt;"
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestTeamDevWatch(t *testing.T) {
+	setupTeamTest(t)
+	b := newTeamTestBroker(t)
+	spaces := appDevWatchSpacesOf
+	t.Cleanup(func() { appDevWatchSpacesOf = spaces })
+	appDevWatchSpacesOf = func(string) ([]appDevSpace, error) { return nil, nil }
+	if _, err := b.devWatch(appDevWatchRequest{User: "U07NOBODY"}); err == nil || !strings.Contains(err.Error(), "owners and developers") {
+		t.Fatalf("someone else: %v", err)
+	}
+	view, err := b.devWatch(appDevWatchRequest{User: "U07OWNER1"})
+	if err != nil || view.Chat.Note != "The dev box has no work open." {
+		t.Fatalf("%+v %v", view, err)
+	}
+	pick := []appDevSpace{{ID: "w1"}, {ID: "w2", Agent: "claude", Status: "idle"}, {ID: "w3", Agent: "codex", Status: "blocked"}, {ID: "w4", Agent: "claude", Status: "working"}}
+	for asked, want := range map[string]string{"": "w4", "w2": "w2", "w9": "w4"} {
+		if got := appDevWatchPick(pick, asked); got != want {
+			t.Errorf("asked %q: %s", asked, got)
+		}
+	}
+	if got := appDevWatchPick(pick[:3], ""); got != "w3" {
+		t.Errorf("without work running: %s", got)
+	}
+	if got := appDevPageAddress("https://d.example/?key=abc#chat"); got != "https://d.example/" {
+		t.Errorf("address %s", got)
+	}
+}

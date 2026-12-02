@@ -8449,3 +8449,20 @@ Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 1.
   stopped with TaskStop: Claude Code sends no task notification for it,
   and the pill waited for one. A TaskStop result that says the task
   stopped, or that it was gone already, now ends that worker.
+
+### v2.6.347 — The coder's work in a Slack window
+
+Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
+
+- [x] `/hi dev here` in an app's channel (or `/hi <app> dev here`) opens
+  a Slack window on the dev box's work, for the app's owners and
+  developers: a picker for the work, the agent's state, the session's
+  last steps (what people wrote, what the agent said, each tool call in
+  a line with how it ended), its question with the options as buttons,
+  and a box to write to the agent. The server redraws it every 2 seconds
+  while it is open, less often with more windows open, and stops when it
+  closes or after an hour.
+- [x] Send keeps the window open: the message goes at once, or waits in
+  the dev page's queue while the agent works.
+- [x] The app's service answers the window on its host socket (`POST
+  /devwatch`), reading only what is new in the session.

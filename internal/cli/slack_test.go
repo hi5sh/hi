@@ -23,8 +23,11 @@ type fakeSlack struct {
 	threads    []string
 	ephemerals []string
 	views      []slack.ModalViewRequest
-	homes      map[string]string
-	next       int
+	// redrawn are the views updated, by view ID, the last of each.
+	redrawn map[string]slack.ModalViewRequest
+	gone    bool // updates fail as for a closed window
+	homes   map[string]string
+	next    int
 }
 
 func newFakeSlack() *fakeSlack { return &fakeSlack{updates: map[string]string{}} }
@@ -68,6 +71,21 @@ func (f *fakeSlack) OpenView(trigger string, view slack.ModalViewRequest) (*slac
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.views = append(f.views, view)
+	response := &slack.ViewResponse{}
+	response.ID = fmt.Sprintf("V%d", len(f.views))
+	return response, nil
+}
+
+func (f *fakeSlack) UpdateView(view slack.ModalViewRequest, _, _, viewID string) (*slack.ViewResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gone {
+		return nil, errors.New("not_found")
+	}
+	if f.redrawn == nil {
+		f.redrawn = map[string]slack.ModalViewRequest{}
+	}
+	f.redrawn[viewID] = view
 	return &slack.ViewResponse{}, nil
 }
 

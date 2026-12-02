@@ -296,7 +296,10 @@ func slackAppWords(text string) bool {
 		return true
 	}
 	switch words[0] {
-	case "dev", "signin":
+	case "dev":
+		// /hi dev here is the server's: its window (slack_devwatch.go).
+		return !(len(words) == 2 && strings.ToLower(words[1]) == "here")
+	case "signin":
 		return true
 	case "link":
 		return len(words) == 1 // /hi link <user> links the server's compute
@@ -381,6 +384,9 @@ func (r *slackRouter) route(request socketmode.Request) (string, []byte) {
 		}
 		if named {
 			text = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), words[0]))
+			if !slackAppWords(text) && len(words) == 3 && words[1] == "dev" {
+				return "", nil // /hi <app> dev here: the server's
+			}
 		} else if app = channels[channel]; app == "" || !slackAppWords(text) {
 			return "", nil
 		}

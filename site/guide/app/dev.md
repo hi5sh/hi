@@ -714,6 +714,25 @@ Shift+Tab, Enter, the arrows, Space, Backspace, Del, Ctrl+C, Ctrl+D, and
 a Ctrl that goes with the next key you type, such as Ctrl then R. It
 stays above the keyboard while you type.
 
+### The work in Slack
+
+`/hi dev here` in the app's channel opens a Slack window on the dev
+box's work (`/hi payments dev here` in any channel). It is for the
+app's owners and developers, and only you see it.
+
+- **Work:** pick the work to follow, when the box has more than one. It
+  opens on the work that runs now.
+- **The steps:** what people wrote, what the agent said, and each tool
+  call in a line: ✅ done, ❌ failed, … running. The window follows the
+  work while it is open, every few seconds.
+- **A question** from the agent shows its options as buttons.
+- **Message the agent** and **Send**: the agent gets it at once, or at
+  the end of its turn while it works. The window stays open.
+- **Open the dev page** has the whole session.
+
+The window stops following after an hour; type `/hi dev here` again.
+`/hi dev` still sends your link to the dev page in a DM.
+
 ## Getting in over SSH
 
 Owners and developers reach the dev box over SSH on your NetBird network,

@@ -118,6 +118,7 @@ type slackAPI interface {
 	UpdateMessage(channelID, timestamp string, options ...slack.MsgOption) (string, string, string, error)
 	PostEphemeral(channelID, userID string, options ...slack.MsgOption) (string, error)
 	OpenView(triggerID string, view slack.ModalViewRequest) (*slack.ViewResponse, error)
+	UpdateView(view slack.ModalViewRequest, externalID, hash, viewID string) (*slack.ViewResponse, error)
 	// PublishViewContext, not PublishView: slack-go's PublishView sends
 	// "hash": "" when given none, and Slack then refuses to replace a Home
 	// tab drawn before (hash_conflict).
@@ -624,6 +625,17 @@ func (b *slackBridge) handleInteraction(callback slack.InteractionCallback) {
 		b.appCreateOpen(callback)
 		return
 	}
+	// The dev window, for the app's owners and developers
+	// (slack_devwatch.go).
+	if callback.View.CallbackID == devWatchCallback {
+		switch callback.Type {
+		case slack.InteractionTypeViewClosed:
+			devWatching.drop(callback.View.ID)
+		case slack.InteractionTypeBlockActions:
+			b.devWatchAction(callback)
+		}
+		return
+	}
 	actor, ok := b.approver(callback.User.ID)
 	reply := func(text string) {
 		channel := callback.Channel.ID
@@ -781,6 +793,10 @@ func (b *slackBridge) slashResponse(command slack.SlashCommand) map[string]any {
 	if fields := strings.Fields(command.Text); len(fields) > 0 && strings.ToLower(fields[0]) == "app" {
 		return b.appCommand(command, fields[1:])
 	}
+	// /hi dev here: the dev window, for the app's owners and developers.
+	if app, ok := devHereApp(command); ok {
+		return b.devHere(command, app)
+	}
 	if _, ok := b.approver(command.UserID); !ok {
 		s.audit("slack:"+command.UserID, "refused command", "/hi "+command.Text, "not an approver")
 		return respond("Only approvers can use /hi. An admin adds approvers with `hi server approvers add`.")
@@ -887,7 +903,7 @@ func (b *slackBridge) slashResponse(command slack.SlashCommand) map[string]any {
 		return respond(text)
 	}
 	return respond("Usage: `/hi status`, `/hi stop <name | @user | all>`, `/hi spend`, `/hi users`, " +
-		"`/hi audit [user]`, `/hi budget <group> <usd>` (each user), `/hi budget <group> total <usd>`, `/hi app create`")
+		"`/hi audit [user]`, `/hi budget <group> <usd>` (each user), `/hi budget <group> total <usd>`, `/hi app create`, `/hi dev here` (in an app's channel)")
 }
 
 // ---------------------------------------------------------------------------
@@ -995,6 +1011,17 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 		if ok && callback.Type == slack.InteractionTypeViewSubmission && callback.View.CallbackID == appCreateCallback {
 			if event.Request != nil {
 				if response := b.appCreateSubmit(callback); response != nil {
+					ack(*event.Request, response)
+				} else {
+					ack(*event.Request)
+				}
+			}
+			return
+		}
+		// Send in the dev window keeps it open.
+		if ok && callback.Type == slack.InteractionTypeViewSubmission && callback.View.CallbackID == devWatchCallback {
+			if event.Request != nil {
+				if response := b.devWatchSubmit(callback); response != nil {
 					ack(*event.Request, response)
 				} else {
 					ack(*event.Request)

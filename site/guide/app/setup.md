@@ -183,7 +183,8 @@ hi app slack shared payments --ops C0123456789   # or use an ops channel you mad
   lead what is said there. Nobody DMs the lead. hi's own DMs (links,
   sign-ins) come from `@hi`, and start with the app's name.
 - `/hi payments dev`, or `/hi dev` in the app's channel, takes the place
-  of `/hi-payments dev`.
+  of `/hi-payments dev`. `/hi dev here` opens a window on the dev box's
+  work in Slack ([The work in Slack](dev.md#the-work-in-slack)).
 - The app's own Slack tokens go from its secrets. Delete its Slack app at
   api.slack.com when you like.
 - On the admin page: the app's **Slack** section, **Use the server's Slack

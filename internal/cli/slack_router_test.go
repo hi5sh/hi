@@ -36,6 +36,8 @@ func TestSlackRouterRoutes(t *testing.T) {
 		{"/hi link alone", "slash_commands", `{"command":"/hi","text":"link","channel_id":"C1"}`, "patman", ""},
 		{"/hi link <user>", "slash_commands", `{"command":"/hi","text":"link bob","channel_id":"C1"}`, "", ""},
 		{"/hi status", "slash_commands", `{"command":"/hi","text":"status","channel_id":"C1"}`, "", ""},
+		{"/hi dev here in its channel", "slash_commands", `{"command":"/hi","text":"dev here","channel_id":"C3"}`, "", ""},
+		{"/hi patman dev here", "slash_commands", `{"command":"/hi","text":"patman dev here","channel_id":"C9"}`, "", ""},
 		{"/hi dev elsewhere", "slash_commands", `{"command":"/hi","text":"dev","channel_id":"C9"}`, "", ""},
 		{"a button in a channel", "interactive", `{"type":"block_actions","channel":{"id":"C2"}}`, "patman", ""},
 		{"a button on the Home tab", "interactive", `{"type":"block_actions","container":{"type":"view"}}`, "", ""},

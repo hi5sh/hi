@@ -944,6 +944,16 @@ func (b *appBroker) hostHandler() http.Handler {
 		}
 		reply(w, struct{}{}, b.greet(request))
 	})
+	// The coder's work in a Slack window (app_devwatch.go).
+	mux.HandleFunc("POST /devwatch", func(w http.ResponseWriter, r *http.Request) {
+		var request appDevWatchRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, appDevChatTextMax+4096)).Decode(&request); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		view, err := b.devWatch(request)
+		reply(w, view, err)
+	})
 	return mux
 }
 
