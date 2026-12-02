@@ -206,6 +206,11 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 				chatgpt = newBoxFailover(chatgpt, &boxFallback{kind: appProviderChatGPT, keys: keys, model: os.Getenv(boxFallbackModelEnv),
 					role: os.Getenv(boxRoleEnv), events: os.Getenv(boxEventsEnv), upstream: "https://openrouter.ai", log: log})
 			}
+			if file := os.Getenv(boxDevModelsEnv); file != "" {
+				// A dev box: the Codex models the admins allow, ahead of the
+				// fallback, so a refused model doesn't go to OpenRouter.
+				chatgpt = newBoxDevModelsGate(file, chatgpt, log)
+			}
 			inject = boxRouteChatGPT(chatgpt, inject)
 		}
 		go func() {
@@ -225,6 +230,11 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 			if keys := os.Getenv(boxFallbackEnv); keys != "" {
 				chatgpt = newBoxFailover(chatgpt, &boxFallback{kind: appProviderChatGPT, keys: keys, model: os.Getenv(boxFallbackModelEnv),
 					role: os.Getenv(boxRoleEnv), events: os.Getenv(boxEventsEnv), upstream: "https://openrouter.ai", log: log})
+			}
+			if file := os.Getenv(boxDevModelsEnv); file != "" {
+				// A dev box: the Codex models the admins allow, ahead of the
+				// fallback, so a refused model doesn't go to OpenRouter.
+				chatgpt = newBoxDevModelsGate(file, chatgpt, log)
 			}
 			inject = boxRouteChatGPT(chatgpt, inject)
 		}

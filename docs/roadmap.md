@@ -8111,6 +8111,21 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.339 — Admins pick the Codex models developers may use too
+
+- [x] Beside Claude's, a list of the Codex model families apps'
+  developers may use in the dev box (Server → Models, and each app's
+  Agents): Sol, Terra and Luna, not Astra, unless the admins say
+  otherwise (`hi app models <name> allow-codex sol,astra`).
+- [x] The dev box's proxy refuses a call to a turned-off family before
+  ChatGPT or the OpenRouter fallback sees it, and takes those models out
+  of the list Codex's `/model` offers. Codex's own background models,
+  of no family, go through.
+- [x] A new Codex workspace starts on the Codex role's model and effort,
+  and forgets the model `/model` kept in the box's config.toml.
+- [x] The admin page says agy can't be held to a list: it calls Google
+  directly, past the proxy.
+
 ### v2.6.338 — A shorter welcome in a recorded channel
 
 - [x] @hi's welcome in a channel an app records says in one line that it

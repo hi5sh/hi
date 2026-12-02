@@ -300,7 +300,7 @@ func prepareTeamDevHome(team, proxyIP string, env map[string]string) error {
 		return err
 	}
 	if config, err := loadTeam(team); err == nil {
-		if err := appDevSyncClaudeModels(config); err != nil {
+		if err := appDevSyncModels(config); err != nil {
 			return err
 		}
 	}
@@ -433,6 +433,13 @@ func appDevProxyArgs(team string, args []string) ([]string, string, error) {
 	if appCodexViaProxy(team) {
 		if err := prepareTeamChatGPT(team, time.Now()); err == nil || fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
 			args = append(args, "-e", boxChatGPTEnv+"=/secrets/team/"+appChatGPTKeyFile)
+			// The Codex models the admins allow (app_devcodexmodels.go).
+			if config, err := loadTeam(team); err == nil {
+				if err := appDevWriteProxyModels(config); err != nil {
+					return args, "", err
+				}
+			}
+			args = append(args, "-e", boxDevModelsEnv+"=/secrets/team/"+appDevModelsFile)
 		}
 	}
 	return args, strings.Join(secrets, ","), nil
@@ -476,7 +483,7 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 		}
 		if err := appDevClaudeSettings(filepath.Join(appDevDir(name), "home")); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box's Claude Code settings: %v\n", err)
-		} else if err := appDevSyncClaudeModels(config); err != nil {
+		} else if err := appDevSyncModels(config); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box's Claude Code models: %v\n", err)
 		}
 		// agy, with the app's sign-in, and Google's agy sites, or neither.

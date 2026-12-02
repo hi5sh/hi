@@ -459,6 +459,12 @@ dot.
   for every app, or in an app's Agents for that app (`hi app models
   <name> allow opus,sonnet`). Each new task starts on the coder's model
   and effort, as the admins set them on Agents, not on the last pick.
+  Codex is held to a list of its own, by family (Sol, Terra, Luna, Astra;
+  all but Astra unless the admins say otherwise, `hi app models <name>
+  allow-codex sol,luna`): the box's proxy refuses a call to another, and
+  Codex's `/model` doesn't offer it. A new Codex task starts on the Codex
+  role's model and effort. agy calls Google directly, so it can't be
+  held to a list.
   The picker is there unless the app's admin keeps them as they are
   (`hi app models <name> off`, or in the admin page's Agents). Paste a picture
   (Ctrl+V), drop a file on the box, or pick one with the clip, and it

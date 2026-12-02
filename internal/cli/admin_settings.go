@@ -76,16 +76,22 @@ type adminAppSettings struct {
 	// says the list is the app's own, not the server's, and DevModelsAll
 	// are all there are; StartModel and StartEffort are what each new
 	// workspace starts with (app_devmodels.go).
-	DevModels    []string      `json:"dev_models"`
-	DevModelsOwn bool          `json:"dev_models_own"`
-	DevModelsAll []string      `json:"dev_models_all"`
-	StartModel   string        `json:"start_model"`
-	StartEffort  string        `json:"start_effort"`
-	Remote       string        `json:"remote,omitempty"`
-	Forge        string        `json:"forge"` // github, gitlab, or hi
-	Adopted      *adminAdopted `json:"adopted,omitempty"`
-	Heartbeat    bool          `json:"heartbeat"`
-	Every        string        `json:"every,omitempty"`
+	DevModels    []string `json:"dev_models"`
+	DevModelsOwn bool     `json:"dev_models_own"`
+	DevModelsAll []string `json:"dev_models_all"`
+	StartModel   string   `json:"start_model"`
+	StartEffort  string   `json:"start_effort"`
+	// The same for Codex (app_devcodexmodels.go), by family.
+	DevCodex         []string      `json:"dev_codex"`
+	DevCodexOwn      bool          `json:"dev_codex_own"`
+	DevCodexAll      []string      `json:"dev_codex_all"`
+	CodexStartModel  string        `json:"codex_start_model"`
+	CodexStartEffort string        `json:"codex_start_effort"`
+	Remote           string        `json:"remote,omitempty"`
+	Forge            string        `json:"forge"` // github, gitlab, or hi
+	Adopted          *adminAdopted `json:"adopted,omitempty"`
+	Heartbeat        bool          `json:"heartbeat"`
+	Every            string        `json:"every,omitempty"`
 }
 
 type adminAppPerson struct {
@@ -198,6 +204,9 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 	view.DevModels, view.DevModelsOwn = appDevAllowedModels(config)
 	view.DevModelsAll = appDevModels
 	view.StartModel, view.StartEffort = appDevStartChoice(config)
+	view.DevCodex, view.DevCodexOwn = appDevAllowedCodex(config)
+	view.DevCodexAll = appDevCodexFamilies
+	view.CodexStartModel, view.CodexStartEffort = appDevCodexStart(config)
 	if view.OnServerSlack {
 		view.OpsFeed = appServerOpsFeed()
 	}
@@ -302,6 +311,7 @@ type adminSettingChange struct {
 	// follows the server's list.
 	Models []string `json:"models"`
 	Server bool     `json:"server"`
+	Codex  bool     `json:"codex"` // the Codex list, not Claude's
 	Repo   string   `json:"repo"`
 	URL    string   `json:"url"`
 	Every  string   `json:"every"`
@@ -587,6 +597,21 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 		args = []string{"app", "models", app, on}
 		said = map[bool]string{true: "let the developers pick the chat's model and effort", false: "kept the chat's model and effort as the sessions start"}[change.On]
 	case "dev_models":
+		if change.Codex {
+			if change.Server {
+				args, said = []string{"app", "models", app, "allow-codex", "server"}, "let the developers use the server's Codex models"
+				break
+			}
+			if err := checkDevCodexModels(change.Models); err != nil {
+				return nil, err
+			}
+			list := strings.Join(change.Models, ",")
+			if list == "" {
+				list = "none"
+			}
+			args, said = []string{"app", "models", app, "allow-codex", list}, "let the developers use the Codex models "+devModelsWords(change.Models)
+			break
+		}
 		if change.Server {
 			args, said = []string{"app", "models", app, "allow", "server"}, "let the developers use the server's models"
 			break

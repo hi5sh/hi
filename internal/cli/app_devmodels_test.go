@@ -77,7 +77,7 @@ func TestDevModelsInClaudeSettings(t *testing.T) {
 	path := filepath.Join(home, ".claude", "settings.json")
 	os.MkdirAll(filepath.Dir(path), 0o755)
 	os.WriteFile(path, []byte(`{"model": "fable", "awaySummaryEnabled": false}`), 0o600)
-	if err := appDevSyncClaudeModels(config); err != nil {
+	if err := appDevSyncModels(config); err != nil {
 		t.Fatal(err)
 	}
 	var settings map[string]any

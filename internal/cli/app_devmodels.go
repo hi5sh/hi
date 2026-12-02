@@ -148,9 +148,13 @@ func appDevClaudeModels(config appConfig, settings map[string]any) bool {
 	return true
 }
 
-// appDevSyncClaudeModels writes the app's list to the box's settings now,
-// as when the list changes.
-func appDevSyncClaudeModels(config appConfig) error {
+// appDevSyncModels writes the app's lists where the box reads them now,
+// as when a list changes: Codex's for the box's proxy, Claude's in Claude
+// Code's settings.
+func appDevSyncModels(config appConfig) error {
+	if err := appDevWriteProxyModels(config); err != nil {
+		return err
+	}
 	home := appDevHome(config.Name)
 	path := filepath.Join(home, ".claude", "settings.json")
 	data, ok := boxedReadToUpdate(home, path)

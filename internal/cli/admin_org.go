@@ -300,6 +300,7 @@ type adminOrgChange struct {
 	// Models the Claude models apps' developers may use (action "dev").
 	Thinking string   `json:"thinking"`
 	Models   []string `json:"models"`
+	Codex    bool     `json:"codex"` // Models is the Codex list (action "dev")
 	// The server's Slack app, for what "slack": written, never read back.
 	AppToken string `json:"app_token"`
 	BotToken string `json:"bot_token"`

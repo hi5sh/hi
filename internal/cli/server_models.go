@@ -51,6 +51,9 @@ type serverModels struct {
 	// DevModels are the Claude models apps' developers may use in the dev
 	// box; nil is defaultDevModels (app_devmodels.go).
 	DevModels []string `json:"dev_models,omitzero"`
+	// DevCodexModels are the Codex model families they may use; nil is
+	// defaultDevCodexModels (app_devcodexmodels.go).
+	DevCodexModels []string `json:"dev_codex_models,omitzero"`
 }
 
 // serverModelsPath is models.json in the server's folder; "" without a
@@ -131,6 +134,11 @@ type adminHiModels struct {
 	DevModelsAll     []string            `json:"dev_models_all"`
 	DevModelsDefault []string            `json:"dev_models_default"`
 	DevModelsApps    []adminDevModelsApp `json:"dev_models_apps"`
+	// The same for Codex, by family (app_devcodexmodels.go).
+	DevCodex        []string            `json:"dev_codex"`
+	DevCodexAll     []string            `json:"dev_codex_all"`
+	DevCodexDefault []string            `json:"dev_codex_default"`
+	DevCodexApps    []adminDevModelsApp `json:"dev_codex_apps"`
 }
 
 // adminDevModelsApp is an app with its own list of models.
@@ -161,7 +169,8 @@ type adminHiModelApp struct {
 func adminHiModelsView() adminHiModels {
 	models := loadServerModels()
 	view := adminHiModels{Thinkings: serverThinkings, Apps: []adminHiModelApp{}, DevModels: serverDevModels(), DevModelsAll: appDevModels,
-		DevModelsDefault: defaultDevModels, DevModelsApps: []adminDevModelsApp{}, Parts: []adminHiModelPart{
+		DevModelsDefault: defaultDevModels, DevModelsApps: []adminDevModelsApp{},
+		DevCodex: serverDevCodexModels(), DevCodexAll: appDevCodexFamilies, DevCodexDefault: defaultDevCodexModels, DevCodexApps: []adminDevModelsApp{}, Parts: []adminHiModelPart{
 			{ID: serverModelMemory, Name: "Memory", What: "Hindsight: each app's long-term memory, and the Slack channels it records. It stores, sums up, and answers /reflect.",
 				Model: models.Memory.Model, Thinking: models.Memory.Thinking, Default: defaultMemoryModel, DefaultThinking: defaultMemoryThinking},
 			{ID: serverModelSlackFiles, Name: "Slack files", What: "Writes out the pictures, sound, and video shared in the Slack channels apps record. It must read images, audio, and video.",
@@ -177,6 +186,9 @@ func adminHiModelsView() adminHiModels {
 		if models, own := appDevAllowedModels(config); own {
 			view.DevModelsApps = append(view.DevModelsApps, adminDevModelsApp{Name: name, Models: models})
 		}
+		if models, own := appDevAllowedCodex(config); own {
+			view.DevCodexApps = append(view.DevCodexApps, adminDevModelsApp{Name: name, Models: models})
+		}
 	}
 	return view
 }
@@ -187,6 +199,9 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 	choice := serverModelChoice{Model: strings.TrimSpace(change.Model), Thinking: strings.TrimSpace(change.Thinking)}
 	switch change.Action {
 	case "dev":
+		if change.Codex {
+			return adminSetDevCodexModels(change.Models, by)
+		}
 		return adminSetDevModels(change.Models, by)
 	case "part":
 		if err := checkServerModelChoice(choice); err != nil {
@@ -257,9 +272,30 @@ func adminSetDevModels(models []string, by string) (string, error) {
 	}
 	for _, name := range adminAppNames() {
 		if config, err := loadTeam(name); err == nil && config.DevModels == nil {
-			appDevSyncClaudeModels(config)
+			appDevSyncModels(config)
 		}
 	}
 	adminRecord(by, "", "let apps' developers use "+devModelsWords(serverDevModels()))
 	return fmt.Sprintf("Apps' developers may use %s, from the next pick. Apps with a list of their own keep it.", devModelsWords(serverDevModels())), nil
+}
+
+// adminSetDevCodexModels sets the Codex families apps' developers may
+// use; nil goes back to hi's list. Each dev box's proxy holds to it from
+// the next call, but an app with a list of its own keeps it.
+func adminSetDevCodexModels(models []string, by string) (string, error) {
+	if err := checkDevCodexModels(models); err != nil {
+		return "", err
+	}
+	server := loadServerModels()
+	server.DevCodexModels = inDevCodexOrder(models)
+	if err := saveServerModels(server); err != nil {
+		return "", err
+	}
+	for _, name := range adminAppNames() {
+		if config, err := loadTeam(name); err == nil && config.DevCodexModels == nil {
+			appDevSyncModels(config)
+		}
+	}
+	adminRecord(by, "", "let apps' developers use the Codex models "+devModelsWords(serverDevCodexModels()))
+	return fmt.Sprintf("Apps' developers may use the Codex models %s, from the next call. Apps with a list of their own keep it.", devModelsWords(serverDevCodexModels())), nil
 }
