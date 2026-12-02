@@ -225,7 +225,7 @@ func TestSlackIngestWelcomeRecordsAndGoodbye(t *testing.T) {
 	g.sync(slackIngestSubs(""))
 	posts := source.postsSoFar()
 	if len(posts) != 1 || !strings.Contains(posts[0], "C0PRODLAMP :wave: Hi there!") || !strings.Contains(posts[0], "*mech-rms* app") ||
-		!strings.Contains(posts[0], "plain old AI lurker") || !strings.Contains(posts[0], "<@U1> added me for mech-rms") {
+		!strings.Contains(posts[0], "(I don't respond to messages here)") || strings.Contains(posts[0], "lurker") || !strings.Contains(posts[0], "<@U1> added me for mech-rms") {
 		t.Fatalf("the welcome: %q", posts)
 	}
 	state := loadSlackIngestChannel("C0PRODLAMP")

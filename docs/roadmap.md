@@ -8111,6 +8111,11 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.338 — A shorter welcome in a recorded channel
+
+- [x] @hi's welcome in a channel an app records says in one line that it
+  doesn't respond there, without the lurker paragraph.
+
 ### v2.6.337 — The web templates pass their audit again
 
 - [x] The web and webapp templates (and hi-app, built on webapp) lock

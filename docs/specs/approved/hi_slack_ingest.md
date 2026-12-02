@@ -151,13 +151,10 @@ each night, and this store grows with every file.
 - When an owner adds a channel, @hi posts a welcome there, light and
   friendly, not a warning. One for each app that records it:
 
-  > :wave: Hi there! I'm here to listen in and learn. I work for the
-  > *mech-rms* app and take in what's said here, so the app can help you
-  > with smart AI features: summaries, keeping track of things, search,
-  > and more.
-  >
-  > Please note that I don't talk back in this channel. I'm just a plain
-  > old AI lurker :see_no_evil: so there's no point in @-ing me here.
+  > :wave: Hi there! I'm here to listen in and learn (I don't respond to
+  > messages here). I work for the *mech-rms* app and take in what's said
+  > here, so the app can help you with smart AI features: summaries,
+  > keeping track of things, search, and more.
   >
   > _@Anna added me for mech-rms._
 

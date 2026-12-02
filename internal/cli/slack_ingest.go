@@ -568,9 +568,8 @@ func (g *slackIngest) catchUpNow() { nudge(g.catch) }
 // slackIngestWelcome is @hi's first post in a channel an app records: so
 // everyone there knows, in a friendly way.
 func slackIngestWelcome(app, addedBy string) string {
-	text := fmt.Sprintf(":wave: Hi there! I'm here to listen in and learn. I work for the *%s* app and take in what's said here, "+
-		"so the app can help you with smart AI features: summaries, keeping track of things, search, and more.\n\n"+
-		"Please note that I don't talk back in this channel. I'm just a plain old AI lurker :see_no_evil: so there's no point in @-ing me here.", app)
+	text := fmt.Sprintf(":wave: Hi there! I'm here to listen in and learn (I don't respond to messages here). I work for the *%s* app and take in what's said here, "+
+		"so the app can help you with smart AI features: summaries, keeping track of things, search, and more.", app)
 	if addedBy != "" {
 		text += fmt.Sprintf("\n\n_%s added me for %s._", appMention(addedBy), app)
 	}
