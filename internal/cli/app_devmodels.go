@@ -7,11 +7,11 @@ package cli
 // use a model the others don't. Without a list, every model but Fable.
 // Each new workspace starts on the coder's model and effort, as the
 // admins set them on the Agents card, not on the last pick in the chat.
+// The list holds the chat's picker, which is what most developers use;
+// /model in the Terminal isn't held to it, on purpose: less to break.
 
 import (
-	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -130,41 +130,4 @@ func devModelsWords(models []string) string {
 func appDevClaudeCommand(config appConfig, prompt string) string {
 	model, effort := appDevStartChoice(config)
 	return "claude --model " + shellQuote(model) + " --effort " + shellQuote(effort) + " " + shellQuote(prompt)
-}
-
-// appDevClaudeModels puts the app's list in Claude Code's settings in the
-// box (availableModels), so /model typed in the Terminal offers only
-// those too; it says whether it changed them.
-func appDevClaudeModels(config appConfig, settings map[string]any) bool {
-	models, _ := appDevAllowedModels(config)
-	want := make([]any, len(models))
-	for i, model := range models {
-		want[i] = model
-	}
-	if have, ok := settings["availableModels"].([]any); ok && slices.Equal(have, want) {
-		return false
-	}
-	settings["availableModels"] = want
-	return true
-}
-
-// appDevSyncModels writes the app's lists where the box reads them now,
-// as when a list changes: Codex's for the box's proxy, Claude's in Claude
-// Code's settings.
-func appDevSyncModels(config appConfig) error {
-	if err := appDevWriteProxyModels(config); err != nil {
-		return err
-	}
-	home := appDevHome(config.Name)
-	path := filepath.Join(home, ".claude", "settings.json")
-	data, ok := boxedReadToUpdate(home, path)
-	if !ok || len(data) == 0 {
-		return nil // no box yet: its first start writes them
-	}
-	settings := map[string]any{}
-	if json.Unmarshal(data, &settings) != nil || !appDevClaudeModels(config, settings) {
-		return nil
-	}
-	out, _ := json.MarshalIndent(settings, "", "  ")
-	return boxedWriteFile(home, path, out, 0o600)
 }

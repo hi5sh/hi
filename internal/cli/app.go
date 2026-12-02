@@ -163,9 +163,6 @@ type appConfig struct {
 	// box, when the app has a list of its own; nil follows the server's
 	// (app_devmodels.go).
 	DevModels []string `json:"dev_models,omitzero"`
-	// DevCodexModels are the Codex model families they may use, when the
-	// app has a list of its own (app_devcodexmodels.go).
-	DevCodexModels []string `json:"dev_codex_models,omitzero"`
 	// MadeAs is the name the team was made with, when hi app rename has
 	// given it another since: its memory bank and its snapshots keep it.
 	MadeAs  string    `json:"made_as,omitempty"`
@@ -916,8 +913,6 @@ usage:
   hi app models <name> [on|off]    whether its developers pick the dev page chat's model and effort
   hi app models <name> allow <models>|server   the Claude models they may use (opus,sonnet,haiku,
                                    fable, or none); server follows the server's list
-  hi app models <name> allow-codex <families>|server   the Codex model families they may
-                                   use (sol,terra,luna,astra, or none)
   hi app addresses <name>          what its addresses on NetBird are named: this machine's domain
       [domain|netbird|<host>]      on https (hi net domain), the NetBird name, or a host name IT
                                    keeps in its DNS; asked in hi app new

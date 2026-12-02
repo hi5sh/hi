@@ -206,11 +206,6 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 				chatgpt = newBoxFailover(chatgpt, &boxFallback{kind: appProviderChatGPT, keys: keys, model: os.Getenv(boxFallbackModelEnv),
 					role: os.Getenv(boxRoleEnv), events: os.Getenv(boxEventsEnv), upstream: "https://openrouter.ai", log: log})
 			}
-			if file := boxDevModelsFile(); file != "" {
-				// A dev box: the Codex models the admins allow, ahead of the
-				// fallback, so a refused model doesn't go to OpenRouter.
-				chatgpt = newBoxDevModelsGate(file, chatgpt, log)
-			}
 			inject = boxRouteChatGPT(chatgpt, inject)
 		}
 		go func() {
@@ -231,11 +226,6 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 				chatgpt = newBoxFailover(chatgpt, &boxFallback{kind: appProviderChatGPT, keys: keys, model: os.Getenv(boxFallbackModelEnv),
 					role: os.Getenv(boxRoleEnv), events: os.Getenv(boxEventsEnv), upstream: "https://openrouter.ai", log: log})
 			}
-			if file := boxDevModelsFile(); file != "" {
-				// A dev box: the Codex models the admins allow, ahead of the
-				// fallback, so a refused model doesn't go to OpenRouter.
-				chatgpt = newBoxDevModelsGate(file, chatgpt, log)
-			}
 			inject = boxRouteChatGPT(chatgpt, inject)
 		}
 		go func() {
@@ -251,20 +241,6 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 	err = <-errs
 	fmt.Fprintf(stderr, "hi: %v\n", err)
 	return 1
-}
-
-// boxDevModelsFile is where a dev box's proxy reads the Codex models the
-// admins turned off: named by hi, else, for a dev box whose proxy was
-// made before hi named it and has only had a new hi since, the app's keys
-// folder (app_devcodexmodels.go).
-func boxDevModelsFile() string {
-	if file := os.Getenv(boxDevModelsEnv); file != "" {
-		return file
-	}
-	if os.Getenv(boxPublicOnlyEnv) == "1" && os.Getenv(boxRoleEnv) == "dev" {
-		return "/secrets/team/" + appDevModelsFile
-	}
-	return ""
 }
 
 // boxEgressProxy is the CONNECT and plain-HTTP proxy.

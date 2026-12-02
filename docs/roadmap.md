@@ -8111,6 +8111,15 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.341 — The model lists are the chat's picker only
+
+- [x] v2.6.339 and v2.6.340's Codex lists, held by the dev box's proxy,
+  are gone: less that can break. The admins' list of Claude models holds
+  the dev page chat's picker, which is what most developers use;
+  `/model` in the Terminal isn't held to it, and hi takes the list it
+  had put in Claude Code's settings in the box back out.
+- [x] Each new task still starts on the coder's model and effort.
+
 ### v2.6.340 — Running dev boxes hold Codex to the list too
 
 - [x] A dev box's proxy made before v2.6.339 finds the Codex models the

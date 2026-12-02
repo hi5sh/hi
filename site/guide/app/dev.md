@@ -454,17 +454,12 @@ dot.
   terminal are one session; **Stop** presses Esc. Beside the box, the
   model and the effort Claude answers with (Opus 5.5, Med) pick another
   from the next message, with Claude Code's own `/model` and `/effort`.
-  The box offers only the models the server's admins allow: all but
+  The picker offers only the models the server's admins allow: all but
   Fable unless they say otherwise, on the admin page's Server → Models
   for every app, or in an app's Agents for that app (`hi app models
   <name> allow opus,sonnet`). Each new task starts on the coder's model
   and effort, as the admins set them on Agents, not on the last pick.
-  Codex is held to a list of its own, by family (Sol, Terra, Luna, Astra;
-  all but Astra unless the admins say otherwise, `hi app models <name>
-  allow-codex sol,luna`): the box's proxy refuses a call to another, and
-  Codex's `/model` doesn't offer it. A new Codex task starts on the Codex
-  role's model and effort. agy calls Google directly, so it can't be
-  held to a list.
+  `/model` in the Terminal isn't limited.
   The picker is there unless the app's admin keeps them as they are
   (`hi app models <name> off`, or in the admin page's Agents). Paste a picture
   (Ctrl+V), drop a file on the box, or pick one with the clip, and it

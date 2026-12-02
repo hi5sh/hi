@@ -449,4 +449,3 @@ button.spend-month:not(:disabled):hover span { opacity: 0.8; }
 .dev-models label { display: inline-flex; align-items: center; gap: 6px; }
 .how-list { margin: 8px 0 0; padding-left: 18px; }
 .how-list li { margin: 2px 0; }
-.dev-models-name { margin: 12px 0 2px; }

@@ -299,11 +299,6 @@ func prepareTeamDevHome(team, proxyIP string, env map[string]string) error {
 	if err := appDevClaudeSettings(home); err != nil {
 		return err
 	}
-	if config, err := loadTeam(team); err == nil {
-		if err := appDevSyncModels(config); err != nil {
-			return err
-		}
-	}
 	// herdr: no welcome over the Terminal of a new box, which herdr shows
 	// until someone presses continue there. An owner's own config stays.
 	herdrConfig := filepath.Join(home, ".config", "herdr", "config.toml")
@@ -357,6 +352,12 @@ func appDevClaudeSettings(home string) error {
 	// takes the API's default, Sonnet.
 	if _, set := settings["model"]; !set {
 		settings["model"] = "opus"
+		changed = true
+	}
+	// hi 2.6.336 to 2.6.340 held /model to the app's models here; only
+	// the chat's picker is now.
+	if _, set := settings["availableModels"]; set {
+		delete(settings, "availableModels")
 		changed = true
 	}
 	// No session recap, unless an owner turned it back on in /config: the
@@ -433,13 +434,6 @@ func appDevProxyArgs(team string, args []string) ([]string, string, error) {
 	if appCodexViaProxy(team) {
 		if err := prepareTeamChatGPT(team, time.Now()); err == nil || fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
 			args = append(args, "-e", boxChatGPTEnv+"=/secrets/team/"+appChatGPTKeyFile)
-			// The Codex models the admins allow (app_devcodexmodels.go).
-			if config, err := loadTeam(team); err == nil {
-				if err := appDevWriteProxyModels(config); err != nil {
-					return args, "", err
-				}
-			}
-			args = append(args, "-e", boxDevModelsEnv+"=/secrets/team/"+appDevModelsFile)
 		}
 	}
 	return args, strings.Join(secrets, ","), nil
@@ -483,8 +477,6 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 		}
 		if err := appDevClaudeSettings(filepath.Join(appDevDir(name), "home")); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box's Claude Code settings: %v\n", err)
-		} else if err := appDevSyncModels(config); err != nil {
-			fmt.Fprintf(stderr, "hi: the dev box's Claude Code models: %v\n", err)
 		}
 		// agy, with the app's sign-in, and Google's agy sites, or neither.
 		if _, err := prepareTeamDevAgy(name); err != nil {

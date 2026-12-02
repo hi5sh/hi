@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -67,31 +66,26 @@ func TestDevModelsAllowed(t *testing.T) {
 	}
 }
 
-// TestDevModelsInClaudeSettings: the box's Claude Code offers only the
-// app's models in /model too.
-func TestDevModelsInClaudeSettings(t *testing.T) {
-	setupServerModelsTest(t)
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
-	home := appDevHome(config.Name)
-	path := filepath.Join(home, ".claude", "settings.json")
-	os.MkdirAll(filepath.Dir(path), 0o755)
-	os.WriteFile(path, []byte(`{"model": "fable", "awaySummaryEnabled": false}`), 0o600)
-	if err := appDevSyncModels(config); err != nil {
-		t.Fatal(err)
-	}
-	var settings map[string]any
-	data, _ := os.ReadFile(path)
-	json.Unmarshal(data, &settings)
-	if got, _ := json.Marshal(settings["availableModels"]); string(got) != `["opus","sonnet","haiku"]` || settings["awaySummaryEnabled"] != false {
-		t.Fatalf("settings %s", data)
-	}
-}
-
 func TestClaudeFamily(t *testing.T) {
 	for model, want := range map[string]string{"opus": "opus", "claude-opus-5-5": "opus", "claude-fable-5-2": "fable", "Haiku": "haiku", "gpt-6.2-astra": "", "": ""} {
 		if got := appClaudeFamily(model); got != want {
 			t.Errorf("%q: %q, not %q", model, got, want)
 		}
+	}
+}
+
+// TestDevClaudeSettingsDropTheModelList: the list hi 2.6.336 to 2.6.340
+// put in the box's Claude Code settings goes; the rest stays.
+func TestDevClaudeSettingsDropTheModelList(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".claude", "settings.json")
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte(`{"availableModels": ["opus"], "model": "sonnet"}`), 0o600)
+	if err := appDevClaudeSettings(home); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "availableModels") || !strings.Contains(string(data), `"model": "sonnet"`) {
+		t.Fatalf("settings: %s", data)
 	}
 }

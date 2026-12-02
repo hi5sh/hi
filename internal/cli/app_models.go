@@ -12,7 +12,7 @@ import (
 // pick (app_devmodels.go).
 
 func appModelsCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app models <name> [on|off | allow <models>|server | allow-codex <families>|server]"}
+	usage := usageError{"usage: hi app models <name> [on|off | allow <models>|server]"}
 	if len(args) < 1 || len(args) > 3 {
 		return usage
 	}
@@ -29,25 +29,12 @@ func appModelsCommand(args []string, stdout io.Writer) error {
 		if config.DevModels, err = parseDevModels(args[2]); err != nil {
 			return err
 		}
-	case len(args) == 3 && args[1] == "allow-codex" && args[2] == "server":
-		config.DevCodexModels = nil
-	case len(args) == 3 && args[1] == "allow-codex":
-		if config.DevCodexModels, err = parseDevCodexModels(args[2]); err != nil {
-			return err
-		}
-		config.DevCodexModels = inDevCodexOrder(config.DevCodexModels)
 	case len(args) != 1:
 		return usage
 	}
 	if len(args) > 1 {
 		if err := saveTeam(config); err != nil {
 			return err
-		}
-		if len(args) == 3 {
-			// A running box's Terminal gets the list too.
-			if err := appDevSyncModels(config); err != nil {
-				fmt.Fprintf(stdout, "The box's lists of models didn't change: %v\n", err)
-			}
 		}
 	}
 	fmt.Fprintln(stdout, appModelsLine(config))
@@ -64,14 +51,7 @@ func appDevModelsLine(config appConfig) string {
 		whose = "its own list"
 	}
 	model, effort := appDevStartChoice(config)
-	line := fmt.Sprintf("Models its developers may use: %s (%s). Each new workspace starts on %s, effort %s (the coder's, on hi app member).", devModelsWords(models), whose, model, effort)
-	codex, own := appDevAllowedCodex(config)
-	whose = "the server's list"
-	if own {
-		whose = "its own list"
-	}
-	start, effort := appDevCodexStart(config)
-	return line + fmt.Sprintf("\nCodex models: %s (%s). A new Codex workspace starts on %s, effort %s.", devModelsWords(codex), whose, firstNonEmpty(start, "Codex's own first"), effort)
+	return fmt.Sprintf("Models its developers may use: %s (%s). Each new workspace starts on %s, effort %s (the coder's, on hi app member).", devModelsWords(models), whose, model, effort)
 }
 
 func appModelsLine(config appConfig) string {
