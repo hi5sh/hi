@@ -2194,6 +2194,9 @@
   function renderSpend(answer) {
     $("spend-note").textContent = "";
     var sp = answer.spend, b = answer.budget || {}, year = sp.month === "year";
+    // A Claude or ChatGPT plan pays for its own calls: they are not the
+    // app's cost, so the page leaves them out.
+    var calls = sp.calls - (sp.plans || []).reduce(function (n, r) { return n + r.calls; }, 0);
     var box = $("spend-body");
     box.textContent = "";
     var months = ["year"].concat(sp.months || []);
@@ -2206,7 +2209,7 @@
     pick.addEventListener("change", function () { spendMonth = pick.value; refreshSpend(); });
     box.appendChild(el("div", { class: "spend-head" }, [
       el("strong", { class: "spend-total", text: spendDollars(sp.usd) }),
-      el("span", { class: "muted small", text: sp.calls + (sp.calls === 1 ? " call" : " calls") }),
+      el("span", { class: "muted small", text: calls + (calls === 1 ? " call" : " calls") }),
       el("span", { class: "grow" }), pick,
     ]));
     var budget = [];
@@ -2215,13 +2218,13 @@
     if (!budget.length) budget.push("No budget. An admin can set one on the admin page.");
     box.appendChild(el("p", { class: "muted small", text: budget.join(" ") }));
     if (b.stopped) box.appendChild(el("p", { class: "small warn", text: b.message }));
-    if (!sp.calls) {
+    if (!calls) {
       box.appendChild(el("p", { class: "muted small", text: year ? "No model calls through hi in the last 12 months." : "No model calls through hi in " + spendMonthName(sp.month) + "." }));
     }
     // By month: a bar each of the last 12; a bar opens its month. By day,
     // for a month.
     var rows = year ? sp.by_month || [] : sp.by_day || [];
-    if (sp.calls && rows.length) {
+    if (calls && rows.length) {
       var most = Math.max.apply(null, rows.map(function (r) { return r.usd; }).concat([0.0001]));
       var bars = el("div", { class: "spend-days" + (year ? " spend-months" : ""), role: year ? null : "img", "aria-label": year ? null : "Cost by day" });
       rows.forEach(function (r) {
@@ -2258,7 +2261,6 @@
       return [el("span", { text: part[0] }), el("span", { class: "muted small", text: part[1] })];
     });
     table("By model", sp.by_model, true, "Model");
-    table("On a plan (tokens)", sp.plans, false, "Part");
     if (answer.slack && answer.slack.length) {
       var t = el("table", { class: "people-table spend-table" });
       t.appendChild(el("tr", {}, [el("th", { text: "Channel" }), el("th", { text: "This month" }), el("th", { text: "In all" })]));

@@ -8421,3 +8421,10 @@ Spec: [hi_slack_ingest.md](specs/approved/hi_slack_ingest.md), release 1.
   can't list; the survey installs exactly from a lockfile, commits one
   the project lacks, and pins downloaded programs by checksum
   ([hi_watch.md](specs/approved/hi_watch.md)).
+
+### v2.6.344 — An app's Cost leaves out plan calls
+
+- [x] The dev page's Cost no longer has the "On a plan (tokens)" table,
+  and its call count leaves those calls out. A Claude or ChatGPT plan
+  pays for them, so they are not the app's cost. `hi app budget` and the
+  admin page still show them.
