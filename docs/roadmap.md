@@ -8111,6 +8111,12 @@ Spec: [hi_watch.md](specs/approved/hi_watch.md).
   the week's hourly average. A run someone started, such as 31 checks
   in 11 minutes, spends in one hour and ends on its own; a loop goes on.
 
+### v2.6.340 — Running dev boxes hold Codex to the list too
+
+- [x] A dev box's proxy made before v2.6.339 finds the Codex models the
+  admins turned off in the app's keys: it only gets a new hi when it
+  restarts, not the setting that names the file.
+
 ### v2.6.339 — Admins pick the Codex models developers may use too
 
 - [x] Beside Claude's, a list of the Codex model families apps'

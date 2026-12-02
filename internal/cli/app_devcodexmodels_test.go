@@ -145,3 +145,23 @@ func TestBoxDevModelsGate(t *testing.T) {
 		t.Fatalf("asked for a compressed list: %q", last)
 	}
 }
+
+// TestBoxDevModelsFile: a dev box's proxy made before hi named the file
+// finds it in the app's keys; other boxes' proxies have none.
+func TestBoxDevModelsFile(t *testing.T) {
+	t.Setenv(boxDevModelsEnv, "")
+	t.Setenv(boxPublicOnlyEnv, "")
+	t.Setenv(boxRoleEnv, "")
+	if file := boxDevModelsFile(); file != "" {
+		t.Fatalf("a box's: %q", file)
+	}
+	t.Setenv(boxPublicOnlyEnv, "1")
+	t.Setenv(boxRoleEnv, "dev")
+	if file := boxDevModelsFile(); file != "/secrets/team/dev-models.json" {
+		t.Fatalf("an older dev box's: %q", file)
+	}
+	t.Setenv(boxDevModelsEnv, "/elsewhere.json")
+	if file := boxDevModelsFile(); file != "/elsewhere.json" {
+		t.Fatalf("named: %q", file)
+	}
+}
