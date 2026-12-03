@@ -349,6 +349,38 @@ func TestSlackDevWindowStartsSomethingNew(t *testing.T) {
 	eventually(t, ts, "the start form again", func() bool { return strings.Contains(fake.redrawnView("V1"), "What to do") })
 }
 
+func TestSlackDevWindowNewestFirst(t *testing.T) {
+	// Slack scrolls a redrawn window to its top: the newest step goes there,
+	// under the box, and a long message comes whole, in parts.
+	long := strings.Repeat("- **Point:** a line of the answer that goes on\n", 150)
+	chat := appDevChatView{Agent: appDevChatAgent{Running: true}, Entries: []appDevChatEntry{
+		{T: "text", Text: "first"}, {T: "tool", ID: "a", Name: "Read"}, {T: "tool", ID: "b", Name: "Edit"}, {T: "text", Text: long}}}
+	w := &devWatch{app: "payments"}
+	modal := devWatchModal(w, &appDevWatchView{Spaces: []appDevWatchSpace{{ID: "w1", Label: "x"}}, Workspace: "w1", Chat: chat}, "")
+	data, _ := json.Marshal(modal)
+	text := string(data)
+	box, point, edit, read, first := strings.Index(text, "Message the agent"), strings.Index(text, "• *Point:*"),
+		strings.Index(text, "*Edit*"), strings.Index(text, "*Read*"), strings.Index(text, `"first"`)
+	if box < 0 || !(box < point && point < edit && edit < read && read < first) {
+		t.Fatalf("order: box %d, newest %d, edit %d, read %d, first %d", box, point, edit, read, first)
+	}
+	if strings.Contains(text, "**") {
+		i := strings.Index(text, "**"); t.Fatalf("Markdown left: %q", text[max(0, i-80):i+40])
+	}
+	parts := devWatchParts(long, 2400, 4)
+	if len(parts) != 3 {
+		t.Fatalf("%d parts", len(parts))
+	}
+	for _, part := range parts {
+		if n := utf8.RuneCountInString(part); n > 2400 || strings.HasPrefix(part, "Point") {
+			t.Fatalf("a part of %d characters, cut mid-line: %.40q", n, part)
+		}
+	}
+	if parts := devWatchParts(strings.Repeat("word ", 5000), 2400, 4); len(parts) != 4 || !strings.Contains(parts[3], "the rest is on the dev page") {
+		t.Fatalf("the most parts: %d", len(parts))
+	}
+}
+
 func TestDevWatchMrkdwn(t *testing.T) {
 	got := devWatchMrkdwn("## Done\n**Tests** pass: see [the PR](https://x.test/1?a=b) & <this>")
 	want := "*Done*\n*Tests* pass: see <https://x.test/1?a=b|the PR> &amp; &lt;this&gt;"

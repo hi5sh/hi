@@ -8587,3 +8587,15 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
 - [x] **＋ Start something new** in Work, and in a box with no work:
   what to do, the agent, and **Start** file a task and start it in a
   worktree of its own, as on the dev page. The window follows it.
+
+### v2.6.359 — The Slack dev window shows the newest first
+
+Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
+
+- [x] Slack scrolls a redrawn window to its top, so a new step sent you
+  to the oldest. The question, the message box, then the steps, newest
+  first.
+- [x] A long message from the agent came cut, with Markdown left in it
+  ("- **Doc..."). It comes whole now, in parts cut between lines, up to
+  about 9,000 characters; lists show as • bullets.
+- [x] An agent hi couldn't name was "** · idle"; it is "The agent".

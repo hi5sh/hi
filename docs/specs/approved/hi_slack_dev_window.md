@@ -84,8 +84,9 @@ one anyway, the window says what Slack said, not "Reading the dev box…".
 
 ## To try in real Slack
 
-1. Whether Slack keeps the window's scroll place when it is redrawn. If
-   it goes to the top, the steps go newest first.
+1. Tried (2026-12-03): Slack scrolls a redrawn window to its top. The
+   steps go newest first, under the question and the message box
+   (v2.6.359). A long message comes whole, in parts cut between lines.
 2. Slack sets a window's width; the desktop app's pop-out icon (next to
    ✕) opens it in a window of its own. Whether that one can be made
    larger.

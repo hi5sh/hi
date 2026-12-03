@@ -413,9 +413,9 @@ func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.Mod
 			context(state)
 		}
 	}
+	// Slack scrolls a window to its top when it is redrawn: what is new
+	// goes there. The question, the box, then the steps, newest first.
 	if view != nil && !starting {
-		blocks = append(blocks, slack.NewDividerBlock())
-		blocks = append(blocks, devWatchSteps(view.Chat)...)
 		if ask := view.Chat.Ask; ask != nil && view.Chat.Agent.Status == "blocked" {
 			blocks = append(blocks, devWatchAsk(ask)...)
 		}
@@ -451,6 +451,10 @@ func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.Mod
 		open.URL = view.DevPage
 		blocks = append(blocks, slack.NewActionBlock("", open))
 	}
+	if view != nil && !starting {
+		blocks = append(blocks, slack.NewDividerBlock())
+		blocks = append(blocks, devWatchSteps(view.Chat)...)
+	}
 	return slack.ModalViewRequest{
 		Type:            slack.VTModal,
 		CallbackID:      devWatchCallback,
@@ -469,7 +473,7 @@ func devWatchState(chat appDevChatView) string {
 	if !agent.Running {
 		return firstNonEmpty(devWatchEscape(chat.Note), "No agent runs in this work.")
 	}
-	parts := []string{"*" + firstNonEmpty(devWatchAgentNames[agent.Agent], agent.Agent) + "*", firstNonEmpty(agent.Status, "idle")}
+	parts := []string{"*" + firstNonEmpty(devWatchAgentNames[agent.Agent], agent.Agent, "The agent") + "*", firstNonEmpty(agent.Status, "idle")}
 	switch {
 	case chat.Activity != "":
 		parts = append(parts, devWatchEscape(chat.Activity))
@@ -500,8 +504,8 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 		for len(tools) > 0 {
 			n := min(len(tools), 10)
 			var elements []slack.MixedElement
-			for i := n - 1; i >= 0; i-- {
-				elements = append(elements, slack.NewTextBlockObject(slack.MarkdownType, tools[i], false, false))
+			for _, line := range tools[:n] {
+				elements = append(elements, slack.NewTextBlockObject(slack.MarkdownType, line, false, false))
 			}
 			steps = append(steps, []slack.Block{slack.NewContextBlock("", elements...)})
 			tools = tools[n:]
@@ -532,7 +536,18 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 		case "user":
 			text = ":speech_balloon: " + devWatchEscape(slackClip(entry.Text, 1500))
 		case "text":
-			text = devWatchMrkdwn(slackClip(entry.Text, 2400))
+			// A long message in parts, cut between lines, so its
+			// formatting holds: Slack takes 3000 characters a section.
+			flush()
+			var parts []slack.Block
+			for _, part := range devWatchParts(entry.Text, 2400, 4) {
+				parts = append(parts, section(devWatchMrkdwn(part)))
+				size += len(part)
+			}
+			steps = append(steps, parts)
+			count = len(steps)
+			full = count >= devWatchBlocks || size >= devWatchText
+			continue
 		case "title", "note":
 			text = "_" + devWatchEscape(slackClip(entry.Text, 300)) + "_"
 		default:
@@ -549,14 +564,14 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 		steps, full = steps[:devWatchBlocks], true
 	}
 	var blocks []slack.Block
-	if full || chat.Hidden > 0 {
-		blocks = append(blocks, slack.NewContextBlock("", slack.NewTextBlockObject(slack.MarkdownType, "_Earlier steps are on the dev page._", false, false)))
-	}
 	if len(steps) == 0 && chat.Note != "" && chat.Agent.Running {
 		blocks = append(blocks, section("_"+devWatchEscape(chat.Note)+"_"))
 	}
-	for i := len(steps) - 1; i >= 0; i-- {
-		blocks = append(blocks, steps[i]...)
+	for _, step := range steps {
+		blocks = append(blocks, step...)
+	}
+	if full || chat.Hidden > 0 {
+		blocks = append(blocks, slack.NewContextBlock("", slack.NewTextBlockObject(slack.MarkdownType, "_Earlier steps are on the dev page._", false, false)))
 	}
 	return blocks
 }
@@ -588,14 +603,44 @@ func devWatchEscape(text string) string {
 var (
 	devWatchBold    = regexp.MustCompile(`\*\*(.+?)\*\*`)
 	devWatchHeading = regexp.MustCompile(`(?m)^#{1,6}\s+(.+)$`)
+	devWatchBullet  = regexp.MustCompile(`(?m)^(\s*)[-*]\s+`)
 	devWatchLink    = regexp.MustCompile(`\[([^\]\n]+)\]\((https?://[^)\s]+)\)`)
 )
 
 // devWatchMrkdwn is an agent's Markdown in Slack's mrkdwn: bold, headings
 // and links; code blocks are the same in both.
+// devWatchParts cuts text into parts of at most max characters, between
+// lines where it can, and at most most parts: the last says the rest is
+// on the dev page.
+func devWatchParts(text string, max, most int) []string {
+	text = strings.TrimSpace(text)
+	var parts []string
+	for text != "" {
+		runes := []rune(text)
+		if len(runes) <= max {
+			parts = append(parts, text)
+			break
+		}
+		if len(parts) == most-1 {
+			parts = append(parts, strings.TrimSpace(string(runes[:max-40]))+"\n_… the rest is on the dev page._")
+			break
+		}
+		cut := string(runes[:max])
+		if at := strings.LastIndex(cut, "\n"); at > len(cut)/2 {
+			cut = cut[:at]
+		} else if at := strings.LastIndex(cut, " "); at > len(cut)/2 {
+			cut = cut[:at]
+		}
+		parts = append(parts, strings.TrimSpace(cut))
+		text = strings.TrimSpace(text[len(cut):])
+	}
+	return parts
+}
+
 func devWatchMrkdwn(text string) string {
 	text = devWatchEscape(text)
 	text = devWatchBold.ReplaceAllString(text, "*$1*")
 	text = devWatchHeading.ReplaceAllString(text, "*$1*")
+	text = devWatchBullet.ReplaceAllString(text, "$1• ")
 	return devWatchLink.ReplaceAllString(text, "<$2|$1>")
 }

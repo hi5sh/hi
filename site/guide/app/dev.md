@@ -727,9 +727,11 @@ app's owners and developers, and only you see it.
   to do, pick the agent, and **Start**. hi files it as a task and starts
   it in a worktree of its own, as Start something new on the dev page
   does; the window then follows it. A box with no work opens on this.
-- **The steps:** what people wrote, what the agent said, and each tool
-  call in a line: ✅ done, ❌ failed, … running. The window follows the
-  work while it is open, every few seconds.
+- **The steps,** newest first, under the message box: what people
+  wrote, what the agent said, and each tool call in a line: ✅ done, ❌
+  failed, … running. The window follows the work while it is open, every
+  few seconds. Slack shows a redrawn window from its top, so what is new
+  is where you look.
 - **A question** from the agent shows its options as buttons.
 - **Message the agent** and **Send**: the agent gets it at once, or at
   the end of its turn while it works. The window stays open.
