@@ -8547,3 +8547,9 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   On the machine: `hi server firecrawl`.
 - [x] An app that asks Firecrawl's credit-usage hears its own month's
   credits from hi.
+
+### v2.6.355 — `hi server firecrawl` reads well with warnings off
+
+- [x] With the server's warnings off, `hi server firecrawl` said "all
+  apps past off credits a month". It now says each warning's number, or
+  off.

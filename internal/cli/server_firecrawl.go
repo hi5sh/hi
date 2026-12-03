@@ -451,8 +451,8 @@ func printFirecrawlView(v firecrawlView, stdout io.Writer) {
 	fmt.Fprintf(stdout, "Country for apps:      %s\n", firstNonEmpty(v.Settings.Country, "none (each app sets its own)"))
 	fmt.Fprintf(stdout, "Credits for each app:  %s a month\n", appCount(v.MonthlyCredits))
 	fmt.Fprintf(stdout, "An app's ops channel:  at %d%% of its credits, and at 100%%\n", v.AppWarnPercent)
-	fmt.Fprintf(stdout, "Server's ops channel:  all apps past %s credits a month; a key with less than %s left\n",
-		off(v.Settings.WarnCredits, appCount(v.Settings.WarnCredits)), off(v.Settings.WarnLeft, appCount(v.Settings.WarnLeft)))
+	fmt.Fprintf(stdout, "Server's ops channel:  all apps past a month's credits: %s; a key with few left at Firecrawl: %s\n",
+		off(v.Settings.WarnCredits, appCount(v.Settings.WarnCredits)), off(v.Settings.WarnLeft, "below "+appCount(v.Settings.WarnLeft)))
 	if len(v.Keys) == 0 {
 		fmt.Fprintln(stdout, "Keys:                  none (hi server vault shared set firecrawl)")
 	}
