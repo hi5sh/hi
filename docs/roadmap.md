@@ -8512,3 +8512,11 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   sign up around hi. The dev kit's `hi-dev-firecrawl` skill says how to
   read a page, a price, or a search. Spec:
   docs/specs/ideas/hi_web_reader.md.
+
+### v2.6.352 — `hi app firecrawl` shows an app's web reads
+
+- [x] `hi app web <app>`, which v2.6.351 gave the key's country, the
+  month's credits, and the failed reads, is the lead's own command, so
+  on the machine it only said it was for the lead. It is now
+  `hi app firecrawl <app>`, and `hi app help` lists it with
+  `hi app key <app> firecrawl`.

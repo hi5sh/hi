@@ -662,7 +662,7 @@ func runTeam(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = appBackupsCommand(rest, stdin, stdout)
 	case "key":
 		err = appKey(rest, stdin, stdout)
-	case "web":
+	case "firecrawl":
 		err = appWebCommand(rest, stdout)
 	case "__relay":
 		return runAppRelay(rest, stderr)
@@ -820,6 +820,11 @@ usage:
                                    argument); --unset goes back to this machine's. No box holds it:
                                    the app reaches models at $OPENROUTER_BASE_URL through hi
       [--from shared/<name>]       a shared key from the vault (hi server vault shared)
+  hi app key <name> firecrawl --from shared/<name> --country <code>
+                                   the app reads web pages at $FIRECRAWL_API_URL through hi, from
+                                   that country; --unset stops it. No box holds the key
+  hi app firecrawl <name> [--country <code>] [--monthly-credits <n>]
+                                   its country, its month's credits, and the reads that failed
   hi app key <name> slack          the Slack app's tokens again, when Slack gave new ones (asked
                                    for and checked; Enter keeps one); a running app restarts
   hi app ops <name> [<channel ID>|off]  a second channel for incidents, warnings, security, keys,

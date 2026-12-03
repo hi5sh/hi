@@ -80,5 +80,5 @@ in. Say so to the user plainly: it is a gap, not something to get around.
 Ask whether the site has an API or a feed, or whether its price is
 needed at all.
 
-`hi app web <app>` (for an admin) shows the app's key, country, the
+`hi app firecrawl <app>` (for an admin) shows the app's key, country, the
 month's credits, and the last reads that failed.

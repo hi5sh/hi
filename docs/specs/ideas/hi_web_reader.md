@@ -292,7 +292,7 @@ path works. A person can mark a site "local works" or "needs the cloud", or
    **Built, first part (not yet released).** In `internal/cli/app_firecrawl.go`:
    - `hi app key <app> firecrawl --from shared/<name> --country <code>`
      (or `--unset`) gives the app a shared key; the country is required.
-     `hi app web <app> [--country] [--monthly-credits]` shows and sets the
+     `hi app firecrawl <app> [--country] [--monthly-credits]` shows and sets the
      rest, with the month's credits and the last failed reads.
    - Production, the preview, and the dev box get `FIRECRAWL_API_URL`
      (`http://127.0.0.1:3129/firecrawl`), a placeholder key, and

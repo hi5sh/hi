@@ -33,7 +33,7 @@ const (
 	// appFirecrawlPath is where a box's relay serves Firecrawl's API.
 	appFirecrawlPath = "/firecrawl"
 	// appWebDefaultCredits is what an app may spend a month unless its
-	// people set another (hi app web).
+	// people set another (hi app firecrawl).
 	appWebDefaultCredits = 10000
 	// appWebPriceMaxAge is the cache a price read gets when it asks for
 	// none: Firecrawl's own is two days.
@@ -295,7 +295,7 @@ func newAppFirecrawlRelay(team, slot string) http.Handler {
 		now := time.Now()
 		spent, today := appWebUsage(team, now)
 		if limit := config.webMonthlyCredits(); spent >= limit {
-			refuse(http.StatusPaymentRequired, fmt.Sprintf("app %s has spent its %d Firecrawl credits this month (%d); its people can raise it: hi app web %s --monthly-credits <n>", team, limit, spent, team))
+			refuse(http.StatusPaymentRequired, fmt.Sprintf("app %s has spent its %d Firecrawl credits this month (%d); its people can raise it: hi app firecrawl %s --monthly-credits <n>", team, limit, spent, team))
 			return
 		}
 		if read.Host != "" {
@@ -664,14 +664,14 @@ func appKeyFirecrawl(config appConfig, from, country string, unset bool, stdout 
 		return err
 	}
 	vaultAudit(vaultActor(), "vault.shared-use", vaultSharedPath(name), config.Name+"'s Firecrawl key")
-	fmt.Fprintf(stdout, "App %s reads web pages through hi with shared/%s now, from %s: its boxes have FIRECRAWL_API_URL. Up to %d credits a month (hi app web %s).\n",
+	fmt.Fprintf(stdout, "App %s reads web pages through hi with shared/%s now, from %s: its boxes have FIRECRAWL_API_URL. Up to %d credits a month (hi app firecrawl %s).\n",
 		config.Name, name, country, config.webMonthlyCredits(), config.Name)
 	return nil
 }
 
-// appWebCommand is hi app web <name> [--country <code>] [--monthly-credits <n>].
+// appWebCommand is hi app firecrawl <name> [--country <code>] [--monthly-credits <n>].
 func appWebCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app web <name> [--country <code>] [--monthly-credits <n>]"}
+	usage := usageError{"usage: hi app firecrawl <name> [--country <code>] [--monthly-credits <n>]"}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
