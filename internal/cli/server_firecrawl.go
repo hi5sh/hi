@@ -418,7 +418,12 @@ func firecrawlViewOf(now time.Time) firecrawlView {
 // appWebLocalHealth asks the web box's /health; tests replace it.
 var appWebLocalHealth = func() (version, problem string) {
 	client := &http.Client{Timeout: 3 * time.Second}
-	response, err := client.Get(appWebLocalURL() + "/health")
+	request, _ := http.NewRequest(http.MethodGet, appWebLocalURL()+"/health", nil)
+	// Every route of the web box wants its token, /health too.
+	if token, err := os.ReadFile(appWebLocalTokenPath()); err == nil {
+		request.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		return "", "the web box doesn't answer: " + err.Error() + " (systemctl --user status " + appWebBoxUnit + ")"
 	}

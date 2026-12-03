@@ -8567,3 +8567,9 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   data, a read as a visitor from another country, and formats only the
   cloud makes go to Firecrawl Cloud as before. The log says where each
   read was made, and why a read went to the cloud.
+
+### v2.6.357 — The web box's health check sends its token
+
+- [x] `hi server firecrawl` and the admin page said the web box "answered
+  401 Unauthorized" while it served reads: the health check didn't send
+  the box's token, which every route of it wants. It does now.
