@@ -23,6 +23,9 @@ type appsSettings struct {
 	Domain string `json:"domain,omitempty"`
 	// Sites are what every app's dev box reaches (app_devsites.go).
 	Sites appsSites `json:"sites,omitzero"`
+	// Firecrawl is the apps' web reads' defaults and warnings
+	// (server_firecrawl.go).
+	Firecrawl *appsFirecrawl `json:"firecrawl,omitempty"`
 }
 
 func appsSettingsPath() string { return filepath.Join(appsDir(), "settings.json") }

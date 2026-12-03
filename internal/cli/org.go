@@ -54,6 +54,8 @@ func runOrg(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitCode(vaultCommand(rest, stdin, stdout), stderr)
 	case "backups":
 		return exitCode(serverBackupsCommand(rest, stdin, stdout), stderr)
+	case "firecrawl":
+		return exitCode(serverFirecrawlCommand(rest, stdout), stderr)
 	case "restore":
 		return exitCode(serverRestoreCommand(rest, stdin, stdout), stderr)
 	case "__page":
@@ -122,6 +124,9 @@ On the server box:
                                        One S3 bucket for every app's snapshots and the server's own state, the daily
                                        plan (--at, --keep, --limit-upload), and each app's last copy and check;
                                        test-restore [<app>... | --server] restores to a folder of its own and checks
+  hi server firecrawl [--country <code>] [--monthly-credits <n>] [--app-warn <percent>] [--warn-credits <n>] [--warn-left <n>]
+                                       The apps' web reads: their default country and credits, when an app's ops
+                                       channel and the server's hear of credits, and what Firecrawl says is left
   hi server restore --from s3:https://<host>/<bucket>/<server>
                                        On a new machine: the server, its vault, admin page, and apps, from the bucket
   hi server sites [allow <site> [--why W] | remove <site> | org on|off]

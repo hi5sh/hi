@@ -128,18 +128,20 @@ func appWebSetRobotsSkip(team, host, why, by string) (appConfig, error) {
 	return config, saveTeam(config)
 }
 
+// webCountry is the app's country, or the machine's (hi server firecrawl).
 func (c appConfig) webCountry() string {
-	if c.Web == nil {
-		return ""
+	if c.Web != nil && c.Web.Country != "" {
+		return c.Web.Country
 	}
-	return c.Web.Country
+	return machineFirecrawl().Country
 }
 
+// webMonthlyCredits is the app's, or the machine's, or 10,000.
 func (c appConfig) webMonthlyCredits() int {
-	if c.Web == nil || c.Web.MonthlyCredits <= 0 {
-		return appWebDefaultCredits
+	if c.Web != nil && c.Web.MonthlyCredits > 0 {
+		return c.Web.MonthlyCredits
 	}
-	return c.Web.MonthlyCredits
+	return machineFirecrawl().monthlyCredits()
 }
 
 var appWebCountryPattern = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -301,6 +303,25 @@ func newAppFirecrawlRelay(team, slot string) http.Handler {
 		}
 		switch path {
 		case "/v2/scrape", "/v2/map", "/v2/search":
+		case "/v2/team/credit-usage":
+			// The app's own month, as Firecrawl's answer has it: the key's
+			// team is the organisation's, not the app's to see.
+			config, err := loadTeam(team)
+			if err != nil {
+				refuse(http.StatusInternalServerError, err.Error())
+				return
+			}
+			now := time.Now()
+			spent, _ := appWebUsage(team, now)
+			limit := config.webMonthlyCredits()
+			start := appWebMonthStart(now)
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{
+				"remainingCredits": max(0, limit-spent), "planCredits": limit,
+				"billingPeriodStart": start.Format(time.RFC3339), "billingPeriodEnd": start.AddDate(0, 1, 0).Format(time.RFC3339),
+				"note": "hi: the app's own monthly credits, not the Firecrawl account's",
+			}})
+			return
 		default:
 			refuse(http.StatusForbidden, "only Firecrawl's /v2/scrape, /v2/map, and /v2/search are here; "+path+" isn't, in this release of hi (crawl, batch scrape, interact, agent, and monitor aren't yet)")
 			return
@@ -702,32 +723,34 @@ func appKeyFirecrawl(config appConfig, from, country string, unset bool, stdout 
 		return fmt.Errorf("shared/%s isn't shared to app %s; an admin shares it: hi server vault shared give %s %s", name, config.Name, name, config.Name)
 	}
 	country = strings.ToUpper(strings.TrimSpace(country))
-	if country == "" {
-		country = config.webCountry()
+	if country != "" && !appWebCountryPattern.MatchString(country) {
+		return fmt.Errorf("--country is a two-letter country code, such as GB, not %q", country)
 	}
-	if !appWebCountryPattern.MatchString(country) {
-		return errors.New("say where the app reads pages from, as a country code: --country GB (Firecrawl reads from the US otherwise, and shops show a US visitor other prices)")
+	if country == "" && config.webCountry() == "" {
+		return errors.New("say where the app reads pages from, as a country code: --country GB (Firecrawl reads from the US otherwise, and shops show a US visitor other prices); hi server firecrawl --country sets one for every app")
 	}
 	if _, err := vaultSharedValue(name); err != nil {
 		return err
 	}
 	config.FirecrawlFrom = "shared/" + name
-	if config.Web == nil {
-		config.Web = &appWebConfig{}
+	if country != "" {
+		if config.Web == nil {
+			config.Web = &appWebConfig{}
+		}
+		config.Web.Country = country
 	}
-	config.Web.Country = country
 	if err := saveTeam(config); err != nil {
 		return err
 	}
-	vaultAudit(vaultActor(), "vault.shared-use", vaultSharedPath(name), config.Name+"'s Firecrawl key")
+	vaultAudit(webActor(), "vault.shared-use", vaultSharedPath(name), config.Name+"'s Firecrawl key")
 	fmt.Fprintf(stdout, "App %s reads web pages through hi with shared/%s now, from %s: its boxes have FIRECRAWL_API_URL. Up to %d credits a month (hi app firecrawl %s).\n",
-		config.Name, name, country, config.webMonthlyCredits(), config.Name)
+		config.Name, name, config.webCountry(), config.webMonthlyCredits(), config.Name)
 	return nil
 }
 
 // appWebCommand is hi app firecrawl <name> [--country <code>] [--monthly-credits <n>].
 func appWebCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app firecrawl <name> [--country <code>] [--monthly-credits <n>]\n       hi app firecrawl <name> --ignore-robots <site> --why \"<reason>\"\n       hi app firecrawl <name> --obey-robots <site>"}
+	usage := usageError{"usage: hi app firecrawl <name> [--country <code>|default] [--monthly-credits <n>|default]\n       hi app firecrawl <name> --ignore-robots <site> --why \"<reason>\"\n       hi app firecrawl <name> --obey-robots <site>"}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
@@ -745,7 +768,7 @@ func appWebCommand(args []string, stdout io.Writer) error {
 		} else if len(args) != 3 {
 			return usage
 		}
-		if config, err = appWebSetRobotsSkip(config.Name, args[2], why, vaultActor()); err != nil {
+		if config, err = appWebSetRobotsSkip(config.Name, args[2], why, webActor()); err != nil {
 			return err
 		}
 		printAppWeb(config, time.Now(), stdout)
@@ -762,14 +785,21 @@ func appWebCommand(args []string, stdout io.Writer) error {
 		switch args[i] {
 		case "--country":
 			country := strings.ToUpper(args[i+1])
-			if !appWebCountryPattern.MatchString(country) {
-				return fmt.Errorf("--country is a two-letter country code, such as GB, not %q", args[i+1])
+			switch {
+			case country == "DEFAULT":
+				country = ""
+			case !appWebCountryPattern.MatchString(country):
+				return fmt.Errorf("--country is a two-letter country code, such as GB, or default (the machine's); not %q", args[i+1])
 			}
 			config.Web.Country = country
 		case "--monthly-credits":
-			n, err := strconv.Atoi(args[i+1])
-			if err != nil || n <= 0 {
-				return fmt.Errorf("--monthly-credits is a number above 0, not %q", args[i+1])
+			n := 0
+			if args[i+1] != "default" {
+				var err error
+				n, err = strconv.Atoi(strings.ReplaceAll(args[i+1], ",", ""))
+				if err != nil || n <= 0 {
+					return fmt.Errorf("--monthly-credits is a number above 0, or default (the machine's); not %q", args[i+1])
+				}
 			}
 			config.Web.MonthlyCredits = n
 		default:

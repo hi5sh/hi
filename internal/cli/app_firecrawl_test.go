@@ -66,7 +66,7 @@ func appWebTest(t *testing.T) (*appWebTestUpstream, http.Handler) {
 		return 200, `{"success":true,"data":{"markdown":"# Serum","metadata":{"statusCode":200,"creditsUsed":1,"cacheState":"miss"}}}`
 	}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
+		body := map[string]any{}
 		json.NewDecoder(r.Body).Decode(&body)
 		body["_path"] = r.URL.Path
 		upstream.requests = append(upstream.requests, body)
@@ -76,8 +76,10 @@ func appWebTest(t *testing.T) (*appWebTestUpstream, http.Handler) {
 		io.WriteString(w, text)
 	}))
 	t.Cleanup(server.Close)
-	savedUpstream, savedRobots, savedPace := appFirecrawlUpstream, appWebRobotsFetch, appWebPaceNow
+	savedUpstream, savedRobots, savedPace, savedUsage := appFirecrawlUpstream, appWebRobotsFetch, appWebPaceNow, firecrawlCreditUsage
+	firecrawlCreditUsage = func(string) firecrawlAccount { return firecrawlAccount{At: time.Now(), Error: "not asked in tests"} }
 	t.Cleanup(func() {
+		firecrawlCreditUsage = savedUsage
 		appFirecrawlUpstream, appWebRobotsFetch, appWebPaceNow = savedUpstream, savedRobots, savedPace
 		appWebPacers.by = map[string]*appWebPacer{}
 		appWebRobotsCache.by = map[string]appWebRobotsEntry{}

@@ -323,8 +323,20 @@ path works. A person can mark a site "local works" or "needs the cloud", or
      is skipped; the site list, pace, budget, and refused options stay.
      The site shows in red with *Follow robots.txt* to undo it, the ops
      channel hears of it, and each read of it is marked
-     (`robots_ignored`) in the log. Not yet: the admin page's list of
-     apps that have one.
+     (`robots_ignored`) in the log. The admin page's Firecrawl lists them,
+     with *Follow robots.txt*.
+   - **Admin settings** (`hi server firecrawl`, the admin page's
+     Firecrawl; in the apps' `settings.json`): a default country and
+     monthly credits for apps without their own; when an app's ops channel
+     hears (80% by default, and at 100%); all apps' credits this month at
+     which the server's ops channel hears; and Firecrawl's own count of
+     credits left on each shared key (`GET /v2/team/credit-usage`, asked
+     every 15 minutes), below which it hears. Each warning comes once a
+     month, or until the count is above the line again. The page also
+     replaces the key (the vault's shared key), turns an app on or off,
+     and sets an app's country and credits.
+   - An app's call to `/v2/team/credit-usage` gets its own month from hi,
+     in Firecrawl's shape, not the organisation's account.
 
    Still to do in release 2: the lead (Hermes `web_search`/`web_extract`
    through the relay), batch scrape, the admin page's view, offering

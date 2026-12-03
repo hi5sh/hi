@@ -1,0 +1,580 @@
+package cli
+
+// The web reader's settings for the machine's apps (hi_web_reader.md):
+// the defaults an app without its own takes, when the ops channels hear
+// of credits, and Firecrawl's own count of what is left on each shared
+// key. hi server firecrawl and the admin page's Firecrawl set them; they
+// are in the apps' settings.json, which every app's service reads.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// appsFirecrawl is settings.json's firecrawl.
+type appsFirecrawl struct {
+	// Country and MonthlyCredits are an app's when it has none of its own.
+	Country        string `json:"country,omitempty"`
+	MonthlyCredits int    `json:"monthly_credits,omitempty"`
+	// AppWarnPercent is when an app's ops channel hears of its month's
+	// credits; 0 is 80.
+	AppWarnPercent int `json:"app_warn_percent,omitempty"`
+	// WarnCredits is the month's credits of all the machine's apps at
+	// which the server's ops channel hears; 0 is never.
+	WarnCredits int `json:"warn_credits,omitempty"`
+	// WarnLeft is what Firecrawl says is left on a shared key below which
+	// the server's ops channel hears; 0 is never.
+	WarnLeft int `json:"warn_left,omitempty"`
+}
+
+func machineFirecrawl() appsFirecrawl {
+	if settings := loadTeamsSettings(); settings.Firecrawl != nil {
+		return *settings.Firecrawl
+	}
+	return appsFirecrawl{}
+}
+
+func (f appsFirecrawl) appWarnPercent() int {
+	if f.AppWarnPercent <= 0 || f.AppWarnPercent > 100 {
+		return 80
+	}
+	return f.AppWarnPercent
+}
+
+func (f appsFirecrawl) monthlyCredits() int {
+	if f.MonthlyCredits > 0 {
+		return f.MonthlyCredits
+	}
+	return appWebDefaultCredits
+}
+
+// ---------------------------------------------------------------------------
+// an app's warnings, each minute in its service
+
+// appWebTold is run/web-told.json: the month each notice went out.
+type appWebTold struct {
+	Warn string `json:"warn,omitempty"`
+	Stop string `json:"stop,omitempty"`
+}
+
+func appWebToldPath(team string) string { return filepath.Join(appDir(team), "run", "web-told.json") }
+
+// appWebTell tells the app's ops channel when its month's Firecrawl
+// credits reach the warning and when they run out.
+func appWebTell(team string, now time.Time) {
+	config, err := loadTeam(team)
+	if err != nil || config.FirecrawlFrom == "" {
+		return
+	}
+	limit := config.webMonthlyCredits()
+	spent, _ := appWebUsage(team, now)
+	percent := machineFirecrawl().appWarnPercent()
+	month := now.UTC().Format("2006-01")
+	var told appWebTold
+	if data, err := os.ReadFile(appWebToldPath(team)); err == nil {
+		json.Unmarshal(data, &told)
+	}
+	before := told
+	switch {
+	case spent >= limit && told.Stop != month:
+		told.Stop, told.Warn = month, month
+		appOpsSay(config, fmt.Sprintf(":octagonal_sign: App %s has spent its %s Firecrawl credits for %s. Its reads of web pages stop until next month, or until an admin raises it (admin page, Firecrawl; or hi app firecrawl %s --monthly-credits <n>).",
+			team, appCount(limit), now.UTC().Format("January"), team))
+	case spent*100 >= percent*limit && spent < limit && told.Warn != month:
+		told.Warn = month
+		appOpsSay(config, fmt.Sprintf(":warning: App %s has spent %s of its %s Firecrawl credits for %s (%d%%). At %s its reads of web pages stop until next month, or until an admin raises it.",
+			team, appCount(spent), appCount(limit), now.UTC().Format("January"), 100*spent/limit, appCount(limit)))
+	}
+	if told != before {
+		data, _ := json.Marshal(told)
+		writeFileAtomic(appWebToldPath(team), data, 0o600)
+	}
+}
+
+// appCount writes n with thousands separated: 10,000.
+func appCount(n int) string {
+	text := strconv.Itoa(n)
+	for i := len(text) - 3; i > 0 && text[i-1] != '-'; i -= 3 {
+		text = text[:i] + "," + text[i:]
+	}
+	return text
+}
+
+// ---------------------------------------------------------------------------
+// Firecrawl's own count, and the server's warnings
+
+// firecrawlAccount is what Firecrawl says of a key's team.
+type firecrawlAccount struct {
+	Remaining *int      `json:"remaining,omitempty"`
+	Plan      *int      `json:"plan,omitempty"`
+	PeriodEnd string    `json:"period_end,omitempty"`
+	At        time.Time `json:"at"`
+	Error     string    `json:"error,omitempty"`
+}
+
+// firecrawlCreditUsage asks Firecrawl what is left on key; tests replace it.
+var firecrawlCreditUsage = func(key string) firecrawlAccount {
+	account := firecrawlAccount{At: time.Now().UTC()}
+	request, _ := http.NewRequest(http.MethodGet, appFirecrawlUpstream+"/v2/team/credit-usage", nil)
+	request.Header.Set("Authorization", "Bearer "+key)
+	response, err := (&http.Client{Timeout: 20 * time.Second}).Do(request)
+	if err != nil {
+		account.Error = err.Error()
+		return account
+	}
+	defer response.Body.Close()
+	var answer struct {
+		Error string `json:"error"`
+		Data  struct {
+			Remaining   *int   `json:"remainingCredits"`
+			RemainingSn *int   `json:"remaining_credits"`
+			Plan        *int   `json:"planCredits"`
+			PlanSn      *int   `json:"plan_credits"`
+			PeriodEnd   string `json:"billingPeriodEnd"`
+			PeriodEndSn string `json:"billing_period_end"`
+		} `json:"data"`
+	}
+	json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&answer)
+	if response.StatusCode != http.StatusOK {
+		account.Error = fmt.Sprintf("Firecrawl answered %d: %s", response.StatusCode, answer.Error)
+		return account
+	}
+	account.Remaining = firstInt(answer.Data.Remaining, answer.Data.RemainingSn)
+	account.Plan = firstInt(answer.Data.Plan, answer.Data.PlanSn)
+	account.PeriodEnd = firstNonEmpty(answer.Data.PeriodEnd, answer.Data.PeriodEndSn)
+	if account.Remaining == nil {
+		account.Error = "Firecrawl's answer has no credits left"
+	}
+	return account
+}
+
+func firstInt(values ...*int) *int {
+	for _, v := range values {
+		if v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+func firecrawlAccountsPath() string { return filepath.Join(appsDir(), "firecrawl-accounts.json") }
+
+var firecrawlAccountsMu sync.Mutex
+
+// firecrawlAccounts is Firecrawl's count for each shared key the apps
+// use, asked again when older than fresh.
+func firecrawlAccounts(fresh time.Duration) map[string]firecrawlAccount {
+	firecrawlAccountsMu.Lock()
+	defer firecrawlAccountsMu.Unlock()
+	accounts := map[string]firecrawlAccount{}
+	if data, err := os.ReadFile(firecrawlAccountsPath()); err == nil {
+		json.Unmarshal(data, &accounts)
+	}
+	changed := false
+	names := firecrawlKeyNames()
+	for name := range accounts {
+		if !slices.Contains(names, name) {
+			delete(accounts, name)
+			changed = true
+		}
+	}
+	for _, name := range names {
+		if account, ok := accounts[name]; ok && time.Since(account.At) < fresh {
+			continue
+		}
+		key, err := vaultSharedValue(name)
+		if err != nil {
+			accounts[name] = firecrawlAccount{At: time.Now().UTC(), Error: err.Error()}
+		} else {
+			accounts[name] = firecrawlCreditUsage(key)
+		}
+		changed = true
+	}
+	if changed {
+		data, _ := json.Marshal(accounts)
+		writeFileAtomic(firecrawlAccountsPath(), data, 0o600)
+	}
+	return accounts
+}
+
+// firecrawlKeyNames are the shared keys the machine's apps read with, and
+// "firecrawl" when the vault has it, so a new key shows before an app
+// uses it.
+func firecrawlKeyNames() []string {
+	var names []string
+	for _, app := range machineAppNames() {
+		if config, err := loadTeam(app); err == nil {
+			if name, ok := appSharedName(config.FirecrawlFrom); ok && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	if vaultExists() && loadVaultShared()["firecrawl"] != nil && !slices.Contains(names, "firecrawl") {
+		names = append(names, "firecrawl")
+	}
+	slices.Sort(names)
+	return names
+}
+
+// firecrawlTold is firecrawl-told.json: what the server's ops channel heard.
+type firecrawlTold struct {
+	Total string          `json:"total,omitempty"` // the month
+	Low   map[string]bool `json:"low,omitempty"`   // the keys said to be low
+}
+
+func firecrawlToldPath() string { return filepath.Join(appsDir(), "firecrawl-told.json") }
+
+// checkFirecrawl is what the server's ops channel hears: all the apps'
+// credits past the month's warning, and a shared key low at Firecrawl
+// (once, until it is above again).
+func checkFirecrawl(now time.Time) []string {
+	settings := machineFirecrawl()
+	if settings.WarnCredits <= 0 && settings.WarnLeft <= 0 {
+		return nil
+	}
+	var told firecrawlTold
+	if data, err := os.ReadFile(firecrawlToldPath()); err == nil {
+		json.Unmarshal(data, &told)
+	}
+	if told.Low == nil {
+		told.Low = map[string]bool{}
+	}
+	before, _ := json.Marshal(told)
+	var texts []string
+	month := now.UTC().Format("2006-01")
+	if settings.WarnCredits > 0 && told.Total != month {
+		total := 0
+		var apps []string
+		for _, app := range machineAppNames() {
+			if spent, _ := appWebUsage(app, now); spent > 0 {
+				total += spent
+				apps = append(apps, fmt.Sprintf("%s %s", app, appCount(spent)))
+			}
+		}
+		if total >= settings.WarnCredits {
+			told.Total = month
+			texts = append(texts, fmt.Sprintf("The apps on this machine have used %s Firecrawl credits in %s, past the warning at %s (%s). The admin page's Firecrawl shows each app's and changes the limits.",
+				appCount(total), now.UTC().Format("January"), appCount(settings.WarnCredits), strings.Join(apps, ", ")))
+		}
+	}
+	if settings.WarnLeft > 0 {
+		for name, account := range firecrawlAccounts(10 * time.Minute) {
+			if account.Remaining == nil {
+				continue
+			}
+			low := *account.Remaining < settings.WarnLeft
+			if low && !told.Low[name] {
+				text := fmt.Sprintf("Firecrawl says shared/%s has %s credits left, below the warning at %s.", name, appCount(*account.Remaining), appCount(settings.WarnLeft))
+				if account.PeriodEnd != "" {
+					text += " Its plan's month ends " + account.PeriodEnd + "."
+				}
+				texts = append(texts, text+" When none are left, the apps' reads of web pages fail. Buy more at firecrawl.dev, or put another key in the admin page's Firecrawl.")
+			}
+			if low {
+				told.Low[name] = true
+			} else {
+				delete(told.Low, name)
+			}
+		}
+	}
+	if after, _ := json.Marshal(told); string(after) != string(before) {
+		writeFileAtomic(firecrawlToldPath(), after, 0o600)
+	}
+	return texts
+}
+
+func (s *orgServer) tellFirecrawl() {
+	for _, text := range checkFirecrawl(time.Now()) {
+		fmt.Fprintln(s.log, "hi server: "+text)
+		s.notifyChannel(":warning: " + text)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// the view, for hi server firecrawl and the admin page
+
+type firecrawlView struct {
+	Settings appsFirecrawl `json:"settings"`
+	// The defaults in effect.
+	AppWarnPercent int                `json:"app_warn_percent"`
+	MonthlyCredits int                `json:"monthly_credits"`
+	Keys           []firecrawlKeyView `json:"keys"`
+	Apps           []firecrawlAppView `json:"apps"`
+	Total          int                `json:"total"`
+}
+
+type firecrawlKeyView struct {
+	Name    string           `json:"name"`
+	Given   []string         `json:"given"`
+	Used    []string         `json:"used"`
+	Account firecrawlAccount `json:"account"`
+}
+
+type firecrawlAppView struct {
+	Name       string             `json:"name"`
+	Key        string             `json:"key,omitempty"`
+	KeyProblem string             `json:"key_problem,omitempty"`
+	Given      []string           `json:"given,omitempty"` // Firecrawl keys given to it
+	Country    string             `json:"country,omitempty"`
+	OwnCountry string             `json:"own_country,omitempty"`
+	Limit      int                `json:"limit"`
+	OwnLimit   int                `json:"own_limit,omitempty"`
+	Spent      int                `json:"spent"`
+	Robots     []appWebRobotsSkip `json:"ignore_robots,omitempty"`
+}
+
+func firecrawlViewOf(now time.Time) firecrawlView {
+	settings := machineFirecrawl()
+	view := firecrawlView{Settings: settings, AppWarnPercent: settings.appWarnPercent(), MonthlyCredits: settings.monthlyCredits(), Keys: []firecrawlKeyView{}, Apps: []firecrawlAppView{}}
+	shared := map[string]*vaultSharedGrant{}
+	if vaultExists() {
+		shared = loadVaultShared()
+	}
+	accounts := firecrawlAccounts(5 * time.Minute)
+	for _, name := range firecrawlKeyNames() {
+		key := firecrawlKeyView{Name: name, Given: []string{}, Used: []string{}, Account: accounts[name]}
+		if grant := shared[name]; grant != nil {
+			key.Given = slices.Clone(grant.Apps)
+		}
+		view.Keys = append(view.Keys, key)
+	}
+	for _, app := range machineAppNames() {
+		config, err := loadTeam(app)
+		if err != nil {
+			continue
+		}
+		row := firecrawlAppView{Name: app, Key: config.FirecrawlFrom, Country: config.webCountry(), Limit: config.webMonthlyCredits()}
+		if config.Web != nil {
+			row.OwnCountry, row.OwnLimit, row.Robots = config.Web.Country, config.Web.MonthlyCredits, config.Web.IgnoreRobots
+		}
+		if config.FirecrawlFrom != "" {
+			if _, err := appFirecrawlKey(config); err != nil {
+				row.KeyProblem = err.Error()
+			}
+		}
+		for i := range view.Keys {
+			if slices.Contains(view.Keys[i].Given, app) {
+				row.Given = append(row.Given, view.Keys[i].Name)
+			}
+			if name, ok := appSharedName(config.FirecrawlFrom); ok && name == view.Keys[i].Name {
+				view.Keys[i].Used = append(view.Keys[i].Used, app)
+			}
+		}
+		row.Spent, _ = appWebUsage(app, now)
+		view.Total += row.Spent
+		view.Apps = append(view.Apps, row)
+	}
+	return view
+}
+
+// serverFirecrawlCommand is hi server firecrawl [--country <code>|off]
+// [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off]
+// [--warn-left <n>|off].
+func serverFirecrawlCommand(args []string, stdout io.Writer) error {
+	usage := usageError{"usage: hi server firecrawl [--country <code>|off] [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off] [--warn-left <n>|off]"}
+	settings := loadTeamsSettings()
+	f := appsFirecrawl{}
+	if settings.Firecrawl != nil {
+		f = *settings.Firecrawl
+	}
+	number := func(flag, value string, most int) (int, error) {
+		if value == "off" {
+			return 0, nil
+		}
+		n, err := strconv.Atoi(strings.ReplaceAll(value, ",", ""))
+		if err != nil || n <= 0 || (most > 0 && n > most) {
+			return 0, fmt.Errorf("%s is a number above 0%s, or off; not %q", flag, map[bool]string{true: fmt.Sprintf(" up to %d", most), false: ""}[most > 0], value)
+		}
+		return n, nil
+	}
+	if len(args)%2 != 0 {
+		return usage
+	}
+	for i := 0; i < len(args); i += 2 {
+		value := strings.TrimSpace(args[i+1])
+		var err error
+		switch args[i] {
+		case "--country":
+			if value == "off" {
+				f.Country = ""
+			} else if country := strings.ToUpper(value); appWebCountryPattern.MatchString(country) {
+				f.Country = country
+			} else {
+				return fmt.Errorf("--country is a two-letter country code, such as GB, or off; not %q", value)
+			}
+		case "--monthly-credits":
+			f.MonthlyCredits, err = number(args[i], value, 0)
+		case "--app-warn":
+			f.AppWarnPercent, err = number(args[i], strings.TrimSuffix(value, "%"), 100)
+		case "--warn-credits":
+			f.WarnCredits, err = number(args[i], value, 0)
+		case "--warn-left":
+			f.WarnLeft, err = number(args[i], value, 0)
+		default:
+			return usage
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if len(args) > 0 {
+		if f == (appsFirecrawl{}) {
+			settings.Firecrawl = nil
+		} else {
+			settings.Firecrawl = &f
+		}
+		if err := saveTeamsSettings(settings); err != nil {
+			return err
+		}
+	}
+	printFirecrawlView(firecrawlViewOf(time.Now()), stdout)
+	return nil
+}
+
+func printFirecrawlView(v firecrawlView, stdout io.Writer) {
+	off := func(n int, text string) string {
+		if n <= 0 {
+			return "off"
+		}
+		return text
+	}
+	fmt.Fprintf(stdout, "Country for apps:      %s\n", firstNonEmpty(v.Settings.Country, "none (each app sets its own)"))
+	fmt.Fprintf(stdout, "Credits for each app:  %s a month\n", appCount(v.MonthlyCredits))
+	fmt.Fprintf(stdout, "An app's ops channel:  at %d%% of its credits, and at 100%%\n", v.AppWarnPercent)
+	fmt.Fprintf(stdout, "Server's ops channel:  all apps past %s credits a month; a key with less than %s left\n",
+		off(v.Settings.WarnCredits, appCount(v.Settings.WarnCredits)), off(v.Settings.WarnLeft, appCount(v.Settings.WarnLeft)))
+	if len(v.Keys) == 0 {
+		fmt.Fprintln(stdout, "Keys:                  none (hi server vault shared set firecrawl)")
+	}
+	for _, key := range v.Keys {
+		left := "Firecrawl's count unknown"
+		switch {
+		case key.Account.Error != "":
+			left = key.Account.Error
+		case key.Account.Remaining != nil:
+			left = appCount(*key.Account.Remaining) + " credits left at Firecrawl"
+			if key.Account.Plan != nil {
+				left += " of " + appCount(*key.Account.Plan)
+			}
+		}
+		fmt.Fprintf(stdout, "Key shared/%s:  %s; used by %s\n", key.Name, left, firstNonEmpty(strings.Join(key.Used, ", "), "no app"))
+	}
+	fmt.Fprintf(stdout, "This month:            %s credits\n", appCount(v.Total))
+	for _, app := range v.Apps {
+		if app.Key == "" {
+			continue
+		}
+		fmt.Fprintf(stdout, "  %-20s %s of %s, from %s\n", app.Name, appCount(app.Spent), appCount(app.Limit), firstNonEmpty(app.Country, "the US"))
+	}
+}
+
+// firecrawlRoutes are the admin page's Firecrawl: the view, and changes
+// made with the same hi commands an admin types.
+func (s *adminServer) firecrawlRoutes(mux *http.ServeMux, reply func(http.ResponseWriter, int, any),
+	decode func(http.ResponseWriter, *http.Request, any) bool,
+	signedIn func(func(http.ResponseWriter, *http.Request, adminPerson)) http.HandlerFunc) {
+	failure := func(w http.ResponseWriter, status int, err error) {
+		reply(w, status, map[string]string{"error": err.Error()})
+	}
+	mux.HandleFunc("GET /api/firecrawl", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
+		reply(w, http.StatusOK, firecrawlViewOf(time.Now()))
+	}))
+	mux.HandleFunc("POST /api/firecrawl", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
+		var change struct {
+			What           string `json:"what"` // settings, app, on, off, obey
+			App            string `json:"app"`
+			Key            string `json:"key"`
+			Host           string `json:"host"`
+			Country        string `json:"country"`
+			MonthlyCredits string `json:"monthly_credits"`
+			AppWarn        string `json:"app_warn"`
+			WarnCredits    string `json:"warn_credits"`
+			WarnLeft       string `json:"warn_left"`
+		}
+		if !decode(w, r, &change) {
+			return
+		}
+		if change.App != "" && !appNamePattern.MatchString(change.App) {
+			failure(w, http.StatusNotFound, errors.New("no such app"))
+			return
+		}
+		flag := func(args []string, name, value string) []string {
+			if value = strings.TrimSpace(value); value != "" {
+				args = append(args, name, value)
+			}
+			return args
+		}
+		var args []string
+		var said string
+		switch change.What {
+		case "settings":
+			args = []string{"server", "firecrawl"}
+			args = flag(args, "--country", change.Country)
+			args = flag(args, "--monthly-credits", change.MonthlyCredits)
+			args = flag(args, "--app-warn", change.AppWarn)
+			args = flag(args, "--warn-credits", change.WarnCredits)
+			args = flag(args, "--warn-left", change.WarnLeft)
+			said = "changed the apps' Firecrawl settings"
+		case "app":
+			args = []string{"app", "firecrawl", change.App}
+			args = flag(args, "--country", change.Country)
+			args = flag(args, "--monthly-credits", change.MonthlyCredits)
+			said = "changed the app's Firecrawl settings"
+		case "on":
+			name, ok := appSharedName("shared/" + strings.TrimPrefix(change.Key, "shared/"))
+			if !ok {
+				failure(w, http.StatusBadRequest, errors.New("which shared key?"))
+				return
+			}
+			if grant := loadVaultShared()[name]; grant == nil || !slices.Contains(grant.Apps, change.App) {
+				if !admin.Org {
+					failure(w, http.StatusForbidden, errors.New("the server's admins share its keys with apps"))
+					return
+				}
+				if _, err := vaultSharedGive(name, []string{change.App}, false, admin.orgName()); err != nil {
+					failure(w, http.StatusBadRequest, err)
+					return
+				}
+			}
+			args = []string{"app", "key", change.App, "firecrawl", "--from", "shared/" + name}
+			args = flag(args, "--country", change.Country)
+			said = "gave the app Firecrawl with shared/" + name
+		case "off":
+			args = []string{"app", "key", change.App, "firecrawl", "--unset"}
+			said = "stopped the app's Firecrawl reads"
+		case "obey":
+			args = []string{"app", "firecrawl", change.App, "--obey-robots", change.Host}
+			said = "made the app follow " + change.Host + "'s robots.txt again"
+		default:
+			failure(w, http.StatusBadRequest, errors.New("settings, app, on, off, or obey"))
+			return
+		}
+		if change.What != "settings" && change.App == "" {
+			failure(w, http.StatusBadRequest, errors.New("which app?"))
+			return
+		}
+		text, err := adminRunHi(s.hi, admin.Name, "", args...)
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		adminRecord(admin.Name, change.App, said)
+		reply(w, http.StatusOK, map[string]any{"text": text, "view": firecrawlViewOf(time.Now())})
+	}))
+}
+
+// webActor is who changed an app's web settings: the admin page's
+// admin, or the machine's user.
+func webActor() string {
+	return firstNonEmpty(os.Getenv(adminByEnv), vaultActor())
+}

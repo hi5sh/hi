@@ -709,6 +709,8 @@ func (b *appBroker) keepLinks(done <-chan struct{}, stderr io.Writer) {
 		} else if err := appWriteBudget(b.team, time.Now()); err != nil {
 			fmt.Fprintf(stderr, "hi: the app's model budget: %v\n", err)
 		}
+		// Its Firecrawl credits, at the warning and at 100% (server_firecrawl.go).
+		appWebTell(b.team, time.Now())
 		if time.Since(failed) > 30*time.Minute && b.productionNeedsWork() {
 			if state, ok := loadTeamSlot(b.team, appSlotProduction); ok {
 				b.appStopped(state) // an incident, when it stopped on its own

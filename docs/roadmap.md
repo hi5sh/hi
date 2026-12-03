@@ -8532,3 +8532,18 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   with *Follow robots.txt* to undo it, the ops channel hears of it, and
   the log marks each read. On the machine: `hi app firecrawl <app>
   --ignore-robots <site> --why "..."`, and `--obey-robots <site>`.
+
+### v2.6.354 — The admin page's Firecrawl, and credit warnings
+
+- [x] Nobody heard when the apps' Firecrawl credits ran low. An app's
+  ops channel now hears at 80% of its month's credits (or the percent an
+  admin sets) and when they run out. The server's ops channel hears
+  when all apps together pass a monthly number, and when Firecrawl's own
+  count of what is left on a key falls below one. Each comes once.
+- [x] The admin page has **Firecrawl**, beside Backups: the key and
+  what Firecrawl says is left, Replace the key, the warnings, a default
+  country and monthly credits for apps, and each app with its country,
+  credits, month so far, Turn on or off, and its robots.txt exceptions.
+  On the machine: `hi server firecrawl`.
+- [x] An app that asks Firecrawl's credit-usage hears its own month's
+  credits from hi.

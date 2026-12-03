@@ -1989,6 +1989,7 @@ func (s *orgServer) serve(ctx context.Context, listen string) error {
 			s.syncTemplatesInBackground()
 		case <-shared.C:
 			go s.tellSharedKeys()
+			go s.tellFirecrawl()
 		case <-sources.C:
 			if polling.TryLock() {
 				go func() {

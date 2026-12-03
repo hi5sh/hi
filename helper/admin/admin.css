@@ -452,3 +452,7 @@ button.spend-month:not(:disabled):hover span { opacity: 0.8; }
 .dev-pick-part { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin: 2px 0; }
 .dev-pick-part .dev-models { margin: 0; }
 .dev-pick-part .data-actions { margin: 0; flex-wrap: nowrap; }
+
+/* Firecrawl: the apps' web reads. */
+.firecrawl-table .small-input { width: 6em; }
+.firecrawl-table .firecrawl-robots td { padding-top: 0; white-space: normal; }
