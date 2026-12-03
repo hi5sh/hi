@@ -443,6 +443,9 @@ func (b *appBroker) devHandler() http.Handler {
 	}
 	// The app's ingestion channels, as the app reads them (app_slack_ingest.go).
 	mux.Handle("GET "+appSlackIngestPath+"/", b.slackIngestHandler())
+	// Web pages, through Firecrawl, as the app's boxes read them
+	// (app_firecrawl.go); the box's hi app __relay brings them here.
+	mux.Handle(appFirecrawlPath+"/", newAppFirecrawlRelay(b.team, appSlotDev))
 	mux.HandleFunc("GET /slack/file", func(w http.ResponseWriter, r *http.Request) {
 		file, err := b.devSlackFile(r)
 		reply(w, file, err)

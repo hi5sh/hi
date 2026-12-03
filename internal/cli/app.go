@@ -130,6 +130,12 @@ type appConfig struct {
 	// shared key as their Claude token, by reference (hi app signin <app>
 	// claude --from shared/<name>).
 	ClaudeFrom string `json:"claude_from,omitempty"`
+	// FirecrawlFrom is "shared/<name>" when the app reads web pages
+	// through hi with a shared Firecrawl key (hi app key <app> firecrawl
+	// --from shared/<name>; app_firecrawl.go), and Web its country and
+	// monthly credits.
+	FirecrawlFrom string        `json:"firecrawl_from,omitempty"`
+	Web           *appWebConfig `json:"web,omitempty"`
 	// ModelBudget is what the app's model calls may cost through hi, a
 	// month and a day (model_budget.go).
 	ModelBudget *appModelBudget     `json:"model_budget,omitempty"`
@@ -656,6 +662,10 @@ func runTeam(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = appBackupsCommand(rest, stdin, stdout)
 	case "key":
 		err = appKey(rest, stdin, stdout)
+	case "web":
+		err = appWebCommand(rest, stdout)
+	case "__relay":
+		return runAppRelay(rest, stderr)
 	case "signin":
 		err = appSignin(rest, stdin, stdout)
 	case "member":

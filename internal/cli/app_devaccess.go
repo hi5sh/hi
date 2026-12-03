@@ -135,7 +135,9 @@ func appDevAllowHosts(team string) []string {
 	}
 	now := time.Now()
 	for _, site := range loadTeamDevAccess(team).Allowed {
-		if site.Check == nil || now.Before(site.Check.Until) {
+		// Firecrawl is reached through hi, even where an owner allowed it
+		// before hi had the relay (app_firecrawl.go).
+		if (site.Check == nil || now.Before(site.Check.Until)) && !appFirecrawlHost(site.Host) {
 			add(site.Host)
 		}
 	}
@@ -235,6 +237,11 @@ var appDevLookup = func(host string) ([]net.IP, error) {
 func appDevSiteRefusal(host string) error {
 	if !boxDomainPattern.MatchString(host) || strings.HasPrefix(host, "*.") {
 		return fmt.Errorf("%q isn't a site's name, such as query1.finance.yahoo.com", host)
+	}
+	if appFirecrawlHost(host) {
+		// Its keyless tier, or a key an agent signed up for, would read
+		// pages around the app's rules (app_firecrawl.go).
+		return fmt.Errorf("Firecrawl is reached through hi, not directly: use FIRECRAWL_API_URL (%s), which has the app's key", appFirecrawlURL)
 	}
 	for _, suffix := range appDevPrivateSuffixes {
 		if strings.HasSuffix(host, suffix) {

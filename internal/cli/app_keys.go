@@ -69,6 +69,7 @@ func appSlotFilesDir(team, slot string) string {
 // appBoxEnvReserved are the variables hi sets in an app's box itself.
 var appBoxEnvReserved = map[string]bool{"HOME": true, "PORT": true, "HOST": true, "PATH": true,
 	"HI_PUBLIC_URL_FILE": true, "HI_DATA_DIR": true, "HI_SLOT": true, "HI_WORKERS_FILE": true, "OPENROUTER_BASE_URL": true, "OPENROUTER_API_KEY": true, "HI_SAY_URL": true, "HI_SLACK_URL": true,
+	"FIRECRAWL_API_URL": true, "FIRECRAWL_API_KEY": true, "FIRECRAWL_NO_TELEMETRY": true,
 	appSettingsDirEnv: true, appSettingsFileEnv: true}
 
 // appModelsDir holds the broker's models socket; app boxes mount it.
@@ -281,6 +282,11 @@ func appBoxOwnEnv(name, slot string, port int) map[string]string {
 	env["HI_SLACK_URL"] = appSlackIngestURL
 	env["OPENROUTER_BASE_URL"] = fmt.Sprintf("http://127.0.0.1:%d/api/v1", appBoxModelsPort)
 	env["OPENROUTER_API_KEY"] = boxClaudePlacehold
+	// Web pages, through Firecrawl with the app's key and rules
+	// (app_firecrawl.go).
+	for key, value := range appFirecrawlEnv() {
+		env[key] = value
+	}
 	return env
 }
 
@@ -372,6 +378,8 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 		mux.Handle(appAppSayPath, b.appSayHandler(slot))
 		// Its ingestion channels, read alike in every slot (app_slack_ingest.go).
 		mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
+		// Web pages, through Firecrawl (app_firecrawl.go).
+		mux.Handle(appFirecrawlPath+"/", newAppFirecrawlRelay(b.team, slot))
 		mux.Handle("/", newTeamModelsProxy(b.team, appOpenRouterUpstream, slot))
 		server := &http.Server{Handler: mux}
 		go func() {
@@ -521,6 +529,29 @@ func runTeamApp(args []string, stderr io.Writer) int {
 	return 0
 }
 
+// runAppRelay is hi app __relay <socket> <port>: the dev box's
+// 127.0.0.1:<port> to the broker's socket, as an app box's first process
+// relays its own (runTeamApp), for FIRECRAWL_API_URL.
+func runAppRelay(args []string, stderr io.Writer) int {
+	if len(args) != 2 {
+		fmt.Fprintln(stderr, "usage: hi app __relay <socket> <port>")
+		return 2
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:"+args[1])
+	if err != nil {
+		fmt.Fprintf(stderr, "hi: the relay isn't at 127.0.0.1:%s: %v\n", args[1], err)
+		return 1
+	}
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			fmt.Fprintf(stderr, "hi: %v\n", err)
+			return 1
+		}
+		go appRelay(conn, args[0])
+	}
+}
+
 func appRelay(conn net.Conn, socket string) {
 	defer conn.Close()
 	upstream, err := net.Dial("unix", socket)
@@ -539,13 +570,13 @@ func appRelay(conn net.Conn, socket string) {
 
 // appKey is hi app key <name> openrouter [--unset], or slack.
 func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
-	usage := usageError{"usage: hi app key <name> openrouter [--unset | --from shared/<name>]\n       hi app key <name> slack"}
+	usage := usageError{"usage: hi app key <name> openrouter [--unset | --from shared/<name>]\n       hi app key <name> firecrawl [--unset | --from shared/<name> --country <code>]\n       hi app key <name> slack"}
 	if len(args) == 2 && args[1] == "slack" {
 		return appKeySlack(args[0], stdin, stdout)
 	}
 	var words []string
 	unset, fromServer := false, false
-	from := ""
+	from, country := "", ""
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -558,6 +589,11 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 			from = args[i]
 		case strings.HasPrefix(arg, "--from="):
 			from = strings.TrimPrefix(arg, "--from=")
+		case arg == "--country" && i+1 < len(args):
+			i++
+			country = args[i]
+		case strings.HasPrefix(arg, "--country="):
+			country = strings.TrimPrefix(arg, "--country=")
 		default:
 			words = append(words, arg)
 		}
@@ -566,7 +602,14 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 		// The org server made teams' keys until hi 2.6.34 (hi_app_ops.md).
 		return errors.New("the server no longer makes apps' keys; give the app its own: hi app key <name> openrouter")
 	}
-	if len(words) != 2 || words[1] != "openrouter" {
+	if len(words) == 2 && words[1] == "firecrawl" {
+		config, err := loadTeam(words[0])
+		if err != nil {
+			return err
+		}
+		return appKeyFirecrawl(config, from, country, unset, stdout)
+	}
+	if len(words) != 2 || words[1] != "openrouter" || country != "" {
 		return usage
 	}
 	name := words[0]

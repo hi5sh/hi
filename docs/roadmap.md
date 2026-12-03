@@ -8494,3 +8494,21 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   longer stops on a missing list.
 - [x] The page kept every connection it opened to the server's socket.
   After a day it held hundreds. Each call now closes its connection.
+
+### v2.6.351 — Apps read web pages through Firecrawl
+
+- [x] An app's boxes had no way to read a page that needs a browser,
+  and agents set up Chromium by hand or asked for a scraping service of
+  their own. Production, the preview, and the dev box now have
+  `FIRECRAWL_API_URL`, hi's relay to Firecrawl with the app's key, which
+  the box never sees. An admin gives it: `hi app key <app> firecrawl
+  --from shared/<name> --country GB`.
+- [x] The relay takes Firecrawl's scrape, map, and search. Before a
+  credit is spent it checks the app's sites, the site's robots.txt, the
+  month's credits (`hi app web <app>`), and one read of a site every
+  10 seconds. It refuses clicks, kept sign-ins, and bypass proxies, adds
+  the app's country, and logs each read without the page.
+- [x] `hi dev allow` refuses Firecrawl's own sites, so an agent doesn't
+  sign up around hi. The dev kit's `hi-dev-firecrawl` skill says how to
+  read a page, a price, or a search. Spec:
+  docs/specs/ideas/hi_web_reader.md.

@@ -83,7 +83,7 @@ func appSharedUsers() map[string][]string {
 			continue
 		}
 		seen := map[string]bool{}
-		for _, from := range []string{config.OpenRouterFrom, config.ClaudeFrom} {
+		for _, from := range []string{config.OpenRouterFrom, config.ClaudeFrom, config.FirecrawlFrom} {
 			if name, ok := appSharedName(from); ok && !seen[name] {
 				seen[name] = true
 				users[name] = append(users[name], app)
@@ -475,7 +475,7 @@ func vaultExportShared(name string) (func(), error) {
 	path := appSharedExportFile(name)
 	done := func() { os.Remove(path) }
 	config, err := loadTeam(name)
-	if err != nil || (len(config.EnvFrom) == 0 && config.OpenRouterFrom == "" && config.ClaudeFrom == "") || !vaultExists() {
+	if err != nil || (len(config.EnvFrom) == 0 && config.OpenRouterFrom == "" && config.ClaudeFrom == "" && config.FirecrawlFrom == "") || !vaultExists() {
 		return done, nil
 	}
 	store, err := openVault()
@@ -483,7 +483,7 @@ func vaultExportShared(name string) (func(), error) {
 		return done, err
 	}
 	values := map[string]string{}
-	for _, from := range []string{config.OpenRouterFrom, config.ClaudeFrom} {
+	for _, from := range []string{config.OpenRouterFrom, config.ClaudeFrom, config.FirecrawlFrom} {
 		if shared, ok := appSharedName(from); ok {
 			if data, _, found, err := store.get(vaultSharedPath(shared)); err == nil && found {
 				values[shared] = data.Values["value"]
@@ -516,6 +516,7 @@ func appSharedNamesOf(config appConfig) []string {
 	}
 	add(config.OpenRouterFrom)
 	add(config.ClaudeFrom)
+	add(config.FirecrawlFrom)
 	for _, refs := range sortedKeys(config.EnvFrom) {
 		for _, source := range config.EnvFrom[refs] {
 			add(source)

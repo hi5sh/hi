@@ -189,7 +189,7 @@ var appSSHKeyPattern = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nist
 func appDevEnv(team, proxyIP string) map[string]string {
 	proxy := fmt.Sprintf("http://%s:%d", proxyIP, boxProxyPort)
 	noProxy := boxNoProxy + "," + proxyIP
-	return map[string]string{
+	env := map[string]string{
 		"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "https_proxy": proxy, "http_proxy": proxy,
 		"NO_PROXY": noProxy, "no_proxy": noProxy,
 		"HOME": "/box/home", "HI_BOX": appDevBox(team), "HI_TEAM": team,
@@ -204,6 +204,12 @@ func appDevEnv(team, proxyIP string) map[string]string {
 		// Codex, on the team's ChatGPT sign-in through the proxy.
 		codexBoxKeyEnv: boxClaudePlacehold,
 	}
+	// Web pages, through Firecrawl with the app's key and rules: the
+	// relay the box starts with (hi app __relay) takes them to the broker.
+	for key, value := range appFirecrawlEnv() {
+		env[key] = value
+	}
+	return env
 }
 
 // appDevSettings are the dev box's own settings, values and files, as
@@ -572,9 +578,10 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 	for _, key := range keys {
 		run = append(run, "-e", key+"="+env[key])
 	}
-	// sshd for the owners, then herdr's server, which keeps the agents,
-	// with the dev box's settings (hi-env).
-	run = append(run, image, "sh", "-c", "/usr/sbin/sshd -f /box/dev/ssh/sshd_config -E /box/home/.sshd.log && exec hi-env herdr server")
+	// The relay for FIRECRAWL_API_URL (app_firecrawl.go), sshd for the
+	// owners, then herdr's server, which keeps the agents, with the dev
+	// box's settings (hi-env).
+	run = append(run, image, "sh", "-c", appDevStartCommand)
 	if out, err := engine.output(run...); err != nil {
 		teardownBox(engine, meta)
 		return fmt.Errorf("starting the dev box: %s", qFirstLine(out, err.Error()))
@@ -584,6 +591,10 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 	}
 	return startTeamDevNet(engine, name, hi, stderr)
 }
+
+// appDevStartCommand is the dev box's first process.
+var appDevStartCommand = fmt.Sprintf("(/box/bin/hi app __relay %s %d >>/box/home/.relay.log 2>&1 &) && ", appDevSocketInBox, appBoxModelsPort) +
+	"/usr/sbin/sshd -f /box/dev/ssh/sshd_config -E /box/home/.sshd.log && exec hi-env herdr server"
 
 // appDevLock holds the dev box's lock until the returned func.
 func appDevLock(team string) (func(), error) {
