@@ -41,6 +41,11 @@ type slackRouter struct {
 	hubs     map[string]*slackAppHub // by app
 	channels map[string]string       // channel ID → app
 	noticed  map[string]time.Time    // channel ID → when it last heard its lead is down
+	// events are each app's events on their way to its lead, in the order
+	// Slack sent them: a message comes before its edit (a link's preview),
+	// which the lead takes for another message under the same ID if it
+	// comes first.
+	events map[string]chan func()
 	// feed is the server's ops feed, every app's ops channel at once
 	// (app_ops_feed.go): its events go by thread, to feedApps' leads.
 	feed     string
@@ -138,6 +143,10 @@ func (r *slackRouter) close() {
 	for app, hub := range r.hubs {
 		hub.close()
 		delete(r.hubs, app)
+	}
+	for app, queue := range r.events {
+		close(queue)
+		delete(r.events, app)
 	}
 }
 
@@ -401,16 +410,48 @@ func (r *slackRouter) route(request socketmode.Request) (string, []byte) {
 	return app, data
 }
 
+// slackEventsQueued is how many of an app's events wait for its lead
+// before more go out of order rather than hold up the others.
+const slackEventsQueued = 512
+
 // forward hands an envelope to its app's lead, and acks it to Slack: at
 // once for an event, with the lead's answer for a command or a button.
+// Events go one after another, in order; the rest each on their own.
 func (r *slackRouter) forward(app string, request socketmode.Request, frame []byte, ack func(socketmode.Request, ...any)) {
+	if request.Type != "events_api" {
+		go r.send(app, request, frame, ack)
+		return
+	}
+	ack(request) // at once: Slack wants it in 3 seconds, whatever the lead does
+	r.mu.Lock()
+	queue := r.events[app]
+	if queue == nil {
+		if r.events == nil {
+			r.events = map[string]chan func(){}
+		}
+		queue = make(chan func(), slackEventsQueued)
+		r.events[app] = queue
+		go func() {
+			for work := range queue {
+				work()
+			}
+		}()
+	}
+	work := func() { r.send(app, request, frame, ack) }
+	select {
+	case queue <- work: // under r.mu, so close can't close it meanwhile
+	default:
+		go work()
+	}
+	r.mu.Unlock()
+}
+
+// send gives an envelope to its app's lead.
+func (r *slackRouter) send(app string, request socketmode.Request, frame []byte, ack func(socketmode.Request, ...any)) {
 	r.mu.Lock()
 	hub := r.hubs[app]
 	r.mu.Unlock()
-	wait := request.Type != "events_api"
-	if !wait {
-		ack(request)
-	}
+	wait := request.Type != "events_api" // forward acked an event
 	delivered, answer := false, json.RawMessage(nil)
 	if hub != nil {
 		delivered, answer = hub.deliver(request.EnvelopeID, frame, wait)

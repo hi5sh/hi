@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"strings"
@@ -130,6 +131,17 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 		t.Fatal(frame)
 	}
 	eventually(t, ts, "the event acked at once", func() bool { return strings.Contains(acked(), "e1 null") })
+	// A message and its edit (a link's preview) reach the lead in Slack's
+	// order: it takes an edit that comes first for another message.
+	for i := range 20 {
+		ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
+			Request: ptr(slackTestRequest("events_api", fmt.Sprintf("o%d", i), `{"event":{"type":"message","channel":"C1","text":"hi"}}`))}, ack)
+	}
+	for i := range 20 {
+		if frame := next(); !strings.Contains(frame, fmt.Sprintf(`"envelope_id":"o%d"`, i)) {
+			t.Fatalf("event %d: %s", i, frame)
+		}
+	}
 	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
 		Request: ptr(slackTestRequest("slash_commands", "s1", `{"command":"/hi","text":"dev","channel_id":"C1"}`))}, ack)
 	if frame := next(); !strings.Contains(frame, `"command":"/hi-patman"`) {

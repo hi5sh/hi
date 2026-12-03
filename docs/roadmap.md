@@ -8475,3 +8475,12 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   work open, or the app didn't answer. It now says "Not sent", and why.
 - [x] A dev box with no work open says how to start some: ask `@hi` in
   the app's channel, or start work on the dev page.
+
+### v2.6.349 — An app's lead gets Slack's events in order
+
+- [x] The server handed each Slack event to the app's lead on its own,
+  so a message's edit could come first: Slack edits a message to add a
+  link's preview. Hermes then took the message for another one under
+  the same ID and said "Hermes already received a different message".
+  Each app's events now go to its lead in the order Slack sent them,
+  and are still acked at once.

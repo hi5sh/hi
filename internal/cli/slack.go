@@ -991,7 +991,7 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 	if event.Request != nil && b.router != nil {
 		if app, frame := b.router.route(*event.Request); app != "" {
 			request := *event.Request
-			go b.router.forward(app, request, frame, ack)
+			b.router.forward(app, request, frame, ack)
 			return
 		}
 		// An ingestion channel's events are recorded, never answered.
