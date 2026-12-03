@@ -8573,3 +8573,17 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
 - [x] `hi server firecrawl` and the admin page said the web box "answered
   401 Unauthorized" while it served reads: the health check didn't send
   the box's token, which every route of it wants. It does now.
+
+### v2.6.358 — Start work from the Slack dev window
+
+Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
+
+- [x] The window stayed at "Reading the dev box…" when a task's name
+  was long: its line in the Work picker was over Slack's 75 characters,
+  and Slack refused the whole window. Every text is now cut to Slack's
+  length for it, and a window Slack refuses says why.
+- [x] Work lists the pieces of work, as the dev page's Code tab does:
+  herdr's home (`~`) and the project's clone are left out.
+- [x] **＋ Start something new** in Work, and in a box with no work:
+  what to do, the agent, and **Start** file a task and start it in a
+  worktree of its own, as on the dev page. The window follows it.

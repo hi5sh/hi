@@ -720,8 +720,13 @@ stays above the keyboard while you type.
 box's work (`/hi payments dev here` in any channel). It is for the
 app's owners and developers, and only you see it.
 
-- **Work:** pick the work to follow, when the box has more than one. It
-  opens on the work that runs now.
+- **Work:** pick the work to follow: each task's worktree and each
+  agent at work, as the dev page's Code tab lists them. It opens on the
+  work that runs now.
+- **＋ Start something new**, at the end of the Work list: write what
+  to do, pick the agent, and **Start**. hi files it as a task and starts
+  it in a worktree of its own, as Start something new on the dev page
+  does; the window then follows it. A box with no work opens on this.
 - **The steps:** what people wrote, what the agent said, and each tool
   call in a line: ✅ done, ❌ failed, … running. The window follows the
   work while it is open, every few seconds.
@@ -731,6 +736,8 @@ app's owners and developers, and only you see it.
 - **Open the dev page** has the whole session.
 
 The window stops following after an hour; type `/hi dev here` again.
+Slack sets the window's width. In the desktop app, the pop-out icon at
+its top opens it in a window of its own.
 `/hi dev` still sends your link to the dev page in a DM.
 
 ## Getting in over SSH

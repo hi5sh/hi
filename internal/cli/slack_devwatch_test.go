@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/slack-go/slack"
 )
@@ -211,7 +212,7 @@ func TestSlackDevWindowAnswersAndStops(t *testing.T) {
 	})
 	b.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
 	eventually(t, ts, "the question drawn", func() bool { return strings.Contains(fake.redrawnView("V1"), "Run the migration?") })
-	if drawn := fake.redrawnView("V1"); !strings.Contains(drawn, `"value":"2|No"`) || !strings.Contains(drawn, "*Work:* main") {
+	if drawn := fake.redrawnView("V1"); !strings.Contains(drawn, `"value":"2|No"`) || !strings.Contains(drawn, `"initial_option":{"text":{"type":"plain_text","text":"main · blocked"`) {
 		t.Fatalf("the question's buttons: %s", drawn)
 	}
 	answer := click(devWatchAnswerAction+"2", "2|No", "U07OWNER1")
@@ -252,9 +253,100 @@ func TestSlackDevWindowKeepsToSlacksLimits(t *testing.T) {
 	if n := len(modal.Blocks.BlockSet); n > 100 || len(data) > 250<<10 {
 		t.Fatalf("%d blocks, %d bytes", n, len(data))
 	}
-	if !strings.Contains(string(data), "Earlier steps are on the dev page") || len(modal.Title.Text) > 24 {
+	if !strings.Contains(string(data), "Earlier steps are on the dev page") || utf8.RuneCountInString(modal.Title.Text) > 24 {
 		t.Fatalf("the window: %.300s", data)
 	}
+}
+
+func TestSlackDevWindowClipsToSlacksLengths(t *testing.T) {
+	// A task's long branch and title in the picker: Slack refuses an
+	// option over 75 characters, and with it the whole window.
+	long := strings.Repeat("there-are-a-lot-of-listings-", 4) + " · Task #4 duplicate vendor listings"
+	w := &devWatch{app: "uklash"}
+	view := appDevWatchView{Spaces: []appDevWatchSpace{{ID: "w6", Label: long, Agent: "claude", Status: "done"}}, Workspace: "w6",
+		Chat: appDevChatView{Agent: appDevChatAgent{Running: true}, Ask: &appDevAsk{Text: []string{"Which?"}, Options: []appDevAskOption{{Label: long}}}}}
+	modal := devWatchModal(w, &view, "")
+	data, _ := json.Marshal(modal)
+	var check func(any)
+	check = func(node any) {
+		switch node := node.(type) {
+		case map[string]any:
+			if options, ok := node["options"].([]any); ok {
+				for _, option := range options {
+					if text := option.(map[string]any)["text"].(map[string]any)["text"].(string); utf8.RuneCountInString(text) > 75 {
+						t.Fatalf("an option of %d characters: %s", utf8.RuneCountInString(text), text)
+					}
+				}
+			}
+			if node["type"] == "button" {
+				if text := node["text"].(map[string]any)["text"].(string); utf8.RuneCountInString(text) > 75 {
+					t.Fatalf("a button of %d characters", utf8.RuneCountInString(text))
+				}
+			}
+			for _, each := range node {
+				check(each)
+			}
+		case []any:
+			for _, each := range node {
+				check(each)
+			}
+		}
+	}
+	var tree any
+	json.Unmarshal(data, &tree)
+	check(tree)
+	if got := slackClip("abcdef", 4); got != "abc…" {
+		t.Fatalf("slackClip: %q", got)
+	}
+}
+
+func TestSlackDevWindowStartsSomethingNew(t *testing.T) {
+	ts, fake, requests, set := devWatchTest(t)
+	b := ts.server.slack
+	// No work in the box: the window offers to start some.
+	set(appDevWatchView{Agents: []string{"claude", "codex"}, Chat: appDevChatView{Note: appDevWatchNoWork}})
+	b.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
+	eventually(t, ts, "the start form", func() bool {
+		drawn := fake.redrawnView("V1")
+		return strings.Contains(drawn, "What to do") && strings.Contains(drawn, `"text":"Start"`) && strings.Contains(drawn, "Codex")
+	})
+	submit := func(text, agent string) map[string]any {
+		var callback slack.InteractionCallback
+		callback.Type = slack.InteractionTypeViewSubmission
+		callback.User.ID, callback.User.Name = "U07OWNER1", "owner"
+		callback.View.ID, callback.View.CallbackID, callback.View.PrivateMetadata = "V1", devWatchCallback, "payments"
+		callback.View.State = &slack.ViewState{Values: map[string]map[string]slack.BlockAction{
+			"message-0":        {devWatchMessage: {Value: text}},
+			devWatchAgentBlock: {devWatchAgentAction: {SelectedOption: slack.OptionBlockObject{Value: agent}}},
+		}}
+		return b.devWatchSubmit(callback)
+	}
+	if answer := submit("", "codex"); answer["response_action"] != "errors" {
+		t.Fatalf("an empty start: %v", answer)
+	}
+	set(appDevWatchView{Spaces: []appDevWatchSpace{{ID: "w2", Label: "5-dark-mode", Agent: "codex", Status: "working"}}, Workspace: "w2",
+		Agents: []string{"claude", "codex"}, Done: "Started task #5 with Codex, on branch 5-dark-mode.",
+		Chat: appDevChatView{Agent: appDevChatAgent{Agent: "codex", Status: "working", Running: true}}})
+	if answer := submit("Add dark mode", "codex"); answer["response_action"] != "update" {
+		t.Fatalf("the start: %v", answer)
+	}
+	eventually(t, ts, "the new work followed", func() bool {
+		drawn := fake.redrawnView("V1")
+		return strings.Contains(drawn, "Started task #5") && strings.Contains(drawn, "Message the agent")
+	})
+	found := false
+	for _, request := range requests() {
+		found = found || request.Start == "Add dark mode" && request.Agent == "codex"
+	}
+	if !found {
+		t.Fatalf("the start wasn't asked for: %+v", requests())
+	}
+	// Picking Start something new while work is open.
+	pick := click(devWatchSpaceAction, "", "U07OWNER1")
+	pick.View.ID, pick.View.CallbackID = "V1", devWatchCallback
+	pick.ActionCallback.BlockActions[0].SelectedOption.Value = devWatchNew
+	b.handleInteraction(pick)
+	eventually(t, ts, "the start form again", func() bool { return strings.Contains(fake.redrawnView("V1"), "What to do") })
 }
 
 func TestDevWatchMrkdwn(t *testing.T) {
@@ -290,6 +382,14 @@ func TestTeamDevWatch(t *testing.T) {
 	}
 	if got := appDevWatchPick(pick[:3], ""); got != "w3" {
 		t.Errorf("without work running: %s", got)
+	}
+	// herdr's home and the project's clone aren't work to follow.
+	work := appDevWatchWork([]appDevSpace{{ID: "w1", Label: "~"}, {ID: "w2", Label: "repo"}, {ID: "w3", Path: "/box/work/4-x"}, {ID: "w6", Agent: "claude"}})
+	if len(work) != 2 || work[0].ID != "w3" || work[1].ID != "w6" {
+		t.Errorf("work: %+v", work)
+	}
+	if view.Agents[0] != "claude" || view.Agents[1] != "codex" {
+		t.Errorf("agents: %v", view.Agents)
 	}
 	if got := appDevPageAddress("https://d.example/?key=abc#chat"); got != "https://d.example/" {
 		t.Errorf("address %s", got)

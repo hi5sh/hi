@@ -18,7 +18,20 @@ import (
 const appDevWatchKeep = 200
 
 // appDevWatchNoWork is what the window says when the dev box has no work.
-const appDevWatchNoWork = "The dev box has no work open. Ask @hi in the app's channel for something to build, or start work on the dev page."
+const appDevWatchNoWork = "The dev box has no work open. Start something new here, or ask @hi in the app's channel for something to build."
+
+// appDevWatchWork are the dev box's pieces of work, as the dev page's
+// Code tab lists them: a task's worktree or an agent at work, not
+// herdr's home or the project's clone.
+func appDevWatchWork(spaces []appDevSpace) []appDevSpace {
+	var work []appDevSpace
+	for _, space := range spaces {
+		if space.Path != "" || space.Agent != "" {
+			work = append(work, space)
+		}
+	}
+	return work
+}
 
 // appDevWatchRequest is the server's: whose window, the workspace it
 // follows ("" for the one hi picks), and what the person did.
@@ -31,6 +44,10 @@ type appDevWatchRequest struct {
 	// Label its words, which the screen must still show.
 	Answer int    `json:"answer,omitempty"`
 	Label  string `json:"label,omitempty"`
+	// Start is Start something new: what to do, filed as a task that
+	// starts in a worktree of its own, with Agent.
+	Start string `json:"start,omitempty"`
+	Agent string `json:"agent,omitempty"`
 }
 
 // appDevWatchSpace is a workspace, for the window's picker.
@@ -47,6 +64,9 @@ type appDevWatchView struct {
 	Workspace string             `json:"workspace,omitempty"`
 	Chat      appDevChatView     `json:"chat"`
 	DevPage   string             `json:"dev_page,omitempty"`
+	// Agents are those Start something new may start: claude, codex, and
+	// agy when the box has it.
+	Agents []string `json:"agents,omitempty"`
 	// Done says what became of a message or an answer.
 	Done string `json:"done,omitempty"`
 }
@@ -106,11 +126,25 @@ func (b *appBroker) devWatch(request appDevWatchRequest) (appDevWatchView, error
 	if !slackIDPattern.MatchString(request.User) || !appBuilds(config, request.User) {
 		return appDevWatchView{}, fmt.Errorf("only %s's owners and developers see its dev work", b.team)
 	}
+	view := appDevWatchView{Spaces: []appDevWatchSpace{}, Agents: []string{"claude", "codex"}}
+	if appDevHasAgy(b.team) {
+		view.Agents = append(view.Agents, "agy")
+	}
+	if strings.TrimSpace(request.Start) != "" {
+		var workspace string
+		view.Done, workspace, err = b.devWatchStart(config, request)
+		if err != nil {
+			view.Done = "Not started: " + err.Error()
+		}
+		if workspace != "" {
+			request.Workspace = workspace
+		}
+	}
 	spaces, err := appDevWatchSpacesOf(b.team)
 	if err != nil {
-		return appDevWatchView{}, err
+		return view, err
 	}
-	view := appDevWatchView{Spaces: []appDevWatchSpace{}}
+	spaces = appDevWatchWork(spaces)
 	for _, space := range spaces {
 		label := firstNonEmpty(space.Title, space.Label, space.Branch, space.ID)
 		if space.Label != "" && space.Title != "" && space.Label != space.Title {
@@ -130,6 +164,7 @@ func (b *appBroker) devWatch(request appDevWatchRequest) (appDevWatchView, error
 		return view, nil
 	}
 	switch {
+	case strings.TrimSpace(request.Start) != "":
 	case strings.TrimSpace(request.Send) != "":
 		view.Done, err = b.devWatchSend(view.Workspace, request)
 	case request.Answer > 0:
@@ -140,6 +175,25 @@ func (b *appBroker) devWatch(request appDevWatchRequest) (appDevWatchView, error
 	}
 	view.Chat, err = b.devWatchChat(view.Workspace)
 	return view, err
+}
+
+// devWatchStart is Start something new from the window, as on the dev
+// page: a task, its branch, and its worktree, with the agent told to
+// read it. It says what started, and the workspace to follow.
+func (b *appBroker) devWatchStart(config appConfig, request appDevWatchRequest) (string, string, error) {
+	agent := firstNonEmpty(request.Agent, "claude")
+	by := firstNonEmpty(request.Name, request.User)
+	ticket, branch, workspace, err := appDevStartNew(config, by, request.Start, agent, nil)
+	appDevStartedUser(b.team, branch, request.User)
+	appDevSpacesForget()
+	if branch == "" {
+		return "", "", err
+	}
+	done := fmt.Sprintf("Started task #%d with %s, on branch %s.", ticket.Number, firstNonEmpty(devWatchAgentNames[agent], agent), branch)
+	if err != nil {
+		done += " " + err.Error()
+	}
+	return done, workspace, nil
 }
 
 // devWatchChat is the workspace's session: what is new since the last

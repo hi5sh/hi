@@ -9,6 +9,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -26,6 +27,11 @@ const (
 	devWatchSpaceAction  = "dev_watch_space"
 	devWatchAnswerAction = "dev_watch_answer"
 	devWatchMessage      = "message"
+	// devWatchNew is the picker's Start something new; devWatchAgentBlock
+	// and devWatchAgentAction the agent it starts.
+	devWatchNew         = "new"
+	devWatchAgentBlock  = "agent"
+	devWatchAgentAction = "dev_watch_agent"
 	// devWatchBlocks is how many blocks the steps may take of Slack's 100,
 	// and devWatchText how much text, of its 250 KB.
 	devWatchBlocks = 80
@@ -66,6 +72,15 @@ type devWatch struct {
 	drawn string // the blocks last sent
 	stop  chan struct{}
 	ended bool
+	// starting is Start something new, picked; loaded says the app's
+	// service answered once.
+	starting, loaded bool
+}
+
+// startMode says the window starts new work: picked, or the box has none.
+// Under w.mu.
+func (w *devWatch) startMode() bool {
+	return !w.ended && (w.starting || w.loaded && len(w.last.Spaces) == 0)
 }
 
 // devWatches are the server's open windows, by view ID.
@@ -212,7 +227,7 @@ func (b *slackBridge) devWatchDraw(w *devWatch, request appDevWatchRequest) {
 	case !ok:
 		problem = w.app + " isn't running. Start it on the admin page, then open this again."
 	default:
-		w.last = view
+		w.last, w.loaded = view, true
 		if w.workspace == request.Workspace {
 			w.workspace = view.Workspace // else the picker chose another since
 		}
@@ -220,7 +235,7 @@ func (b *slackBridge) devWatchDraw(w *devWatch, request appDevWatchRequest) {
 			w.done = view.Done
 		}
 	}
-	if acted := request.Send != "" || request.Answer > 0; acted && problem != "" {
+	if acted := request.Send != "" || request.Answer > 0 || request.Start != ""; acted && problem != "" {
 		w.done = "Not sent."
 	} else if acted && (!ok || view.Done == "") && !ended {
 		w.done = ""
@@ -237,7 +252,19 @@ func (b *slackBridge) devWatchDraw(w *devWatch, request appDevWatchRequest) {
 			devWatchGo(func() { devWatching.drop(w.viewID) }) // closed without telling
 			return
 		}
-		fmt.Fprintf(b.server.log, "slack: the dev window of %s: %v\n", w.app, err)
+		detail := err.Error()
+		var refused slack.SlackErrorResponse
+		if errors.As(err, &refused) && len(refused.ResponseMetadata.Messages) > 0 {
+			detail += ": " + strings.Join(refused.ResponseMetadata.Messages, "; ")
+		}
+		fmt.Fprintf(b.server.log, "slack: the dev window of %s: %s\n", w.app, detail)
+		// Say so in the window, not "Reading the dev box…" for ever; the
+		// same view isn't sent again until it changes.
+		w.mu.Lock()
+		w.drawn = string(data)
+		fallback := devWatchModal(w, nil, "Slack didn't take this view ("+detail+"). Open the dev page to follow the work.")
+		w.mu.Unlock()
+		b.api.UpdateView(fallback, "", "", w.viewID)
 		return
 	}
 	w.mu.Lock()
@@ -272,7 +299,12 @@ func (b *slackBridge) devWatchAction(callback slack.InteractionCallback) {
 	switch {
 	case action.ActionID == devWatchSpaceAction:
 		w.mu.Lock()
-		w.workspace, w.done = action.SelectedOption.Value, ""
+		if action.SelectedOption.Value == devWatchNew {
+			w.starting, w.done = true, ""
+		} else {
+			w.workspace, w.starting, w.done = action.SelectedOption.Value, false, ""
+		}
+		w.drawn = "" // the mode changed: draw even if the service's answer didn't
 		w.mu.Unlock()
 		b.devWatchDraw(w, appDevWatchRequest{})
 	case strings.HasPrefix(action.ActionID, devWatchAnswerAction):
@@ -290,20 +322,41 @@ func (b *slackBridge) devWatchSubmit(callback slack.InteractionCallback) map[str
 		return nil // the window closes
 	}
 	w.mu.Lock()
-	text := ""
+	text, agent, block := "", "", devWatchInputBlock(w.input)
 	if callback.View.State != nil {
-		text = strings.TrimSpace(callback.View.State.Values[devWatchInputBlock(w.input)][devWatchMessage].Value)
+		text = strings.TrimSpace(callback.View.State.Values[block][devWatchMessage].Value)
+		agent = callback.View.State.Values[devWatchAgentBlock][devWatchAgentAction].SelectedOption.Value
+	}
+	request := appDevWatchRequest{Send: text}
+	if w.startMode() {
+		if text == "" {
+			w.mu.Unlock()
+			return map[string]any{"response_action": "errors", "errors": map[string]string{block: "Say what to do."}}
+		}
+		request = appDevWatchRequest{Start: text, Agent: agent}
+		w.starting = false
+		w.loaded = false // until the new work is listed
 	}
 	if text != "" {
 		w.input++
-		w.done = "Sending…"
+		w.done = map[bool]string{true: "Starting…", false: "Sending…"}[request.Start != ""]
 	}
 	modal := devWatchModal(w, &w.last, "")
 	data, _ := json.Marshal(modal.Blocks)
 	w.drawn = string(data)
 	w.mu.Unlock()
-	devWatchGo(func() { b.devWatchDraw(w, appDevWatchRequest{Send: text}) })
+	devWatchGo(func() { b.devWatchDraw(w, request) })
 	return map[string]any{"response_action": "update", "view": modal}
+}
+
+// slackClip fits text in Slack's limit of max characters, with … where
+// it was cut: Slack counts characters, and refuses a view over a limit.
+func slackClip(text string, max int) string {
+	runes := []rune(text)
+	if len(runes) <= max {
+		return text
+	}
+	return strings.TrimRight(string(runes[:max-1]), " ") + "…"
 }
 
 // devWatchInputBlock is the text box's block ID for a count of messages.
@@ -317,46 +370,50 @@ var devWatchAgentNames = map[string]string{"claude": "Claude Code", "codex": "Co
 // devWatchModal is the window, from the service's view (nil before the
 // first), with a problem in place of the steps when there is one.
 func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.ModalViewRequest {
-	title := w.app + " · dev"
-	if len(title) > 24 {
-		title = appDevClip(w.app, 24)
-	}
+	title := slackClip(w.app+" · dev", 24)
 	var blocks []slack.Block
 	context := func(text string) {
-		blocks = append(blocks, slack.NewContextBlock("", slack.NewTextBlockObject(slack.MarkdownType, appDevClip(text, 2900), false, false)))
+		blocks = append(blocks, slack.NewContextBlock("", slack.NewTextBlockObject(slack.MarkdownType, slackClip(text, 2900), false, false)))
 	}
-	if view != nil && len(view.Spaces) > 1 {
+	starting := view != nil && w.startMode()
+	if view != nil && !w.ended {
+		// The work there is, to follow, and Start something new.
 		var options []*slack.OptionBlockObject
 		var chosen *slack.OptionBlockObject
-		for _, space := range view.Spaces[:min(len(view.Spaces), 100)] {
+		for _, space := range view.Spaces[:min(len(view.Spaces), 99)] {
 			label := space.Label
 			if space.Status != "" && space.Agent != "" {
 				label += " · " + space.Status
 			}
-			option := slack.NewOptionBlockObject(space.ID, slackPlain(appDevClip(label, 75)), nil)
+			option := slack.NewOptionBlockObject(space.ID, slackPlain(slackClip(label, 75)), nil)
 			options = append(options, option)
-			if space.ID == view.Workspace {
+			if space.ID == view.Workspace && !starting {
 				chosen = option
 			}
 		}
-		picker := slack.NewOptionsSelectBlockElement(slack.OptTypeStatic, slackPlain("Work"), devWatchSpaceAction, options...)
+		fresh := slack.NewOptionBlockObject(devWatchNew, slackPlain("＋ Start something new"), nil)
+		options = append(options, fresh)
+		if starting {
+			chosen = fresh
+		}
+		picker := slack.NewOptionsSelectBlockElement(slack.OptTypeStatic, slackPlain("Pick the work"), devWatchSpaceAction, options...)
 		picker.InitialOption = chosen
 		blocks = append(blocks, slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, "*Work*", false, false), nil,
 			slack.NewAccessory(picker)))
-	} else if view != nil && len(view.Spaces) == 1 {
-		context("*Work:* " + devWatchEscape(view.Spaces[0].Label))
 	}
 	switch {
 	case w.ended:
 		context(fmt.Sprintf("Stopped following after %s. Type `/hi dev here` to follow it again.", formatDuration(devWatchMost)))
 	case problem != "":
 		context(":warning: " + devWatchEscape(problem))
+	case starting:
+		context("Files what you write as a task, and starts it in a worktree of its own, as *Start something new* on the dev page does.")
 	case view != nil:
 		if state := devWatchState(view.Chat); state != "" {
 			context(state)
 		}
 	}
-	if view != nil {
+	if view != nil && !starting {
 		blocks = append(blocks, slack.NewDividerBlock())
 		blocks = append(blocks, devWatchSteps(view.Chat)...)
 		if ask := view.Chat.Ask; ask != nil && view.Chat.Agent.Status == "blocked" {
@@ -369,9 +426,26 @@ func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.Mod
 	if w.done != "" {
 		context(devWatchEscape(w.done))
 	}
-	box := slack.NewPlainTextInputBlockElement(slackPlain("Write to the agent"), devWatchMessage)
-	box.Multiline = true
-	blocks = append(blocks, slack.NewInputBlock(devWatchInputBlock(w.input), slackPlain("Message the agent"), nil, box).WithOptional(true))
+	submit := "Send"
+	if starting {
+		submit = "Start"
+		box := slack.NewPlainTextInputBlockElement(slackPlain("What should the agent do?"), devWatchMessage)
+		box.Multiline = true
+		blocks = append(blocks, slack.NewInputBlock(devWatchInputBlock(w.input), slackPlain("What to do"), nil, box).WithOptional(true))
+		var agents []*slack.OptionBlockObject
+		for _, agent := range view.Agents {
+			agents = append(agents, slack.NewOptionBlockObject(agent, slackPlain(firstNonEmpty(devWatchAgentNames[agent], agent)), nil))
+		}
+		if len(agents) > 0 {
+			pick := slack.NewOptionsSelectBlockElement(slack.OptTypeStatic, slackPlain("Agent"), devWatchAgentAction, agents...)
+			pick.InitialOption = agents[0]
+			blocks = append(blocks, slack.NewInputBlock(devWatchAgentBlock, slackPlain("Agent"), nil, pick))
+		}
+	} else {
+		box := slack.NewPlainTextInputBlockElement(slackPlain("Write to the agent"), devWatchMessage)
+		box.Multiline = true
+		blocks = append(blocks, slack.NewInputBlock(devWatchInputBlock(w.input), slackPlain("Message the agent"), nil, box).WithOptional(true))
+	}
 	if view != nil && view.DevPage != "" {
 		open := slack.NewButtonBlockElement(homeLinkAction+"-devpage", "dev page", slackPlain("Open the dev page"))
 		open.URL = view.DevPage
@@ -382,7 +456,7 @@ func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.Mod
 		CallbackID:      devWatchCallback,
 		Title:           slackPlain(title),
 		Close:           slackPlain("Close"),
-		Submit:          slackPlain("Send"),
+		Submit:          slackPlain(submit),
 		Blocks:          slack.Blocks{BlockSet: blocks},
 		PrivateMetadata: w.app,
 		NotifyOnClose:   true,
@@ -446,21 +520,21 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 			}
 			line := mark + " *" + devWatchEscape(entry.Name) + "*"
 			if entry.Summary != "" {
-				line += "  " + devWatchEscape(appDevClip(strings.ReplaceAll(entry.Summary, "\n", " "), 200))
+				line += "  " + devWatchEscape(slackClip(strings.ReplaceAll(entry.Summary, "\n", " "), 200))
 			}
 			if result, ok := results[entry.ID]; ok && result.Error {
 				first, _, _ := strings.Cut(strings.TrimSpace(result.Text), "\n")
-				line += " · " + devWatchEscape(appDevClip(first, 200))
+				line += " · " + devWatchEscape(slackClip(first, 200))
 			}
 			tools = append(tools, line)
 			size += len(line)
 			continue
 		case "user":
-			text = ":speech_balloon: " + devWatchEscape(appDevClip(entry.Text, 1500))
+			text = ":speech_balloon: " + devWatchEscape(slackClip(entry.Text, 1500))
 		case "text":
-			text = devWatchMrkdwn(appDevClip(entry.Text, 2900))
+			text = devWatchMrkdwn(slackClip(entry.Text, 2400))
 		case "title", "note":
-			text = "_" + devWatchEscape(appDevClip(entry.Text, 300)) + "_"
+			text = "_" + devWatchEscape(slackClip(entry.Text, 300)) + "_"
 		default:
 			continue // thinking, results, and what the page alone draws
 		}
@@ -491,14 +565,14 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 func devWatchAsk(ask *appDevAsk) []slack.Block {
 	question := firstNonEmpty(ask.Question, strings.Join(ask.Text, "\n"))
 	blocks := []slack.Block{slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType,
-		":raising_hand: "+devWatchEscape(appDevClip(question, 2800)), false, false), nil, nil)}
+		":raising_hand: "+devWatchEscape(slackClip(question, 2400)), false, false), nil, nil)}
 	var buttons []slack.BlockElement
 	for i, option := range ask.Options[:min(len(ask.Options), 10)] {
 		value := strconv.Itoa(i+1) + "|" + option.Label
 		if len(value) > 2000 {
 			continue
 		}
-		buttons = append(buttons, slack.NewButtonBlockElement(devWatchAnswerAction+strconv.Itoa(i+1), value, slackPlain(appDevClip(option.Label, 75))))
+		buttons = append(buttons, slack.NewButtonBlockElement(devWatchAnswerAction+strconv.Itoa(i+1), value, slackPlain(slackClip(option.Label, 75))))
 	}
 	if len(buttons) > 0 {
 		blocks = append(blocks, slack.NewActionBlock("", buttons...))

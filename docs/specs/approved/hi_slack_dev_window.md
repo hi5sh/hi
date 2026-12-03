@@ -1,6 +1,7 @@
 # The coder's work, live in Slack
 
-Status: Approved (2026-12-02). Built in v2.6.347.
+Status: Approved (2026-12-02). Built in v2.6.347; Start something new
+in v2.6.358.
 
 Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
 (`@hi`, the router), [hi_app_dev.md](hi_app_dev.md) (the dev
@@ -46,8 +47,15 @@ window within Slack's 3 seconds. Then it fills it in.
 
 **What the window shows** (Slack's limits: 100 blocks, 250 KB):
 
-- **Work:** a picker when the dev box has more than one workspace. It
-  opens on the one that works now, else one that asks, else the first.
+- **Work:** a picker of the dev box's pieces of work, as the dev page's
+  Code tab lists them: a task's worktree or an agent at work, not
+  herdr's home or the project's clone. It opens on the one that works
+  now, else one that asks, else the first.
+- **＋ Start something new,** last in the picker, and what a box with no
+  work opens on: **What to do**, the **Agent** (Claude Code, Codex, agy
+  when the box has it), and **Start**. As on the dev page, it files a
+  task and starts it in a worktree of its own (`appDevStartNew`), and
+  the window follows it.
 - **State:** the agent and what it does: "Claude Code · working ·
   Crafting… (7s)".
 - **Steps,** the last of them that fit: what people wrote, what the
@@ -70,12 +78,17 @@ Slack's 100 updates a minute. It stops when the window closes (Slack's
 the box. What happened is said under the box: sent, or waiting for the
 agent's turn to end, or why not.
 
+Every text is cut to Slack's length for it, counted in characters: one
+over (an option's 75) and Slack refuses the whole view. If Slack refuses
+one anyway, the window says what Slack said, not "Reading the dev box…".
+
 ## To try in real Slack
 
 1. Whether Slack keeps the window's scroll place when it is redrawn. If
    it goes to the top, the steps go newest first.
-2. Whether the window can be opened in a window of its own, beside the
-   channel (the icon next to ✕).
+2. Slack sets a window's width; the desktop app's pop-out icon (next to
+   ✕) opens it in a window of its own. Whether that one can be made
+   larger.
 
 ## Later
 
