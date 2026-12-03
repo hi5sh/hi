@@ -1661,6 +1661,7 @@
     badge("sites-count", (access.asks || []).length, (access.asks || []).length === 1 ? " site asked for" : " sites asked for");
     chatSites();
     renderKeys();
+    renderFirecrawl();
     var list = $("sites");
     list.textContent = "";
     (access.asks || []).forEach(function (ask) {
@@ -1702,6 +1703,70 @@
       ]));
     });
     if (!list.childNodes.length) list.appendChild(el("li", { class: "muted", text: "No other sites yet." }));
+  }
+
+  // renderFirecrawl shows the app's web reads through Firecrawl: its key,
+  // country, and month's credits; each site it read, with a red mark where
+  // the owners let it read against robots.txt; and what hi refused lately.
+  function webAct(body, done) {
+    act("", "web", body, done);
+  }
+  function renderFirecrawl() {
+    var box = $("firecrawl");
+    if (!box) return;
+    box.textContent = "";
+    var web = state.firecrawl;
+    if (!web) return;
+    box.appendChild(el("h3", { text: "Web reads" }));
+    if (!web.key) {
+      box.appendChild(el("p", { class: "muted small", text: "The app reads no web pages through hi yet. An admin of the machine gives it a key: hi app key " + (state.team || "<app>") + " firecrawl --from shared/<name> --country GB" }));
+      return;
+    }
+    var summary = "Through Firecrawl, from " + (web.country || "the US") + ". " + web.credits.toLocaleString() + " of " + web.limit.toLocaleString() + " credits this month.";
+    box.appendChild(el("p", { class: "small" }, [
+      el("span", { text: summary + " " }),
+      el("button", { class: "owners-only link-button", text: "Change country", onclick: function () {
+        ask("Read pages from which country? A two-letter code, such as GB or SE. Shops show prices for the visitor's country.", web.country || "GB").then(function (code) {
+          if (code) webAct({ country: code }, "The app reads pages from " + code.toUpperCase() + " now.");
+        });
+      } }),
+    ]));
+    if (web.key_problem) box.appendChild(el("p", { class: "small bad", text: web.key_problem }));
+    var sites = el("ul", { class: "list" });
+    (web.sites || []).forEach(function (site) {
+      var parts = [el("code", { text: site.host }), el("div", { class: "muted small", text: site.today + (site.today === 1 ? " read" : " reads") + " in the last day" + (site.last ? " · last: " + site.last : "") })];
+      var actions = [];
+      if (site.ignore_robots) {
+        var skip = site.ignore_robots;
+        parts.push(el("div", { class: "small bad", text: "Reads it against its robots.txt. " + (skip.by ? skip.by + ", " : "") + when(skip.at) + ": " + skip.why }));
+        actions.push(el("button", { text: "Follow robots.txt", onclick: function () {
+          act("Make the app follow " + site.host + "'s robots.txt again?", "web", { host: site.host, obey: true }, "The app follows " + site.host + "'s robots.txt now.");
+        } }));
+      }
+      sites.appendChild(el("li", {}, [el("div", { class: "what" }, parts), el("div", { class: "actions owners-only" }, actions)]));
+    });
+    if (sites.childNodes.length) box.appendChild(sites);
+    if ((web.refused || []).length) {
+      box.appendChild(el("h4", { class: "small", text: "Refused reads, last 7 days" }));
+      var refused = el("ul", { class: "list" });
+      web.refused.forEach(function (read) {
+        var host = "";
+        try { host = new URL(read.url).hostname; } catch (e) { host = ""; }
+        var actions = [];
+        if (host && /robots\.txt says no/.test(read.why)) {
+          actions.push(el("button", { text: "Ignore robots.txt…", onclick: function () {
+            ask("Let the app read " + host + " against its robots.txt? The site asked automated visitors not to read these pages. Only robots.txt is skipped: the pace, the budget, and the other rules stay. Why?", "Such as: we sell their products and check our own listings").then(function (why) {
+              if (why) webAct({ host: host, why: why }, "The app reads " + host + " against its robots.txt now. The channel heard of it.");
+            });
+          } }));
+        }
+        refused.appendChild(el("li", {}, [
+          el("div", { class: "what" }, [el("code", { text: read.url }), el("div", { class: "muted small", text: read.why + " · " + read.times + (read.times === 1 ? " time" : " times") + ", last " + when(read.last) })]),
+          el("div", { class: "actions owners-only" }, actions),
+        ]));
+      });
+      box.appendChild(refused);
+    }
   }
 
   // chatSites shows the asks of the chat's work, and those of work that

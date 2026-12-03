@@ -343,11 +343,14 @@
                 </section>
                 <section id="sites-box" data-keys-pane="sites" hidden>
                   <ul id="sites" class="list"></ul>
+                  <div id="firecrawl" class="firecrawl"></div>
                   <div class="how muted small">
                     <h3>How it works</h3>
                     <ul>
                       <li>The dev box can always reach the sites for development: GitHub, npm, PyPI, Go modules, crates.io, Hugging Face, and the agents' services.</li>
                       <li>For other sites, an agent asks with <code>hi dev allow</code>. An owner allows the site or says no.</li>
+                      <li>The app reads web pages through hi, with Firecrawl. It reads only these sites, and only the pages their robots.txt allows.</li>
+                      <li>An owner can let the app read one site against its robots.txt. Give a reason. The channel hears of it.</li>
                       <li>The dev box can never reach this machine or its network.</li>
                     </ul>
                   </div>

@@ -49,6 +49,9 @@ const (
 	appWebMaxAnswer    = 32 << 20
 )
 
+// appWebOwnersHint ends a robots.txt refusal, for the agent.
+const appWebOwnersHint = "; the app's owners can decide it may, on the dev page (Keys, Sites)"
+
 // appFirecrawlUpstream is Firecrawl's API; tests replace it.
 var appFirecrawlUpstream = "https://api.firecrawl.dev"
 
@@ -75,6 +78,54 @@ type appWebConfig struct {
 	Country string `json:"country,omitempty"`
 	// MonthlyCredits is what the app may spend a month; 0 is the default.
 	MonthlyCredits int `json:"monthly_credits,omitempty"`
+	// IgnoreRobots are the sites whose robots.txt an owner decided the
+	// app's reads don't follow, each with why: one site at a time, shown
+	// in red on the dev page, said in the ops channel, and marked in every
+	// read's log line. Nothing else is skipped.
+	IgnoreRobots []appWebRobotsSkip `json:"ignore_robots,omitempty"`
+}
+
+// appWebRobotsSkip is an owner's decision to read a site against its
+// robots.txt.
+type appWebRobotsSkip struct {
+	Host string    `json:"host"`
+	Why  string    `json:"why"`
+	By   string    `json:"by"`
+	At   time.Time `json:"at"`
+}
+
+// robotsSkip is the owners' decision on host's robots.txt, if any.
+func (c appConfig) robotsSkip(host string) *appWebRobotsSkip {
+	if c.Web == nil {
+		return nil
+	}
+	for i := range c.Web.IgnoreRobots {
+		if c.Web.IgnoreRobots[i].Host == host {
+			return &c.Web.IgnoreRobots[i]
+		}
+	}
+	return nil
+}
+
+// setRobotsSkip records or (why "") removes the decision on host.
+func appWebSetRobotsSkip(team, host, why, by string) (appConfig, error) {
+	host = appDevSiteHost(host)
+	why = strings.TrimSpace(why)
+	config, err := loadTeam(team)
+	if err != nil {
+		return config, err
+	}
+	if config.Web == nil {
+		config.Web = &appWebConfig{}
+	}
+	config.Web.IgnoreRobots = slices.DeleteFunc(config.Web.IgnoreRobots, func(skip appWebRobotsSkip) bool { return skip.Host == host })
+	if why != "" {
+		if !boxHostAllowed(appDevAllowHosts(team), host) || appFirecrawlHost(host) {
+			return config, fmt.Errorf("%s isn't one of the app's sites; allow it first, then decide on its robots.txt", host)
+		}
+		config.Web.IgnoreRobots = append(config.Web.IgnoreRobots, appWebRobotsSkip{Host: host, Why: why, By: by, At: time.Now().UTC()})
+	}
+	return config, saveTeam(config)
 }
 
 func (c appConfig) webCountry() string {
@@ -132,6 +183,9 @@ type appWebRead struct {
 	Page    int       `json:"page,omitempty"`   // the site's own status
 	Credits int       `json:"credits,omitempty"`
 	Cache   string    `json:"cache,omitempty"` // hit or miss, when Firecrawl says
+	// RobotsIgnored is on a read of a site whose robots.txt the owners
+	// decided the app doesn't follow.
+	RobotsIgnored bool `json:"robots_ignored,omitempty"`
 }
 
 func appWebLogPath(team string) string { return filepath.Join(appDir(team), "run", "web.jsonl") }
@@ -283,8 +337,10 @@ func newAppFirecrawlRelay(team, slot string) http.Handler {
 				refuse(http.StatusForbidden, why)
 				return
 			}
-			if why := appWebRobotsRefusal(parsed); why != "" {
-				refuse(http.StatusForbidden, why)
+			if config.robotsSkip(read.Host) != nil {
+				read.RobotsIgnored = true
+			} else if why := appWebRobotsRefusal(parsed); why != "" {
+				refuse(http.StatusForbidden, why+appWebOwnersHint)
 				return
 			}
 		}
@@ -671,13 +727,29 @@ func appKeyFirecrawl(config appConfig, from, country string, unset bool, stdout 
 
 // appWebCommand is hi app firecrawl <name> [--country <code>] [--monthly-credits <n>].
 func appWebCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app firecrawl <name> [--country <code>] [--monthly-credits <n>]"}
+	usage := usageError{"usage: hi app firecrawl <name> [--country <code>] [--monthly-credits <n>]\n       hi app firecrawl <name> --ignore-robots <site> --why \"<reason>\"\n       hi app firecrawl <name> --obey-robots <site>"}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
 	config, err := loadTeam(args[0])
 	if err != nil {
 		return err
+	}
+	if len(args) >= 3 && (args[1] == "--ignore-robots" || args[1] == "--obey-robots") {
+		why := ""
+		if args[1] == "--ignore-robots" {
+			if len(args) != 5 || args[3] != "--why" || strings.TrimSpace(args[4]) == "" {
+				return errors.New("say why the app reads " + args[2] + " against its robots.txt: --why \"<reason>\"")
+			}
+			why = args[4]
+		} else if len(args) != 3 {
+			return usage
+		}
+		if config, err = appWebSetRobotsSkip(config.Name, args[2], why, vaultActor()); err != nil {
+			return err
+		}
+		printAppWeb(config, time.Now(), stdout)
+		return nil
 	}
 	changed := false
 	for i := 1; i < len(args); i++ {
@@ -727,6 +799,11 @@ func printAppWeb(config appConfig, now time.Time, stdout io.Writer) {
 	fmt.Fprintf(stdout, "Reads from:     %s\n", firstNonEmpty(config.webCountry(), "not set (Firecrawl reads from the US)"))
 	spent, _ := appWebUsage(config.Name, now)
 	fmt.Fprintf(stdout, "This month:     %d of %d credits\n", spent, config.webMonthlyCredits())
+	if config.Web != nil {
+		for _, skip := range config.Web.IgnoreRobots {
+			fmt.Fprintf(stdout, "Ignores robots.txt: %s, decided by %s on %s: %s\n", skip.Host, skip.By, skip.At.Local().Format("Jan 2"), skip.Why)
+		}
+	}
 	reads := appWebReads(config.Name, now.Add(-7*24*time.Hour))
 	if len(reads) == 0 {
 		fmt.Fprintln(stdout, "Last 7 days:    no reads")
@@ -752,4 +829,128 @@ func printAppWeb(config appConfig, now time.Time, stdout io.Writer) {
 		fmt.Fprintf(stdout, "  %s  %-10s %s %s\n", read.At.Local().Format("Jan 2 15:04"), read.Result, firstNonEmpty(read.URL, read.Path), appDevParen(read.Why))
 		shown++
 	}
+}
+
+// ---------------------------------------------------------------------------
+// the dev page (Keys, Sites)
+
+// appDevFirecrawlView is the dev page's view of the app's web reads.
+type appDevFirecrawlView struct {
+	Key        string                   `json:"key,omitempty"` // shared/<name>
+	KeyProblem string                   `json:"key_problem,omitempty"`
+	Country    string                   `json:"country,omitempty"`
+	Credits    int                      `json:"credits"`
+	Limit      int                      `json:"limit"`
+	Sites      []appDevFirecrawlSite    `json:"sites,omitempty"`
+	Refused    []appDevFirecrawlRefused `json:"refused,omitempty"`
+}
+
+// appDevFirecrawlSite is one site's reads and robots.txt decision.
+type appDevFirecrawlSite struct {
+	Host   string            `json:"host"`
+	Today  int               `json:"today"`
+	Last   string            `json:"last,omitempty"`
+	Robots *appWebRobotsSkip `json:"ignore_robots,omitempty"`
+}
+
+// appDevFirecrawlRefused is a read hi refused lately, with why.
+type appDevFirecrawlRefused struct {
+	URL   string    `json:"url"`
+	Why   string    `json:"why"`
+	Times int       `json:"times"`
+	Last  time.Time `json:"last"`
+}
+
+func appDevFirecrawl(config appConfig, now time.Time) *appDevFirecrawlView {
+	view := &appDevFirecrawlView{Key: config.FirecrawlFrom, Country: config.webCountry(), Limit: config.webMonthlyCredits()}
+	if config.FirecrawlFrom != "" {
+		if _, err := appFirecrawlKey(config); err != nil {
+			view.KeyProblem = err.Error()
+		}
+	}
+	spent, today := appWebUsage(config.Name, now)
+	view.Credits = spent
+	last := map[string]string{}
+	refused := map[string]*appDevFirecrawlRefused{}
+	var order []string
+	for _, read := range appWebReads(config.Name, now.Add(-7*24*time.Hour)) {
+		if read.Host != "" {
+			last[read.Host] = read.Result
+		}
+		if read.Result == "refused" && read.URL != "" {
+			key := read.URL + "\x00" + read.Why
+			if refused[key] == nil {
+				// The hint to the agent is the owners' own button here.
+				why, _, _ := strings.Cut(read.Why, appWebOwnersHint)
+				refused[key] = &appDevFirecrawlRefused{URL: read.URL, Why: why}
+				order = append(order, key)
+			}
+			refused[key].Times++
+			refused[key].Last = read.At
+		}
+	}
+	hosts := []string{}
+	for host := range last {
+		hosts = append(hosts, host)
+	}
+	if config.Web != nil {
+		for _, skip := range config.Web.IgnoreRobots {
+			if !slices.Contains(hosts, skip.Host) {
+				hosts = append(hosts, skip.Host)
+			}
+		}
+	}
+	slices.Sort(hosts)
+	for _, host := range hosts {
+		view.Sites = append(view.Sites, appDevFirecrawlSite{Host: host, Today: today[host], Last: last[host], Robots: config.robotsSkip(host)})
+	}
+	slices.SortFunc(order, func(a, b string) int { return refused[b].Last.Compare(refused[a].Last) })
+	for i, key := range order {
+		if i == 10 {
+			break
+		}
+		view.Refused = append(view.Refused, *refused[key])
+	}
+	return view
+}
+
+// devWebSet is an owner's change on the dev page: the country, or a
+// site's robots.txt decision, which the ops channel hears.
+func (b *appBroker) devWebSet(person appPersonKey, country, host, why string, obey bool) error {
+	if country != "" {
+		country = strings.ToUpper(strings.TrimSpace(country))
+		if !appWebCountryPattern.MatchString(country) {
+			return fmt.Errorf("the country is a two-letter code, such as GB, not %q", country)
+		}
+		config, err := loadTeam(b.team)
+		if err != nil {
+			return err
+		}
+		if config.Web == nil {
+			config.Web = &appWebConfig{}
+		}
+		config.Web.Country = country
+		return saveTeam(config)
+	}
+	if host == "" {
+		return errors.New("say which site")
+	}
+	if !obey && strings.TrimSpace(why) == "" {
+		return errors.New("say why the app reads " + host + " against its robots.txt")
+	}
+	if obey {
+		why = ""
+	}
+	config, err := appWebSetRobotsSkip(b.team, host, why, firstNonEmpty(person.Name, person.User))
+	if err != nil {
+		return err
+	}
+	if b.channel != nil {
+		text := fmt.Sprintf(":spider_web: %s decided the app reads *%s* against its robots.txt: %s. The app's reads of it are marked; the dev page (Keys, Sites) undoes it.", appMention(person.User), appDevSiteHost(host), appSlackEscape(strings.TrimSpace(why)))
+		if obey {
+			text = fmt.Sprintf(":spider_web: %s decided the app follows *%s*'s robots.txt again.", appMention(person.User), appDevSiteHost(host))
+		}
+		b.channel.post(config.opsChannel(), text)
+	}
+	return nil
 }

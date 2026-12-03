@@ -1399,3 +1399,11 @@ body.layout-one .side-tabs { flex-wrap: wrap; }
 .flow-change-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: 8px; vertical-align: middle; }
 .chat-owner { flex: none; display: inline-flex; }
 .chat-owner[hidden] { display: none; }
+
+/* Keys, Sites: the app's web reads through Firecrawl. */
+.firecrawl { margin-top: 18px; }
+.firecrawl:empty { display: none; }
+.firecrawl h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; }
+.firecrawl h4 { margin: 12px 0 4px; font-weight: 600; }
+.firecrawl .bad { color: var(--bad); }
+.firecrawl .link-button { background: none; border: 0; padding: 0; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; font: inherit; }

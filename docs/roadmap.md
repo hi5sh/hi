@@ -8520,3 +8520,15 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   on the machine it only said it was for the lead. It is now
   `hi app firecrawl <app>`, and `hi app help` lists it with
   `hi app key <app> firecrawl`.
+
+### v2.6.353 — The dev page shows an app's web reads
+
+- [x] Keys, Sites has **Web reads**: the app's Firecrawl key, the
+  country it reads from (owners change it), the month's credits, each
+  site it read, and the reads hi refused in the last 7 days, with why.
+- [x] An owner can let the app read one site against its robots.txt:
+  *Ignore robots.txt…* on a refused read, with a reason. Only robots.txt
+  is skipped; the sites, pace, and budget stay. The site shows in red
+  with *Follow robots.txt* to undo it, the ops channel hears of it, and
+  the log marks each read. On the machine: `hi app firecrawl <app>
+  --ignore-robots <site> --why "..."`, and `--obey-robots <site>`.

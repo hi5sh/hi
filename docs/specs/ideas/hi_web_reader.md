@@ -313,6 +313,18 @@ path works. A person can mark a site "local works" or "needs the cloud", or
      internet (only the resolver logs them), so there a direct call can't
      be stopped yet; the skill tells agents not to.
    - The skill is `hi-dev-firecrawl` (the kit already has a `hi-dev-web`).
+   - The dev page's Keys, Sites has **Web reads**: the key, the country
+     (owners change it), the month's credits, each site read with its
+     reads in the last day, and the reads refused in the last 7 days.
+   - **The robots.txt exception.** An owner can let the app read one
+     site against its robots.txt: on a read robots.txt refused, *Ignore
+     robots.txt…*, with a reason (or `hi app firecrawl <app>
+     --ignore-robots <site> --why "..."` on the machine). Only robots.txt
+     is skipped; the site list, pace, budget, and refused options stay.
+     The site shows in red with *Follow robots.txt* to undo it, the ops
+     channel hears of it, and each read of it is marked
+     (`robots_ignored`) in the log. Not yet: the admin page's list of
+     apps that have one.
 
    Still to do in release 2: the lead (Hermes `web_search`/`web_extract`
    through the relay), batch scrape, the admin page's view, offering

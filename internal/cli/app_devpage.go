@@ -270,6 +270,9 @@ type appDevPageView struct {
 	// Access is the dev box's reach: agents' asks for sites, what it was
 	// refused, and what the owners allowed.
 	Access appDevAccessView `json:"access"`
+	// Firecrawl is the app's reads of web pages through Firecrawl
+	// (app_firecrawl.go), shown in Keys, Sites.
+	Firecrawl *appDevFirecrawlView `json:"firecrawl,omitempty"`
 	// Keys is what the team's keys and sign-ins are, never their values.
 	Keys []appDevKeyStatus `json:"keys,omitempty"`
 	// Admin is the machine's admin page, for someone who is one of its
@@ -748,6 +751,9 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 	}
 	view.Rules = loadTeamRules(b.team)
 	view.Access = b.devAccessView()
+	if config, err := loadTeam(b.team); err == nil {
+		view.Firecrawl = appDevFirecrawl(config, time.Now())
+	}
 	if level == appLevelOwner {
 		view.Keys = appDevKeys(b.team) // the team's keys and sign-ins are the owners'
 	}
@@ -1388,6 +1394,28 @@ func (b *appBroker) devPageHandler() http.Handler {
 			err = b.devSiteDecide(person, request.Host, request.Allow)
 		}
 		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]string{})
+	})
+	// An owner's change to the app's web reads: its country, or reading a
+	// site against its robots.txt (app_firecrawl.go).
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/web", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var request struct {
+			Country string `json:"country"`
+			Host    string `json:"host"`
+			Why     string `json:"why"`
+			Obey    bool   `json:"obey"`
+		}
+		if !decode(w, r, &request) {
+			return
+		}
+		if err := b.devWebSet(person, request.Country, request.Host, request.Why, request.Obey); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

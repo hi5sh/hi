@@ -303,3 +303,63 @@ func TestAppDevAllowRefusesFirecrawl(t *testing.T) {
 		t.Fatal(appDevStartCommand)
 	}
 }
+
+// An owner lets the app read one site against its robots.txt: the relay
+// skips only that check, for only that site, and marks the reads; the dev
+// page shows it, and the refused reads that could have it.
+func TestAppFirecrawlIgnoreRobots(t *testing.T) {
+	upstream, relay := appWebTest(t)
+	vaultSharedGive("firecrawl", []string{"payments"}, false, "ana")
+	appKey([]string{"payments", "firecrawl", "--from", "shared/firecrawl", "--country", "GB"}, nil, io.Discard)
+	search := `{"url":"https://shop.example.com/search?q=serum"}`
+	if code, _ := appWebCall(t, relay, "/v2/scrape", search); code != http.StatusForbidden {
+		t.Fatal(code)
+	}
+	view := appDevFirecrawl(mustLoadTeam(t, "payments"), time.Now())
+	if len(view.Refused) != 1 || !strings.Contains(view.Refused[0].Why, "robots.txt says no") || view.Key != "shared/firecrawl" || view.Country != "GB" {
+		t.Fatalf("%+v", view)
+	}
+	b := newTeamBroker("payments", "hi") // appWebTest made the app
+	owner := appPersonKey{User: "U1", Name: "Ana"}
+	if err := b.devWebSet(owner, "", "shop.example.com", " ", false); err == nil {
+		t.Fatal("an exception without a reason")
+	}
+	if err := b.devWebSet(owner, "", "elsewhere.example.org", "we sell there", false); err == nil || !strings.Contains(err.Error(), "isn't one of the app's sites") {
+		t.Fatal(err)
+	}
+	if err := b.devWebSet(owner, "", "shop.example.com", "we sell their products", false); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := appWebCall(t, relay, "/v2/scrape", search); code != http.StatusOK || len(upstream.requests) != 1 {
+		t.Fatal("the exception didn't let the read through:", code)
+	}
+	// The other rules stay.
+	if code, _ := appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/p/1","actions":[{"type":"click"}]}`); code != http.StatusBadRequest {
+		t.Fatal(code)
+	}
+	reads := appWebReads("payments", time.Now().Add(-time.Hour))
+	if last := reads[len(reads)-2]; !last.RobotsIgnored || last.Result != "ok" {
+		t.Fatalf("%+v", last)
+	}
+	view = appDevFirecrawl(mustLoadTeam(t, "payments"), time.Now())
+	if len(view.Sites) != 1 || view.Sites[0].Robots == nil || view.Sites[0].Robots.By != "Ana" || view.Sites[0].Today != 1 {
+		t.Fatalf("%+v", view.Sites)
+	}
+	var out bytes.Buffer
+	appWebCommand([]string{"payments"}, &out)
+	if !strings.Contains(out.String(), "Ignores robots.txt: shop.example.com, decided by Ana") {
+		t.Fatal(out.String())
+	}
+	if err := b.devWebSet(owner, "", "shop.example.com", "", true); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := appWebCall(t, relay, "/v2/scrape", search); code != http.StatusForbidden {
+		t.Fatal("following robots.txt again didn't refuse:", code)
+	}
+	if err := b.devWebSet(owner, "se", "", "", false); err != nil || mustLoadTeam(t, "payments").webCountry() != "SE" {
+		t.Fatal(err)
+	}
+	if err := appWebCommand([]string{"payments", "--ignore-robots", "shop.example.com"}, &out); err == nil {
+		t.Fatal("the command took an exception without --why")
+	}
+}

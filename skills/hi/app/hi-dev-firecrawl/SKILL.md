@@ -52,7 +52,10 @@ can't read its results' pages (`scrapeOptions`): scrape each result.
   for this app. If it isn't, ask: `hi dev allow <site> --why "<what for>"`.
 - **robots.txt.** A page the site's robots.txt disallows is refused.
   Search pages often are; product pages usually aren't. Don't work
-  around a refusal: find the product page, or the site's API.
+  around a refusal: find the product page, the site's sitemap, or its
+  API. Only an owner can let the app read one site against its
+  robots.txt, on the dev page (Keys, Sites), with a reason. If a page
+  really matters, tell the user that, and why; don't press for it.
 - **Pace.** One read of a site every 10 seconds, at most 500 a day. A
   read waits its turn; one that would wait past a minute gets `429` and
   `Retry-After`.
