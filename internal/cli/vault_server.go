@@ -458,7 +458,9 @@ func vaultServerCallAs(who, method, path string, body, result any) error {
 	}
 	client := &http.Client{
 		Timeout: 30 * time.Second,
-		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		// One client a call: a kept-alive connection would stay open
+		// for good in a process that runs for days, such as the page.
+		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var dialer net.Dialer
 			return dialer.DialContext(ctx, "unix", socket)
 		}},

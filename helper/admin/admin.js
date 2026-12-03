@@ -4555,7 +4555,7 @@ function vaultBlock(middle) {
     table.append(el("tr", { class: p.removed ? "muted" : "" },
       el("th", { scope: "row" }, el("button", { class: "link-button", onclick: () => vaultOpenHistory(p.path) }, p.path)),
       el("td", {}, "v" + p.version), el("td", { class: "small" }, ago(p.time) + (p.by ? " · " + p.by : "")),
-      el("td", { class: "small" }, p.names.length ? p.names.join(" ") : "empty", p.removed ? el("span", { class: "muted" }, " (removed app)") : "")));
+      el("td", { class: "small" }, (p.names || []).length ? p.names.join(" ") : "empty", p.removed ? el("span", { class: "muted" }, " (removed app)") : "")));
   }
   box.append(el("h3", {}, "Secrets"), v.paths.length ? el("div", { class: "matrix-scroll" }, table) : el("p", { class: "muted small" }, "None yet."));
   if (vaultHistory) box.append(vaultHistoryBlock());

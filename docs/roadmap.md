@@ -8484,3 +8484,13 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   the same ID and said "Hermes already received a different message".
   Each app's events now go to its lead in the order Slack sent them,
   and are still acked at once.
+
+### v2.6.350 — The Vault page shows a path with no names left
+
+- [x] A vault path whose names were all removed, such as an app's
+  stage env after the last `--unset`, came to the page as `null`. The
+  page stopped drawing and the Vault showed only "…". The path now
+  comes as an empty list, the page shows "empty", and the page no
+  longer stops on a missing list.
+- [x] The page kept every connection it opened to the server's socket.
+  After a day it held hundreds. Each call now closes its connection.

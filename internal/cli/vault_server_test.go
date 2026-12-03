@@ -361,6 +361,12 @@ func TestAdminVault(t *testing.T) {
 	if data := strings.Join(view.Paths[0].Names, ""); strings.Contains(data, "postgres") {
 		t.Fatal("a value on the page")
 	}
+	// A path with every name unset is an empty list on the page, not null.
+	store.put("hi/app/payments/stage", vaultData{Values: map[string]string{"DEBUG": "1"}}, "ana")
+	store.put("hi/app/payments/stage", vaultData{}, "ana")
+	if body, _ := json.Marshal(adminVaultViewOf(owner)); !strings.Contains(string(body), `"path":"hi/app/payments/stage","version":2,`) || strings.Contains(string(body), `"names":null`) {
+		t.Fatalf("%s", body)
+	}
 	if brief := adminVaultBriefOf(); brief == nil || brief.Locked || !brief.Recovery {
 		t.Fatalf("%+v", brief)
 	}

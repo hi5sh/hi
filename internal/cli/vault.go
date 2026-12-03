@@ -813,7 +813,7 @@ type vaultData struct {
 func (d vaultData) empty() bool { return len(d.Values) == 0 && len(d.Files) == 0 }
 
 func (d vaultData) names() []string {
-	var names []string
+	names := []string{}
 	for name := range d.Values {
 		names = append(names, name)
 	}
