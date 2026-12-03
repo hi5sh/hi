@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +36,12 @@ type appsFirecrawl struct {
 	// WarnLeft is what Firecrawl says is left on a shared key below which
 	// the server's ops channel hears; 0 is never.
 	WarnLeft int `json:"warn_left,omitempty"`
+	// Local runs Firecrawl Local in the machine's web box (hi-web), which
+	// the apps' reads try first (app_web_local.go). LocalCountries are the
+	// countries whose visitors' prices this machine sees: an app reading
+	// as another country's visitor goes to the cloud.
+	Local          bool     `json:"local,omitempty"`
+	LocalCountries []string `json:"local_countries,omitempty"`
 }
 
 func machineFirecrawl() appsFirecrawl {
@@ -311,6 +318,17 @@ type firecrawlView struct {
 	Keys           []firecrawlKeyView `json:"keys"`
 	Apps           []firecrawlAppView `json:"apps"`
 	Total          int                `json:"total"`
+	// Local is the web box: whether it runs and answers.
+	Local *firecrawlLocalView `json:"local,omitempty"`
+}
+
+type firecrawlLocalView struct {
+	On        bool     `json:"on"`
+	Answers   bool     `json:"answers"`
+	Problem   string   `json:"problem,omitempty"`
+	Version   string   `json:"version,omitempty"`
+	Countries []string `json:"countries,omitempty"`
+	Reads     int      `json:"reads"` // this month, all apps
 }
 
 type firecrawlKeyView struct {
@@ -330,6 +348,8 @@ type firecrawlAppView struct {
 	Limit      int                `json:"limit"`
 	OwnLimit   int                `json:"own_limit,omitempty"`
 	Spent      int                `json:"spent"`
+	LocalReads int                `json:"local_reads"`
+	CloudReads int                `json:"cloud_reads"`
 	Robots     []appWebRobotsSkip `json:"ignore_robots,omitempty"`
 }
 
@@ -371,17 +391,54 @@ func firecrawlViewOf(now time.Time) firecrawlView {
 			}
 		}
 		row.Spent, _ = appWebUsage(app, now)
+		for _, read := range appWebReads(app, appWebMonthStart(now)) {
+			switch {
+			case read.Source == "local":
+				row.LocalReads++
+			case read.Result != "refused":
+				row.CloudReads++
+			}
+		}
 		view.Total += row.Spent
 		view.Apps = append(view.Apps, row)
 	}
+	if settings.Local || len(settings.LocalCountries) > 0 {
+		view.Local = &firecrawlLocalView{On: settings.Local, Countries: settings.LocalCountries}
+		for _, app := range view.Apps {
+			view.Local.Reads += app.LocalReads
+		}
+		if settings.Local {
+			view.Local.Version, view.Local.Problem = appWebLocalHealth()
+			view.Local.Answers = view.Local.Problem == ""
+		}
+	}
 	return view
+}
+
+// appWebLocalHealth asks the web box's /health; tests replace it.
+var appWebLocalHealth = func() (version, problem string) {
+	client := &http.Client{Timeout: 3 * time.Second}
+	response, err := client.Get(appWebLocalURL() + "/health")
+	if err != nil {
+		return "", "the web box doesn't answer: " + err.Error() + " (systemctl --user status " + appWebBoxUnit + ")"
+	}
+	defer response.Body.Close()
+	var health struct {
+		Status  string `json:"status"`
+		Version string `json:"version"`
+	}
+	json.NewDecoder(io.LimitReader(response.Body, 1<<16)).Decode(&health)
+	if health.Status != "ok" {
+		return "", "the web box answered " + response.Status
+	}
+	return health.Version, ""
 }
 
 // serverFirecrawlCommand is hi server firecrawl [--country <code>|off]
 // [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off]
 // [--warn-left <n>|off].
 func serverFirecrawlCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi server firecrawl [--country <code>|off] [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off] [--warn-left <n>|off]"}
+	usage := usageError{"usage: hi server firecrawl [--country <code>|off] [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off] [--warn-left <n>|off]\n       hi server firecrawl [--local on|off] [--local-countries <code>,...]"}
 	settings := loadTeamsSettings()
 	f := appsFirecrawl{}
 	if settings.Firecrawl != nil {
@@ -400,6 +457,7 @@ func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 	if len(args)%2 != 0 {
 		return usage
 	}
+	local := ""
 	for i := 0; i < len(args); i += 2 {
 		value := strings.TrimSpace(args[i+1])
 		var err error
@@ -420,6 +478,23 @@ func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 			f.WarnCredits, err = number(args[i], value, 0)
 		case "--warn-left":
 			f.WarnLeft, err = number(args[i], value, 0)
+		case "--local":
+			if value != "on" && value != "off" {
+				return errors.New("--local is on or off")
+			}
+			local = value
+		case "--local-countries":
+			f.LocalCountries = nil
+			for _, code := range strings.Split(value, ",") {
+				code = strings.ToUpper(strings.TrimSpace(code))
+				if code == "" || code == "OFF" {
+					continue
+				}
+				if !appWebCountryPattern.MatchString(code) {
+					return fmt.Errorf("--local-countries are two-letter country codes, such as SE,GB; not %q", code)
+				}
+				f.LocalCountries = append(f.LocalCountries, code)
+			}
 		default:
 			return usage
 		}
@@ -427,8 +502,21 @@ func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	switch local {
+	case "on":
+		if len(f.LocalCountries) == 0 {
+			return errors.New("say which countries' prices this machine sees, such as --local-countries SE: shops show prices by the visitor's country, and Firecrawl Local reads from this machine's address")
+		}
+		if err := appWebBoxOn(stdout, stdout); err != nil {
+			return err
+		}
+		f.Local = true
+	case "off":
+		appWebBoxOff()
+		f.Local = false
+	}
 	if len(args) > 0 {
-		if f == (appsFirecrawl{}) {
+		if reflect.DeepEqual(f, appsFirecrawl{}) {
 			settings.Firecrawl = nil
 		} else {
 			settings.Firecrawl = &f
@@ -469,12 +557,23 @@ func printFirecrawlView(v firecrawlView, stdout io.Writer) {
 		}
 		fmt.Fprintf(stdout, "Key shared/%s:  %s; used by %s\n", key.Name, left, firstNonEmpty(strings.Join(key.Used, ", "), "no app"))
 	}
+	if v.Local != nil {
+		state := "off"
+		if v.Local.On {
+			state = "on, Firecrawl Local " + v.Local.Version
+			if v.Local.Problem != "" {
+				state = "on, but " + v.Local.Problem
+			}
+		}
+		fmt.Fprintf(stdout, "Web box (local):       %s; for apps reading from %s; %s reads this month at no credits\n",
+			state, firstNonEmpty(strings.Join(v.Local.Countries, ", "), "no country"), appCount(v.Local.Reads))
+	}
 	fmt.Fprintf(stdout, "This month:            %s credits\n", appCount(v.Total))
 	for _, app := range v.Apps {
 		if app.Key == "" {
 			continue
 		}
-		fmt.Fprintf(stdout, "  %-20s %s of %s, from %s\n", app.Name, appCount(app.Spent), appCount(app.Limit), firstNonEmpty(app.Country, "the US"))
+		fmt.Fprintf(stdout, "  %-20s %s of %s, from %s; %d reads local, %d cloud\n", app.Name, appCount(app.Spent), appCount(app.Limit), firstNonEmpty(app.Country, "the US"), app.LocalReads, app.CloudReads)
 	}
 }
 
@@ -500,6 +599,8 @@ func (s *adminServer) firecrawlRoutes(mux *http.ServeMux, reply func(http.Respon
 			AppWarn        string `json:"app_warn"`
 			WarnCredits    string `json:"warn_credits"`
 			WarnLeft       string `json:"warn_left"`
+			Local          string `json:"local"`
+			LocalCountries string `json:"local_countries"`
 		}
 		if !decode(w, r, &change) {
 			return
@@ -524,7 +625,26 @@ func (s *adminServer) firecrawlRoutes(mux *http.ServeMux, reply func(http.Respon
 			args = flag(args, "--app-warn", change.AppWarn)
 			args = flag(args, "--warn-credits", change.WarnCredits)
 			args = flag(args, "--warn-left", change.WarnLeft)
+			args = flag(args, "--local-countries", change.LocalCountries)
 			said = "changed the apps' Firecrawl settings"
+		case "local":
+			// Building the web box takes minutes: a job, as a backup is.
+			if change.Local != "on" && change.Local != "off" {
+				failure(w, http.StatusBadRequest, errors.New("local is on or off"))
+				return
+			}
+			args = flag([]string{"server", "firecrawl", "--local", change.Local}, "--local-countries", change.LocalCountries)
+			if change.Local == "on" {
+				job, err := s.startJob(adminJob{Title: "Turn on the web box (Firecrawl Local)", By: admin.Name, Args: args})
+				if err != nil {
+					failure(w, http.StatusInternalServerError, err)
+					return
+				}
+				adminRecord(admin.Name, "", "turned on the web box")
+				reply(w, http.StatusOK, map[string]any{"job": job})
+				return
+			}
+			said = "turned off the web box"
 		case "app":
 			args = []string{"app", "firecrawl", change.App}
 			args = flag(args, "--country", change.Country)
@@ -556,10 +676,10 @@ func (s *adminServer) firecrawlRoutes(mux *http.ServeMux, reply func(http.Respon
 			args = []string{"app", "firecrawl", change.App, "--obey-robots", change.Host}
 			said = "made the app follow " + change.Host + "'s robots.txt again"
 		default:
-			failure(w, http.StatusBadRequest, errors.New("settings, app, on, off, or obey"))
+			failure(w, http.StatusBadRequest, errors.New("settings, local, app, on, off, or obey"))
 			return
 		}
-		if change.What != "settings" && change.App == "" {
+		if change.What != "settings" && change.What != "local" && change.App == "" {
 			failure(w, http.StatusBadRequest, errors.New("which app?"))
 			return
 		}

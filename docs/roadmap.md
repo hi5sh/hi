@@ -8553,3 +8553,17 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
 - [x] With the server's warnings off, `hi server firecrawl` said "all
   apps past off credits a month". It now says each warning's number, or
   off.
+
+### v2.6.356 — Firecrawl Local reads first, at no credits
+
+- [x] Every web read went to Firecrawl Cloud and cost a credit. A
+  machine can now run Firecrawl Local in a web box of its own
+  (`hi server firecrawl --local on --local-countries SE`, or the admin
+  page's Firecrawl, Local). The apps' scrapes and maps try it first,
+  with Chromium for pages that need JavaScript, and cost nothing.
+- [x] A price from the web box comes from the page's own structured data,
+  which hi reads into Firecrawl's product shape, with each size named.
+- [x] A site that refuses the machine, a page without a price in its
+  data, a read as a visitor from another country, and formats only the
+  cloud makes go to Firecrawl Cloud as before. The log says where each
+  read was made, and why a read went to the cloud.

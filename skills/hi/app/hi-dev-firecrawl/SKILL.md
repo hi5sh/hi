@@ -42,6 +42,13 @@ curl -s "$FIRECRAWL_API_URL/v2/scrape" -H 'Content-Type: application/json' \
 Prefer `product` for prices: it reads the page's own structured data, is
 cheap, and makes nothing up. Use `json` only when `product` gives nothing.
 
+When the machine has a web box (Firecrawl Local), hi reads `markdown`,
+`html`, `rawHtml`, `links`, `product`, and `/v2/map` there first, at no
+credits; a site that refuses it, a page without a price in its data, and
+`json` or `/v2/search` go to Firecrawl Cloud. You call the same address
+either way. `data.source` says `local` when the machine read it. Asking
+only for the formats you need keeps more reads local.
+
 Not here yet: crawl, batch scrape, `actions` (clicks, typing), browser
 profiles, interact, agent, and stealth or enhanced proxies. A search
 can't read its results' pages (`scrapeOptions`): scrape each result.

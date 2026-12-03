@@ -1722,7 +1722,8 @@
       box.appendChild(el("p", { class: "muted small", text: "The app reads no web pages through hi yet. An admin of the machine gives it a key: hi app key " + (state.team || "<app>") + " firecrawl --from shared/<name> --country GB" }));
       return;
     }
-    var summary = "Through Firecrawl, from " + (web.country || "the US") + ". " + web.credits.toLocaleString() + " of " + web.limit.toLocaleString() + " credits this month.";
+    var summary = "Through Firecrawl, from " + (web.country || "the US") + ". " + web.credits.toLocaleString() + " of " + web.limit.toLocaleString() + " credits this month." +
+      (web.local_reads ? " " + web.local_reads.toLocaleString() + (web.local_reads === 1 ? " read" : " reads") + " on this machine, at no credits." : "");
     box.appendChild(el("p", { class: "small" }, [
       el("span", { text: summary + " " }),
       el("button", { class: "owners-only link-button", text: "Change country", onclick: function () {

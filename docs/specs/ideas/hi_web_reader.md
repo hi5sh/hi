@@ -344,6 +344,33 @@ path works. A person can mark a site "local works" or "needs the cloud", or
 3. **Firecrawl Local in a web box per server**, as step 2 of the ladder,
    after a pilot of its own (open question 7). `$HI_WEB_URL` and
    `hi web read` for the whole ladder.
+
+   **Built (v2.6.356).** In `app_web_box.go`, `app_web_local.go`,
+   `app_web_product.go`:
+   - `hi server firecrawl --local on --local-countries SE[,GB]` builds the
+     web box's image (Firecrawl Local 0.1.1 from crates.io, built in a
+     Rust stage, beside Debian's Chromium), and runs it as
+     `hi-web.service`: 127.0.0.1:3102 only, a token
+     (`FIRECRAWL_LOCAL_TOKEN`, in the apps' `web/` folder), `FIRECRAWL_CLOUD=off`,
+     3 GB, no new privileges. Chromium keeps its sandbox, which needs the
+     engine's default capabilities. The admin page's Firecrawl has a
+     Local card, and turning it on runs as a job.
+   - The relay tries Local first for `/v2/scrape` and `/v2/map`, when the
+     app's country is one of the machine's local countries and every
+     format is one Local makes. `product` is hi's: Local returns the
+     page's HTML and hi reads schema.org Product JSON-LD (offers,
+     ProductGroup variants, AggregateOffer, sizes named in order) into
+     Firecrawl's product shape.
+   - The cloud gets the read, as asked, when Local can't serve it: the
+     site refused this machine (401, 403, 407, 429, 5xx, or Local's
+     `blocked`), the page has no price in its structured data, another
+     country, or `json` and the other cloud-only formats. A 404 stays a
+     404.
+   - Local reads cost no credits and are logged `source: local`; a cloud
+     read after a try says why (`fallback`). The dev page and the admin
+     page count local reads.
+   - Not built: `$HI_WEB_URL` and `hi web read`; Firecrawl's API is
+     enough so far.
 4. **Connectors.** Keepa, eBay, and one Shopping search source.
 5. **Signed-in sites,** on [hi_web.md](hi_web.md)'s sessions, in the
    server's own browser.
@@ -499,6 +526,34 @@ with its own user agent, read a 403 as "disallow everything", and doesn't
 understand `*`. The first run called four retailers' search pages
 disallowed that aren't, and one product page too. The reader needs an RFC
 9309 matcher (longest rule wins, wildcards), as the pilot script now has.
+
+### Round 4: Firecrawl Local, from a server in Sweden
+
+The 9 product pages and 3 brand pages, read through Local in the web
+box on a dev server, with hi's JSON-LD reader for prices.
+
+| Site | Local | Price from the page's data | Cloud, from GB (round 3) |
+|---|---|---|---|
+| Brand shop (Shopify) | 429, refused | – | 27.30 GBP |
+| Retailer A, two product pages | 200, 0.5 s | 20.00 and 39.00 GBP, in stock | the same |
+| Retailer B | 200, 0.4 s | 1ml 20.00, 3ml 39.00 GBP | 20.00 GBP only |
+| Retailer C | 403, refused | – | 39.00 GBP |
+| eBay, two items | 403, refused | – | one with no price, one ended |
+| Amazon, two items | 200, 2 s | no structured data | 27.30 GBP, and nothing |
+| Brand pages | 200 for A; 429 and 403 for the others | (lists, not products) | – |
+
+- 7 of 12 pages came back from this machine; 3 of 9 product pages had
+  their prices in the page's data. Those reads cost nothing; the rest
+  go to the cloud as before, at 1 credit each.
+- Prices: the UK retailers showed GBP and the same prices to a visitor
+  from Sweden. That is why `--local-countries` is the admin's to set
+  after a check like this one, not assumed.
+- hi's reader named both sizes where Firecrawl's product format gave
+  one.
+- Chromium in the box rendered a page that builds its content with
+  JavaScript. With `--cap-drop ALL` its sandbox failed to start; the
+  engine's default capabilities with `no-new-privileges` work.
+- Building the image took about 4 minutes (Rust) on the dev server.
 
 ## Findings
 

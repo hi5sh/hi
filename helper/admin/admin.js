@@ -5496,6 +5496,7 @@ async function firecrawlDo(body, done) {
   try {
     const answer = await api("/api/firecrawl", body);
     toast(done || firstLine(answer.text) || "Done.", true);
+    if (answer.job) followJob(answer.job);
     if (answer.view) firecrawlView = answer.view;
     if (orgOpen() && orgSection === "firecrawl") renderOrgSection();
     return true;
@@ -5575,9 +5576,34 @@ function firecrawlBlock() {
       el("li", {}, "At its credits, an app's reads stop until next month.")),
     can ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => firecrawlDo({ what: "settings", country: country.value.trim() || "off", monthly_credits: credits.value.trim() || "off" }, "The defaults are saved.") }, "Save the defaults")) : null)));
 
+  // Firecrawl Local on this machine.
+  const lv = v.local || { on: false, countries: [] };
+  const localCountries = input({ value: (lv.countries || []).join(","), class: "small-input", placeholder: "SE", "aria-label": "Countries this machine reads as" });
+  const localBox = el("div", { class: "machine-block" });
+  if (lv.on) {
+    localBox.append(el("p", { class: "small" + (lv.problem ? " warn" : "") }, lv.problem ? lv.problem : "On: Firecrawl Local " + (lv.version || "") + ". " + firecrawlCount(lv.reads) + " reads this month, at no credits."));
+  } else {
+    localBox.append(el("p", { class: "muted small" }, "Off. Every read goes to Firecrawl Cloud and costs credits."));
+  }
+  localBox.append(el("div", { class: "data-actions" }, el("span", { class: "muted small" }, "Read locally for apps in"), localCountries),
+    el("ul", { class: "bullets small muted" },
+      el("li", {}, "A web box on this machine reads pages first, with Chromium. It costs no credits."),
+      el("li", {}, "When a site refuses this machine, or a price is not in the page's data, the read goes to Firecrawl Cloud."),
+      el("li", {}, "The web box reads from this machine's address. Shops show prices for the visitor's country. Only apps in these countries read locally."),
+      el("li", {}, "Turning it on builds the web box once (about ten minutes).")),
+    can ? el("div", { class: "data-actions" },
+      lv.on ? el("button", { class: "small", onclick: () => firecrawlDo({ what: "settings", local_countries: localCountries.value.trim() || "off" }, "The countries are saved.") }, "Save the countries") : null,
+      lv.on ? el("button", { class: "small danger", onclick: async () => {
+        if (await ask({ title: "Turn off the web box?", text: "Every read goes to Firecrawl Cloud and costs credits.", ok: "Turn off" })) firecrawlDo({ what: "local", local: "off" }, "The web box is off.");
+      } }, "Turn off") : el("button", { class: "small primary", onclick: () => {
+        if (!localCountries.value.trim()) { toast("Say which countries this machine reads as, such as SE.", true); return; }
+        firecrawlDo({ what: "local", local: "on", local_countries: localCountries.value.trim() }, "Building and starting the web box. See Jobs.");
+      } }, "Turn on")) : null);
+  parts.push(card("Local", localBox));
+
   // The apps.
   const t = el("table", { class: "people-matrix firecrawl-table" });
-  t.append(el("tr", {}, el("th", {}, "App"), el("th", {}, "Reads"), el("th", {}, "Country"), el("th", {}, "This month"), el("th", {}, "Credits a month"), el("th", {}, "")));
+  t.append(el("tr", {}, el("th", {}, "App"), el("th", {}, "Reads"), el("th", {}, "Country"), el("th", { title: "Credits this month, and reads on this machine" }, "This month"), el("th", {}, "Credits a month"), el("th", {}, "")));
   for (const a of v.apps) {
     const on = !!a.key;
     const cc = input({ value: a.own_country || "", class: "small-input", placeholder: a.country && !a.own_country ? a.country : "none", maxlength: "2", "aria-label": "Country of " + a.name, disabled: !can || !on });
@@ -5606,7 +5632,7 @@ function firecrawlBlock() {
       } }, "Turn on…"));
     }
     t.append(el("tr", {}, name, el("td", {}, reads), el("td", {}, cc),
-      el("td", { class: over ? "warn" : "" }, on ? firecrawlCount(a.spent) : "—"), el("td", {}, lim), buttons));
+      el("td", { class: over ? "warn" : "" }, on ? firecrawlCount(a.spent) + (a.local_reads ? " · " + firecrawlCount(a.local_reads) + " local" : "") : "—"), el("td", {}, lim), buttons));
     if (exceptions.length) t.append(el("tr", { class: "firecrawl-robots" }, el("td", { colspan: "6" }, ...exceptions)));
   }
   parts.push(card("Apps", el("p", { class: "small" }, "All apps this month: " + firecrawlCount(v.total) + " credits."), t,

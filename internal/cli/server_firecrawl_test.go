@@ -3,9 +3,12 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -138,5 +141,98 @@ func TestCheckFirecrawl(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "fc-shared") {
 		t.Fatal("the key in the view")
+	}
+}
+
+// Firecrawl Local first: a read it serves costs nothing and is logged as
+// local; a product comes from the page's structured data; a refusal, a
+// page without a price, another country, or a format only the cloud
+// makes goes to the cloud, as asked.
+func TestAppFirecrawlLocalFirst(t *testing.T) {
+	upstream, relay := appWebTest(t)
+	vaultSharedGive("firecrawl", []string{"payments"}, false, "ana")
+	appKey([]string{"payments", "firecrawl", "--from", "shared/firecrawl", "--country", "GB"}, nil, io.Discard)
+	var asked []map[string]any
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := map[string]any{}
+		json.NewDecoder(r.Body).Decode(&body)
+		body["_auth"] = r.Header.Get("Authorization")
+		asked = append(asked, body)
+		url, _ := body["url"].(string)
+		switch {
+		case strings.Contains(url, "/refused"):
+			io.WriteString(w, `{"success":true,"data":{"markdown":"Access denied","blocked":true,"metadata":{"statusCode":403}}}`)
+		case strings.Contains(url, "/plain"):
+			io.WriteString(w, `{"success":true,"data":{"markdown":"# No data","rawHtml":"<html></html>","metadata":{"statusCode":200}}}`)
+		default:
+			io.WriteString(w, `{"success":true,"data":{"markdown":"# Serum","rawHtml":"<script type=\"application/ld+json\">{\"@type\":\"Product\",\"name\":\"Serum\",\"offers\":{\"@type\":\"Offer\",\"price\":\"19.99\",\"priceCurrency\":\"GBP\"}}</script>","metadata":{"statusCode":200}}}`)
+		}
+	}))
+	t.Cleanup(local.Close)
+	savedURL := appWebLocalURL
+	t.Cleanup(func() { appWebLocalURL = savedURL })
+	appWebLocalURL = func() string { return local.URL }
+	os.MkdirAll(filepath.Dir(appWebLocalTokenPath()), 0o700)
+	writeFileAtomic(appWebLocalTokenPath(), []byte("local-token"), 0o600)
+	// This machine reads as a visitor from SE only: GB goes to the cloud.
+	serverFirecrawlCommand([]string{"--local-countries", "SE"}, io.Discard)
+	appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/p/1","formats":["product"]}`)
+	if len(asked) != 0 || len(upstream.requests) != 1 {
+		t.Fatal("another country's read went local:", asked)
+	}
+	serverFirecrawlCommand([]string{"--local-countries", "SE,GB"}, io.Discard)
+	code, answer := appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/p/2","formats":["product"]}`)
+	data, _ := answer["data"].(map[string]any)
+	product, _ := data["product"].(map[string]any)
+	if code != 200 || product == nil || data["rawHtml"] != nil || len(upstream.requests) != 1 {
+		t.Fatal(code, answer)
+	}
+	if variants, _ := product["variants"].([]any); len(variants) != 1 || variants[0].(map[string]any)["price"].(map[string]any)["amount"] != 19.99 {
+		t.Fatal(product)
+	}
+	if asked[0]["_auth"] != "Bearer local-token" || asked[0]["location"] != nil || !strings.Contains(fmt.Sprint(asked[0]["formats"]), "rawHtml") {
+		t.Fatal("what Local was asked:", asked[0])
+	}
+	// Refused locally, no price, or a format only the cloud makes: the cloud.
+	appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/refused","formats":["markdown"]}`)
+	appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/plain","formats":["product"]}`)
+	appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/p/3","formats":[{"type":"json","schema":{}}]}`)
+	if len(upstream.requests) != 4 {
+		t.Fatal("cloud reads:", len(upstream.requests))
+	}
+	if location, _ := upstream.requests[1]["location"].(map[string]any); location["country"] != "GB" {
+		t.Fatal("the cloud read lost the country:", upstream.requests[1])
+	}
+	// Markdown served locally; map too.
+	appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/p/4"}`)
+	appWebCall(t, relay, "/v2/map", `{"url":"https://shop.example.com/"}`)
+	if len(upstream.requests) != 4 {
+		t.Fatal("a local read went to the cloud")
+	}
+	reads := appWebReads("payments", time.Now().Add(-time.Hour))
+	sources := map[string]int{}
+	credits := 0
+	for _, read := range reads {
+		sources[read.Source]++
+		if read.Source == "local" {
+			credits += read.Credits
+		}
+	}
+	if sources["local"] != 3 || sources["cloud"] != 4 || credits != 0 {
+		t.Fatal(sources, credits)
+	}
+	var fallbacks []string
+	for _, read := range reads {
+		if read.Fallback != "" {
+			fallbacks = append(fallbacks, read.Fallback)
+		}
+	}
+	all := strings.Join(fallbacks, " | ")
+	if !strings.Contains(all, "visitor from GB") || !strings.Contains(all, "refused this machine") || !strings.Contains(all, "no price") || !strings.Contains(all, "json format") {
+		t.Fatal(all)
+	}
+	view := firecrawlViewOf(time.Now())
+	if view.Apps[0].LocalReads != 3 {
+		t.Fatalf("%+v", view.Apps)
 	}
 }

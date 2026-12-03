@@ -188,6 +188,10 @@ type appWebRead struct {
 	// RobotsIgnored is on a read of a site whose robots.txt the owners
 	// decided the app doesn't follow.
 	RobotsIgnored bool `json:"robots_ignored,omitempty"`
+	// Source is where the page was read: local (the machine's Firecrawl
+	// Local, no credits) or cloud; Fallback why Local didn't serve it.
+	Source   string `json:"source,omitempty"`
+	Fallback string `json:"fallback,omitempty"`
 }
 
 func appWebLogPath(team string) string { return filepath.Join(appDir(team), "run", "web.jsonl") }
@@ -394,6 +398,21 @@ func newAppFirecrawlRelay(team, slot string) http.Handler {
 				}
 			}
 		}
+		// Firecrawl Local on this machine first, when it can serve the read
+		// (app_web_local.go); the cloud when it can't.
+		if answer, why := appWebTryLocal(r.Context(), path, body, config); answer != nil {
+			read.Source, read.Status, read.Result = "local", http.StatusOK, "ok"
+			if page := answer.page(); page >= 400 {
+				read.Page, read.Result = page, "page-error"
+			}
+			appWebLog(team, read)
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(answer.body)
+			return
+		} else {
+			read.Fallback = why
+		}
+		read.Source = "cloud"
 		appWebDefaults(path, body, config.webCountry())
 		request, _ := json.Marshal(body)
 		outgoing, err := http.NewRequestWithContext(r.Context(), http.MethodPost, appFirecrawlUpstream+path, bytes.NewReader(request))
@@ -870,6 +889,7 @@ type appDevFirecrawlView struct {
 	KeyProblem string                   `json:"key_problem,omitempty"`
 	Country    string                   `json:"country,omitempty"`
 	Credits    int                      `json:"credits"`
+	LocalReads int                      `json:"local_reads"`
 	Limit      int                      `json:"limit"`
 	Sites      []appDevFirecrawlSite    `json:"sites,omitempty"`
 	Refused    []appDevFirecrawlRefused `json:"refused,omitempty"`
@@ -903,9 +923,17 @@ func appDevFirecrawl(config appConfig, now time.Time) *appDevFirecrawlView {
 	last := map[string]string{}
 	refused := map[string]*appDevFirecrawlRefused{}
 	var order []string
+	for _, read := range appWebReads(config.Name, appWebMonthStart(now)) {
+		if read.Source == "local" {
+			view.LocalReads++
+		}
+	}
 	for _, read := range appWebReads(config.Name, now.Add(-7*24*time.Hour)) {
 		if read.Host != "" {
 			last[read.Host] = read.Result
+			if read.Source == "local" && read.Result == "ok" {
+				last[read.Host] = "ok, on this machine"
+			}
 		}
 		if read.Result == "refused" && read.URL != "" {
 			key := read.URL + "\x00" + read.Why
