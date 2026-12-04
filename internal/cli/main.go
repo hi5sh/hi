@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,129 +37,188 @@ func setTerminalBackground() {
 	lipgloss.SetHasDarkBackground(dark)
 }
 
+// command is one of hi's top-level commands. The table below is the one
+// place that says which exist: run dispatches from it, and a test holds
+// the help text and the command reference to it.
+type command struct {
+	// names are the command's name, then other names that run it.
+	names []string
+	// hidden is on for a command people don't type: an old name that
+	// still works, or one hi's own units and boxes run. It is in neither
+	// the help nor the command reference.
+	hidden bool
+	// run gets the whole line, the command's name first.
+	run func(args []string, stdin io.Reader, stdout, stderr io.Writer) int
+}
+
+// commands builds the table. A function, not a variable: some commands
+// run hi again through run.
+func commands() []command {
+	return []command{
+		{names: []string{"help", "-h", "--help"}, run: func(_ []string, _ io.Reader, stdout, _ io.Writer) int {
+			printUsage(stdout)
+			return 0
+		}},
+		{names: []string{"version", "-v", "--version"}, run: func(_ []string, _ io.Reader, stdout, _ io.Writer) int {
+			fmt.Fprintf(stdout, "hi %s\n", version)
+			return 0
+		}},
+		{names: []string{"adduser"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			if len(args) != 2 {
+				fmt.Fprintln(stderr, "usage: hi adduser <username>")
+				return 2
+			}
+			if err := addUser(args[1], stdin, stdout, stderr); err != nil {
+				fmt.Fprintf(stderr, "hi: %v\n", err)
+				return 1
+			}
+			return 0
+		}},
+		{names: []string{"install"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runInstall(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"uninstall"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runUninstall(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"net"}, run: runNet},
+		{names: []string{"update"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runUpdate(args[1:], stdin, stdout, stderr)
+		}},
+		// hi admin went into hi server; it says so.
+		{names: []string{"admin"}, hidden: true, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runAdminGone(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"people"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runPeople(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"skill", "skills"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runSkill(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"q"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runQ(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"box"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runBox(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"agent"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runAgent(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"app"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runTeam(args[1:], stdin, stdout, stderr)
+		}},
+		// Units and boxes written before v2.6.67 start hi team __serve,
+		// __app, __resolver, __leadapi, and snapshot; only those still
+		// answer to team.
+		{names: []string{"team"}, hidden: true, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			if len(args) > 1 && (strings.HasPrefix(args[1], "__") || args[1] == "snapshot") {
+				return runTeam(args[1:], stdin, stdout, stderr)
+			}
+			return unknownCommand(args[0], stderr)
+		}},
+		{names: []string{"dev"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runDev(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"bundle", "bundles"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runBundle(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"shell-init"}, run: func(args []string, _ io.Reader, stdout, stderr io.Writer) int {
+			return runShellInit(args[1:], stdout, stderr)
+		}},
+		{names: []string{"init"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runInit(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"login"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			if len(args) != 2 {
+				fmt.Fprintln(stderr, "usage: hi login <hf|colab|runpod|shadeform>")
+				return 2
+			}
+			return exitCode(login(args[1], stdin, stdout, stderr), stderr)
+		}},
+		{names: []string{"compute"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runCompute(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"data"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runData(args[1:], stdin, stdout, stderr)
+		}},
+		// hi connect and hi disconnect are hi server join and leave.
+		{names: []string{"connect"}, hidden: true, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			oldNameHint(stderr, args)
+			return runConnect(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"disconnect"}, hidden: true, run: func(args []string, _ io.Reader, stdout, stderr io.Writer) int {
+			oldNameHint(stderr, args)
+			return runDisconnect(args[1:], stdout, stderr)
+		}},
+		{names: []string{"heartbeat"}, run: func(args []string, _ io.Reader, stdout, stderr io.Writer) int {
+			return runHeartbeat(args[1:], stdout, stderr)
+		}},
+		{names: []string{"serve"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runServe(args[1:], stdin, stdout, stderr)
+		}},
+		// hi org is hi server's name from before v2.6.67.
+		{names: []string{"server", "org"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runOrg(args[1:], stdin, stdout, stderr)
+		}},
+		{names: []string{"verify"}, run: func(args []string, _ io.Reader, stdout, stderr io.Writer) int {
+			if len(args) != 2 || args[1] != "strix" {
+				fmt.Fprintln(stderr, "usage: hi verify strix")
+				return 2
+			}
+			if result := verifyStrix(stdout); result.failures > 0 {
+				return 1
+			}
+			return 0
+		}},
+	}
+}
+
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		printUsage(stdout)
 		return 0
 	}
+	for _, command := range commands() {
+		if slices.Contains(command.names, args[0]) {
+			return command.run(args, stdin, stdout, stderr)
+		}
+	}
+	return unknownCommand(args[0], stderr)
+}
 
-	switch args[0] {
-	case "help", "-h", "--help":
-		printUsage(stdout)
-		return 0
-	case "version", "-v", "--version":
-		fmt.Fprintf(stdout, "hi %s\n", version)
-		return 0
-	case "adduser":
-		if len(args) != 2 {
-			fmt.Fprintln(stderr, "usage: hi adduser <username>")
-			return 2
-		}
-		if err := addUser(args[1], stdin, stdout, stderr); err != nil {
-			fmt.Fprintf(stderr, "hi: %v\n", err)
-			return 1
-		}
-		return 0
-	case "install":
-		return runInstall(args[1:], stdin, stdout, stderr)
-	case "uninstall":
-		return runUninstall(args[1:], stdin, stdout, stderr)
-	case "net":
-		if len(args) >= 2 && args[1] == "expose" {
-			return runNetExpose(args[2:], stdin, stdout, stderr)
-		}
-		if len(args) >= 2 && args[1] == "domain" {
-			if err := runNetDomain(args[2:], stdin, stdout, stderr); err != nil {
-				return exitCode(err, stderr)
-			}
-			return 0
-		}
-		var err error
-		switch {
-		case len(args) == 1:
-			err = connectNetBird("", stdin, stdout, stderr)
-		case len(args) == 2 && (args[1] == "status" || args[1] == "down" || args[1] == "reconnect"):
-			err = runNetBirdLifecycle(args[1], stdin, stdout, stderr)
-		case len(args) == 3 && args[1] == "--setup-key-file" && args[2] != "":
-			err = connectNetBird(args[2], stdin, stdout, stderr)
-		default:
-			printNetUsage(stderr)
-			return 2
-		}
-		if err != nil {
-			fmt.Fprintf(stderr, "hi: %v\n", err)
-			return 1
+func unknownCommand(name string, stderr io.Writer) int {
+	fmt.Fprintf(stderr, "hi: unknown command %q\n\n", name)
+	printUsage(stderr)
+	return 2
+}
+
+// runNet is hi net: NetBird on this machine, and hi net expose and domain.
+func runNet(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) >= 2 && args[1] == "expose" {
+		return runNetExpose(args[2:], stdin, stdout, stderr)
+	}
+	if len(args) >= 2 && args[1] == "domain" {
+		if err := runNetDomain(args[2:], stdin, stdout, stderr); err != nil {
+			return exitCode(err, stderr)
 		}
 		return 0
-	case "update":
-		return runUpdate(args[1:], stdin, stdout, stderr)
-	case "admin":
-		return runAdminGone(args[1:], stdin, stdout, stderr)
-	case "people":
-		return runPeople(args[1:], stdin, stdout, stderr)
-	case "skill", "skills":
-		return runSkill(args[1:], stdin, stdout, stderr)
-	case "q":
-		return runQ(args[1:], stdin, stdout, stderr)
-	case "box":
-		return runBox(args[1:], stdin, stdout, stderr)
-	case "agent":
-		return runAgent(args[1:], stdin, stdout, stderr)
-	case "app":
-		return runTeam(args[1:], stdin, stdout, stderr)
-	case "team":
-		// Units and boxes written before v2.6.67 start hi team __serve, __app,
-		// __resolver, __leadapi, and snapshot; only those still answer to team.
-		if len(args) > 1 && (strings.HasPrefix(args[1], "__") || args[1] == "snapshot") {
-			return runTeam(args[1:], stdin, stdout, stderr)
-		}
-		fmt.Fprintf(stderr, "hi: unknown command %q\n\n", args[0])
-		printUsage(stderr)
-		return 2
-	case "dev":
-		return runDev(args[1:], stdin, stdout, stderr)
-	case "bundle", "bundles":
-		return runBundle(args[1:], stdin, stdout, stderr)
-	case "shell-init":
-		return runShellInit(args[1:], stdout, stderr)
-	case "init":
-		return runInit(args[1:], stdin, stdout, stderr)
-	case "login":
-		if len(args) != 2 {
-			fmt.Fprintln(stderr, "usage: hi login <hf|colab|runpod|shadeform>")
-			return 2
-		}
-		return exitCode(login(args[1], stdin, stdout, stderr), stderr)
-	case "compute":
-		return runCompute(args[1:], stdin, stdout, stderr)
-	case "data":
-		return runData(args[1:], stdin, stdout, stderr)
-	case "connect":
-		oldNameHint(stderr, args)
-		return runConnect(args[1:], stdin, stdout, stderr)
-	case "heartbeat":
-		return runHeartbeat(args[1:], stdout, stderr)
-	case "disconnect":
-		oldNameHint(stderr, args)
-		return runDisconnect(args[1:], stdout, stderr)
-	case "serve":
-		return runServe(args[1:], stdin, stdout, stderr)
-	case "server", "org":
-		return runOrg(args[1:], stdin, stdout, stderr)
-	case "verify":
-		if len(args) != 2 || args[1] != "strix" {
-			fmt.Fprintln(stderr, "usage: hi verify strix")
-			return 2
-		}
-		if result := verifyStrix(stdout); result.failures > 0 {
-			return 1
-		}
-		return 0
+	}
+	var err error
+	switch {
+	case len(args) == 1:
+		err = connectNetBird("", stdin, stdout, stderr)
+	case len(args) == 2 && (args[1] == "status" || args[1] == "down" || args[1] == "reconnect"):
+		err = runNetBirdLifecycle(args[1], stdin, stdout, stderr)
+	case len(args) == 3 && args[1] == "--setup-key-file" && args[2] != "":
+		err = connectNetBird(args[2], stdin, stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "hi: unknown command %q\n\n", args[0])
-		printUsage(stderr)
+		printNetUsage(stderr)
 		return 2
 	}
+	if err != nil {
+		fmt.Fprintf(stderr, "hi: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 func printUsage(w io.Writer) {
@@ -185,6 +245,7 @@ Usage:
   hi init [<template> <dir>]    Start a project from a template (python, web, webapp, service, pipeline, ml, autoresearch-ml)
   hi q <what you want to do>    Ask an AI model for a shell command, then run, copy, or explain it
   hi q                          Chat with it; hi q --setup chooses the model and sets up the shell
+  hi shell-init bash|zsh        The shell integration for hi q, for eval in an rc file
   hi agent [claude|codex|hermes|agy] [task]
                                 Hand a task to a coding agent in a box and get its report (hi agent help)
   hi agent best-of <n> <task>   The same task in n boxes, checked and ranked; --score runs rounds that keep only gains
@@ -193,6 +254,7 @@ Usage:
   hi app new|up|down|ls <name>  An app in a Slack channel: owners build it in a dev box, a Hermes lead helps the people (hi app help)
   hi server                     The hi server on this machine: its admin page for the apps, approvals and
                                 spend, shared keys, templates and data; devices join it (hi server help)
+  hi dev                        In an app's dev box: preview, ship, ask for a site, a second opinion (hi dev help)
   hi people                     Everyone on this machine, by email, with their level in each app (hi people help)
   hi bundle ls|show             Bundles for hi agent --bundle: skills and the tools they need
   hi box shell|run              Run a shell or a command in a rootless box with no credentials

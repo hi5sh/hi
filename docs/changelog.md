@@ -8108,3 +8108,12 @@ left on the admin page, both "seen" minutes ago.
 - [x] A test changed two timings while a connection of an earlier
   step still read them (`TestPresence`). The connection reads them
   once now.
+
+### v2.6.384 — One table of hi's commands
+
+- [x] hi's top-level commands are in one table. hi runs a command
+  from it, and a test holds `hi help` and the guide's command reference
+  to it: a command people type is in both, and neither names one that
+  isn't there.
+- [x] The test found two commands missing from `hi help`: `hi dev`
+  and `hi shell-init`. They are there now.
