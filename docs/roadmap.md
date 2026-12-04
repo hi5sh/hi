@@ -8818,3 +8818,16 @@ Found in the code review of 2026-12.
   whole file.
 - [x] The admin page's job log doesn't crash when the log can't be
   read.
+
+### v2.6.372 — A save of an app's settings keeps another's change
+
+Found in the code review of 2026-12.
+
+- [x] Two changes to an app's settings at one time are both kept: a
+  click on the dev page and a command, or two commands. Each wrote all
+  of `app.json`, so the second took the first one's change away (a new
+  developer, a heartbeat, a public address). Now a save puts only what
+  it changed onto the file as it is. When both changed the same
+  setting, the later one has it.
+- [x] The writers wait for each other on `app.json.lock`, a new empty
+  file in the app's folder. `app.json` itself is as before.

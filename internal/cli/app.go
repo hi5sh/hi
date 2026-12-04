@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -35,6 +37,9 @@ var (
 
 // appConfig is app.json. It holds no secrets.
 type appConfig struct {
+	// read is the app.json this was read from; see saveTeam.
+	read *appConfigRead
+
 	Name    string `json:"name"`
 	Purpose string `json:"purpose"`
 	Channel string `json:"channel"`
@@ -414,6 +419,17 @@ func loadTeam(name string) (appConfig, error) {
 	if err != nil {
 		return config, err
 	}
+	config, err = parseTeam(data)
+	if err != nil {
+		return config, err
+	}
+	config.read = &appConfigRead{data: data}
+	return config, nil
+}
+
+// parseTeam reads an app.json's text.
+func parseTeam(data []byte) (appConfig, error) {
+	var config appConfig
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, fmt.Errorf("app.json: %w", err)
 	}
@@ -427,15 +443,105 @@ func loadTeam(name string) (appConfig, error) {
 	return config, nil
 }
 
+// appConfigRead is the app.json a config was read from, or last written
+// as: what saveTeam needs to tell this writer's changes from another's.
+// Copies of a config share it.
+type appConfigRead struct{ data []byte }
+
+// appConfigMu is for the writers of app.json in this process; a lock on
+// a file beside it is for the others (the CLI, each app's own service,
+// the admin page).
+var appConfigMu sync.Mutex
+
 // saveTeam writes app.json whole, or not at all: a reader never sees half
 // of it, and one that can't be written as JSON (a dollar amount of inf)
 // is refused, not written empty.
+//
+// Many places read app.json, change a setting, and save it; two of them
+// at one time (a click on the dev page and a command, say) each wrote
+// the whole file, and the second took the first one's change away. So a
+// save keeps what another writer changed since this config was read:
+// only the settings this writer changed go onto the file as it is now.
+// A setting is one of app.json's top names; when both changed the same
+// one, the later save has it.
 func saveTeam(config appConfig) error {
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return fmt.Errorf("the app's settings: %w", err)
 	}
-	return writeFileAtomic(filepath.Join(appDir(config.Name), appConfigFile), append(data, '\n'), 0o600)
+	data = append(data, '\n')
+	path := filepath.Join(appDir(config.Name), appConfigFile)
+	if config.read == nil {
+		return writeFileAtomic(path, data, 0o600) // a new app's
+	}
+	appConfigMu.Lock()
+	defer appConfigMu.Unlock()
+	if unlock, err := appFlock(path + ".lock"); err == nil {
+		defer unlock()
+	}
+	if current, err := os.ReadFile(path); err == nil && !bytes.Equal(current, config.read.data) {
+		if merged, err := mergeTeam(config.read.data, current, data); err == nil {
+			data = merged
+		}
+	}
+	if err := writeFileAtomic(path, data, 0o600); err != nil {
+		return err
+	}
+	config.read.data = data
+	return nil
+}
+
+// mergeTeam puts the settings that differ between was and now, a
+// writer's own changes, onto current, the file as another writer left it.
+func mergeTeam(was, current, now []byte) ([]byte, error) {
+	names := func(data []byte) (map[string]json.RawMessage, error) {
+		// Through the config, so the three are written alike.
+		config, err := parseTeam(data)
+		if err != nil {
+			return nil, err
+		}
+		plain, err := json.Marshal(config)
+		if err != nil {
+			return nil, err
+		}
+		values := map[string]json.RawMessage{}
+		return values, json.Unmarshal(plain, &values)
+	}
+	before, err := names(was)
+	if err != nil {
+		return nil, err
+	}
+	onDisk, err := names(current)
+	if err != nil {
+		return nil, err
+	}
+	after, err := names(now)
+	if err != nil {
+		return nil, err
+	}
+	for name, value := range after {
+		if !bytes.Equal(before[name], value) {
+			onDisk[name] = value
+		}
+	}
+	for name := range before {
+		if _, kept := after[name]; !kept {
+			delete(onDisk, name)
+		}
+	}
+	plain, err := json.Marshal(onDisk)
+	if err != nil {
+		return nil, err
+	}
+	merged, err := parseTeam(plain)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.MarshalIndent(merged, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
 }
 
 func loadTeamSecrets(name string) (appSecrets, error) {
