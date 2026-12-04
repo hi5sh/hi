@@ -456,6 +456,7 @@ func TestTeamForkInPodman(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a box")
 	}
+	useThisMachine(t) // Podman's own storage and runtime folder
 	engine, _, err := detectBoxEngine()
 	if err != nil || engine.name != "podman" {
 		t.Skip("needs Podman")

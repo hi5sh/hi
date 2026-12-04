@@ -49,9 +49,8 @@ func setupTeamTest(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	// A broker's background work that ends after its test (a fix round, a
-	// deep review) writes somewhere harmless, not to this machine's
-	// teams: this runs after t.Setenv puts the old value back.
-	t.Cleanup(func() { os.Setenv("HI_APPS_DIR", filepath.Join(os.TempDir(), "hi-test-teams")) })
+	// deep review) writes to the test run's own home (TestMain), not to
+	// this machine's apps.
 	t.Setenv("HI_APPS_DIR", filepath.Join(dir, "teams"))
 	// No test reaches this machine's server for its Slack app.
 	savedServerSlack := appServerSlackToken

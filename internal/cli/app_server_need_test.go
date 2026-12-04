@@ -10,26 +10,11 @@ import (
 )
 
 // Other tests run on a machine with a server; these turn the check back on.
-// And no test sees the real server of the machine it runs on: its state is
-// under XDG_STATE_HOME, here an empty folder unless a test sets its own.
+// No test sees the real server, vault, key file, or TPM of the machine it
+// runs on: TestMain gives the tests folders of their own (main_test.go),
+// and these stand in for what isn't a folder.
 func init() {
 	appServerHere = func() bool { return true }
-	state, err := os.MkdirTemp("", "hi-test-state-")
-	if err != nil {
-		panic(err)
-	}
-	os.Setenv("XDG_STATE_HOME", state)
-	// Nor its runtime folder, where apps' settings are (app_settings_live.go).
-	runtime, err := os.MkdirTemp("", "hi-test-runtime-")
-	if err != nil {
-		panic(err)
-	}
-	os.Setenv("XDG_RUNTIME_DIR", runtime)
-	os.Unsetenv("HI_ORG_DIR")
-	os.Unsetenv("HI_SERVER_DIR")
-	// Nor its vault, its key file, or its TPM (vault.go).
-	os.Unsetenv("HI_VAULT_DIR")
-	os.Setenv("HI_VAULT_KEY_DIR", filepath.Join(state, "vault-key"))
 	vaultTPMReady = func() (bool, string) { return false, "tests have no TPM" }
 	vaultArgonMemory = 64
 	vaultKeepFiles = func() bool { return false }
