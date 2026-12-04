@@ -137,13 +137,8 @@ func appMovedError(name, folder string) error {
 var appMoveThisMachine = func() string {
 	appMoveNameOnce.Do(func() {
 		appMoveName, _ = os.Hostname()
-		if out, err := exec.Command("netbird", "status", "--json").Output(); err == nil {
-			var status struct {
-				FQDN string `json:"fqdn"`
-			}
-			if json.Unmarshal(out, &status) == nil && strings.Contains(status.FQDN, ".") {
-				appMoveName = strings.TrimSuffix(status.FQDN, ".")
-			}
+		if status, err := machineNetbirdStatus(); err == nil && status.named() {
+			appMoveName = status.FQDN
 		}
 		if appMoveName == "" {
 			appMoveName = "this machine"

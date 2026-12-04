@@ -865,3 +865,20 @@ func TestServerPeerNameStaysThroughAStart(t *testing.T) {
 		t.Fatalf("before any status: %q, not %q", got, server.Peer.Name)
 	}
 }
+
+// Everything that asks NetBird about a peer reads one parse of its
+// status: the name without its last dot, the address without its mask.
+func TestNetbirdStatusNameAndAddress(t *testing.T) {
+	status, err := parseServerPeerStatus([]byte(`{"fqdn":"box.corp.example.","netbirdIp":"100.90.1.2/16","management":{"url":"https://nb.example.com:443","connected":true}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.FQDN != "box.corp.example" || !status.named() || status.domain() != "corp.example" || status.addr().String() != "100.90.1.2" || !status.Connected {
+		t.Fatalf("%+v", status)
+	}
+	// Not joined yet: a bare name, no address.
+	status, err = parseServerPeerStatus([]byte(`{"fqdn":"box","netbirdIp":"","management":{"connected":false}}`))
+	if err != nil || status.named() || status.addr().IsValid() || status.domain() != "" {
+		t.Fatalf("%+v %v", status, err)
+	}
+}

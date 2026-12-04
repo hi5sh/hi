@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -64,19 +63,14 @@ func saveNetbirdAPIToken(token string) error {
 // netbirdAPIURL is the management server this machine is connected to;
 // tests replace it.
 var netbirdAPIURL = func() (string, error) {
-	out, err := exec.Command(exposeCommand, "status", "--json").Output()
+	status, err := machineNetbirdStatus()
 	if err != nil {
-		return "", fmt.Errorf("netbird status: %w", err)
+		return "", err
 	}
-	var status struct {
-		Management struct {
-			URL string `json:"url"`
-		} `json:"management"`
-	}
-	if err := json.Unmarshal(out, &status); err != nil || status.Management.URL == "" {
+	if status.Management == "" {
 		return "", errors.New("netbird status doesn't say which management server this machine uses")
 	}
-	management, err := url.Parse(status.Management.URL)
+	management, err := url.Parse(status.Management)
 	if err != nil {
 		return "", err
 	}

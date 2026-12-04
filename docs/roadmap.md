@@ -8943,3 +8943,11 @@ left on the admin page, both "seen" minutes ago.
   neither.
 - [x] `date -Iseconds` runs with no question. hi read the `s` in it
   as `date -s`.
+
+### v2.6.381 — One reader of NetBird's status
+
+- [x] Ten places ran `netbird status --json` and each parsed the
+  answer its own way. Two functions run it now (this machine's, a
+  peer's in a box), and one parses it.
+- [x] The network's domain no longer keeps a last dot when NetBird
+  gives the machine's name with one.

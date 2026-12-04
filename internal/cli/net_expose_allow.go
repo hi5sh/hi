@@ -1,14 +1,12 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -214,17 +212,11 @@ func netExposeHasRule(service map[string]any, cidrs []string) bool {
 // netExposeVPNName is this machine's name on the NetBird network, else its
 // address there; tests replace it.
 var netExposeVPNName = func(address string) string {
-	out, err := exec.Command(exposeCommand, "status", "--json").Output()
-	if err != nil {
+	status, err := machineNetbirdStatus()
+	if err != nil || status.FQDN == "" {
 		return address
 	}
-	var status struct {
-		FQDN string `json:"fqdn"`
-	}
-	if json.Unmarshal(out, &status) != nil || status.FQDN == "" {
-		return address
-	}
-	return strings.TrimSuffix(status.FQDN, ".")
+	return status.FQDN
 }
 
 // netExposeVPNListen opens the relay for --vpn on the service's own port

@@ -622,14 +622,8 @@ var appPeerOnNetwork = func(team string) bool {
 	if err != nil {
 		return false
 	}
-	out, err := engine.quietExec(appDevNetContainer(team), "netbird", "status", "--json")
-	var status struct {
-		FQDN       string `json:"fqdn"`
-		Management struct {
-			Connected bool `json:"connected"`
-		} `json:"management"`
-	}
-	return err == nil && json.Unmarshal([]byte(out), &status) == nil && status.Management.Connected && strings.Contains(status.FQDN, ".")
+	status, err := boxNetbirdStatus(engine, appDevNetContainer(team))
+	return err == nil && status.Connected && status.named()
 }
 
 // appPeerRefusal is why NetBird didn't let the team's peer join, from its

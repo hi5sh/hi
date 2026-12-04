@@ -9,14 +9,12 @@ package cli
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -87,17 +85,8 @@ func appInternalPort(address string) int {
 var appNetbirdDomain = func() string {
 	appNetbirdDomainOnce.Do(func() {
 		appNetbirdDomainName = "netbird.cloud"
-		out, err := exec.Command("netbird", "status", "--json").Output()
-		if err != nil {
-			return
-		}
-		var status struct {
-			FQDN string `json:"fqdn"`
-		}
-		if json.Unmarshal(out, &status) == nil {
-			if _, domain, ok := strings.Cut(status.FQDN, "."); ok && domain != "" {
-				appNetbirdDomainName = domain
-			}
+		if status, err := machineNetbirdStatus(); err == nil && status.domain() != "" {
+			appNetbirdDomainName = status.domain()
 		}
 	})
 	return appNetbirdDomainName
@@ -186,11 +175,7 @@ func appPeerHostname(team string) string {
 func appRefreshPeerName(engine boxEngine, team string, wait time.Duration) {
 	deadline := time.Now().Add(wait)
 	for {
-		out, err := engine.quietExec(appDevNetContainer(team), "netbird", "status", "--json")
-		var status struct {
-			FQDN string `json:"fqdn"`
-		}
-		if err == nil && json.Unmarshal([]byte(out), &status) == nil && strings.Contains(status.FQDN, ".") {
+		if status, err := boxNetbirdStatus(engine, appDevNetContainer(team)); err == nil && status.named() {
 			path := filepath.Join(appDevDir(team), "netbird-fqdn")
 			if current, _ := os.ReadFile(path); strings.TrimSpace(string(current)) != status.FQDN {
 				writeFileAtomic(path, []byte(status.FQDN+"\n"), 0o600)

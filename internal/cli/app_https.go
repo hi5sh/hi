@@ -103,21 +103,14 @@ var appPeerIP = func(team string) (netip.Addr, error) {
 	if err != nil {
 		return netip.Addr{}, err
 	}
-	out, err := engine.quietExec(appDevNetContainer(team), "netbird", "status", "--json")
+	status, err := boxNetbirdStatus(engine, appDevNetContainer(team))
 	if err != nil {
 		return netip.Addr{}, err
 	}
-	var status struct {
-		IP string `json:"netbirdIp"`
+	if !status.addr().IsValid() {
+		return netip.Addr{}, errors.New("the peer's NetBird has no address yet")
 	}
-	if err := json.Unmarshal([]byte(out), &status); err != nil {
-		return netip.Addr{}, err
-	}
-	prefix, err := netip.ParsePrefix(status.IP)
-	if err != nil {
-		return netip.Addr{}, fmt.Errorf("the peer's NetBird address %q: %w", status.IP, err)
-	}
-	return prefix.Addr(), nil
+	return status.addr(), nil
 }
 
 // appHTTPSCerts is the broker's certificates: certmagic's, for the

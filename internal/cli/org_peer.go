@@ -26,6 +26,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -66,11 +67,7 @@ var (
 		if err != nil {
 			return serverPeerStatus{}, err
 		}
-		out, err := engine.quietExec(serverPeerContainer(id), "netbird", "status", "--json")
-		if err != nil {
-			return serverPeerStatus{}, err
-		}
-		return parseServerPeerStatus([]byte(out))
+		return boxNetbirdStatus(engine, serverPeerContainer(id))
 	}
 	// serverPeerHi is the hi binary the peer's forwards run.
 	serverPeerHi = func() (string, error) {
@@ -353,6 +350,36 @@ type serverPeerStatus struct {
 func (p serverPeerStatus) domain() string {
 	_, domain, _ := strings.Cut(p.FQDN, ".")
 	return domain
+}
+
+// machineNetbirdStatus is what this machine's NetBird says of itself, and
+// boxNetbirdStatus what a peer's in a box says. The two places that run
+// netbird status; everything else reads what they give.
+func machineNetbirdStatus() (serverPeerStatus, error) {
+	out, err := exec.Command(exposeCommand, "status", "--json").Output()
+	if err != nil {
+		return serverPeerStatus{}, fmt.Errorf("netbird status: %w", err)
+	}
+	return parseServerPeerStatus(out)
+}
+
+func boxNetbirdStatus(engine boxEngine, container string) (serverPeerStatus, error) {
+	out, err := engine.quietExec(container, "netbird", "status", "--json")
+	if err != nil {
+		return serverPeerStatus{}, err
+	}
+	return parseServerPeerStatus([]byte(out))
+}
+
+// named says the peer has its name on the network: NetBird gives one
+// with the network's domain once it has joined.
+func (p serverPeerStatus) named() bool { return strings.Contains(p.FQDN, ".") }
+
+// addr is the peer's address on the network; the zero address when
+// NetBird gave none.
+func (p serverPeerStatus) addr() netip.Addr {
+	address, _ := netip.ParseAddr(p.Address)
+	return address
 }
 
 func parseServerPeerStatus(data []byte) (serverPeerStatus, error) {

@@ -15,7 +15,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -84,14 +83,8 @@ var (
 )
 
 func adminAskNetBirdName() string {
-	out, err := exec.Command("netbird", "status", "--json").Output()
-	if err == nil {
-		var status struct {
-			FQDN string `json:"fqdn"`
-		}
-		if json.Unmarshal(out, &status) == nil && strings.Contains(status.FQDN, ".") {
-			return strings.TrimSuffix(status.FQDN, ".")
-		}
+	if status, err := machineNetbirdStatus(); err == nil && status.named() {
+		return status.FQDN
 	}
 	address, _ := netbirdAddress()
 	return address
@@ -399,21 +392,11 @@ func adminKeepPeer(hi string) error {
 
 // adminPeerStatus is what the peer's NetBird says of itself.
 func adminPeerStatus(engine boxEngine) (fqdn string, ip netip.Addr, err error) {
-	out, err := engine.quietExec(adminPeerContainer, "netbird", "status", "--json")
+	status, err := boxNetbirdStatus(engine, adminPeerContainer)
 	if err != nil {
 		return "", ip, err
 	}
-	var status struct {
-		FQDN string `json:"fqdn"`
-		IP   string `json:"netbirdIp"`
-	}
-	if err := json.Unmarshal([]byte(out), &status); err != nil {
-		return "", ip, err
-	}
-	if prefix, err := netip.ParsePrefix(status.IP); err == nil {
-		ip = prefix.Addr()
-	}
-	return strings.TrimSuffix(status.FQDN, "."), ip, nil
+	return status.FQDN, status.addr(), nil
 }
 
 // adminRefreshPeerName keeps the peer's name as NetBird has it: an admin
