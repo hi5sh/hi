@@ -68,6 +68,13 @@ func appLevel(config appConfig, user string) string {
 // who stops being a developer loses their SSH key, and anyone whose level
 // drops loses their links, so their next click is refused.
 func appSetLevel(config *appConfig, user, level string) (string, error) {
+	// One person, written as hi matches them: an address in lowercase.
+	// The dev page sends what was typed; Anna@X.com as given would be an
+	// entry that matches no one.
+	user = appPersonID(user)
+	if user == "" || strings.ContainsAny(user, ", \t\n") {
+		return "", fmt.Errorf("give one person: a Slack member ID or an email address, not %q", user)
+	}
 	if err := appCheckPeople(user); err != nil {
 		return "", err
 	}

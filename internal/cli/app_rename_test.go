@@ -233,3 +233,17 @@ func TestAppUsersNextStaysOnTheSite(t *testing.T) {
 		}
 	}
 }
+
+// hi app ls lists apps: not hi's own folder beside them.
+func TestAppListLeavesOutHisOwnFolder(t *testing.T) {
+	setupTeamTest(t)
+	writeTeamForAdmin(t, testTeamConfig())
+	os.MkdirAll(filepath.Join(appsDir(), "web"), 0o700)
+	var out bytes.Buffer
+	if err := appList(&out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "payments") || strings.Contains(out.String(), "web") {
+		t.Fatal(out.String())
+	}
+}

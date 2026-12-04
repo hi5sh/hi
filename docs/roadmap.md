@@ -8783,3 +8783,21 @@ Found in the code review of 2026-12. Each has a test, but the vault's.
   any depth, as the editor doesn't.
 - [x] What waits for the vault to open runs, also when the vault
   opens at the same moment.
+
+### v2.6.370 — Six fixes for the dev page, levels and calls that wait
+
+Found in the code review of 2026-12, and one on the dev machine.
+
+- [x] A developer gets the list of chat sessions and New folder on
+  the dev page. Both answered 403: the session menu was empty and New
+  folder failed, without a word.
+- [x] The task comment for a start with agy names agy. It read
+  "…branch X, with."
+- [x] A level goes to one person, kept as hi matches people. The dev
+  page stored `Anna@X.com` as typed, an entry that matched no one.
+- [x] `hi app ls` lists apps only. It showed a row for `web`, hi's
+  own folder for Firecrawl Local, with "no app named web".
+- [x] A call to Slack for a channel's tabs or a file ends after 30
+  seconds. With no answer it held the one worker that records every
+  channel.
+- [x] The dev page's help answer ends after 3 minutes at the most.

@@ -316,6 +316,9 @@ func appWebQuestionsText(team string, now time.Time) string {
 	return text.String()
 }
 
+// appHelpModelTimeout is how long the model has for a help answer.
+var appHelpModelTimeout = 3 * time.Minute
+
 // appHelpModel asks the lead's model through OpenRouter, on the team's
 // key, with no tools: it can only answer.
 func appHelpModel(ctx context.Context, team string, messages []appHelpTurn, delta func(string)) (string, error) {
@@ -328,6 +331,9 @@ func appHelpModel(ctx context.Context, team string, messages []appHelpTurn, delt
 		return "", errors.New("the app has no OpenRouter key")
 	}
 	model := appLeadOpenRouterModel(config)
+	// A short answer: one that hasn't ended in this time won't.
+	ctx, cancel := context.WithTimeout(ctx, appHelpModelTimeout)
+	defer cancel()
 	body, _ := json.Marshal(map[string]any{"model": model, "messages": messages, "stream": true, "max_tokens": 1000})
 	request, _ := http.NewRequestWithContext(ctx, http.MethodPost, appOpenRouterUpstream+"/api/v1/chat/completions", strings.NewReader(string(body)))
 	request.Header.Set("Content-Type", "application/json")

@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/slack-go/slack"
 )
@@ -58,5 +60,28 @@ func TestLiveTeamChannelUserGroups(t *testing.T) {
 	groups, err := channel.userGroups()
 	if err != nil || len(groups) != 2 || !slices.Equal(groups["buyers"], []string{"U07ANNA01", "U07BO00001"}) || !slices.Equal(groups["quality"], []string{"U07BO00001"}) {
 		t.Fatal(groups, err)
+	}
+}
+
+// A call to Slack that gets no answer ends: the worker that records the
+// channels waited on it for ever.
+func TestSlackAPICallEnds(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-release }))
+	defer server.Close()
+	defer close(release)
+	savedBase, savedTimeout := slackAPIBase, slackAPITimeout
+	slackAPIBase, slackAPITimeout = server.URL+"/", 200*time.Millisecond
+	defer func() { slackAPIBase, slackAPITimeout = savedBase, savedTimeout }()
+	channel := &liveTeamChannel{token: "xoxb-test"}
+	done := make(chan error, 1)
+	go func() { done <- channel.slackAPICall("conversations.info", url.Values{"channel": {"C1"}}, &struct{}{}) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("no error from a call with no answer")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call didn't end")
 	}
 }

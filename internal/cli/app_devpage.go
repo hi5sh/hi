@@ -1061,7 +1061,7 @@ func appDevStartPage(config appConfig, number int, agent, by string) (string, st
 	if branch != "" {
 		with := ""
 		if agent != "" {
-			with = ", with " + map[string]string{"claude": "Claude Code", "codex": "Codex"}[agent]
+			with = ", with " + firstNonEmpty(devWatchAgentNames[agent], agent)
 		}
 		appTicketDo(config.Name, appTicketRequest{Action: "comment", Number: number, Author: by,
 			Body: fmt.Sprintf("Started in the dev box by %s on the dev page: branch %s%s.", by, branch, with)})
@@ -1221,8 +1221,8 @@ func init() {
 		"GET api/state", "GET api/tickets", "GET api/ticket", "GET api/ticket/file",
 		"POST api/ticket", "POST api/ticket/delete", "POST api/ticket/edit", "POST api/ticket/note", "POST api/ticket/state",
 		"POST api/start", "POST api/start-new", "POST api/focus", "POST api/ship", "POST api/help", "POST api/finish", "POST api/preview-dev", "POST api/release",
-		"GET api/term", "POST api/term/files", "GET api/chat", "POST api/chat/send", "POST api/chat/fork", "GET api/chat/image", "POST api/chat/queue", "POST api/chat/queue/steer", "POST api/chat/queue/remove", "POST api/chat/keys", "POST api/chat/answer", "POST api/chat/resume", "GET api/chat/points", "POST api/chat/rewind", "POST api/chat/model",
-		"GET api/files/roots", "GET api/files/list", "GET api/files/raw", "GET api/files/stat", "POST api/files/upload", "POST api/files/save",
+		"GET api/term", "POST api/term/files", "GET api/chat", "POST api/chat/send", "POST api/chat/fork", "GET api/chat/image", "POST api/chat/queue", "POST api/chat/queue/steer", "POST api/chat/queue/remove", "POST api/chat/keys", "POST api/chat/answer", "POST api/chat/resume", "GET api/chat/sessions", "GET api/chat/points", "POST api/chat/rewind", "POST api/chat/model",
+		"GET api/files/roots", "GET api/files/list", "GET api/files/raw", "GET api/files/stat", "POST api/files/upload", "POST api/files/folder", "POST api/files/save",
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/spend", "GET api/decisions", "POST api/decision", "GET api/presence",
 	} {

@@ -3188,8 +3188,8 @@ func appList(stdout io.Writer) error {
 	table := tabwriter.NewWriter(stdout, 0, 0, 3, ' ', 0)
 	count := 0
 	for _, entry := range entries {
-		if !appNamePattern.MatchString(entry.Name()) {
-			continue // settings.json, not a team
+		if !appNamePattern.MatchString(entry.Name()) || slices.Contains(appReservedNames, entry.Name()) {
+			continue // settings.json, or hi's own folder (web): not an app
 		}
 		config, err := loadTeam(entry.Name())
 		if err != nil {

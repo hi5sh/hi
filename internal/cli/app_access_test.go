@@ -155,6 +155,14 @@ func TestTeamDevPageRoutesByLevel(t *testing.T) {
 			t.Errorf("%s %s for an owner: %d", method, path, code)
 		}
 	}
+	// What the page calls for a developer is a developer's: the list of
+	// chat sessions and New folder were not, and failed without a word.
+	for _, developers := range []string{"GET api/chat/sessions", "POST api/chat/resume", "POST api/files/folder", "POST api/files/upload", "POST api/files/save"} {
+		method, path, _ := strings.Cut(developers, " ")
+		if !appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] {
+			t.Errorf("%s isn't a developer's route", developers)
+		}
+	}
 	// Rollbacks, data, settings, keys, sites, addresses, and People are
 	// the owners'; the rest is a developer's.
 	for _, owners := range []string{"POST api/rollback", "POST api/dev/reset", "GET api/data", "POST api/data/copy", "POST api/settings", "POST api/site", "POST api/public", "POST api/helper", "POST api/incident", "POST api/rule", "GET api/people", "POST api/people", "POST api/slack"} {
@@ -474,4 +482,22 @@ func TestTeamDevPeopleHasVibeDevs(t *testing.T) {
 		}
 	}
 	t.Fatal("the former Vibe Dev isn't on the People table")
+}
+
+// A level is given to one person, kept as hi matches people.
+func TestTeamLevelKeepsThePersonAsHiMatchesThem(t *testing.T) {
+	setupTeamTest(t)
+	config := testTeamConfig()
+	writeTeamForAdmin(t, config)
+	if _, err := appSetLevel(&config, " Anna@Corp.Example ", "developer"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(config.Developers, "anna@corp.example") || appLevel(config, "anna@corp.example") != appLevelDeveloper {
+		t.Fatal(config.Developers)
+	}
+	for _, two := range []string{"U07AAA001,U07AAA002", "U07AAA001 U07AAA002", ""} {
+		if _, err := appSetLevel(&config, two, "developer"); err == nil {
+			t.Errorf("%q was taken as one person", two)
+		}
+	}
 }

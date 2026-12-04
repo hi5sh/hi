@@ -351,10 +351,20 @@ func (l *liveTeamChannel) info(channel string) (string, bool, error) {
 	return info.Name, info.IsPrivate, nil
 }
 
+// slackAPIBase is Slack's Web API, and slackAPITimeout how long one call
+// to it may take; a test has its own of both.
+var (
+	slackAPIBase    = "https://slack.com/api/"
+	slackAPITimeout = 30 * time.Second
+)
+
 // slackAPICall is one Slack Web API call with the bot's token, for what
 // slack-go doesn't read: a channel's tabs.
 func (l *liveTeamChannel) slackAPICall(method string, args url.Values, out any) error {
-	request, err := http.NewRequest("POST", "https://slack.com/api/"+method, strings.NewReader(args.Encode()))
+	// With an end: the one worker that records every channel waits here.
+	ctx, cancel := context.WithTimeout(context.Background(), slackAPITimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, "POST", slackAPIBase+method, strings.NewReader(args.Encode()))
 	if err != nil {
 		return err
 	}
