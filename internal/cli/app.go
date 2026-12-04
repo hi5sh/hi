@@ -898,7 +898,10 @@ usage:
                                    where its repository is, or hi's own
       [list [--closed] | show <n> | add <title> [<body|->] | comment <n> <text|-> | close <n> [<comment>]]
       [edit <n> [--title <title>] <body|-> | files <n>]  --attach <file> on add and comment
-  hi app channel <name> [--since 2h]  what was said in the channel (the last day by default)
+  hi app channel <name> [--since 2h] [--ids]
+                                      what was said in the channel (the last day by default); --ids adds each
+                                      message's Slack timestamp. In the lead's box: no name, and --new for
+                                      what the lead has not read yet
   hi app key <name> openrouter     give the app an OpenRouter key of its own (asked, never an
                                    argument); --unset goes back to this machine's. No box holds it:
                                    the app reaches models at $OPENROUTER_BASE_URL through hi

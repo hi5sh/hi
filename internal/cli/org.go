@@ -127,6 +127,8 @@ On the server box:
   hi server firecrawl [--country <code>] [--monthly-credits <n>] [--app-warn <percent>] [--warn-credits <n>] [--warn-left <n>]
                                        The apps' web reads: their default country and credits, when an app's ops
                                        channel and the server's hear of credits, and what Firecrawl says is left
+  hi server firecrawl [--local on|off] [--local-countries <code>,...]
+                                       Firecrawl Local on this machine reads first, for visitors from these countries
   hi server restore --from s3:https://<host>/<bucket>/<server>
                                        On a new machine: the server, its vault, admin page, and apps, from the bucket
   hi server sites [allow <site> [--why W] | remove <site> | org on|off]

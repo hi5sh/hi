@@ -8895,3 +8895,15 @@ trust (a review's, a brainstorm's) writes its own home folder.
   and nothing else for one (`chat.x/../conversations.list` passed as
   a `chat.` method), and refuses a channel, file or message given
   twice with different values.
+
+### v2.6.377 — Help and the command reference say what the code takes
+
+Found in the docs review of 2026-12; each row checked against the code.
+
+- [x] `hi help`: `hi heartbeat <url> --every`, `hi compute proxy`,
+  `hi compute live --once`, `hi server firecrawl --local` and
+  `--local-countries`, `hi app channel --ids` and `--new`.
+- [x] The command reference: `hi server init --setup-key-file` and
+  `--management-url`, `hi app channel` (the name is left out in the
+  lead's box; `--new`, `--ids`), `hi heartbeat --every`,
+  `hi app adopt --no-survey`, `hi compute live --once --width`.

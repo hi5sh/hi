@@ -199,7 +199,8 @@ Usage:
   hi skills                     Find, install, and update agent skills from skills.sh (hi skill help);
                                 hi skill add hi teaches agents to use hi
   hi verify strix               Check an installed Strix Halo workstation
-  hi heartbeat [<url>|off|test] This machine's heartbeat to a service such as healthchecks.io, which alerts when it stops
+  hi heartbeat [<url> [--every 5m]|off|test]
+                                This machine's heartbeat to a service such as healthchecks.io, which alerts when it stops
   hi update [--check|--back]    Update hi to the latest release, and restart a hi server or app running the old one;
                                 --back puts back the hi from before the last update
   hi version                    Print the installed version

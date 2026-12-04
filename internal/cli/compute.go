@@ -325,7 +325,8 @@ Usage:
   hi compute requests [<id> [--wait [--timeout 10m]]] [--json]
                                       Your requests to the server (when connected)
   hi compute extend <name> <duration> Ask the server for more time
-  hi compute live                     Live view of your managed machines and budget
+  hi compute live [--once]            Live view of your managed machines and budget
+  hi compute proxy <name>             The SSH transport, for ssh's ProxyCommand (Colab)
 
 Options for up and run:
   --on <provider>    colab, hf, runpod, or shadeform (default: inferred from --gpu, or

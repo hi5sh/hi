@@ -31,7 +31,7 @@ description: Every hi command and option in one place.
 | `hi adduser <name>`              | Create a user with GPU access                          |
 | `hi update [--check] [--version <tag>] [--restart|--no-restart]` | Update `hi`; offer to restart `hi server` and app services still on the old version |
 | `hi update --back [--restart|--no-restart]` | Put back the `hi` from before the last update, which hi keeps beside the binary; a second `--back` undoes the first |
-| `hi heartbeat [<url>\|off\|test]`  | This machine's heartbeat to a service such as healthchecks.io; see `hi app` below |
+| `hi heartbeat [<url> [--every 5m] \| off \| test]` | This machine's heartbeat to a service such as healthchecks.io; see `hi app` below |
 | `hi version`, `hi help`          | Version and help                                       |
 
 ## hi compute
@@ -56,7 +56,7 @@ description: Every hi command and option in one place.
 | `hi compute proxy <name>`                            | The SSH transport, for `ProxyCommand` (Colab)          |
 | `hi compute requests [<id> [--wait] [--timeout <d>]] [--json]` | Your requests to the server; exit 3 pending, 4 denied |
 | `hi compute extend <name> <duration> [--reason <r>] [--no-wait]` | Ask the server for more time |
-| `hi compute live`                                    | Live view of your managed machines                     |
+| `hi compute live [--once [--width <columns>]]`        | Live view of your managed machines; `--once` prints one frame and ends, `--width` columns wide (100) |
 
 ### Options for up, run, and serve
 
@@ -120,7 +120,7 @@ See [Managed compute for your team](/guide/compute/managed/).
 | `hi server key`                                                      | This device's public key, for an admin to pre-approve                                  |
 | `hi server slack link <code>`                                        | Link your Slack account, with the code from `/hi link`                                 |
 | `hi server leave`                                                    | Forget the server and delete the device key                                            |
-| `hi server init --owner <Slack ID> --email <addr> [--listen <addr>] [--local \| --netbird <file>]` | Create the server and its owner, and start it and the admin page as user services; beside apps, join the machine to it. `--local`: the page on 127.0.0.1 only; `--netbird`: the page on a NetBird peer of its own |
+| `hi server init --owner <Slack ID> --email <addr> [--setup-key-file <file> [--management-url <url>]] [--listen <addr>] [--local \| --netbird <file>]` | Create the server and its owner, and start it and the admin page as user services; beside apps, join the machine to it. `--local`: the page on 127.0.0.1 only; `--netbird`: the page on a NetBird peer of its own. `--setup-key-file` gives the server a NetBird peer of its own, from a setup key in a file; `--management-url` is for a network whose management server isn't NetBird's own |
 | `hi server run`                                                      | Serve clients                                                                          |
 | `hi server provider add|remove|list [<provider>]`                    | Provider keys (RunPod, Shadeform)                                                      |
 | `hi server user add <u> --group <g> [--key <k>]`                     | Add a user; `--key` pre-approves a device                                              |
@@ -339,8 +339,8 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | Command | What it does |
 |---|---|
 | `hi app new <name> [--dir <folder>] [--from <file.json>]` | Set up an app: its Slack app, channel, owners, members, and code, and a NetBird key for its dev box |
-| `hi app adopt <name> <source> [--ref <branch\|tag\|commit>] [--github <owner/name>] [--shallow\|--full] [--dir <folder>] [--from <file.json>] [--yes]` | The same setup for a project someone else wrote (`github.com/owner/name`, `owner/name`, or a URL), fetched without running anything from it: the app keeps its own copy, with the project as `upstream` that never takes a push, and an owner's agent surveys it in the dev box; see [Start from someone else's project](/guide/app/adopt/) |
-| `hi app adopt <name> <folder> [--github <owner/name>] [--full] [--dir <folder>] [--from <file.json>] [--yes]` | The same for a folder on this machine, copied without its history: what git would commit, leaving `.git`, files that look like secrets, and links outside it behind; the folder doesn't change, and there's no upstream |
+| `hi app adopt <name> <source> [--ref <branch\|tag\|commit>] [--github <owner/name>] [--shallow\|--full] [--dir <folder>] [--from <file.json>] [--no-survey] [--yes]` | The same setup for a project someone else wrote (`github.com/owner/name`, `owner/name`, or a URL), fetched without running anything from it: the app keeps its own copy, with the project as `upstream` that never takes a push, and an owner's agent surveys it in the dev box; see [Start from someone else's project](/guide/app/adopt/); `--no-survey` starts no survey |
+| `hi app adopt <name> <folder> [--github <owner/name>] [--full] [--dir <folder>] [--from <file.json>] [--no-survey] [--yes]` | The same for a folder on this machine, copied without its history: what git would commit, leaving `.git`, files that look like secrets, and links outside it behind; the folder doesn't change, and there's no upstream; `--no-survey` starts no survey |
 | `hi app up [<name>]`                     | Start or restart it as a systemd user service, also at boot; without a name, pick it from a list |
 | `hi app up <folder>`                     | The same for an app whose folder moved or was copied here |
 | `hi app down <name>`                     | Stop it; its folder stays |
@@ -352,7 +352,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app ls`                              | Apps on this machine |
 | `hi app status <name>`                   | Up or down, its members, production's version and what dev has on top of it, backups, and the helper |
 | `hi app logs <name> [-f]`                | The lead's log; `-f` follows it |
-| `hi app channel <name> [--since 2h]`     | What was said in the app's channel, threads and shared files included |
+| `hi app channel [<name>] [--since 2h \| --new] [--ids]` | What was said in the app's channel, threads and shared files included; `--ids` adds each message's Slack timestamp. In the lead's box the name is left out, and `--new` shows what the lead has not read yet |
 | `hi app key <name> openrouter [--unset]` | Give the app an OpenRouter key of its own (asked for, never an argument), or go back to this machine's; no box holds it |
 | `hi app key <name> openrouter --from shared/<name>` | The app's agents use a shared key as their OpenRouter key, by reference, in place of its own: a new value reaches them within a minute. It must be shared to the app first |
 | `hi app signin <name> chatgpt [--machine]` | Sign the app in to ChatGPT, for its roles on a ChatGPT plan: a code to type on any device; only the app's service refreshes it, and no box holds it. `--machine` uses this machine's sign-in (Codex's) |
