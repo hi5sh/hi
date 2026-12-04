@@ -1,0 +1,42 @@
+name: Vulnerabilities
+
+# Known vulnerabilities in Go and the libraries hi is built with, among
+# the code hi calls. New ones are published all the time, so this runs
+# every week as well as when the libraries change.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/vuln.yml"
+  workflow_dispatch:
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: |
+          # Accepted, one per line, with why:
+          # GO-2026-6278 gorilla/websocket's mask key comes from math/rand.
+          #   Only a client masks, and hi's only client is Slack's Socket
+          #   Mode, over TLS. The fix has no release, only a commit that
+          #   also changes how a server picks a subprotocol.
+          accepted="GO-2026-6278"
+          out=$(go run golang.org/x/vuln/cmd/govulncheck@latest ./... || true)
+          echo "$out"
+          if ! echo "$out" | grep -qE "Your code is affected|No vulnerabilities found"; then
+            echo "govulncheck didn't finish"; exit 1
+          fi
+          found=$(echo "$out" | grep -oE "^Vulnerability #[0-9]+: GO-[0-9]+-[0-9]+" | awk '{print $3}' | grep -vxF "$accepted" || true)
+          if [ -n "$found" ]; then
+            echo "Update Go (toolchain in go.mod) or the library:"; echo "$found"; exit 1
+          fi

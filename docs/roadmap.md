@@ -8615,3 +8615,11 @@ The first step of a clean-up of the code. Nothing a person sees changes.
   reads: the app's channel name and whether it is private.
 - [x] Stray files are out of the repository: five screenshots and two
   Python cache files.
+
+### v2.6.361 — Go and libraries updated for security fixes
+
+- [x] hi is built with Go 1.27.4 (from 1.26.0), which fixes known
+  problems in Go's HTTP, TLS, and certificate code. The Go libraries hi
+  uses for networking, gRPC, and cryptography are at their newest.
+- [x] A weekly check, and one at each change of the libraries, says
+  when Go or a library hi calls has a known vulnerability.
