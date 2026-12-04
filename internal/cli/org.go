@@ -13,67 +13,98 @@ import (
 // are never removed: old units and scripts keep running.
 
 func runOrg(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		printOrgUsage(stdout)
 		return 0
 	}
 	command, rest := args[0], args[1:]
-	switch command {
-	case "help", "-h", "--help":
-		printOrgUsage(stdout)
-		return 0
-	case "join":
-		if len(rest) == 0 {
-			fmt.Fprintln(stderr, "usage: hi server join <server> [--user NAME] [--no-wait]")
-			return 2
-		}
-		return exitCode(connectCommand(rest, stdout, stderr), stderr)
-	case "status":
-		err := connectStatusCommand(rest, stdout)
-		if _, set := loadAdminConfig(); set && len(rest) == 0 {
-			fmt.Fprintln(stdout)
-			if pageErr := adminStatus(stdout); err == nil {
-				err = pageErr
-			}
-		}
-		if len(rest) == 0 && orgUserUnitHere() {
-			fmt.Fprintln(stdout)
-			vaultBrief(stdout)
-		}
-		return exitCode(err, stderr)
-	// The admin page is the server's (hi_server_apps.md, release 3).
-	case "link":
-		return exitCode(adminLinkCommand(rest, stdout), stderr)
-	case "address":
-		return exitCode(adminAddressCommand(rest, stdout), stderr)
-	case "mail", "email":
-		return exitCode(adminMailCommand(rest, stdin, stdout), stderr)
-	case "sites":
-		return exitCode(adminSitesCommand(rest, stdout), stderr)
-	case "vault":
-		return exitCode(vaultCommand(rest, stdin, stdout), stderr)
-	case "backups":
-		return exitCode(serverBackupsCommand(rest, stdin, stdout), stderr)
-	case "firecrawl":
-		return exitCode(serverFirecrawlCommand(rest, stdout), stderr)
-	case "restore":
-		return exitCode(serverRestoreCommand(rest, stdin, stdout), stderr)
-	case "__page":
-		return exitCode(adminServe(stderr), stderr)
-	case "__job":
-		return adminJobMain(rest, stderr)
-	case "__askpass":
-		return adminAskpassMain(rest, stdout, stderr)
-	case "key":
-		return exitCode(connectKeyCommand(rest, stdout), stderr)
-	case "leave":
-		return runDisconnect(rest, stdout, stderr)
-	case "slack":
-		if len(rest) > 0 && rest[0] == "link" {
-			return orgSlackLink(rest[1:], stdout, stderr)
-		}
+	if code, ok := runSubcommand(orgCommands(), command, rest, stdin, stdout, stderr); ok {
+		return code
 	}
-	return runOrgServer(args, stdin, stdout, stderr)
+	if serveOwns(command) {
+		fmt.Fprintf(stderr, "hi: hi server is the server your machines and people join; did you mean hi serve %s?\n", command)
+		return 2
+	}
+	fmt.Fprintf(stderr, "hi: unknown server command %q\n\n", command)
+	printOrgUsage(stderr)
+	return 2
+}
+
+// orgCommands are hi server's commands.
+func orgCommands() []subcommand {
+	return []subcommand{
+		{names: []string{"join"}, status: func(c commandCall) int {
+			if len(c.rest) == 0 {
+				fmt.Fprintln(c.stderr, "usage: hi server join <server> [--user NAME] [--no-wait]")
+				return 2
+			}
+			return exitCode(connectCommand(c.rest, c.stdout, c.stderr), c.stderr)
+		}},
+		{names: []string{"status"}, run: func(c commandCall) error {
+			err := connectStatusCommand(c.rest, c.stdout)
+			if _, set := loadAdminConfig(); set && len(c.rest) == 0 {
+				fmt.Fprintln(c.stdout)
+				if pageErr := adminStatus(c.stdout); err == nil {
+					err = pageErr
+				}
+			}
+			if len(c.rest) == 0 && orgUserUnitHere() {
+				fmt.Fprintln(c.stdout)
+				vaultBrief(c.stdout)
+			}
+			return err
+		}},
+		// The admin page is the server's (hi_server_apps.md, release 3).
+		{names: []string{"link"}, run: func(c commandCall) error { return adminLinkCommand(c.rest, c.stdout) }},
+		{names: []string{"address"}, run: func(c commandCall) error { return adminAddressCommand(c.rest, c.stdout) }},
+		{names: []string{"mail", "email"}, run: func(c commandCall) error { return adminMailCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"sites"}, run: func(c commandCall) error { return adminSitesCommand(c.rest, c.stdout) }},
+		{names: []string{"vault"}, run: func(c commandCall) error { return vaultCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"backups"}, run: func(c commandCall) error { return serverBackupsCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"firecrawl"}, run: func(c commandCall) error { return serverFirecrawlCommand(c.rest, c.stdout) }},
+		{names: []string{"restore"}, run: func(c commandCall) error { return serverRestoreCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"__page"}, hidden: true, run: func(c commandCall) error { return adminServe(c.stderr) }},
+		{names: []string{"__job"}, hidden: true, status: func(c commandCall) int { return adminJobMain(c.rest, c.stderr) }},
+		{names: []string{"__askpass"}, hidden: true, status: func(c commandCall) int { return adminAskpassMain(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"key"}, run: func(c commandCall) error { return connectKeyCommand(c.rest, c.stdout) }},
+		{names: []string{"leave"}, status: func(c commandCall) int { return runDisconnect(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"init"}, run: func(c commandCall) error { return orgInitCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"run"}, run: func(c commandCall) error { return orgRunCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"provider"}, run: func(c commandCall) error { return orgProviderCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"user"}, run: func(c commandCall) error { return orgUserCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"requests"}, run: func(c commandCall) error { return orgRequestsCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"approve", "deny"}, run: func(c commandCall) error { return orgDecideCommand(c.name, c.rest, c.stdout, c.stderr) }},
+		{names: []string{"ls"}, run: func(c commandCall) error { return orgListCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"stop"}, run: func(c commandCall) error { return orgStopCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"audit"}, run: func(c commandCall) error { return orgAuditCommand(c.rest, c.stdout, c.stderr) }},
+		// hi server slack link is a device's; the rest is the server's.
+		{names: []string{"slack"}, status: func(c commandCall) int {
+			if len(c.rest) > 0 && c.rest[0] == "link" {
+				return orgSlackLink(c.rest[1:], c.stdout, c.stderr)
+			}
+			return exitCode(orgSlackCommand(c.rest, c.stdin, c.stdout, c.stderr), c.stderr)
+		}},
+		{names: []string{"netbird"}, run: func(c commandCall) error { return orgNetBirdCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"approvers"}, run: func(c commandCall) error { return orgApproversCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"owner"}, run: func(c commandCall) error { return orgOwnerCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"admins"}, run: func(c commandCall) error { return orgAdminsCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"policy"}, run: func(c commandCall) error { return orgPolicyCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"spend"}, run: func(c commandCall) error { return orgSpendCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"ai"}, run: func(c commandCall) error { return orgAICommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"live", "viewer", "wall"}, hidden: true, status: func(c commandCall) int {
+			command, stderr := c.name, c.stderr
+			fmt.Fprintf(stderr, "hi: hi server %s is gone: the admin page shows what runs and what waits (Running and Requests), and a wall screen opens a wall link from it, in a browser. On this machine: hi server init.\n", command)
+			return 1
+		}},
+		{names: []string{"templates"}, run: func(c commandCall) error { return orgTemplatesCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"data"}, run: func(c commandCall) error { return orgDataCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"expose"}, run: func(c commandCall) error { return orgExposeCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"net"}, run: func(c commandCall) error { return orgNetCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"watch"}, hidden: true, status: func(c commandCall) int {
+			fmt.Fprintln(c.stderr, "hi: hi server watch is gone: apps watch themselves on their own machine (hi app watch), and this machine's heartbeat is hi heartbeat <url>.")
+			return 1
+		}},
+	}
 }
 
 // orgSlackLink links this device's user to their Slack account, with the

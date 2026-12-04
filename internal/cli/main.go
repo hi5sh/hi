@@ -51,6 +51,45 @@ type command struct {
 	run func(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 }
 
+// subcommand is one command of a group (hi app, hi server, hi compute).
+// Each group's table is the one place that says which exist: the group
+// dispatches from it, and a test holds its help and the command reference
+// to it.
+type subcommand struct {
+	// names are the command's name, then other names that run it.
+	names []string
+	// hidden is on for what people don't type: hi's own units and boxes
+	// run it, or it is an old name that only says where the thing went.
+	hidden bool
+	// run does it. status is for the few that print their own errors
+	// and give an exit status.
+	run    func(commandCall) error
+	status func(commandCall) int
+}
+
+// commandCall is one command as typed: its name, and what follows.
+type commandCall struct {
+	name           string
+	rest           []string
+	stdin          io.Reader
+	stdout, stderr io.Writer
+}
+
+// runSubcommand runs name from the table; false when it isn't there.
+func runSubcommand(table []subcommand, name string, rest []string, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
+	for _, known := range table {
+		if !slices.Contains(known.names, name) {
+			continue
+		}
+		call := commandCall{name: name, rest: rest, stdin: stdin, stdout: stdout, stderr: stderr}
+		if known.status != nil {
+			return known.status(call), true
+		}
+		return exitCode(known.run(call), stderr), true
+	}
+	return 0, false
+}
+
 // commands builds the table. A function, not a variable: some commands
 // run hi again through run.
 func commands() []command {

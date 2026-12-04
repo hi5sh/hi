@@ -207,63 +207,56 @@ func runCompute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		printComputeUsage(stdout)
 		return 0
 	}
-	switch command {
-	case "help", "-h", "--help":
+	if command == "help" || command == "-h" || command == "--help" {
 		printComputeUsage(stdout)
 		return 0
-	case "providers":
-		return exitCode(computeProvidersCommand(stdout), stderr)
-	case "hardware":
-		return exitCode(computeHardwareCommand(rest, stdout, stderr), stderr)
-	case "up":
-		return exitCode(computeUpCommand(rest, stdin, stdout, stderr), stderr)
-	case "ls":
-		return exitCode(computeListCommand(rest, stdin, stdout, stderr), stderr)
-	case "status":
-		return exitCode(computeStatusCommand(rest, stdout, stderr), stderr)
-	case "ssh":
-		return exitCode(computeSSHCommand(rest, stdin, stdout, stderr), stderr)
-	case "tunnel":
-		return exitCode(computeTunnelCommand(rest, stdin, stdout, stderr), stderr)
-	case "stop":
-		return exitCode(computeStopCommand(rest, stdin, stdout, stderr), stderr)
-	case "run":
-		code, err := computeRunCommand(rest, stdin, stdout, stderr)
+	}
+	if code, ok := runSubcommand(computeCommands(), command, rest, stdin, stdout, stderr); ok {
+		return code
+	}
+	fmt.Fprintf(stderr, "hi: unknown compute command %q\n\n", command)
+	printComputeUsage(stderr)
+	return 2
+}
+
+// coded is for a command that gives its own exit status when it has no
+// error (a run's, a wait's).
+func coded(do func(commandCall) (int, error)) func(commandCall) int {
+	return func(c commandCall) int {
+		code, err := do(c)
 		if err != nil {
-			return exitCode(err, stderr)
+			return exitCode(err, c.stderr)
 		}
 		return code
-	case "serve":
-		return exitCode(computeServeCommand(rest, stdin, stdout, stderr), stderr)
-	case "logs":
-		return exitCode(computeLogsCommand(rest, stdin, stdout, stderr), stderr)
-	case "__serve-ls":
-		return exitCode(serveListCommand(rest, stdout, stderr), stderr)
-	case "billing":
-		return exitCode(computeBillingCommand(rest, stdout, stderr), stderr)
-	case "requests":
-		return exitCode(computeRequestsCommand(rest, stdout, stderr), stderr)
-	case "extend":
-		return exitCode(computeExtendCommand(rest, stdin, stdout, stderr), stderr)
-	case "live":
-		return exitCode(computeLiveCommand(rest, stdin, stdout, stderr), stderr)
-	case "wait":
-		code, err := computeWaitCommand(rest, stdout, stderr)
-		if err != nil {
-			return exitCode(err, stderr)
-		}
-		return code
-	case "proxy":
-		return exitCode(computeProxyCommand(rest, stdin, stdout, stderr), stderr)
-	case "__watch":
-		if len(rest) != 1 {
-			return 2
-		}
-		return exitCode(watchComputeInstance(rest[0], stdout, stderr), stderr)
-	default:
-		fmt.Fprintf(stderr, "hi: unknown compute command %q\n\n", command)
-		printComputeUsage(stderr)
-		return 2
+	}
+}
+
+func computeCommands() []subcommand {
+	return []subcommand{
+		{names: []string{"providers"}, run: func(c commandCall) error { return computeProvidersCommand(c.stdout) }},
+		{names: []string{"hardware"}, run: func(c commandCall) error { return computeHardwareCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"up"}, run: func(c commandCall) error { return computeUpCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"ls"}, run: func(c commandCall) error { return computeListCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"status"}, run: func(c commandCall) error { return computeStatusCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"ssh"}, run: func(c commandCall) error { return computeSSHCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"tunnel"}, run: func(c commandCall) error { return computeTunnelCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"stop"}, run: func(c commandCall) error { return computeStopCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"run"}, status: coded(func(c commandCall) (int, error) { return computeRunCommand(c.rest, c.stdin, c.stdout, c.stderr) })},
+		{names: []string{"serve"}, run: func(c commandCall) error { return computeServeCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"logs"}, run: func(c commandCall) error { return computeLogsCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"__serve-ls"}, hidden: true, run: func(c commandCall) error { return serveListCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"billing"}, run: func(c commandCall) error { return computeBillingCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"requests"}, run: func(c commandCall) error { return computeRequestsCommand(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"extend"}, run: func(c commandCall) error { return computeExtendCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"live"}, run: func(c commandCall) error { return computeLiveCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"wait"}, status: coded(func(c commandCall) (int, error) { return computeWaitCommand(c.rest, c.stdout, c.stderr) })},
+		{names: []string{"proxy"}, run: func(c commandCall) error { return computeProxyCommand(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"__watch"}, hidden: true, status: func(c commandCall) int {
+			if len(c.rest) != 1 {
+				return 2
+			}
+			return exitCode(watchComputeInstance(c.rest[0], c.stdout, c.stderr), c.stderr)
+		}},
 	}
 }
 

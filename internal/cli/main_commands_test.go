@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"regexp"
 	"slices"
@@ -75,10 +76,8 @@ func TestAnUnknownCommandSaysSoAndOldPlumbingStillRuns(t *testing.T) {
 	}
 }
 
-// The same for hi app: its table, hi app help, and the reference.
-func TestHelpAndReferenceNameEveryAppCommand(t *testing.T) {
-	var help bytes.Buffer
-	printTeamUsage(&help)
+// The same for each group with a table: hi app, hi server, hi compute.
+func TestHelpAndReferenceNameEveryCommandOfAGroup(t *testing.T) {
 	reference, err := os.ReadFile(repoPath("site", "guide", "reference", "commands.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -94,42 +93,60 @@ func TestHelpAndReferenceNameEveryAppCommand(t *testing.T) {
 		return found
 	}
 	const words = `([a-z][a-z-]*(?:\\?\|[a-z][a-z-]*)*)`
-	inHelp := named(help.Bytes(), `(?m)^  hi app `+words)
-	inReference := named(reference, "(?m)^\\| `hi app "+words)
-	known := map[string]bool{"channel": true} // the lead's, and the machine's by name
+	lead := []string{"channel"} // the lead's, and the machine's by name
 	for name := range appLeadCommands {
-		known[name] = true
+		lead = append(lead, name)
 	}
-	seen := map[string]bool{}
-	for _, command := range appCommands() {
-		for _, name := range command.names {
-			if seen[name] {
-				t.Errorf("%s is in the table twice", name)
+	for _, group := range []struct {
+		name  string
+		table []subcommand
+		usage func(io.Writer)
+		// also are names that are commands by another way than the table.
+		also []string
+	}{
+		{"app", appCommands(), printTeamUsage, lead},
+		{"server", orgCommands(), printOrgUsage, nil},
+		{"compute", computeCommands(), printComputeUsage, nil},
+	} {
+		var help bytes.Buffer
+		group.usage(&help)
+		inHelp := named(help.Bytes(), `(?m)^  hi `+group.name+` `+words)
+		inReference := named(reference, "(?m)^\\| `hi "+group.name+" "+words)
+		known := map[string]bool{}
+		for _, name := range group.also {
+			known[name] = true
+		}
+		seen := map[string]bool{}
+		for _, command := range group.table {
+			for _, name := range command.names {
+				if seen[name] {
+					t.Errorf("hi %s %s is in the table twice", group.name, name)
+				}
+				seen[name] = true
+				known[name] = known[name] || !command.hidden
 			}
-			seen[name] = true
-			known[name] = known[name] || !command.hidden
+			if (command.run == nil) == (command.status == nil) {
+				t.Errorf("hi %s %s: run or status, one of the two", group.name, command.names[0])
+			}
+			if command.hidden {
+				continue
+			}
+			if !slices.ContainsFunc(command.names, func(name string) bool { return inHelp[name] }) {
+				t.Errorf("hi %s %s isn't in hi %s help", group.name, command.names[0], group.name)
+			}
+			if !slices.ContainsFunc(command.names, func(name string) bool { return inReference[name] }) {
+				t.Errorf("hi %s %s isn't in site/guide/reference/commands.md", group.name, command.names[0])
+			}
 		}
-		if (command.run == nil) == (command.status == nil) {
-			t.Errorf("%s: run or status, one of the two", command.names[0])
+		for name := range inHelp {
+			if !known[name] {
+				t.Errorf("hi %s help names hi %s %s, which isn't a command", group.name, group.name, name)
+			}
 		}
-		if command.hidden {
-			continue
-		}
-		if !slices.ContainsFunc(command.names, func(name string) bool { return inHelp[name] }) {
-			t.Errorf("hi app %s isn't in hi app help", command.names[0])
-		}
-		if !slices.ContainsFunc(command.names, func(name string) bool { return inReference[name] }) {
-			t.Errorf("hi app %s isn't in site/guide/reference/commands.md", command.names[0])
-		}
-	}
-	for name := range inHelp {
-		if !known[name] {
-			t.Errorf("hi app help names hi app %s, which isn't a command", name)
-		}
-	}
-	for name := range inReference {
-		if !known[name] {
-			t.Errorf("the command reference names hi app %s, which isn't a command", name)
+		for name := range inReference {
+			if !known[name] {
+				t.Errorf("the command reference names hi %s %s, which isn't a command", group.name, name)
+			}
 		}
 	}
 }

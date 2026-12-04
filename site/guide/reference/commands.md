@@ -134,6 +134,9 @@ See [Managed compute for your team](/guide/compute/managed/).
 | `hi server slack setup`, `slack manifest`                            | Connect a Slack app; print its manifest                                                |
 | `hi server slack off \| on`                                          | Disconnect from Slack and keep the tokens; connect again                               |
 | `hi server netbird [set \| unset]`                                   | The reusable NetBird setup key the machine's apps join with, kept in the vault         |
+| `hi server net` | The server's own NetBird peer: its name, address, network, and old addresses |
+| `hi server net join [--setup-key-file <file>] [--management-url <url>] [--name <name>]` | Give the server a NetBird peer of its own, or move it to another network; devices follow from the old address |
+| `hi server net forget-old` | Stop answering at the old addresses now, once devices have followed |
 | `hi server approvers add <id> --name <user>`                         | Let a Slack member approve and stop; `remove`, `list`                                  |
 | `hi server owner [<Slack ID> --email <addr> [--name <user>]]`        | The server's owner, who owns the machine and its apps too (the one who opens a terminal in an app's boxes); or hand it on |
 | `hi server admins [add <Slack ID> --name <user> [--email <addr>] \| remove <user>]` | The server's admins: they approve, and run the machine's apps on the admin page |

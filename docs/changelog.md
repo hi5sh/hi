@@ -8150,3 +8150,12 @@ left on the admin page, both "seen" minutes ago.
   key they just made, and each one stayed in memory for 20 minutes.
   A device the server knows is not held up.
 - [x] Two devices that pick the same nonce no longer read as a replay.
+
+### v2.6.388 — Tables for hi server and hi compute
+
+- [x] `hi server`'s 38 commands and `hi compute`'s 19 are in tables,
+  as `hi app`'s are, and one test holds each group's help and the
+  command reference to its table. `hi server` had two lists, one after
+  the other.
+- [x] The test found `hi server net` missing from the command
+  reference. It is there now, with `join` and `forget-old`.
