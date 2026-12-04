@@ -8129,3 +8129,10 @@ left on the admin page, both "seen" minutes ago.
 - [x] It keeps a request that waits, one a running machine or a served
   model belongs to, and each one that started a machine: the spend of
   past months is counted from those. The audit log is not touched.
+
+### v2.6.386 — One table of hi app's commands
+
+- [x] `hi app`'s 60 commands are in one table, as hi's own are from
+  v2.6.384. A test holds `hi app help` and the command reference to it.
+- [x] The test found `hi app job` in neither: the command an app's
+  code runs to say how far a long job is. It is in both now.

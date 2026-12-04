@@ -639,178 +639,172 @@ func runTeam(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if appLeadCommands[command] || appLeadOrHost[command] && os.Getenv(appSocketEnv) != "" {
 		return exitCode(runTeamLeadCommand(command, rest, stdin, stdout), stderr)
 	}
-	var err error
-	switch command {
-	case "new":
-		err = appNew(rest, stdin, stdout)
-	case "adopt":
-		err = appAdoptCommand(rest, stdin, stdout)
-	case "up":
-		if len(rest) == 0 && interactive(stdin, stdout) {
-			name, pickErr := appPick(stdin, stdout, "Start or restart an app")
-			if errors.Is(pickErr, errMenuBack) {
-				return 0
-			}
-			if pickErr != nil {
-				return exitCode(pickErr, stderr)
-			}
-			rest = []string{name}
+	for _, known := range appCommands() {
+		if !slices.Contains(known.names, command) {
+			continue
 		}
-		err = withTeamName(rest, func(name string) error {
-			// A folder instead of a name: a team that was moved, or copied
-			// from another machine.
-			if strings.ContainsRune(name, '/') || name == "." {
-				var adoptErr error
-				if name, adoptErr = appAdopt(name, stdout); adoptErr != nil {
-					return adoptErr
-				}
+		call := appCall{name: command, rest: rest, stdin: stdin, stdout: stdout, stderr: stderr}
+		if known.status != nil {
+			return known.status(call)
+		}
+		return exitCode(known.run(call), stderr)
+	}
+	fmt.Fprintf(stderr, "hi: unknown app command %q\n\n", command)
+	printTeamUsage(stderr)
+	return 2
+}
+
+// appCall is one hi app command as typed: its name, and what follows.
+type appCall struct {
+	name           string
+	rest           []string
+	stdin          io.Reader
+	stdout, stderr io.Writer
+}
+
+// appCommand is one of hi app's commands on the machine. The table below
+// is the one place that says which exist: runTeam dispatches from it, and
+// a test holds hi app help and the command reference to it.
+type appCommand struct {
+	// names are the command's name, then other names that run it.
+	names []string
+	// hidden is on for what people don't type: hi's own units and boxes
+	// run it, or it is an old name.
+	hidden bool
+	// run does it. status is for the few that print their own errors
+	// and give an exit status.
+	run    func(appCall) error
+	status func(appCall) int
+}
+
+// named runs do with the one app name the command takes.
+func named(do func(name string, c appCall) error) func(appCall) error {
+	return func(c appCall) error {
+		return withTeamName(c.rest, func(name string) error { return do(name, c) })
+	}
+}
+
+func appCommands() []appCommand {
+	return []appCommand{
+		{names: []string{"new"}, run: func(c appCall) error { return appNew(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"adopt"}, run: func(c appCall) error { return appAdoptCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"up"}, run: appUpCommand},
+		{names: []string{"down"}, run: named(func(name string, c appCall) error { return appDown(name, c.stdout) })},
+		{names: []string{"move"}, run: func(c appCall) error { return appMoveCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"machines"}, run: func(c appCall) error { return appMachinesCommand(c.rest, c.stdout) }},
+		{names: []string{"__receive"}, hidden: true, status: func(c appCall) int { return runAppReceive(c.rest, c.stdin, c.stdout, c.stderr) }},
+		{names: []string{"rebuild"}, run: named(func(name string, c appCall) error { return appRebuild(name, c.stdout, c.stderr) })},
+		{names: []string{"rm", "remove"}, run: func(c appCall) error { return appRemove(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"rename"}, run: func(c appCall) error { return appRename(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"ls", "list"}, run: func(c appCall) error { return appList(c.stdout) }},
+		{names: []string{"status"}, run: named(func(name string, c appCall) error { return appStatus(name, c.stdout) })},
+		{names: []string{"logs"}, run: func(c appCall) error { return appLogs(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"upstream"}, run: func(c appCall) error { return appUpstreamCommand(c.rest, c.stdout) }},
+		{names: []string{"branches"}, run: func(c appCall) error { return appBranchesCommand(c.rest, c.stdout) }},
+		{names: []string{"jobs"}, run: func(c appCall) error { return appJobsCommand(c.rest, c.stdout) }},
+		{names: []string{"incidents"}, run: func(c appCall) error { return appIncidentsCommand(c.rest, c.stdout) }},
+		{names: []string{"job"}, run: func(c appCall) error { return appJobCommand(c.rest, c.stdout) }},
+		{names: []string{"gitlab"}, run: func(c appCall) error {
+			if len(c.rest) != 2 {
+				return usageError{"usage: hi app gitlab <name> <group/project | host/group/project>"}
 			}
-			return appUp(name, stdout)
-		})
-	case "down":
-		err = withTeamName(rest, func(name string) error { return appDown(name, stdout) })
-	case "move":
-		err = appMoveCommand(rest, stdin, stdout)
-	case "machines":
-		err = appMachinesCommand(rest, stdout)
-	case "__receive":
-		return runAppReceive(rest, stdin, stdout, stderr)
-	case "rebuild":
-		err = withTeamName(rest, func(name string) error { return appRebuild(name, stdout, stderr) })
-	case "rm", "remove":
-		err = appRemove(rest, stdin, stdout)
-	case "rename":
-		err = appRename(rest, stdin, stdout)
-	case "ls", "list":
-		err = appList(stdout)
-	case "status":
-		err = withTeamName(rest, func(name string) error { return appStatus(name, stdout) })
-	case "logs":
-		err = appLogs(rest, stdout, stderr)
-	case "upstream":
-		err = appUpstreamCommand(rest, stdout)
-	case "branches":
-		err = appBranchesCommand(rest, stdout)
-	case "jobs":
-		err = appJobsCommand(rest, stdout)
-	case "incidents":
-		err = appIncidentsCommand(rest, stdout)
-	case "job":
-		err = appJobCommand(rest, stdout)
-	case "gitlab":
-		if len(rest) != 2 {
-			err = usageError{"usage: hi app gitlab <name> <group/project | host/group/project>"}
-			break
-		}
-		config, loadErr := loadTeam(rest[0])
-		if err = loadErr; err == nil {
-			if err = appCheckGitLab(rest[1]); err == nil {
-				err = appConnectGitLab(&config, rest[1], stdout)
+			config, err := loadTeam(c.rest[0])
+			if err == nil {
+				err = appCheckGitLab(c.rest[1])
 			}
-		}
-	case "github":
-		if len(rest) != 2 {
-			err = usageError{"usage: hi app github <name> <owner/repository>"}
-			break
-		}
-		config, loadErr := loadTeam(rest[0])
-		if err = loadErr; err == nil {
-			if err = appCheckGitHub(rest[1]); err == nil {
-				err = appConnectGitHub(&config, rest[1], stdout)
+			if err != nil {
+				return err
 			}
-		}
-	case "snapshot":
-		err = appSnapshotCommand(rest, stdout)
-	case "snapshots":
-		err = withTeamName(rest, func(name string) error { return appSnapshotsCommand(name, stdout) })
-	case "budget":
-		err = appBudgetCommand(rest, stdout)
-	case "restore":
-		err = appRestoreCommand(rest, stdin, stdout)
-	case "rollback":
-		err = appRollbackCommand(rest, stdin, stdout)
-	case "data":
-		err = appDataCommand(rest, stdin, stdout)
-	case "say":
-		err = appSayCommand(rest, stdin, stdout)
-	case "dev":
-		err = appDevCommand(rest, stdin, stdout)
-	case "owners":
-		err = appOwnersCommand(rest, stdin, stdout)
-	case "access":
-		err = appAccessCommand(rest, stdout)
-	case "task", "tasks", "ticket", "tickets": // ticket: its name before hi 2.5.14
-		err = appTicketCommand(rest, stdin, stdout)
-	case "backups":
-		err = appBackupsCommand(rest, stdin, stdout)
-	case "key":
-		err = appKey(rest, stdin, stdout)
-	case "firecrawl":
-		err = appWebCommand(rest, stdout)
-	case "__relay":
-		return runAppRelay(rest, stderr)
-	case "signin":
-		err = appSignin(rest, stdin, stdout)
-	case "member":
-		err = appMemberCommand(rest, stdin, stdout)
-	case "env":
-		err = appEnv(rest, stdin, stdout)
-	case "ops":
-		err = appOpsCommand(rest, stdout)
-	case "slack":
-		err = appSlackCommand(rest, stdout)
-	case "heartbeat":
-		err = appHeartbeatCommand(rest, stdout)
-	case "watch":
-		err = appWatchCommand(rest, stdout)
-	case "freeze", "unfreeze", "pause", "unpause":
-		err = appStopCommand(command, rest, stdout)
-	case "limit":
-		err = appLimitCommand(rest, stdout)
-	case "bom":
-		err = appBomCommand(rest, stdout)
-	case "advisories":
-		err = appAdvisoriesCommand(rest, stdout)
-	case "advisory":
-		err = appAdvisoryCommand(rest, stdout)
-	case "__app":
-		return runTeamApp(rest, stderr)
-	case "__snapshot-key":
-		err = appSnapshotKeyCommand(rest, stdout)
-	case "__resolver":
-		return runTeamResolver(rest, stderr)
-	case "__leadapi":
-		return runTeamLeadAPI(rest, stderr)
-	case "helper":
-		err = appHelperCommand(rest, stdout)
-	case "users":
-		err = appUsersCommand(rest, stdout)
-	case "models":
-		err = appModelsCommand(rest, stdout)
-	case "domain":
-		err = appDomainCommand(rest, stdin, stdout)
-	case "addresses":
-		err = appAddressesCommand(rest, stdout)
-	case "allow-ip":
-		err = appAllowIPCommand(rest, stdout)
-	case "sso":
-		err = appSSOCommand(rest, stdin, stdout)
-	case "manifest":
-		err = withTeamName(rest, func(name string) error {
+			return appConnectGitLab(&config, c.rest[1], c.stdout)
+		}},
+		{names: []string{"github"}, run: func(c appCall) error {
+			if len(c.rest) != 2 {
+				return usageError{"usage: hi app github <name> <owner/repository>"}
+			}
+			config, err := loadTeam(c.rest[0])
+			if err == nil {
+				err = appCheckGitHub(c.rest[1])
+			}
+			if err != nil {
+				return err
+			}
+			return appConnectGitHub(&config, c.rest[1], c.stdout)
+		}},
+		{names: []string{"snapshot"}, run: func(c appCall) error { return appSnapshotCommand(c.rest, c.stdout) }},
+		{names: []string{"snapshots"}, run: named(func(name string, c appCall) error { return appSnapshotsCommand(name, c.stdout) })},
+		{names: []string{"budget"}, run: func(c appCall) error { return appBudgetCommand(c.rest, c.stdout) }},
+		{names: []string{"restore"}, run: func(c appCall) error { return appRestoreCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"rollback"}, run: func(c appCall) error { return appRollbackCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"data"}, run: func(c appCall) error { return appDataCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"say"}, run: func(c appCall) error { return appSayCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"dev"}, run: func(c appCall) error { return appDevCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"owners"}, run: func(c appCall) error { return appOwnersCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"access"}, run: func(c appCall) error { return appAccessCommand(c.rest, c.stdout) }},
+		// ticket: its name before hi 2.5.14.
+		{names: []string{"task", "tasks", "ticket", "tickets"}, run: func(c appCall) error { return appTicketCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"backups"}, run: func(c appCall) error { return appBackupsCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"key"}, run: func(c appCall) error { return appKey(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"firecrawl"}, run: func(c appCall) error { return appWebCommand(c.rest, c.stdout) }},
+		{names: []string{"__relay"}, hidden: true, status: func(c appCall) int { return runAppRelay(c.rest, c.stderr) }},
+		{names: []string{"signin"}, run: func(c appCall) error { return appSignin(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"member"}, run: func(c appCall) error { return appMemberCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"env"}, run: func(c appCall) error { return appEnv(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"ops"}, run: func(c appCall) error { return appOpsCommand(c.rest, c.stdout) }},
+		{names: []string{"slack"}, run: func(c appCall) error { return appSlackCommand(c.rest, c.stdout) }},
+		{names: []string{"heartbeat"}, run: func(c appCall) error { return appHeartbeatCommand(c.rest, c.stdout) }},
+		{names: []string{"watch"}, run: func(c appCall) error { return appWatchCommand(c.rest, c.stdout) }},
+		{names: []string{"freeze", "unfreeze", "pause", "unpause"}, run: func(c appCall) error { return appStopCommand(c.name, c.rest, c.stdout) }},
+		{names: []string{"limit"}, run: func(c appCall) error { return appLimitCommand(c.rest, c.stdout) }},
+		{names: []string{"bom"}, run: func(c appCall) error { return appBomCommand(c.rest, c.stdout) }},
+		{names: []string{"advisories"}, run: func(c appCall) error { return appAdvisoriesCommand(c.rest, c.stdout) }},
+		{names: []string{"advisory"}, run: func(c appCall) error { return appAdvisoryCommand(c.rest, c.stdout) }},
+		{names: []string{"__app"}, hidden: true, status: func(c appCall) int { return runTeamApp(c.rest, c.stderr) }},
+		{names: []string{"__snapshot-key"}, hidden: true, run: func(c appCall) error { return appSnapshotKeyCommand(c.rest, c.stdout) }},
+		{names: []string{"__resolver"}, hidden: true, status: func(c appCall) int { return runTeamResolver(c.rest, c.stderr) }},
+		{names: []string{"__leadapi"}, hidden: true, status: func(c appCall) int { return runTeamLeadAPI(c.rest, c.stderr) }},
+		{names: []string{"helper"}, run: func(c appCall) error { return appHelperCommand(c.rest, c.stdout) }},
+		{names: []string{"users"}, run: func(c appCall) error { return appUsersCommand(c.rest, c.stdout) }},
+		{names: []string{"models"}, run: func(c appCall) error { return appModelsCommand(c.rest, c.stdout) }},
+		{names: []string{"domain"}, run: func(c appCall) error { return appDomainCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"addresses"}, run: func(c appCall) error { return appAddressesCommand(c.rest, c.stdout) }},
+		{names: []string{"allow-ip"}, run: func(c appCall) error { return appAllowIPCommand(c.rest, c.stdout) }},
+		{names: []string{"sso"}, run: func(c appCall) error { return appSSOCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"manifest"}, run: named(func(name string, c appCall) error {
 			config, err := loadTeam(name)
 			if err == nil {
-				fmt.Fprintln(stdout, appManifestYAML(config))
+				fmt.Fprintln(c.stdout, appManifestYAML(config))
 			}
 			return err
-		})
-	case "__serve":
-		err = withTeamName(rest, func(name string) error { return appServe(name, stdout, stderr) })
-	default:
-		fmt.Fprintf(stderr, "hi: unknown app command %q\n\n", command)
-		printTeamUsage(stderr)
-		return 2
+		})},
+		{names: []string{"__serve"}, hidden: true, run: named(func(name string, c appCall) error { return appServe(name, c.stdout, c.stderr) })},
 	}
-	return exitCode(err, stderr)
+}
+
+// appUpCommand is hi app up: a menu of the apps with no name, and a
+// folder in place of a name for an app that was moved here.
+func appUpCommand(c appCall) error {
+	rest := c.rest
+	if len(rest) == 0 && interactive(c.stdin, c.stdout) {
+		name, err := appPick(c.stdin, c.stdout, "Start or restart an app")
+		if errors.Is(err, errMenuBack) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		rest = []string{name}
+	}
+	return withTeamName(rest, func(name string) error {
+		// A folder instead of a name: a team that was moved, or copied
+		// from another machine.
+		if strings.ContainsRune(name, '/') || name == "." {
+			var err error
+			if name, err = appAdopt(name, c.stdout); err != nil {
+				return err
+			}
+		}
+		return appUp(name, c.stdout)
+	})
 }
 
 func withTeamName(args []string, action func(string) error) error {
@@ -1043,6 +1037,8 @@ usage:
   hi app gitlab <name> <group/project | host/group/project>
                                    the same on GitLab, gitlab.com or your own, with glab
   hi app jobs <name> [--stage]     the app's long work: each job's state, count, rate a day, last error
+  hi app job <job> [--running|--blocked|--failed|--finished] [--done <n>] [--total <n>] [--note <text>]
+                                   in the app's box, from its code: say how far a long job is
   hi app incidents <name> [<id>]   what went wrong while nobody looked, and what the lead did about it
                                    (--rules: the decisions the people made about the app's jobs)
   hi app upstream <name>           for an adopted project: fetch the project it came from, and say
