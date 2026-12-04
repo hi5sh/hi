@@ -8319,3 +8319,16 @@ left on the admin page, both "seen" minutes ago.
   the repository's pages.
 - [x] One function opens a socket and one calls it (15 places), and one
   makes the client for the server a device joined (6 places).
+
+### v2.6.398 — Six large files, each split along its sections
+
+- [x] No change in what hi does. The code moved, nothing else.
+- [x] `app.go` was 3,308 lines and is 439: the command and its help.
+  Settings, `hi app new`, the folder, the Slack checks, and up / down /
+  rm / ls each have a file.
+- [x] The server (`org_server.go`, 2,890 lines) is state and running.
+  Signing, the devices' API, leases, the admin API and the commands
+  each have a file.
+- [x] `slack.go`, `compute.go`, `agent_review.go` and
+  `app_snapshots.go` are split the same way.
+- [x] Each move was checked: no line lost.

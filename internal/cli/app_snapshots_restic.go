@@ -1,0 +1,535 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// restic, as hi runs it for an app.
+
+// appRestic runs restic with env on top of hi's own environment, without
+// any RESTIC_ or AWS_ settings of the user's, in dir; it returns stdout.
+// Tests replace it.
+var appRestic = func(env []string, dir string, args ...string) (string, error) {
+	if _, err := exec.LookPath("restic"); err != nil {
+		return "", errors.New("restic isn't installed on this machine; hi install restic adds it")
+	}
+	// restic keeps retrying a bucket it can't reach; checking for one is
+	// given a couple of minutes.
+	limit := 12 * time.Hour
+	if args[0] == "cat" {
+		limit = appResticCheckLimit
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	command := exec.CommandContext(ctx, "restic", args...)
+	command.Dir = dir
+	for _, value := range os.Environ() {
+		if !strings.HasPrefix(value, "RESTIC_") && !strings.HasPrefix(value, "AWS_") {
+			command.Env = append(command.Env, value)
+		}
+	}
+	command.Env = append(command.Env, env...)
+	var stderr strings.Builder
+	command.Stderr = &stderr
+	out, err := command.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if ctx.Err() != nil {
+			err = fmt.Errorf("restic didn't finish within %s: %s", limit, firstNonEmpty(lastLines(strings.TrimSpace(stderr.String()), 1), "no answer"))
+		} else if errors.As(err, &exit) {
+			err = appResticError{code: exit.ExitCode(), text: firstNonEmpty(lastLines(strings.TrimSpace(stderr.String()), 1), err.Error())}
+		}
+		return string(out), err
+	}
+	return string(out), nil
+}
+
+var appResticCheckLimit = 2 * time.Minute
+
+// appResticExclusive runs forget, which needs the repository to itself.
+// restic never clears the lock of a restic that died, as one does when a
+// restart cuts a backup or copy short: every forget after it failed with
+// "the unlock command can be used to remove stale locks", and old
+// snapshots piled up. unlock removes only such locks (a dead process's on
+// this machine, or one not refreshed for half an hour), never a running
+// one's; wait is how long to wait for a running one to let go.
+func appResticExclusive(env []string, dir, wait string, args ...string) (string, error) {
+	appRestic(env, dir, "unlock", "--quiet")
+	return appRestic(env, dir, slices.Concat(args[:1], []string{"--retry-lock", wait}, args[1:])...)
+}
+
+// appResticLockWait is how long a forget after a snapshot waits for a
+// listing or copy to finish. The warmup's forget, with the broker's locks
+// held, doesn't wait: the daily forget drops what it leaves.
+const (
+	appResticLockWait   = "30m"
+	appResticLockNoWait = "0s"
+)
+
+type appResticError struct {
+	code int
+	text string
+}
+
+func (e appResticError) Error() string { return "restic: " + e.text }
+
+// appResticMissingRepo is restic's exit code for a repository that isn't
+// there.
+const appResticMissingRepo = 10
+
+func appResticEnv(team string) []string {
+	return append([]string{"RESTIC_REPOSITORY=" + filepath.Join(appSnapshotsDir(team), "repo")}, appResticKeyEnv(team, "RESTIC_PASSWORD")...)
+}
+
+// appResticKeyEnv gives restic the snapshot key: from the vault through
+// a command, so it is in no file, or the key's file without a vault.
+func appResticKeyEnv(team, prefix string) []string {
+	if appSnapshotKeySecret(team).inVault() {
+		exe, err := os.Executable()
+		if err == nil && strings.HasSuffix(exe, ".test") {
+			// A test binary would run its tests, not hi: the key as a file.
+			if key, err := readSecretFile(appSnapshotKeySecret(team)); err == nil {
+				writeFileAtomic(appSnapshotKey(team), key, 0o600)
+			}
+		} else if err == nil && !strings.ContainsAny(exe, " '\"\\") {
+			return []string{prefix + "_COMMAND=" + exe + " app __snapshot-key " + team}
+		}
+	}
+	return []string{prefix + "_FILE=" + appSnapshotKey(team)}
+}
+
+// appSnapshotKeyCommand prints the snapshot key, for restic only.
+func appSnapshotKeyCommand(args []string, stdout io.Writer) error {
+	if len(args) != 1 || !appNamePattern.MatchString(args[0]) {
+		return usageError{"usage: hi app __snapshot-key <name>"}
+	}
+	key, err := readSecretFile(appSnapshotKeySecret(args[0]))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, strings.TrimSpace(string(key)))
+	return nil
+}
+
+// appOffsiteEnv reaches the bucket, with the local repository as the one
+// restic copy reads from.
+func appOffsiteEnv(team string, backups appBackups, bucket appBucket) []string {
+	return slices.Concat([]string{"RESTIC_REPOSITORY=" + backups.Offsite}, appResticKeyEnv(team, "RESTIC_PASSWORD"),
+		[]string{"RESTIC_FROM_REPOSITORY=" + filepath.Join(appSnapshotsDir(team), "repo")}, appResticKeyEnv(team, "RESTIC_FROM_PASSWORD"),
+		[]string{"AWS_ACCESS_KEY_ID=" + bucket.KeyID, "AWS_SECRET_ACCESS_KEY=" + bucket.Secret,
+			"AWS_DEFAULT_REGION=" + firstNonEmpty(backups.Region, appDefaultRegion)})
+}
+
+const appDefaultRegion = "us-east-1"
+
+// appBucketHostRegion finds the region in the hosts that name it:
+// s3.<region>.backblazeb2.com, s3.<region>.wasabisys.com, and
+// s3.<region>.amazonaws.com.
+var appBucketHostRegion = regexp.MustCompile(`^s3[.-]([a-z0-9-]+)\.(?:backblazeb2|wasabisys|amazonaws)\.com$`)
+
+// appCheckBucket says what is missing from a bucket's address: restic
+// needs s3:https://<host>/<bucket>[/<path>].
+func appCheckBucket(offsite string) error {
+	rest, ok := strings.CutPrefix(offsite, "s3:")
+	if !ok {
+		return fmt.Errorf("%s isn't an S3 bucket's address: s3:https://<host>/<bucket>[/<path>]", offsite)
+	}
+	rest = strings.TrimPrefix(strings.TrimPrefix(rest, "https://"), "http://")
+	host, bucket, _ := strings.Cut(rest, "/")
+	bucket, _, _ = strings.Cut(bucket, "/")
+	if host == "" || bucket == "" {
+		return fmt.Errorf("%s has no bucket: give it after the host, s3:https://%s/<bucket>[/<path>]", offsite, firstNonEmpty(host, "<host>"))
+	}
+	return nil
+}
+
+// appBucketRegion is the region in a bucket's address, or "" when the
+// host doesn't say it.
+func appBucketRegion(offsite string) string {
+	rest, _ := strings.CutPrefix(offsite, "s3:")
+	rest = strings.TrimPrefix(strings.TrimPrefix(rest, "https://"), "http://")
+	host, _, _ := strings.Cut(rest, "/")
+	if m := appBucketHostRegion.FindStringSubmatch(strings.ToLower(host)); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// appSnapshotRepo makes the team's repository and its key the first time.
+func appSnapshotRepo(team string) error {
+	dir := appSnapshotsDir(team)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	key, repo := appSnapshotKeySecret(team), filepath.Join(dir, "repo")
+	if fileExists(filepath.Join(repo, "config")) {
+		if _, err := readSecretFile(key); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("the key to the app's snapshots, %s, is gone; without it they can't be read", key.disk)
+			}
+			return err
+		}
+		return nil
+	}
+	if _, err := readSecretFile(key); errors.Is(err, os.ErrNotExist) {
+		if err := writeSecretFile(key, []byte(randomToken(32)+"\n"), 0o600); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	if _, err := appRestic(appResticEnv(team), dir, "init", "--quiet"); err != nil {
+		return fmt.Errorf("making the app's snapshot repository: %w", err)
+	}
+	return nil
+}
+
+// appSnapshotPaths are what a snapshot holds, relative to the team's
+// folder: everything but secrets.json and run/, and the network log.
+func appSnapshotPaths(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range entries {
+		name := entry.Name()
+		// net/ holds the peers' NetBird identities, which stay out as the
+		// dev box's does.
+		if name == "secrets.json" || name == "run" || name == "net" || strings.HasPrefix(name, ".restore-") {
+			continue
+		}
+		if name == "dev" && entry.IsDir() {
+			// The dev box's NetBird identity and setup key stay out, as
+			// secrets.json does: a restored box joins with a new key.
+			inside, err := os.ReadDir(filepath.Join(dir, name))
+			if err != nil {
+				return nil, err
+			}
+			for _, sub := range inside {
+				if sub.Name() != "netbird" && sub.Name() != appDevSetupKey {
+					paths = append(paths, filepath.Join(name, sub.Name()))
+				}
+			}
+			continue
+		}
+		paths = append(paths, name)
+	}
+	if fileExists(filepath.Join(dir, "run", "proxy", "network.log")) {
+		paths = append(paths, filepath.Join("run", "proxy", "network.log"))
+	}
+	return paths, nil
+}
+
+var appLabelPattern = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// appTakeSnapshot backs up the team's folder. pause freezes what writes
+// to it, and returns what thaws it and a warning about what didn't pause.
+// Callers that need the broker's locks hold them.
+func appTakeSnapshot(team, kind, label string, pause func(team string) (func(), string)) (snapshot appSnapshot, err error) {
+	defer func() {
+		if err != nil {
+			updateTeamSnapshotStatus(team, func(s *appSnapshotStatus) { s.Failed, s.FailedAt = err.Error(), time.Now().UTC() })
+		}
+	}()
+	if err := appSnapshotRepo(team); err != nil {
+		return snapshot, err
+	}
+	dir := appDir(team)
+	paths, err := appSnapshotPaths(dir)
+	if err != nil {
+		return snapshot, err
+	}
+	label = appLabelPattern.ReplaceAllString(label, "-")
+	tags := appSnapshotTag + ",kind:" + kind
+	if label != "" {
+		tags += ",label:" + label
+	}
+	// Sockets and PostgreSQL's pid file mean nothing in a restored copy, and
+	// a stale pid file can stop the memory server from starting. The
+	// editors' servers in the dev box come back on their next connect.
+	backup := func(tags string) []string {
+		args := []string{"backup", "--json", "--quiet", "--host", appSnapshotHost(team), "--tag", tags, "--exclude", "*.sock", "--exclude", "postmaster.pid"}
+		return append(append(args, appSnapshotEditorExcludes()...), paths...)
+	}
+	// A first pass while everything runs reads what is new since the last
+	// snapshot, however much: on orbit, gigabytes a day of downloads. The
+	// pass while the boxes are paused then reads only what changed since,
+	// in seconds, not the minutes the whole of it took with production
+	// frozen. The first pass's snapshot isn't kept.
+	if out, err := appRestic(appResticEnv(team), dir, backup(appSnapshotTag+",kind:"+appSnapshotWarmup)...); err == nil {
+		if id := appResticSnapshotID(out); id != "" {
+			defer appResticExclusive(appResticEnv(team), dir, appResticLockNoWait, "forget", "--quiet", id)
+		}
+	}
+	thaw, warning := pause(team)
+	out, err := appRestic(appResticEnv(team), dir, backup(tags)...)
+	thaw()
+	if err != nil {
+		return snapshot, err
+	}
+	var summary struct {
+		MessageType string `json:"message_type"`
+		SnapshotID  string `json:"snapshot_id"`
+		DataAdded   int64  `json:"data_added"`
+		Total       int64  `json:"total_bytes_processed"`
+	}
+	for _, line := range strings.Split(out, "\n") {
+		var message struct {
+			MessageType string `json:"message_type"`
+		}
+		if json.Unmarshal([]byte(line), &message) == nil && message.MessageType == "summary" {
+			json.Unmarshal([]byte(line), &summary)
+		}
+	}
+	if summary.SnapshotID == "" {
+		return snapshot, errors.New("restic didn't say which snapshot it took")
+	}
+	snapshot = appSnapshot{ID: summary.SnapshotID[:min(8, len(summary.SnapshotID))], Time: time.Now().UTC(), Kind: kind, Label: label,
+		Added: summary.DataAdded, Size: summary.Total, Warning: warning}
+	updateTeamSnapshotStatus(team, func(s *appSnapshotStatus) { s.Last, s.Failed, s.FailedAt = &snapshot, "", time.Time{} })
+	return snapshot, nil
+}
+
+// appResticSnapshotID is the snapshot a backup's JSON output took.
+func appResticSnapshotID(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		var summary struct {
+			MessageType string `json:"message_type"`
+			SnapshotID  string `json:"snapshot_id"`
+		}
+		if json.Unmarshal([]byte(line), &summary) == nil && summary.MessageType == "summary" {
+			return summary.SnapshotID
+		}
+	}
+	return ""
+}
+
+// appAfterSnapshot forgets old snapshots after a daily one, then copies
+// what is new offsite. It takes as long as it takes, so it runs without the
+// broker's locks. The forget waits for a copy still running, which reads
+// the repository.
+// appAfterSnapshots are the afters still running: tests wait for them
+// before they put back what the afters call.
+var appAfterSnapshots sync.WaitGroup
+
+func appAfterSnapshot(team, kind string) error {
+	if kind == appSnapshotDaily {
+		config, _ := loadTeam(team)
+		appCopyMu.Lock()
+		_, err := appResticExclusive(appResticEnv(team), appDir(team), appResticLockWait, appForgetArgs(config.backups())...)
+		appCopyMu.Unlock()
+		if err != nil {
+			return fmt.Errorf("forgetting old snapshots: %w", err)
+		}
+	}
+	return appCopyOffsite(team, kind == appSnapshotDaily)
+}
+
+// appSnapshotHost is what a team's snapshots are filed under: the name
+// it was made with, so a renamed team keeps the ones it took before.
+func appSnapshotHost(team string) string {
+	if config, err := loadTeam(team); err == nil {
+		team = config.madeAs()
+	}
+	return "hi-team-" + team
+}
+
+// appForgetArgs keeps the policy's daily, weekly, and monthly snapshots,
+// everything from the last week, and every snapshot before a release.
+func appForgetArgs(keep appBackups) []string {
+	return []string{"forget", "--quiet", "--prune", "--group-by", "host",
+		"--keep-daily", strconv.Itoa(keep.Daily), "--keep-weekly", strconv.Itoa(keep.Weekly), "--keep-monthly", strconv.Itoa(keep.Monthly),
+		"--keep-within", appSnapshotKeepWithin, "--keep-tag", "kind:" + appSnapshotRelease}
+}
+
+// appPause freezes the boxes that write to the team's folder while it is
+// copied: the lead, its memory server, the dev box, and production. A frozen copy
+// restores like a power cut. Tests replace it.
+var appPause = func(team string) (func(), string) {
+	engine, _, err := detectBoxEngine()
+	if err != nil {
+		return func() {}, ""
+	}
+	containers := []string{"hi-box-app-" + team, appMemoryContainer(team), appDevContainer(team)}
+	if slot, ok := loadTeamSlot(team, appSlotProduction); ok && slot.Container != "" {
+		containers = append(containers, slot.Container)
+	}
+	// A restart now would leave them paused: hi update waits for the note
+	// to go, and the next start unpauses what it names.
+	done := appMarkBusy(team, appBusyPaused, containers...)
+	var paused, failed []string
+	for _, container := range containers {
+		if state, _ := engine.output("container", "inspect", "--format", "{{.State.Status}}", container); strings.TrimSpace(state) != "running" {
+			continue
+		}
+		if _, err := engine.output("pause", container); err != nil {
+			failed = append(failed, container)
+			continue
+		}
+		paused = append(paused, container)
+	}
+	warning := ""
+	if len(failed) > 0 {
+		warning = "Taken while " + strings.Join(failed, ", ") + " ran: they didn't pause."
+	}
+	return func() {
+		for _, container := range paused {
+			engine.output("unpause", container)
+		}
+		done()
+	}, warning
+}
+
+func appNoPause(string) (func(), string) { return func() {}, "" }
+
+// appCopyOffsite copies the snapshots not in the bucket yet; after a daily
+// snapshot it forgets old ones there too. appCopyMu keeps one copy, or the
+// local forget, at a time.
+var appCopyMu sync.Mutex
+
+func appCopyOffsite(team string, forget bool) (err error) {
+	config, err := loadTeam(team)
+	if err != nil {
+		return err
+	}
+	backups := config.backups()
+	if backups.Offsite == "" {
+		return nil
+	}
+	appCopyMu.Lock()
+	defer appCopyMu.Unlock()
+	defer func() {
+		now := time.Now().UTC()
+		updateTeamSnapshotStatus(team, func(s *appSnapshotStatus) {
+			if err != nil {
+				s.CopyFailed, s.CopyFailedAt = err.Error(), now
+			} else {
+				s.Copied, s.CopiedOffsite, s.CopyFailed, s.CopyFailedAt = now, backups.Offsite, "", time.Time{}
+			}
+		})
+	}()
+	bucket, err := appOffsiteBucket(team, backups)
+	if err != nil {
+		return err
+	}
+	env, dir := appOffsiteEnv(team, backups, bucket), appSnapshotsDir(team)
+	if _, err := appRestic(env, dir, "cat", "config"); err != nil {
+		var failure appResticError
+		if !errors.As(err, &failure) || failure.code != appResticMissingRepo {
+			return fmt.Errorf("reaching %s: %w", backups.Offsite, err)
+		}
+		if _, err := appRestic(env, dir, "init", "--quiet", "--copy-chunker-params"); err != nil {
+			return fmt.Errorf("making the repository in %s: %w", backups.Offsite, err)
+		}
+	}
+	if _, err := appRestic(env, dir, slices.Concat([]string{"copy", "--quiet", "--host", appSnapshotHost(team)}, serverBackupsLimitArgs())...); err != nil {
+		return fmt.Errorf("copying to %s: %w", backups.Offsite, err)
+	}
+	if forget {
+		if _, err := appResticExclusive(env, dir, appResticLockWait, appForgetArgs(backups)...); err != nil {
+			return fmt.Errorf("forgetting old snapshots in %s: %w", backups.Offsite, err)
+		}
+	}
+	// The key beside them, sealed to the recovery key; a failure is in
+	// the status, and tried again at the next copy.
+	appSealOffsiteKey(team)
+	return nil
+}
+
+// appListSnapshots lists a team's snapshots, oldest first.
+func appListSnapshots(team string) ([]appSnapshot, error) {
+	if !fileExists(filepath.Join(appSnapshotsDir(team), "repo", "config")) {
+		return nil, nil
+	}
+	out, err := appRestic(appResticEnv(team), appSnapshotsDir(team), "snapshots", "--json", "--host", appSnapshotHost(team))
+	if err != nil {
+		return nil, err
+	}
+	var found []struct {
+		ShortID string    `json:"short_id"`
+		Time    time.Time `json:"time"`
+		Tags    []string  `json:"tags"`
+		Summary struct {
+			DataAdded int64 `json:"data_added"`
+			Total     int64 `json:"total_bytes_processed"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(out), &found); err != nil {
+		return nil, fmt.Errorf("restic snapshots: %w", err)
+	}
+	var snapshots []appSnapshot
+	for _, item := range found {
+		snapshot := appSnapshot{ID: item.ShortID, Time: item.Time, Added: item.Summary.DataAdded, Size: item.Summary.Total}
+		for _, tag := range item.Tags {
+			if value, ok := strings.CutPrefix(tag, "kind:"); ok {
+				snapshot.Kind = value
+			} else if value, ok := strings.CutPrefix(tag, "label:"); ok {
+				snapshot.Label = value
+			}
+		}
+		snapshots = append(snapshots, snapshot)
+	}
+	sort.SliceStable(snapshots, func(i, j int) bool { return snapshots[i].Time.Before(snapshots[j].Time) })
+	return snapshots, nil
+}
+
+// appFindSnapshot picks one: an ID (or its start), latest, a version (the
+// snapshot before it went out), or a day (its last).
+func appFindSnapshot(snapshots []appSnapshot, which string) (appSnapshot, error) {
+	if len(snapshots) == 0 {
+		return appSnapshot{}, errors.New("the app has no snapshots yet; hi app snapshot takes one")
+	}
+	var picked []appSnapshot
+	switch {
+	case which == "latest":
+		picked = snapshots
+	case regexp.MustCompile(`^v[0-9]+$`).MatchString(which):
+		for _, snapshot := range snapshots {
+			if snapshot.Kind == appSnapshotRelease && snapshot.Label == which {
+				picked = append(picked, snapshot)
+			}
+		}
+		if len(picked) == 0 {
+			return appSnapshot{}, fmt.Errorf("no snapshot was taken before %s; hi app snapshots lists them", which)
+		}
+	default:
+		if day, err := time.ParseInLocation("2006-01-02", which, time.Local); err == nil {
+			for _, snapshot := range snapshots {
+				if !snapshot.Time.Before(day) && snapshot.Time.Before(day.AddDate(0, 0, 1)) {
+					picked = append(picked, snapshot)
+				}
+			}
+			if len(picked) == 0 {
+				return appSnapshot{}, fmt.Errorf("no snapshot was taken on %s; hi app snapshots lists them", which)
+			}
+			break
+		}
+		for _, snapshot := range snapshots {
+			if len(which) >= 4 && strings.HasPrefix(snapshot.ID, which) {
+				picked = append(picked, snapshot)
+			}
+		}
+		if len(picked) == 0 {
+			return appSnapshot{}, fmt.Errorf("no snapshot %s; hi app snapshots lists them", which)
+		}
+		if len(picked) > 1 {
+			return appSnapshot{}, fmt.Errorf("%s starts more than one snapshot's ID; give more of it", which)
+		}
+	}
+	return picked[len(picked)-1], nil
+}
