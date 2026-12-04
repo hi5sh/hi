@@ -165,8 +165,7 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	if config.MadeAs == name {
 		config.MadeAs = ""
 	}
-	data, _ := json.MarshalIndent(config, "", "  ")
-	if err := writeFileAtomic(filepath.Join(folder, appConfigFile), append(data, '\n'), 0o600); err != nil {
+	if err := writeJSONFile(filepath.Join(folder, appConfigFile), config, 0o600); err != nil {
 		return err
 	}
 	appRenameSoul(filepath.Join(folder, "lead"), old, name)
@@ -216,8 +215,11 @@ func appRenameMemoryContext(lead, old string) {
 		return
 	}
 	delete(settings, "retain_context")
-	data, _ = json.MarshalIndent(settings, "", "  ")
-	os.WriteFile(path, append(data, '\n'), 0o600)
+	// The lead's own folder: written in place, so the file stays the
+	// lead's (a new file would be the machine's user's).
+	if data, err := json.MarshalIndent(settings, "", "  "); err == nil {
+		os.WriteFile(path, append(data, '\n'), 0o600)
+	}
 }
 
 // appRenameSoul puts the new name in the lines of SOUL.md that hi wrote

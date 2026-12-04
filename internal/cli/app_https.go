@@ -236,8 +236,7 @@ func (b *appBroker) applyHTTPS() error {
 			return err
 		}
 		record = appHTTPSRecord{Names: names, IP: ip.String(), Marked: true, Set: time.Now().UTC()}
-		data, _ := json.MarshalIndent(record, "", "  ")
-		if err := writeFileAtomic(appHTTPSRecordFile(b.team), append(data, '\n'), 0o600); err != nil {
+		if err := writeJSONFile(appHTTPSRecordFile(b.team), record, 0o600); err != nil {
 			return err
 		}
 	}

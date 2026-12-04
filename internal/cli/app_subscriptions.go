@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -421,15 +420,7 @@ func lockCodexAuth() (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(codexAuthPath()), 0o700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(codexAuthPath()+".hi-lock", os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		lock.Close()
-		return nil, err
-	}
-	return func() { syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); lock.Close() }, nil
+	return lockFile(codexAuthPath() + ".hi-lock")
 }
 
 // codexRenewFailedPath notes the machine's refresh token OpenAI refused,
@@ -495,11 +486,7 @@ func writeCodexChatGPT(grant appChatGPTGrant, now time.Time) error {
 		tokens["account_id"] = grant.AccountID
 	}
 	auth["tokens"], auth["last_refresh"] = tokens, now.UTC().Format(time.RFC3339Nano)
-	out, err := json.MarshalIndent(auth, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(codexAuthPath(), append(out, '\n'), 0o600)
+	return writeJSONFile(codexAuthPath(), auth, 0o600)
 }
 
 // readChatGPTAuthFile reads a ChatGPT sign-in from a file, for hi app new
@@ -631,15 +618,11 @@ func updateTeamSecrets(name string, change func(*appSecrets) error) error {
 // updateTeamSecretsFile is updateTeamSecrets; fresh starts from nothing,
 // for a file that may not be there yet.
 func updateTeamSecretsFile(name string, change func(*appSecrets) error, fresh bool) error {
-	lock, err := os.OpenFile(filepath.Join(appDir(name), ".secrets.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	unlock, err := lockFile(filepath.Join(appDir(name), ".secrets.lock"))
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	defer unlock()
 	var secrets appSecrets
 	if !fresh {
 		// As the file is: never the server's Slack token in its place.
@@ -735,8 +718,7 @@ func loadTeamSubscriptions(name string) appSubscriptionsState {
 }
 
 func saveTeamSubscriptions(name string, state appSubscriptionsState) error {
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appSubscriptionsPath(name), append(data, '\n'), 0o600)
+	return writeJSONFile(appSubscriptionsPath(name), state, 0o600)
 }
 
 // appChatGPTRefusals reads the proxy's log from offset for the calls

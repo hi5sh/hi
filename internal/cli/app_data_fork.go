@@ -77,8 +77,7 @@ func loadTeamPreviewFork(team string) (appPreviewFork, bool) {
 }
 
 func saveTeamPreviewFork(team string, fork appPreviewFork) error {
-	data, _ := json.MarshalIndent(fork, "", "  ")
-	return writeFileAtomic(appPreviewForkPath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appPreviewForkPath(team), fork, 0o600)
 }
 
 // appPreviewOverlay says the preview's box mounts its data as an overlay

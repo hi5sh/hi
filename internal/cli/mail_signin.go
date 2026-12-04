@@ -17,7 +17,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -95,9 +94,7 @@ func mailHash(parts ...string) string {
 }
 
 func mailRandom() string {
-	raw := make([]byte, 24)
-	rand.Read(raw)
-	return base64.RawURLEncoding.EncodeToString(raw)
+	return randomToken(24)
 }
 
 func mailCode() string {
@@ -117,8 +114,7 @@ func (s *mailSigninStore) load() mailSigninFile {
 
 func (s *mailSigninStore) save(file mailSigninFile) error {
 	os.MkdirAll(filepath.Dir(s.path), 0o700)
-	data, _ := json.MarshalIndent(file, "", "  ")
-	return writeFileAtomic(s.path, append(data, '\n'), 0o600)
+	return writeJSONFile(s.path, file, 0o600)
 }
 
 // allow says whether one more sign-in may be asked for: three in 15

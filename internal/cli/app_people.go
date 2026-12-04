@@ -1,10 +1,8 @@
 package cli
 
 import (
-	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,8 +86,7 @@ func loadTeamPeople(team string) appPeopleFile {
 }
 
 func saveTeamPeople(team string, people appPeopleFile) error {
-	data, _ := json.MarshalIndent(people, "", "  ")
-	return writeFileAtomic(appPeoplePath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appPeoplePath(team), people, 0o600)
 }
 
 // appMayAsk says whether someone may ask the team for work: an owner, a
@@ -193,12 +190,8 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 		// key and no DM; the person, and the lead, hear why.
 		return appNoNetworkText(b.team), nil
 	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
 	now := time.Now().UTC()
-	key := appPersonKey{Key: base64.RawURLEncoding.EncodeToString(raw), User: user, Name: firstNonEmpty(b.channel.userName(user), user), Made: now, Ends: now.Add(appKeyLasts)}
+	key := appPersonKey{Key: randomToken(32), User: user, Name: firstNonEmpty(b.channel.userName(user), user), Made: now, Ends: now.Add(appKeyLasts)}
 
 	b.peopleMu.Lock()
 	defer b.peopleMu.Unlock()
@@ -247,10 +240,6 @@ func (b *appBroker) devPageLinkFor(user string) (string, error) {
 	if !ok || page.URL == "" {
 		return "", errors.New("the dev page has no address yet; it has one a minute after the app starts")
 	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
 	now := time.Now().UTC()
 	name := user
 	if person, ok := loadMachinePeople().person(user); ok && person.Name != "" {
@@ -258,7 +247,7 @@ func (b *appBroker) devPageLinkFor(user string) (string, error) {
 	} else if b.channel != nil && !appIsEmail(user) {
 		name = firstNonEmpty(b.channel.userName(user), user)
 	}
-	key := appPersonKey{Key: base64.RawURLEncoding.EncodeToString(raw), User: user, Name: name, Made: now, Ends: now.Add(appKeyLasts)}
+	key := appPersonKey{Key: randomToken(32), User: user, Name: name, Made: now, Ends: now.Add(appKeyLasts)}
 	b.peopleMu.Lock()
 	defer b.peopleMu.Unlock()
 	people := loadTeamPeople(b.team)

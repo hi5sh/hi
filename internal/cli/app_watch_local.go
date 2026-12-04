@@ -242,8 +242,7 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		data, _ := json.MarshalIndent(config, "", "  ")
-		if err := writeFileAtomic(filepath.Join(dir, "config.json"), append(data, '\n'), 0o600); err != nil {
+		if err := writeJSONFile(filepath.Join(dir, "config.json"), config, 0o600); err != nil {
 			return err
 		}
 	}

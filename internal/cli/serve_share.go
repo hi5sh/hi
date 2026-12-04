@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -60,9 +58,7 @@ func serveKeysDir(name string) string {
 }
 
 func newServeKey() string {
-	buffer := make([]byte, 32)
-	rand.Read(buffer)
-	return "hi-serve-" + base64.RawURLEncoding.EncodeToString(buffer)
+	return "hi-serve-" + randomToken(32)
 }
 
 // readServeKey is one of a server's keys, or "".

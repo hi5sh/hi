@@ -24,7 +24,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -614,23 +613,6 @@ func (f appForge) gitlab(request appTicketRequest, result *appTicketResult) erro
 
 func appTicketsDir(team string) string { return filepath.Join(appDir(team), "tickets") }
 
-// appFlock takes an exclusive lock on path, made if missing, until the
-// function it gives back is called.
-func appFlock(path string) (func(), error) {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		file.Close()
-		return nil, err
-	}
-	return func() {
-		syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-		file.Close()
-	}, nil
-}
-
 func loadTeamLocalTickets(team string) []appTicket {
 	entries, _ := os.ReadDir(appTicketsDir(team))
 	var tickets []appTicket
@@ -648,8 +630,7 @@ func saveTeamLocalTicket(team string, ticket appTicket) error {
 	if err := os.MkdirAll(appTicketsDir(team), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(ticket, "", "  ")
-	return writeFileAtomic(filepath.Join(appTicketsDir(team), fmt.Sprintf("%d.json", ticket.Number)), append(data, '\n'), 0o600)
+	return writeJSONFile(filepath.Join(appTicketsDir(team), fmt.Sprintf("%d.json", ticket.Number)), ticket, 0o600)
 }
 
 func appLocalTickets(team string, request appTicketRequest, result *appTicketResult) error {
@@ -659,7 +640,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 	if err := os.MkdirAll(appTicketsDir(team), 0o700); err != nil {
 		return err
 	}
-	unlock, err := appFlock(filepath.Join(appTicketsDir(team), ".lock"))
+	unlock, err := lockFile(filepath.Join(appTicketsDir(team), ".lock"))
 	if err != nil {
 		return err
 	}

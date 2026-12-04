@@ -672,13 +672,9 @@ type qConfig struct {
 }
 
 func qConfigDirectory() string {
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		base = filepath.Join(home, ".config")
+	base, err := xdgConfig()
+	if err != nil {
+		return ""
 	}
 	return filepath.Join(base, "hi")
 }

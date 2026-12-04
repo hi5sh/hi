@@ -171,8 +171,7 @@ func saveMachineHeartbeat(beat machineHeartbeat) error {
 	if err := os.MkdirAll(filepath.Dir(machineHeartbeatPath()), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(beat, "", "  ")
-	return writeFileAtomic(machineHeartbeatPath(), append(data, '\n'), 0o600)
+	return writeJSONFile(machineHeartbeatPath(), beat, 0o600)
 }
 
 // runHeartbeat is hi heartbeat [<url> [--every 5m] | off | test].

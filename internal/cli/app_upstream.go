@@ -68,8 +68,7 @@ func saveTeamUpstreamState(team string, state appUpstreamState) error {
 	if err := os.MkdirAll(filepath.Dir(appUpstreamStatePath(team)), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appUpstreamStatePath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appUpstreamStatePath(team), state, 0o600)
 }
 
 // appUpstreamFetch fetches upstream into the team's repository, running

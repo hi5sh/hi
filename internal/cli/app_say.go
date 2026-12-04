@@ -76,8 +76,7 @@ func (b *appBroker) saveTeamSaid(said appSaid) error {
 	if err := os.MkdirAll(filepath.Dir(appSayPath(b.team)), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(keep, "", "  ")
-	return writeFileAtomic(appSayPath(b.team), append(data, '\n'), 0o600)
+	return writeJSONFile(appSayPath(b.team), keep, 0o600)
 }
 
 // say posts the admin's message in the channel and has the lead answer it

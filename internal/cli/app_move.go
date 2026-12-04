@@ -1196,12 +1196,11 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 	}
 	record := appMoved{App: name, To: target.machine, At: time.Now().UTC(), By: firstNonEmpty(os.Getenv(adminByEnv), adminActor()), Folder: folder,
 		Size: needs.Size, Took: int(time.Since(began).Seconds() + 0.5), Stopped: int(down.Seconds()), Snapshot: snapshotID, Admin: done.Admin}
-	moved, _ := json.MarshalIndent(record, "", "  ")
-	if err := writeFileAtomic(filepath.Join(folder, appMovedFile), append(moved, '\n'), 0o600); err != nil {
+	if err := writeJSONFile(filepath.Join(folder, appMovedFile), record, 0o600); err != nil {
 		fmt.Fprintf(stdout, "Warning: %v\n", err)
 	}
 	os.MkdirAll(filepath.Dir(appMovedRecordPath(name)), 0o700)
-	writeFileAtomic(appMovedRecordPath(name), append(moved, '\n'), 0o600)
+	writeJSONFile(appMovedRecordPath(name), record, 0o600)
 	os.Remove(filepath.Join(appsDir(), name))
 	appMovePost(config, secrets, "I'm back, on another machine. Nothing changes for you: the same links and the same channel.")
 	fmt.Fprintf(stdout, "\nApp %s runs on %s now, at the same addresses. The move copied %s and took %s; the app was stopped for %s.\n",
@@ -1275,8 +1274,7 @@ func saveAppMoveTo(machines []appMoveTo) error {
 	if err := os.MkdirAll(appMoveDir(), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(machines, "", "  ")
-	return writeFileAtomic(appMoveToPath(), append(data, '\n'), 0o600)
+	return writeJSONFile(appMoveToPath(), machines, 0o600)
 }
 
 // appMoveRemember adds a machine to the ones this one moves apps to.

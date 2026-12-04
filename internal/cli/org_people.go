@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -137,10 +136,8 @@ type orgPeopleResult struct {
 // applyOrgPeople makes one change to people.json, under its lock.
 func applyOrgPeople(dir string, input orgPeopleInput) (orgPeopleResult, error) {
 	os.MkdirAll(dir, 0o700)
-	lock, err := os.OpenFile(filepath.Join(dir, ".people.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err == nil {
-		syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
-		defer func() { syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); lock.Close() }()
+	if unlock, err := lockFile(filepath.Join(dir, ".people.lock")); err == nil {
+		defer unlock()
 	}
 	people := loadOrgPeople(dir)
 	result := orgPeopleResult{approve: map[string]string{}}
@@ -202,8 +199,7 @@ func applyOrgPeople(dir string, input orgPeopleInput) (orgPeopleResult, error) {
 	default:
 		return result, fmt.Errorf("no such change to the server's people: %q", input.Action)
 	}
-	data, _ := json.MarshalIndent(people, "", "  ")
-	if err := writeFileAtomic(orgPeoplePath(dir), append(data, '\n'), 0o600); err != nil {
+	if err := writeJSONFile(orgPeoplePath(dir), people, 0o600); err != nil {
 		return result, err
 	}
 	result.People = people

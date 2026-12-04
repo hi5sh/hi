@@ -88,13 +88,9 @@ func modelDirName(repo string) string {
 }
 
 func serveModelsDir() (string, error) {
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "share")
+	base, err := xdgData()
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(base, "hi", "models"), nil
 }

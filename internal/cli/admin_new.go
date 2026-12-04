@@ -107,8 +107,7 @@ func saveAdminDraft(draft adminDraft) error {
 		return err
 	}
 	draft.Updated = time.Now().UTC()
-	data, _ := json.MarshalIndent(draft, "", "  ")
-	return writeFileAtomic(adminDraftPath(draft.Name), append(data, '\n'), 0o600)
+	return writeJSONFile(adminDraftPath(draft.Name), draft, 0o600)
 }
 
 // adminChangeDraft loads a draft, changes it, and saves it, in turn with

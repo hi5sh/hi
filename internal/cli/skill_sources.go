@@ -560,11 +560,7 @@ func (l *skillLock) write() error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(map[string]any{"version": l.version, "skills": l.skills}, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(l.path, append(data, '\n'), 0o644) // a crash mid-write left a lock every command refused
+	return writeJSONFile(l.path, map[string]any{"version": l.version, "skills": l.skills}, 0o644) // a crash mid-write left a lock every command refused
 }
 
 // skillSource turns an entry back into a source to fetch from.

@@ -803,13 +803,9 @@ func qStatusCommand(stdout io.Writer) error {
 }
 
 func qStatePath(name string) (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "state")
+	base, err := xdgState()
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(base, "hi", "q", name), nil
 }

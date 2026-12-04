@@ -47,8 +47,8 @@ func appMemoryIP(proxyIP string) string {
 }
 
 func hiShareDir() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(firstNonEmpty(os.Getenv("XDG_DATA_HOME"), filepath.Join(home, ".local", "share")), "hi")
+	base, _ := xdgData()
+	return filepath.Join(base, "hi")
 }
 
 // appHindsightSite installs the plugin's client library, once per

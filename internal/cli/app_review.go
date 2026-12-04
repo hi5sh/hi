@@ -93,8 +93,7 @@ func saveTeamDeepReview(team string, review appDeepReview) error {
 	if !replaced {
 		reviews = append(reviews, review)
 	}
-	data, _ := json.MarshalIndent(reviews, "", "  ")
-	return writeFileAtomic(appReviewsPath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appReviewsPath(team), reviews, 0o600)
 }
 
 // appDeepReviewRunning refuses a second review while one runs.

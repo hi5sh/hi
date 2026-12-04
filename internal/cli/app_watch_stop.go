@@ -61,8 +61,7 @@ func loadTeamWatchStop(team string) appWatchStopState {
 
 func saveTeamWatchStop(team string, state appWatchStopState) error {
 	os.MkdirAll(filepath.Dir(appWatchStopPath(team)), 0o700)
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appWatchStopPath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appWatchStopPath(team), state, 0o600)
 }
 
 // errStopped says why the broker won't start work or a new version.

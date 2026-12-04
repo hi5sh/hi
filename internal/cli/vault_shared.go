@@ -43,11 +43,7 @@ func loadVaultShared() map[string]*vaultSharedGrant {
 }
 
 func saveVaultShared(grants map[string]*vaultSharedGrant) error {
-	data, err := json.MarshalIndent(grants, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(vaultSharedFile(), append(data, '\n'), 0o600)
+	return writeJSONFile(vaultSharedFile(), grants, 0o600)
 }
 
 // updateVaultShared changes the grants under the store's lock.

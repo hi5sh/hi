@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -846,11 +844,7 @@ func validateLifetime(provider computeProvider, lifetime time.Duration) error {
 
 func chooseInstanceName(name, hardware string) (string, error) {
 	if name == "" {
-		suffix := make([]byte, 2)
-		if _, err := rand.Read(suffix); err != nil {
-			return "", err
-		}
-		return computeNameFrom(hardware) + "-" + hex.EncodeToString(suffix), nil
+		return computeNameFrom(hardware) + "-" + randomHex(2), nil
 	}
 	if !validInstanceName(name) {
 		return "", usageError{fmt.Sprintf(
@@ -1847,13 +1841,9 @@ func computeDirectProvider(name string) (computeProvider, error) {
 // local state
 
 func computeStateDirectory() (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "state")
+	base, err := xdgState()
+	if err != nil {
+		return "", err
 	}
 	directory := filepath.Join(base, "hi", "compute")
 	return directory, os.MkdirAll(directory, 0o700)
@@ -1891,11 +1881,7 @@ func writeComputeRecords(records map[string]computeRecord) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(records, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(path, append(data, '\n'), 0o600)
+	return writeJSONFile(path, records, 0o600)
 }
 
 // changeComputeRecords changes instances.json in one step that no other
@@ -1908,7 +1894,7 @@ func changeComputeRecords(change func(records map[string]computeRecord) bool) er
 	if err != nil {
 		return err
 	}
-	unlock, err := appFlock(path + ".lock")
+	unlock, err := lockFile(path + ".lock")
 	if err != nil {
 		return err
 	}

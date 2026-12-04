@@ -113,7 +113,7 @@ type appDevAccessLock struct {
 func (l *appDevAccessLock) Lock() {
 	l.mu.Lock()
 	// One file for the machine's apps: the changes are short.
-	if unlock, err := appFlock(filepath.Join(appsDir(), ".dev-access.lock")); err == nil {
+	if unlock, err := lockFile(filepath.Join(appsDir(), ".dev-access.lock")); err == nil {
 		l.unlock = unlock
 	}
 }
@@ -144,8 +144,7 @@ func loadTeamDevAccess(team string) appDevAccess {
 }
 
 func saveTeamDevAccess(team string, access appDevAccess) error {
-	data, _ := json.MarshalIndent(access, "", "  ")
-	return writeFileAtomic(appDevAccessPath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appDevAccessPath(team), access, 0o600)
 }
 
 // appDevAllowHosts is the box's allowlist: what development needs, what

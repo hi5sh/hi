@@ -241,8 +241,7 @@ func (w *appWatcher) saveLocked() error {
 	if err := os.MkdirAll(w.dir, 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(w.state, "", "  ")
-	return writeFileAtomic(filepath.Join(w.dir, "state.json"), append(data, '\n'), 0o600)
+	return writeJSONFile(filepath.Join(w.dir, "state.json"), w.state, 0o600)
 }
 
 // beatLocked keeps a heartbeat's logs, runs the rules on it, and answers:

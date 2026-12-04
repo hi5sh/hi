@@ -259,11 +259,7 @@ func appsDir() string {
 	if dir := os.Getenv("HI_APPS_DIR"); dir != "" {
 		return dir
 	}
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "share")
-	}
+	base, _ := xdgData()
 	return migrateAppsMachine(filepath.Join(base, "hi", "apps"))
 }
 
@@ -472,7 +468,7 @@ func saveTeam(config appConfig) error {
 	}
 	appConfigMu.Lock()
 	defer appConfigMu.Unlock()
-	if unlock, err := appFlock(path + ".lock"); err == nil {
+	if unlock, err := lockFile(path + ".lock"); err == nil {
 		defer unlock()
 	}
 	if current, err := os.ReadFile(path); err == nil && !bytes.Equal(current, config.read.data) {
@@ -2753,11 +2749,7 @@ var appSystemctl = func(args ...string) (string, error) {
 }
 
 func appUnitPath(name string) string {
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".config")
-	}
+	base, _ := xdgConfig()
 	return filepath.Join(base, "systemd", "user", appUnitName(name))
 }
 

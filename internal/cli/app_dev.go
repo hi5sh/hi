@@ -35,7 +35,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	hi "github.com/hi5sh/hi"
@@ -583,15 +582,7 @@ func appDevLock(team string) (func(), error) {
 	if err := os.MkdirAll(appDevDir(team), 0o700); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(filepath.Join(appDevDir(team), ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		file.Close()
-		return nil, err
-	}
-	return func() { syscall.Flock(int(file.Fd()), syscall.LOCK_UN); file.Close() }, nil
+	return lockFile(filepath.Join(appDevDir(team), ".lock"))
 }
 
 // appDevJoined waits up to wait for the team's peers to have joined
@@ -650,8 +641,7 @@ type appDevState struct {
 }
 
 func saveTeamDevState(team string, state appDevState) error {
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(filepath.Join(appDevDir(team), "state.json"), append(data, '\n'), 0o600)
+	return writeJSONFile(filepath.Join(appDevDir(team), "state.json"), state, 0o600)
 }
 
 func loadTeamDevState(team string) (appDevState, bool) {

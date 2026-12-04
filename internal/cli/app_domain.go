@@ -42,8 +42,7 @@ func saveTeamsSettings(settings appsSettings) error {
 	if err := os.MkdirAll(appsDir(), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(settings, "", "  ")
-	return writeFileAtomic(appsSettingsPath(), append(data, '\n'), 0o600)
+	return writeJSONFile(appsSettingsPath(), settings, 0o600)
 }
 
 // appSlotDomain is the name a team's preview or production is on, or ""

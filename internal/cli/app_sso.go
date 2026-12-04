@@ -46,8 +46,7 @@ func saveTeamSSOProviders(providers map[string]appSSOProvider) error {
 	if err := os.MkdirAll(appsDir(), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(providers, "", "  ")
-	return writeFileAtomic(appSSOProvidersPath(), append(data, '\n'), 0o600)
+	return writeJSONFile(appSSOProvidersPath(), providers, 0o600)
 }
 
 // appSSOFile is the team's sign-in, for its relays; none while it's off.
@@ -63,8 +62,7 @@ func loadTeamSSO(team string) (netExposeSSOConfig, bool) {
 }
 
 func saveTeamSSO(team string, config netExposeSSOConfig) error {
-	data, _ := json.MarshalIndent(config, "", "  ")
-	return writeFileAtomic(appSSOFile(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appSSOFile(team), config, 0o600)
 }
 
 // appSSOProviderName is a provider's name on this machine, such as acme.

@@ -905,11 +905,8 @@ func serveUserUnitDir() string {
 }
 
 func hiUserConfigBase() string {
-	if base := os.Getenv("XDG_CONFIG_HOME"); base != "" {
-		return base
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config")
+	base, _ := xdgConfig()
+	return base
 }
 
 type serveUnit struct{ name, content string }

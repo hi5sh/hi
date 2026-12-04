@@ -8,8 +8,6 @@ package cli
 // to <bucket>/<name>/apps/<app>, a restic repository of its own as before.
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -91,11 +89,7 @@ func saveServerBackups(b serverBackups) error {
 	if _, err := loadServerConfig(dir); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(b, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(filepath.Join(dir, serverBackupsFile), append(data, '\n'), 0o600)
+	return writeJSONFile(filepath.Join(dir, serverBackupsFile), b, 0o600)
 }
 
 // serverBucketSecret is the bucket's keys: in the vault at
@@ -155,10 +149,8 @@ func serverClaimFolder(b serverBackups, bucket appBucket, takeOver bool) (string
 				b.Name, firstNonEmpty(there.Hostname, "unknown"), there.Since.Local().Format("Jan 2, 2006"))
 		}
 	}
-	id := make([]byte, 8)
-	rand.Read(id)
 	host, _ := os.Hostname()
-	claim := serverClaim{Kind: "hi server backups", Claim: hex.EncodeToString(id), Hostname: host, Since: time.Now().UTC()}
+	claim := serverClaim{Kind: "hi server backups", Claim: randomHex(8), Hostname: host, Since: time.Now().UTC()}
 	encoded, _ := json.MarshalIndent(claim, "", "  ")
 	if err := appBucketPutObject(b.folder(), serverClaimName, bucket, append(encoded, '\n')); err != nil {
 		return "", fmt.Errorf("writing %s/%s: %w", b.folder(), serverClaimName, err)

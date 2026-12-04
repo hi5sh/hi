@@ -9,10 +9,8 @@ package cli
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -26,7 +24,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -55,11 +52,7 @@ func adminDir() string {
 	if dir := os.Getenv("HI_ADMIN_DIR"); dir != "" {
 		return dir
 	}
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "share")
-	}
+	base, _ := xdgData()
 	return filepath.Join(base, "hi", "admin")
 }
 
@@ -253,8 +246,7 @@ func saveAdminConfig(config adminConfig) error {
 	if config.Admins == nil {
 		config.Admins = []adminPerson{}
 	}
-	data, _ := json.MarshalIndent(config, "", "  ")
-	return writeFileAtomic(adminConfigPath(), append(data, '\n'), 0o600)
+	return writeJSONFile(adminConfigPath(), config, 0o600)
 }
 
 // admin finds an admin by name, any case, or by Slack member ID.
@@ -335,14 +327,12 @@ var adminMu sync.Mutex
 func adminLock() func() {
 	adminMu.Lock()
 	os.MkdirAll(adminDir(), 0o700)
-	file, err := os.OpenFile(filepath.Join(adminDir(), ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	unlock, err := lockFile(filepath.Join(adminDir(), ".lock"))
 	if err != nil {
 		return adminMu.Unlock
 	}
-	syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
 	return func() {
-		syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-		file.Close()
+		unlock()
 		adminMu.Unlock()
 	}
 }
@@ -373,16 +363,11 @@ func saveAdminKeys(keys adminKeys) error {
 	// What has ended goes.
 	keys.Links = slices.DeleteFunc(keys.Links, func(k adminKey) bool { return now.After(k.Ends) })
 	keys.Sessions = slices.DeleteFunc(keys.Sessions, func(k adminKey) bool { return now.After(k.Ends) })
-	data, _ := json.MarshalIndent(keys, "", "  ")
-	return writeFileAtomic(adminKeysPath(), append(data, '\n'), 0o600)
+	return writeJSONFile(adminKeysPath(), keys, 0o600)
 }
 
 func adminNewKey() (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
+	return randomToken(32), nil
 }
 
 func adminHash(key string) string {
@@ -628,11 +613,7 @@ func runAdminGone(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 
 // adminUnitPath is hi-admin.service, a user service as the apps' are.
 func adminUnitPath() string {
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".config")
-	}
+	base, _ := xdgConfig()
 	return filepath.Join(base, "systemd", "user", adminUnit)
 }
 

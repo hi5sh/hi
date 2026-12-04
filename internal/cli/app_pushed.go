@@ -67,8 +67,7 @@ func saveTeamPushedState(team string, state appPushedState) error {
 	if err := os.MkdirAll(filepath.Dir(appPushedStatePath(team)), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appPushedStatePath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appPushedStatePath(team), state, 0o600)
 }
 
 // appForgeHost is the host of a git address: gitlab.com for
@@ -136,7 +135,7 @@ var appPushedLocks sync.Map
 func appPushedLock(team string) func() {
 	lock, _ := appPushedLocks.LoadOrStore(team, &sync.Mutex{})
 	lock.(*sync.Mutex).Lock()
-	unlock, err := appFlock(appPushedStatePath(team) + ".lock")
+	unlock, err := lockFile(appPushedStatePath(team) + ".lock")
 	return func() {
 		if err == nil {
 			unlock()

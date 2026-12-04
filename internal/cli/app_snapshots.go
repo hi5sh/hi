@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -233,13 +231,12 @@ func updateTeamSnapshotStatus(team string, change func(*appSnapshotStatus)) {
 	defer appSnapshotStatusMu.Unlock()
 	// And for the other processes that write it: the app's service, a
 	// command, the server's backup queue.
-	if unlock, err := appFlock(filepath.Join(appSnapshotsDir(team), "status.json.lock")); err == nil {
+	if unlock, err := lockFile(filepath.Join(appSnapshotsDir(team), "status.json.lock")); err == nil {
 		defer unlock()
 	}
 	status := loadTeamSnapshotStatus(team)
 	change(&status)
-	data, _ := json.MarshalIndent(status, "", "  ")
-	if err := writeFileAtomic(filepath.Join(appSnapshotsDir(team), "status.json"), append(data, '\n'), 0o600); err != nil {
+	if err := writeJSONFile(filepath.Join(appSnapshotsDir(team), "status.json"), status, 0o600); err != nil {
 		// Said, not kept quiet: with the old file, hi says the last
 		// snapshot is older than it is.
 		fmt.Fprintf(os.Stderr, "hi: app %s: the snapshots' status isn't written: %v\n", team, err)
@@ -415,9 +412,7 @@ func appSnapshotRepo(team string) error {
 		return nil
 	}
 	if _, err := readSecretFile(key); errors.Is(err, os.ErrNotExist) {
-		secret := make([]byte, 32)
-		rand.Read(secret)
-		if err := writeSecretFile(key, []byte(base64.RawURLEncoding.EncodeToString(secret)+"\n"), 0o600); err != nil {
+		if err := writeSecretFile(key, []byte(randomToken(32)+"\n"), 0o600); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -1700,7 +1695,7 @@ func appForgetRestoredIncidents(team string) error {
 		return err == nil
 	}
 	// With the lock the app's service takes for this file (jobsLock).
-	if unlock, err := appFlock(appJobsStatePath(team) + ".lock"); err == nil {
+	if unlock, err := lockFile(appJobsStatePath(team) + ".lock"); err == nil {
 		defer unlock()
 	}
 	state := loadTeamJobsState(team)

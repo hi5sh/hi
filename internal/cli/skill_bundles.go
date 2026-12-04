@@ -184,11 +184,7 @@ func (n *bundleNeeds) summary() string {
 }
 
 func writeSkillBundle(path string, bundle skillBundle) error {
-	data, err := json.MarshalIndent(bundle, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(path, append(data, '\n'), 0o644)
+	return writeJSONFile(path, bundle, 0o644)
 }
 
 // skillUpdateBundles moves each bundle skill to its source's newest commit,

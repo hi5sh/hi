@@ -371,11 +371,7 @@ func writeServed(served map[string]servedModel) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(served, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(path, append(data, '\n'), 0o600)
+	return writeJSONFile(path, served, 0o600)
 }
 
 // changeServed changes serving.json in one step that no other hi on this
@@ -389,7 +385,7 @@ func changeServed(change func(served map[string]servedModel) bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	unlock, err := appFlock(path + ".lock")
+	unlock, err := lockFile(path + ".lock")
 	if err != nil {
 		return err
 	}

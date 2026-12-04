@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,11 +52,7 @@ func netExposeProbeValue() string {
 	if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) >= 32 {
 		return strings.TrimSpace(string(data))
 	}
-	raw := make([]byte, 24)
-	if _, err := rand.Read(raw); err != nil {
-		return ""
-	}
-	value := hex.EncodeToString(raw)
+	value := randomHex(24)
 	os.MkdirAll(filepath.Dir(path), 0o700)
 	// Two that start at one time: the one whose file is there first wins.
 	if file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
@@ -137,11 +131,7 @@ type netExposeState struct {
 }
 
 func netExposeDir() string {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "state")
-	}
+	base, _ := xdgState()
 	return filepath.Join(base, "hi", "net", "expose")
 }
 
@@ -416,9 +406,7 @@ func netExposePassword() string {
 var netExposeLinkKey = regexp.MustCompile(`^[A-Za-z0-9_-]{16,100}$`)
 
 func netExposeKey() string {
-	key := make([]byte, 16)
-	rand.Read(key)
-	return base64.RawURLEncoding.EncodeToString(key)
+	return randomToken(16)
 }
 
 // netExposeArgs is the netbird expose command line for the relay's port.

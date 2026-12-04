@@ -105,8 +105,7 @@ func saveTeamAgy(team string, record appAgy) error {
 	if !replaced {
 		all = append(all, record)
 	}
-	data, _ := json.MarshalIndent(all, "", "  ")
-	return writeFileAtomic(appAgyPath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appAgyPath(team), all, 0o600)
 }
 
 func findTeamAgy(team, id string) (appAgy, error) {

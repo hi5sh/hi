@@ -3,9 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -485,11 +483,7 @@ func appVisitor(w http.ResponseWriter, r *http.Request) string {
 	if key := r.Header.Get(netExposeVisitorHeader); netExposeUserKey.MatchString(key) {
 		return key
 	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return ""
-	}
-	key := base64.RawURLEncoding.EncodeToString(raw)
+	key := randomToken(32)
 	http.SetCookie(w, &http.Cookie{Name: netExposeVisitorCookie, Value: key, Path: appHelperPrefix, MaxAge: int(appVisitorLasts / time.Second),
 		Secure: r.Header.Get(netExposePlainHeader) == "", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	return key
@@ -611,8 +605,7 @@ func saveTeamFeedback(team string, feedback appFeedback) error {
 	if err := os.MkdirAll(appWebStore(team), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(feedback, "", "  ")
-	return writeFileAtomic(filepath.Join(appWebStore(team), feedback.ID+".json"), append(data, '\n'), 0o600)
+	return writeJSONFile(filepath.Join(appWebStore(team), feedback.ID+".json"), feedback, 0o600)
 }
 
 // loadTeamFeedbacks lists a team's feedback, oldest first.

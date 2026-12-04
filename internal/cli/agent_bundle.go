@@ -57,8 +57,8 @@ func bundleLocalDir() string {
 	if dir := os.Getenv("HI_BUNDLES_DIR"); dir != "" {
 		return dir
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(firstNonEmpty(os.Getenv("XDG_DATA_HOME"), filepath.Join(home, ".local", "share")), "hi", "bundles")
+	base, _ := xdgData()
+	return filepath.Join(base, "hi", "bundles")
 }
 
 func loadBundleSource(source bundleSource) (map[string]*loadedBundle, error) {
@@ -862,8 +862,7 @@ func bundlePrune(args []string, stdout io.Writer) error {
 		removed++
 		fmt.Fprintf(stdout, "Removed %s\n", image)
 	}
-	data, _ := json.MarshalIndent(uses, "", "  ")
-	os.WriteFile(bundleImageUses(), append(data, '\n'), 0o600)
+	writeJSONFile(bundleImageUses(), uses, 0o600)
 	if removed == 0 {
 		fmt.Fprintln(stdout, "No bundle images to remove.")
 	}

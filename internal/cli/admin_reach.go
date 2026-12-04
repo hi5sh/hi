@@ -479,8 +479,7 @@ func (s *adminServer) applyHTTPS(config adminConfig) (bool, error) {
 			}
 		}
 		record = appHTTPSRecord{Names: []string{name}, IP: ip.String(), Marked: true, Set: time.Now().UTC()}
-		data, _ := json.MarshalIndent(record, "", "  ")
-		writeFileAtomic(recordPath, append(data, '\n'), 0o600)
+		writeJSONFile(recordPath, record, 0o600)
 	}
 	s.certs.mu.Lock()
 	have := s.certs.config != nil && s.certs.domain.Domain == domain.Domain && s.certs.domain.Provider == domain.Provider

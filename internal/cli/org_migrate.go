@@ -30,13 +30,9 @@ var systemdUnitDir = "/etc/systemd/system"
 
 // orgStateParent is ~/.local/state/hi, or $XDG_STATE_HOME/hi.
 func orgStateParent() (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "state")
+	base, err := xdgState()
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(base, "hi"), nil
 }
@@ -179,11 +175,7 @@ func orgUserUnitPath() string { return userUnitPath(orgUnit) }
 func oldOrgUserUnitPath() string { return userUnitPath(oldOrgUnit) }
 
 func userUnitPath(unit string) string {
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".config")
-	}
+	base, _ := xdgConfig()
 	return filepath.Join(base, "systemd", "user", unit)
 }
 

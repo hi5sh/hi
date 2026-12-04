@@ -122,7 +122,7 @@ func saveSlackConfig(dir string, config slackConfig) error {
 	if config.read != nil {
 		slackConfigMu.Lock()
 		defer slackConfigMu.Unlock()
-		if unlock, err := appFlock(slackConfigPath(dir) + ".lock"); err == nil {
+		if unlock, err := lockFile(slackConfigPath(dir) + ".lock"); err == nil {
 			defer unlock()
 		}
 		if current, err := loadSlackConfig(dir); err == nil && current != nil && current.read != nil && !bytes.Equal(current.read.data, config.read.data) {

@@ -235,8 +235,7 @@ func loadAppSlackMemory(team string) appSlackMemoryState {
 }
 
 func saveAppSlackMemory(team string, state appSlackMemoryState) error {
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appSlackMemoryStatePath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appSlackMemoryStatePath(team), state, 0o600)
 }
 
 // ---------------------------------------------------------------------------

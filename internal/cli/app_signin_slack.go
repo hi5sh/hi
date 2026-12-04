@@ -9,8 +9,6 @@ package cli
 // setup-token, so it never goes through Slack.
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"fmt"
 	"html"
 	"net/http"
@@ -137,11 +135,7 @@ func (b *appBroker) signinClaude(user string) (string, error) {
 	if base == "" {
 		return "", fmt.Errorf("the app has no address with its helper on, so there is no page to paste the token on; an admin runs hi app signin %s claude on the app's machine", b.team)
 	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	id := base64.RawURLEncoding.EncodeToString(raw)
+	id := randomToken(32)
 	b.signins.mu.Lock()
 	if b.signins.claude == nil {
 		b.signins.claude = map[string]appClaudeSignin{}

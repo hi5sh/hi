@@ -591,11 +591,7 @@ func nextBrainstormID() string {
 }
 
 func saveBrainstorm(bs *brainstorm) error {
-	data, err := json.MarshalIndent(bs, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(brainstormStateFile(bs.ID, "brainstorm.json"), append(data, '\n'), 0o600)
+	return writeJSONFile(brainstormStateFile(bs.ID, "brainstorm.json"), bs, 0o600)
 }
 
 func loadBrainstorm(id string) (brainstorm, error) {

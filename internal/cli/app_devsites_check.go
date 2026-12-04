@@ -249,8 +249,7 @@ func saveAppSiteFacts(cache appSiteFactsCache) error {
 			delete(cache.Hosts, host)
 		}
 	}
-	data, _ := json.MarshalIndent(cache, "", "  ")
-	return writeFileAtomic(appSiteFactsPath(), append(data, '\n'), 0o600)
+	return writeJSONFile(appSiteFactsPath(), cache, 0o600)
 }
 
 // appSiteCheckFacts finds what's known about a site, from the cache or

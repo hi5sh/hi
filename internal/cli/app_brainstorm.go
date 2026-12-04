@@ -85,8 +85,7 @@ func saveTeamBrainstorm(team string, record appBrainstorm) error {
 	if !replaced {
 		all = append(all, record)
 	}
-	data, _ := json.MarshalIndent(all, "", "  ")
-	return writeFileAtomic(appBrainstormsPath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appBrainstormsPath(team), all, 0o600)
 }
 
 // appBrainstormQuestion checks a brainstorm's question.

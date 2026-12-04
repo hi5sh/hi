@@ -75,8 +75,7 @@ func saveAdminJob(job adminJob) error {
 	if err := os.MkdirAll(adminJobsDir(), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(job, "", "  ")
-	return writeFileAtomic(adminJobPath(job.ID), append(data, '\n'), 0o600)
+	return writeJSONFile(adminJobPath(job.ID), job, 0o600)
 }
 
 // adminLaunch starts a job's runner in a user unit of its own; tests

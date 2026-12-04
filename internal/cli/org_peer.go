@@ -14,9 +14,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -140,9 +138,7 @@ func validManagementURL(text string) bool {
 }
 
 func newServerPeerID() string {
-	buffer := make([]byte, 3)
-	rand.Read(buffer)
-	return hex.EncodeToString(buffer)
+	return randomHex(3)
 }
 
 // ---------------------------------------------------------------------------
@@ -1210,9 +1206,7 @@ func (w *serverMoveWatch) take() (string, string) {
 // signature with the server key this device has. So a device takes a new
 // address only from the server it joined.
 func serverProves(serverURL string, device ed25519.PrivateKey, pinned ed25519.PublicKey) error {
-	buffer := make([]byte, 16)
-	rand.Read(buffer)
-	challenge := hex.EncodeToString(buffer)
+	challenge := randomHex(16)
 	request, err := http.NewRequest(http.MethodGet, serverURL+"/v1/me", nil)
 	if err != nil {
 		return err

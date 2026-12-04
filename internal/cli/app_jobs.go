@@ -154,7 +154,7 @@ func appJobsStatePath(team string) string { return filepath.Join(appDir(team), "
 // too (a restore forgets the incidents it took away).
 func (b *appBroker) jobsLock() {
 	b.jobsMu.Lock()
-	if unlock, err := appFlock(appJobsStatePath(b.team) + ".lock"); err == nil {
+	if unlock, err := lockFile(appJobsStatePath(b.team) + ".lock"); err == nil {
 		b.jobsFlock = unlock
 	}
 }
@@ -182,8 +182,7 @@ func saveTeamJobsState(team string, state appJobsState) error {
 	if err := os.MkdirAll(filepath.Dir(appJobsStatePath(team)), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appJobsStatePath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appJobsStatePath(team), state, 0o600)
 }
 
 // appJobCondition is what is wrong with a job, if anything, and a key that
@@ -749,8 +748,7 @@ func appJobCommand(args []string, stdout io.Writer) error {
 		job.Error = "" // a job that moves again isn't stuck on its last error
 	}
 	job.At = time.Now().UTC()
-	data, _ := json.MarshalIndent(job, "", "  ")
-	if err := writeFileAtomic(path, append(data, '\n'), 0o644); err != nil {
+	if err := writeJSONFile(path, job, 0o644); err != nil {
 		return err
 	}
 	return nil

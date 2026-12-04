@@ -10,7 +10,6 @@ package cli
 
 import (
 	"bufio"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -484,11 +483,8 @@ func appMakeBom(team, version, commit string, tools appBomMachine) (cdxBom, erro
 		return cdxBom{}, err
 	}
 	repo := filepath.Join(appDir(team), "repo")
-	serial := make([]byte, 16)
-	rand.Read(serial)
-	serial[6], serial[8] = serial[6]&0x0f|0x40, serial[8]&0x3f|0x80
 	bom := cdxBom{Format: "CycloneDX", Spec: "1.6", Version: 1,
-		Serial: fmt.Sprintf("urn:uuid:%x-%x-%x-%x-%x", serial[0:4], serial[4:6], serial[6:8], serial[8:10], serial[10:]),
+		Serial: "urn:uuid:" + randomUUID(),
 		Metadata: &cdxMetadata{Timestamp: time.Now().UTC().Format(time.RFC3339),
 			Tools:      &cdxTools{Components: []cdxComponent{{Type: "application", Name: "hi", Version: version_()}}},
 			Component:  &cdxComponent{Type: "application", Ref: "team:" + team, Name: team, Version: version},
@@ -692,8 +688,7 @@ func loadTeamAdvisoriesIgnored(team string) []appAdvisoryIgnore {
 }
 
 func saveTeamAdvisoriesIgnored(team string, ignored []appAdvisoryIgnore) error {
-	data, _ := json.MarshalIndent(ignored, "", "  ")
-	if err := writeFileAtomic(appAdvisoriesIgnoredPath(team), append(data, '\n'), 0o600); err != nil {
+	if err := writeJSONFile(appAdvisoriesIgnoredPath(team), ignored, 0o600); err != nil {
 		return err
 	}
 	vex := cdxBom{Format: "CycloneDX", Spec: "1.6", Version: 1, Metadata: &cdxMetadata{Timestamp: time.Now().UTC().Format(time.RFC3339)}}
@@ -701,9 +696,8 @@ func saveTeamAdvisoriesIgnored(team string, ignored []appAdvisoryIgnore) error {
 		vex.Vulnerabilities = append(vex.Vulnerabilities, cdxVulnerability{ID: ignore.ID, Affects: []cdxAffects{{Ref: ignore.Package}},
 			Analysis: &cdxAnalysis{State: "not_affected", Justification: "code_not_reachable", Detail: ignore.Because, Updated: ignore.At.UTC().Format(time.RFC3339)}})
 	}
-	data, _ = json.MarshalIndent(vex, "", "  ")
 	os.MkdirAll(appBomDir(team), 0o700)
-	return writeFileAtomic(filepath.Join(appBomDir(team), "vex.cdx.json"), append(data, '\n'), 0o600)
+	return writeJSONFile(filepath.Join(appBomDir(team), "vex.cdx.json"), vex, 0o600)
 }
 
 // ---------------------------------------------------------------------------

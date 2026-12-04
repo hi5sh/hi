@@ -168,8 +168,7 @@ func loadTeamSlot(team, slot string) (appPreview, bool) {
 
 func saveTeamSlot(team string, state appPreview) error {
 	state.NewLink, state.Permalink = false, ""
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appSlotPath(team, state.Slot), append(data, '\n'), 0o600)
+	return writeJSONFile(appSlotPath(team, state.Slot), state, 0o600)
 }
 
 // appRunCommand is how the project starts: make hi-run, for a project
@@ -961,42 +960,6 @@ func appShell(dir, script string) (string, error) {
 	err := boxCommand(nil, &out, &out, "sh", "-c", "cd "+shellQuote(dir)+" && "+script)
 	return strings.TrimSpace(out.String()), err
 }
-
-// writeFileAtomic writes path whole or not at all, so a reader never sees
-// half of it, through a temporary file of its own, so two writers of one
-// file never write into each other's. It is for hi's own folders; a folder
-// a box writes in takes boxedWriteFile.
-//
-// The data is on disk before the rename, so a power cut leaves the old
-// file or the new one, never an empty one. A file that must also be there
-// after a power cut that follows at once takes writeFileDurable.
-func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmp := file.Name()
-	_, err = file.Write(data)
-	if err == nil {
-		err = file.Chmod(mode)
-	}
-	if err == nil {
-		err = fileSync(file)
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Rename(tmp, path)
-	}
-	if err != nil {
-		os.Remove(tmp)
-	}
-	return err
-}
-
-// fileSync puts a file's data on disk. Tests replace it.
-var fileSync = func(file *os.File) error { return file.Sync() }
 
 // writeFileDurable is writeFileAtomic for a file nothing can make again,
 // such as a key: the folder's entry is on disk too before it answers.

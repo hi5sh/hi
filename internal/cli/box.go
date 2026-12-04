@@ -983,11 +983,7 @@ func nextBoxName(project string) string {
 }
 
 func saveBoxMeta(meta boxMeta) error {
-	data, err := json.MarshalIndent(meta, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(boxStateFile(meta.Name, "box.json"), append(data, '\n'), 0o600)
+	return writeJSONFile(boxStateFile(meta.Name, "box.json"), meta, 0o600)
 }
 
 func loadBoxMeta(name string) (boxMeta, error) {

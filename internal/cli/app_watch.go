@@ -85,8 +85,7 @@ func saveTeamWatchState(team string, state appWatchState) error {
 	if err := os.MkdirAll(filepath.Dir(appWatchStatePath(team)), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(appWatchStatePath(team), append(data, '\n'), 0o600)
+	return writeJSONFile(appWatchStatePath(team), state, 0o600)
 }
 
 // appServeStoppedPath marks a stop __serve was asked for: systemd's

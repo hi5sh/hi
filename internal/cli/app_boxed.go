@@ -2,8 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -113,9 +111,7 @@ func boxedWriteFile(base, path string, data []byte, perm os.FileMode) error {
 
 // boxedWriteRoot writes rel in root through a fresh temporary name.
 func boxedWriteRoot(root *os.Root, rel string, data []byte, perm os.FileMode) error {
-	suffix := make([]byte, 8)
-	rand.Read(suffix)
-	tmp := filepath.Join(filepath.Dir(rel), "."+filepath.Base(rel)+".hi-"+hex.EncodeToString(suffix))
+	tmp := filepath.Join(filepath.Dir(rel), "."+filepath.Base(rel)+".hi-"+randomHex(8))
 	file, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err

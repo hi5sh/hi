@@ -10,7 +10,6 @@ package cli
 // Spec: docs/specs/ideas/hi_web_reader.md (release 3).
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -92,9 +91,7 @@ func appWebBoxOn(stdout, stderr io.Writer) error {
 	}
 	token, err := os.ReadFile(appWebLocalTokenPath())
 	if err != nil || len(strings.TrimSpace(string(token))) < 32 {
-		secret := make([]byte, 32)
-		rand.Read(secret)
-		token = []byte(hex.EncodeToString(secret))
+		token = []byte(randomHex(32))
 		if err := writeFileAtomic(appWebLocalTokenPath(), token, 0o600); err != nil {
 			return err
 		}

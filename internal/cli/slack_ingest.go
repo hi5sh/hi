@@ -176,8 +176,7 @@ func saveSlackIngestChannel(state slackIngestChannel) error {
 	if err := os.MkdirAll(filepath.Join(dir, "files"), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(state, "", "  ")
-	return writeFileAtomic(filepath.Join(dir, slackIngestChannelFile), append(data, '\n'), 0o600)
+	return writeJSONFile(filepath.Join(dir, slackIngestChannelFile), state, 0o600)
 }
 
 // ---------------------------------------------------------------------------
@@ -1112,8 +1111,7 @@ func (g *slackIngest) catchUpLocked(channel string, state *slackIngestChannel, n
 			delete(watch.Threads, thread)
 		}
 	}
-	data, _ := json.MarshalIndent(watch, "", "  ")
-	if err := writeFileAtomic(watchPath, append(data, '\n'), 0o600); err != nil {
+	if err := writeJSONFile(watchPath, watch, 0o600); err != nil {
 		return err
 	}
 	return failed

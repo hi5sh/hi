@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -435,9 +434,7 @@ func (s *orgServer) keepRequestLocked(request *serverRequest) {
 }
 
 func newServerID(prefix string) string {
-	suffix := make([]byte, 3)
-	rand.Read(suffix)
-	return prefix + "-" + hex.EncodeToString(suffix)
+	return prefix + "-" + randomHex(3)
 }
 
 // ---------------------------------------------------------------------------
@@ -466,9 +463,7 @@ func keyFingerprint(public ed25519.PublicKey) string {
 
 func signRequest(request *http.Request, key ed25519.PrivateKey, body []byte) {
 	timestamp := strconv.FormatInt(computeNow().Unix(), 10)
-	nonceBytes := make([]byte, 16)
-	rand.Read(nonceBytes)
-	nonce := hex.EncodeToString(nonceBytes)
+	nonce := randomHex(16)
 	signature := ed25519.Sign(key, signingPayload(request.Method, request.URL.RequestURI(), timestamp, nonce, body))
 	request.Header.Set(headerKey, base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)))
 	request.Header.Set(headerTime, timestamp)
@@ -2240,8 +2235,7 @@ func orgInitCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) er
 			return err
 		}
 	} else {
-		data, _ := json.MarshalIndent(serverConfig{Listen: *listen}, "", "  ")
-		if err := os.WriteFile(filepath.Join(dir, "config.json"), append(data, '\n'), 0o600); err != nil {
+		if err := writeJSONFile(filepath.Join(dir, "config.json"), serverConfig{Listen: *listen}, 0o600); err != nil {
 			return err
 		}
 	}

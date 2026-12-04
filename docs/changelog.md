@@ -8290,3 +8290,13 @@ left on the admin page, both "seen" minutes ago.
   not each second.
 - [x] A bundle's variable with a line break in its name or value is
   refused. It became a line of the box's Dockerfile.
+
+### v2.6.396 — One way to write a file, find a folder and make a key
+
+- [x] No change in what hi does. Less code that says the same thing.
+- [x] One function writes a JSON file (66 places), and nine more
+  files are now written whole or not at all.
+- [x] One function takes a lock on a file (9 places).
+- [x] One place reads the XDG folders (15 places). A test refuses a
+  new one.
+- [x] One file makes random keys, IDs and UUIDs (22 places).

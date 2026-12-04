@@ -19,7 +19,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -90,14 +89,12 @@ var machinePeopleMu sync.Mutex
 func machinePeopleLock() func() {
 	machinePeopleMu.Lock()
 	os.MkdirAll(appsDir(), 0o700)
-	file, err := os.OpenFile(filepath.Join(appsDir(), ".people.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	unlock, err := lockFile(filepath.Join(appsDir(), ".people.lock"))
 	if err != nil {
 		return machinePeopleMu.Unlock
 	}
-	syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
 	return func() {
-		syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-		file.Close()
+		unlock()
 		machinePeopleMu.Unlock()
 	}
 }
@@ -117,8 +114,7 @@ func saveMachinePeople(people machinePeople) error {
 	sort.Slice(people.People, func(i, j int) bool {
 		return strings.ToLower(firstNonEmpty(people.People[i].Name, people.People[i].Email)) < strings.ToLower(firstNonEmpty(people.People[j].Name, people.People[j].Email))
 	})
-	data, _ := json.MarshalIndent(people, "", "  ")
-	return writeFileAtomic(machinePeoplePath(), append(data, '\n'), 0o600)
+	return writeJSONFile(machinePeoplePath(), people, 0o600)
 }
 
 // changeMachinePeople changes the list under its lock.

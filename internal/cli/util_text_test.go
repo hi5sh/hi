@@ -5,13 +5,14 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
-	"golang.org/x/crypto/ssh"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"golang.org/x/crypto/ssh"
 )
 
 func TestClipRunesCountsCharactersAndKeepsThemWhole(t *testing.T) {

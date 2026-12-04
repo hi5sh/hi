@@ -191,7 +191,7 @@ func TestDevAccessLockHoldsAcrossProcesses(t *testing.T) {
 	appDevAccessMu.Lock()
 	got := make(chan func(), 1)
 	go func() {
-		unlock, err := appFlock(filepath.Join(appsDir(), ".dev-access.lock"))
+		unlock, err := lockFile(filepath.Join(appsDir(), ".dev-access.lock"))
 		if err != nil {
 			t.Error(err)
 		}
@@ -221,7 +221,7 @@ func TestPushedLockHoldsAcrossProcesses(t *testing.T) {
 	unlock := appPushedLock("payments")
 	got := make(chan func(), 1)
 	go func() {
-		other, err := appFlock(appPushedStatePath("payments") + ".lock")
+		other, err := lockFile(appPushedStatePath("payments") + ".lock")
 		if err != nil {
 			t.Error(err)
 		}

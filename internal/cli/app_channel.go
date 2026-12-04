@@ -508,11 +508,7 @@ func appPollChannel(team, channel string, source appChannelSource, now time.Time
 	if err := appTakeFeedbackAnswers(team, logged); err != nil {
 		failed = err
 	}
-	data, _ := json.MarshalIndent(state, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, ".watch.json.tmp"), append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(filepath.Join(dir, ".watch.json.tmp"), filepath.Join(dir, ".watch.json")); err != nil {
+	if err := writeJSONFile(filepath.Join(dir, ".watch.json"), state, 0o600); err != nil {
 		return err
 	}
 	return failed

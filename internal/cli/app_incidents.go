@@ -134,8 +134,7 @@ func saveTeamIncident(team string, incident appIncident) error {
 	if err := os.MkdirAll(appIncidentsDir(team), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(incident, "", "  ")
-	return writeFileAtomic(appIncidentPath(team, incident.ID), append(data, '\n'), 0o600)
+	return writeJSONFile(appIncidentPath(team, incident.ID), incident, 0o600)
 }
 
 // loadTeamIncidents is every incident, oldest first.
@@ -717,8 +716,7 @@ func (b *appBroker) addRule(request appIncidentRequest) (appIncident, error) {
 		b.incidentMu.Unlock()
 		return incident, err
 	}
-	data, _ := json.MarshalIndent(rules, "", "  ")
-	err = writeFileAtomic(appRulesPath(b.team), append(data, '\n'), 0o600)
+	err = writeJSONFile(appRulesPath(b.team), rules, 0o600)
 	b.incidentMu.Unlock()
 	if err != nil {
 		return incident, err
@@ -747,8 +745,7 @@ func (b *appBroker) removeRule(job, rule string) error {
 	if !found {
 		return fmt.Errorf("%s has no such rule", job)
 	}
-	data, _ := json.MarshalIndent(append([]appJobRule{}, kept...), "", "  ")
-	return writeFileAtomic(appRulesPath(b.team), append(data, '\n'), 0o600)
+	return writeJSONFile(appRulesPath(b.team), append([]appJobRule{}, kept...), 0o600)
 }
 
 // ---------------------------------------------------------------------------

@@ -10,7 +10,6 @@ package cli
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -180,9 +179,7 @@ func netExposeSSOOpen(key, kind, cookie string, value any) bool {
 }
 
 func netExposeSSORandom() string {
-	value := make([]byte, 24)
-	rand.Read(value)
-	return base64.RawURLEncoding.EncodeToString(value)
+	return randomToken(24)
 }
 
 // signedIn says the request has a session for this address, under the

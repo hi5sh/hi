@@ -638,8 +638,7 @@ func (s *orgServer) policyAdminRoutes(mux *http.ServeMux) {
 			writeAPIError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		data, _ := json.MarshalIndent(policy, "", "  ")
-		if err := writeFileAtomic(policyPath(s.dir), append(data, '\n'), 0o600); err != nil {
+		if err := writeJSONFile(policyPath(s.dir), policy, 0o600); err != nil {
 			writeAPIError(w, http.StatusInternalServerError, err.Error())
 			return
 		}

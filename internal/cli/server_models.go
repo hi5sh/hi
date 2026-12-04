@@ -90,8 +90,7 @@ func saveServerModels(models serverModels) error {
 	if path == "" {
 		return fmt.Errorf("this machine has no server")
 	}
-	data, _ := json.MarshalIndent(models, "", "  ")
-	return writeFileAtomic(path, append(data, '\n'), 0o600)
+	return writeJSONFile(path, models, 0o600)
 }
 
 // checkServerModelChoice refuses a model that isn't OpenRouter's shape,

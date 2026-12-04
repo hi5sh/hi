@@ -8,7 +8,6 @@ package cli
 
 import (
 	"bufio"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -343,8 +342,7 @@ func loadServerStateStatus() serverStateStatus {
 }
 
 func saveServerStateStatus(status serverStateStatus) {
-	data, _ := json.MarshalIndent(status, "", "  ")
-	writeFileAtomic(filepath.Join(serverBackupsDir(), serverStateStatusFile), append(data, '\n'), 0o600)
+	writeJSONFile(filepath.Join(serverBackupsDir(), serverStateStatusFile), status, 0o600)
 }
 
 // serverStateRepository is where the server's state goes in the bucket.
@@ -369,9 +367,7 @@ func serverStateKey() ([]byte, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	random := make([]byte, 32)
-	rand.Read(random)
-	key = []byte(hex.EncodeToString(random))
+	key = []byte(randomHex(32))
 	if err := writeSecretFile(secret, append(key, '\n'), 0o600); err != nil {
 		return nil, err
 	}

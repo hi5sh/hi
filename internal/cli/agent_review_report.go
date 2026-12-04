@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -155,11 +154,7 @@ const reviewHandoverLine = "Recommendations only: weigh each against how the app
 // folder, readable only by the user.
 func writeReviewReport(rv review) error {
 	rv.PID = 0
-	data, err := json.MarshalIndent(rv, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(reviewStateFile(rv.ID, "report.json"), append(data, '\n'), 0o600); err != nil {
+	if err := writeJSONFile(reviewStateFile(rv.ID, "report.json"), rv, 0o600); err != nil {
 		return err
 	}
 	if err := os.WriteFile(reviewStateFile(rv.ID, "report.md"), []byte(reviewMarkdown(rv)), 0o600); err != nil {
