@@ -40,7 +40,10 @@ const (
 	serverDefaultPort    = 7373
 	serverClockSkew      = 5 * time.Minute
 	serverRequestExpiry  = 30 * time.Minute
-	serverMaxBody        = 1 << 20
+	// serverRequestKept is how long an ended request that started no
+	// machine stays in the server's state.
+	serverRequestKept = 90 * 24 * time.Hour
+	serverMaxBody     = 1 << 20
 )
 
 var (
@@ -1426,6 +1429,41 @@ func (s *orgServer) leaseStillDue(name string, now time.Time) bool {
 	return ok && !now.Before(current.Deadline)
 }
 
+// pruneRequestsLocked forgets requests that ended more than
+// serverRequestKept ago. Nothing deleted them before, so state.json, which
+// is written whole on every change, only grew. It keeps a request that
+// waits or starts, one a lease or a served model names, and every one
+// that started a machine: the spend of past months is counted from those.
+// The audit log has each request's decision either way.
+func (s *orgServer) pruneRequestsLocked(now time.Time) {
+	named := map[string]bool{}
+	for _, lease := range s.state.Leases {
+		named[lease.Request] = true
+	}
+	for _, served := range s.state.Served {
+		named[served.Request] = true
+	}
+	pruned := 0
+	for id, request := range s.state.Requests {
+		if request.State == "pending" || request.State == "starting" || named[id] || !request.Started.IsZero() {
+			continue
+		}
+		last := request.Created
+		for _, at := range []time.Time{request.DecidedAt, request.Ended} {
+			if at.After(last) {
+				last = at
+			}
+		}
+		if now.Sub(last) > serverRequestKept {
+			delete(s.state.Requests, id)
+			pruned++
+		}
+	}
+	if pruned > 0 {
+		s.audit("server", "pruned", fmt.Sprint(pruned), "requests that ended more than "+formatDuration(serverRequestKept)+" ago")
+	}
+}
+
 func (s *orgServer) reconcile() {
 	now := computeNow()
 	s.mu.Lock()
@@ -1436,6 +1474,7 @@ func (s *orgServer) reconcile() {
 			s.notifyRequest(request.ID)
 		}
 	}
+	s.pruneRequestsLocked(now)
 	starting := map[string]bool{}
 	for _, request := range s.state.Requests {
 		if request.State == "starting" {

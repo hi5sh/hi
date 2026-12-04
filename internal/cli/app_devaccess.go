@@ -191,21 +191,45 @@ func appDevAllowHosts(team string) []string {
 // writeTeamDevAllow rewrites the live allowlist, keeping what an admin
 // added with hi box allow, without drop (unless the list still has it
 // another way).
+//
+// While the app is frozen the dev box reaches nothing: the live list
+// stays empty, and the change goes into the list that unfreeze puts
+// back. (The lock is this process's: hi app dev in another process, in
+// the moment a freeze lands, can still write the live list once; the
+// service's next start empties it again.)
 func writeTeamDevAllow(team string, drop ...string) error {
+	appWatchStopMu.Lock()
+	defer appWatchStopMu.Unlock()
+	path := appDevAllowFile(team)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if stop := loadTeamWatchStop(team); stop.Frozen {
+		if stop.Allow == nil {
+			stop.Allow = map[string]string{}
+		}
+		stop.Allow[path] = appDevAllowText(team, stop.Allow[path], drop...)
+		if err := saveTeamWatchStop(team, stop); err != nil {
+			return err
+		}
+		return writeFileAtomic(path, nil, 0o600)
+	}
+	current, _ := os.ReadFile(path)
+	return writeFileAtomic(path, []byte(appDevAllowText(team, string(current), drop...)), 0o600)
+}
+
+// appDevAllowText is the dev box's allowlist as it should be now, given
+// what it says (current).
+func appDevAllowText(team, current string, drop ...string) string {
 	keep := appDevAllowHosts(team)
 	hosts := slices.Clone(keep)
-	if data, err := os.ReadFile(appDevAllowFile(team)); err == nil {
-		for _, host := range parseBoxAllowlist(string(data)) {
-			// A refusal ("!name") is hi's alone, and only while it's needed.
-			if !slices.Contains(hosts, host) && !strings.HasPrefix(host, "!") {
-				hosts = append(hosts, host)
-			}
+	for _, host := range parseBoxAllowlist(current) {
+		// A refusal ("!name") is hi's alone, and only while it's needed.
+		if !slices.Contains(hosts, host) && !strings.HasPrefix(host, "!") {
+			hosts = append(hosts, host)
 		}
 	}
 	hosts = slices.DeleteFunc(hosts, func(host string) bool { return slices.Contains(drop, host) && !slices.Contains(keep, host) })
-	if err := os.MkdirAll(filepath.Dir(appDevAllowFile(team)), 0o700); err != nil {
-		return err
-	}
 	// hi's own lines are marked, so the box's proxy doesn't call them news:
 	// all but an owner's allow, which the watcher still hears of. What
 	// development needs, which a new hi may add to, and what hi's check
@@ -223,7 +247,7 @@ func writeTeamDevAllow(team string, drop ...string) error {
 			lines[i] += "  " + boxAllowlistMark
 		}
 	}
-	return writeFileAtomic(appDevAllowFile(team), []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	return strings.Join(lines, "\n") + "\n"
 }
 
 // appDevQuietHosts are refused on purpose and not shown as refusals: the

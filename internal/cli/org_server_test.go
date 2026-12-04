@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -982,5 +983,40 @@ func TestEnrollAsksWaitingAreCapped(t *testing.T) {
 	}
 	if code := ask("user9"); code != http.StatusAccepted {
 		t.Fatalf("after an answer: %d", code)
+	}
+}
+
+// Ended requests leave the server's state after 90 days. What waits, what
+// a lease or a served model names, and what started a machine (the
+// spend of past months) stays.
+func TestReconcileForgetsRequestsThatEndedLongAgo(t *testing.T) {
+	ts := newTestServer(t)
+	now := time.Now()
+	old := now.Add(-100 * 24 * time.Hour)
+	add := func(request serverRequest) {
+		ts.server.state.Requests[request.ID] = &request
+	}
+	add(serverRequest{ID: "e-denied", Kind: "enroll", State: "denied", Created: old, DecidedAt: old})
+	add(serverRequest{ID: "e-expired", Kind: "enroll", State: "expired", Created: old})
+	add(serverRequest{ID: "e-approved", Kind: "enroll", State: "approved", Created: old, DecidedAt: old})
+	add(serverRequest{ID: "e-recent", Kind: "enroll", State: "denied", Created: old, DecidedAt: now.Add(-24 * time.Hour)})
+	add(serverRequest{ID: "c-ran", Kind: "compute", State: "stopped", Created: old, Started: old, Ended: old.Add(time.Hour)})
+	add(serverRequest{ID: "c-failed", Kind: "compute", State: "failed", Created: old, DecidedAt: old})
+	add(serverRequest{ID: "c-leased", Kind: "compute", State: "approved", Created: old, DecidedAt: old})
+	ts.fake.instances["long"] = upRequest{name: "long"}
+	ts.server.state.Leases["long"] = &serverLease{Name: "long", Provider: "runpod", User: "alice", Request: "c-leased",
+		Started: now.Add(-time.Hour), Deadline: now.Add(time.Hour)}
+
+	ts.server.reconcile()
+
+	ts.server.mu.Lock()
+	defer ts.server.mu.Unlock()
+	var kept []string
+	for id := range ts.server.state.Requests {
+		kept = append(kept, id)
+	}
+	slices.Sort(kept)
+	if want := []string{"c-leased", "c-ran", "e-recent"}; !slices.Equal(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
 	}
 }

@@ -8117,3 +8117,15 @@ left on the admin page, both "seen" minutes ago.
   isn't there.
 - [x] The test found two commands missing from `hi help`: `hi dev`
   and `hi shell-init`. They are there now.
+
+### v2.6.385 — A freeze stops the dev box too, and old requests go
+
+- [x] `hi app freeze` cuts the dev box off from the internet as well.
+  Before, the developer's agent could still reach the sites allowed for
+  it. A site allowed or taken away during the freeze counts from the
+  unfreeze.
+- [x] The server forgets a request 90 days after it ended. Nothing
+  deleted them, and its state file is written whole on each change.
+- [x] It keeps a request that waits, one a running machine or a served
+  model belongs to, and each one that started a machine: the spend of
+  past months is counted from those. The audit log is not touched.

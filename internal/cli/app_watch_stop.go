@@ -98,6 +98,17 @@ func appWatchBoxes(team string) []string {
 	return boxes
 }
 
+// appFrozenBoxLists are the allowlists a freeze empties: each member
+// box's, and the dev box's. A developer's agent is as able to send the
+// app's data out as a member is.
+func appFrozenBoxLists(team string) []string {
+	var paths []string
+	for _, box := range appWatchBoxes(team) {
+		paths = append(paths, boxStateFile(box, "allow"))
+	}
+	return append(paths, appDevAllowFile(team))
+}
+
 // appWatchEngine runs the engine; tests replace it.
 var appWatchEngine = func(args ...string) (string, error) { return (&appBroker{}).engineOutput(args...) }
 
@@ -159,8 +170,8 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 			}
 			lead := filepath.Join(appDir(b.team), "run", "proxy", "allow")
 			files := map[string]string{lead: strings.Join(appLeadFrozenHosts, "\n") + "\n"}
-			for _, box := range appWatchBoxes(b.team) {
-				files[boxStateFile(box, "allow")] = ""
+			for _, path := range appFrozenBoxLists(b.team) {
+				files[path] = ""
 			}
 			for path := range files {
 				if _, kept := state.Allow[path]; kept {
@@ -455,8 +466,7 @@ func (b *appBroker) holdWatchStop(stderr io.Writer) {
 		if state.Allow == nil {
 			state.Allow = map[string]string{}
 		}
-		for _, box := range appWatchBoxes(b.team) {
-			path := boxStateFile(box, "allow")
+		for _, path := range appFrozenBoxLists(b.team) {
 			data, err := os.ReadFile(path)
 			if err != nil || len(data) == 0 {
 				continue

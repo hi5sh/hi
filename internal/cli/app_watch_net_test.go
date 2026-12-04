@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -479,5 +480,54 @@ func TestTeamFreezeThatFailsMidwayLosesNoAllowlist(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(member); string(data) != "registry.npmjs.org\n" {
 		t.Fatalf("unfreeze put back %q", data)
+	}
+}
+
+// A freeze empties the dev box's allowlist too, keeps it empty whatever
+// rewrites it meanwhile, and unfreeze puts back the list as it should be
+// by then: a site taken away during the freeze stays away.
+func TestFreezeEmptiesTheDevBoxAllowlist(t *testing.T) {
+	setupTeamTest(t)
+	t.Setenv("USER", "bob")
+	b := newTeamTestBroker(t)
+	b.channel = &fakeTeamChannel{}
+	savedMachine, savedEngine := appWatchMachine, appWatchEngine
+	t.Cleanup(func() { appWatchMachine, appWatchEngine = savedMachine, savedEngine })
+	appWatchMachine = (&appTestProbe{states: map[string]string{}, disk: 0.3}).probe()
+	appWatchEngine = func(args ...string) (string, error) { return "", nil }
+	dev := appDevAllowFile("payments")
+	if err := writeTeamDevAllow("payments"); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(dev)
+	if len(before) == 0 {
+		t.Fatal("the dev box's list is empty before the freeze")
+	}
+	// Two an admin added with hi box allow.
+	os.WriteFile(dev, append(before, []byte("extra.example.com\nstays.example.com\n")...), 0o600)
+	stop := func(action string) {
+		t.Helper()
+		if err := appStopCommand(action, []string{"payments", "--why", "a test"}, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		b.sendHeartbeat("")
+	}
+	b.sendHeartbeat("")
+	stop("freeze")
+	if data, _ := os.ReadFile(dev); len(data) != 0 {
+		t.Fatalf("frozen, and the dev box may reach:\n%s", data)
+	}
+	// An owner takes a site away while the app is frozen.
+	if err := writeTeamDevAllow("payments", "extra.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(dev); len(data) != 0 {
+		t.Fatalf("a rewrite during the freeze opened the dev box:\n%s", data)
+	}
+	stop("unfreeze")
+	after, _ := os.ReadFile(dev)
+	hosts := parseBoxAllowlist(string(after))
+	if !slices.Contains(hosts, "stays.example.com") || slices.Contains(hosts, "extra.example.com") || len(hosts) != len(parseBoxAllowlist(string(before)))+1 {
+		t.Fatalf("after unfreeze:\n%s", after)
 	}
 }

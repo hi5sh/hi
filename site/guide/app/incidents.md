@@ -103,7 +103,7 @@ The watcher also reads the app's network logs, and the names the app
 looks up: bursts of refused sites, raw addresses, paste and tunnel sites
 (`watch/watch-hosts.txt` in the app's folder), large uploads, and a site
 added to a box's list. It can stop the app: a **freeze** cuts every box
-off from the internet (the lead keeps Slack) and pauses the app; a
+off from the internet, the dev box too (the lead keeps Slack), and pauses the app; a
 **pause** stops every box. A burst of sends to a paste site, or an
 exploited advisory in the app's own packages, freezes it on its own
 (`hi app watch payments --auto-freeze off` makes both wait for an
