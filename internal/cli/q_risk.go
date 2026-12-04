@@ -47,6 +47,9 @@ type qAssessment struct {
 	risk    qRisk
 	reasons []string
 	matches []string
+	// cd is where an earlier cd of the command line went, when that is
+	// out of the current folder: "cd / && rm -rf home" deletes there.
+	cd string
 }
 
 func (a *qAssessment) raise(risk qRisk, reason string) {
@@ -444,6 +447,13 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 				a.raise(qChanges, "")
 			}
 		}
+	case "cd", "pushd":
+		// Read-only itself; what comes after it works where it went.
+		switch target := firstNonEmpty(strings.Join(qOperands(rest), " "), "~"); {
+		case target == "." || target == "./":
+		case target == "-" || qOutside(target, home) != "":
+			a.cd = target
+		}
 	case "rm", "rmdir", "unlink":
 		a.raise(qChanges, "")
 		recursive := name == "rm" && qHasRecursive(rest)
@@ -451,6 +461,8 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 			if recursive {
 				if reason := qOutside(target, home); reason != "" {
 					a.raise(qDangerous, "rm -r "+reason)
+				} else if a.cd != "" {
+					a.raise(qDangerous, "rm -r after cd "+a.cd)
 				}
 			}
 			if reason := qSensitivePath(target, home); reason != "" {
@@ -492,11 +504,23 @@ func assessFind(a *qAssessment, args []string, home string, depth int) {
 		switch arg {
 		case "-delete":
 			a.raise(qChanges, "")
+			// Nothing between the folders and -delete: all of it goes,
+			// as with rm -r.
+			all := true
+			for _, word := range args[:i] {
+				all = all && !strings.HasPrefix(word, "-") && word != "(" && word != "!"
+			}
 			for _, target := range args[:i] {
 				if strings.HasPrefix(target, "-") {
 					break
 				}
+				if a.cd != "" && qOutside(target, home) == "" || target == "." && a.cd != "" {
+					a.raise(qDangerous, "find -delete after cd "+a.cd)
+				}
 				if target == "." || target == "./" {
+					if all {
+						a.raise(qDangerous, "find -delete on the whole current folder")
+					}
 					continue
 				}
 				if reason := qOutside(target, home); reason != "" {
@@ -620,6 +644,9 @@ func assessDocker(a *qAssessment, args []string) {
 func qOutside(target, home string) string {
 	switch {
 	case target == "." || target == "./" || target == "*" || target == "./*" || target == ".*":
+		return "on the whole current folder"
+	case strings.Contains(target, "*") && strings.Trim(target, "*?./") == "":
+		// */, */*, ./*/, **: nothing but wildcards names all of it.
 		return "on the whole current folder"
 	case strings.HasPrefix(target, "/"):
 		return "on " + target

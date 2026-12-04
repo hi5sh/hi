@@ -8254,3 +8254,20 @@ left on the admin page, both "seen" minutes ago.
 - [x] An admin page's file of links and sessions that can't be read is
   copied to `.broken` before the next save writes over it.
 - [x] A snapshot status that can't be written is said in the log.
+
+### v2.6.394 — Keys off the command line, and four checks made firm
+
+- [x] A link's key, a password and a PIN of `hi net expose --detach`
+  were on the command line of its background half, where every user
+  of the machine can read them. They are in a file of your own now.
+- [x] New: `hi net expose --link --key-file <file>`. An app's Preview
+  and dev page use it.
+- [x] Still on a command line: the password or PIN that hi gives to
+  `netbird expose`, which is NetBird's own command.
+- [x] A visitor who sent hi's own check header was not in the log of
+  an address's requests. The header needs a value only your machine
+  knows now.
+- [x] A machine that sends apps here cannot have one put in a hidden
+  folder of your account, such as `~/.config/...`.
+- [x] `hi q` asks for a typed `yes` for `cd / && rm -rf home`,
+  `rm -rf */` and `find . -delete`. They got a plain Enter.

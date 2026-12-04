@@ -221,7 +221,11 @@ func (b *appBroker) exposeDevPage(current appDevPageState) (appDevPageState, err
 	}
 	args = append(args, "--max", longest.String())
 	if key := appLinkKey(current.URL); key != "" {
-		args = append(args, "--key", key)
+		file, err := appLinkKeyFile(b.team, appAddressDev, key)
+		if err != nil {
+			return current, err
+		}
+		args = append(args, "--key-file", file)
 	}
 	if allow := appAllowIPs(b.team); allow != "" {
 		args = append(args, "--allow-ip", allow)

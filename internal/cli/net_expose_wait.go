@@ -56,7 +56,7 @@ var netExposeTransport = func() *http.Transport {
 // itself for a page load, a short error otherwise. what names the service
 // for hi's own check, which still sees the 502 it always has.
 func netExposeDown(w http.ResponseWriter, r *http.Request, what string) {
-	if r.Header.Get(netExposeProbeHeader) != "" {
+	if netExposeIsProbe(r) {
 		http.Error(w, "hi net expose: nothing answers on "+what, http.StatusBadGateway)
 		return
 	}

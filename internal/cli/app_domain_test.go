@@ -175,7 +175,8 @@ func TestTeamPreviewDomain(t *testing.T) {
 	if err != nil || third.URL != second.URL || third.NewLink || third.Relay != appRelayStamp("payments", appSlotPreview) {
 		t.Fatalf("%+v %v", third, err)
 	}
-	if moved := strings.Join(b.calls[calls:], "\n"); !strings.Contains(moved, "--domain payments-preview.apps.example.com --key k --route") ||
+	if moved := strings.Join(b.calls[calls:], "\n"); !strings.Contains(moved, "--domain payments-preview.apps.example.com --key-file "+filepath.Join(appDir("payments"), "run", "link-preview.key")+" --route") ||
+		strings.TrimSpace(string(mustReadFile(t, filepath.Join(appDir("payments"), "run", "link-preview.key")))) != "k" ||
 		!strings.Contains(moved, "--route-always /docs/=unix:") {
 		t.Fatal(moved)
 	}
@@ -251,7 +252,7 @@ func TestTeamAllowIP(t *testing.T) {
 	if err != nil || second.AllowIPs != "203.0.113.18/32" || second.Commit != first.Commit {
 		t.Fatalf("%+v %v", second, err)
 	}
-	if moved := strings.Join(b.calls[calls:], "\n"); !strings.Contains(moved, "--allow-ip 203.0.113.18/32") || !strings.Contains(moved, "--key") {
+	if moved := strings.Join(b.calls[calls:], "\n"); !strings.Contains(moved, "--allow-ip 203.0.113.18/32") || !strings.Contains(moved, "--key-file") {
 		t.Fatal(moved)
 	}
 	if appAccessOutdated("payments", second) {
@@ -262,4 +263,13 @@ func TestTeamAllowIP(t *testing.T) {
 	if err := appAllowIPCommand([]string{"payments", "off"}, &out); err != nil || !strings.Contains(out.String(), "any address") || !appAccessOutdated("payments", second) {
 		t.Fatal(err, out.String())
 	}
+}
+
+func mustReadFile(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

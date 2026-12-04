@@ -539,7 +539,11 @@ func (b *appBroker) expose(hostPort int, portFile, name, slot, domain, key strin
 		args = append(args, "--domain", domain)
 	}
 	if key != "" {
-		args = append(args, "--key", key)
+		file, err := appLinkKeyFile(b.team, slot, key)
+		if err != nil {
+			return netExposeState{}, err
+		}
+		args = append(args, "--key-file", file)
 	}
 	if allow := appAllowIPs(b.team); allow != "" {
 		args = append(args, "--allow-ip", allow)
@@ -1006,4 +1010,15 @@ func writeFileDurable(path string, data []byte, mode os.FileMode) error {
 	}
 	defer dir.Close()
 	return fileSync(dir)
+}
+
+// appLinkKeyFile keeps an address's link key in a file of the app's own
+// for hi net expose --key-file: as an argument it was on the command
+// line, which every user of the machine can read.
+func appLinkKeyFile(team, address, key string) (string, error) {
+	path := filepath.Join(appDir(team), "run", "link-"+address+".key")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	return path, writeFileAtomic(path, []byte(key+"\n"), 0o600)
 }

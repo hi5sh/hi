@@ -535,6 +535,7 @@ hi net status | down | reconnect
 | ↳ `--route <prefix>=unix:<socket>`, `--route-always …` | Serve paths under `/prefix/` from a socket instead; `--route-always` whatever `--inject-if` says |
 | ↳ `--inject <url>`, `--inject-if <file>`            | Add a `<script src>` to each page the browser loads; inject and route only while the file exists |
 | ↳ `--key <key>`                                     | With `--link`, this key instead of a new one, so links already given out keep working |
+| ↳ `--key-file <file>`                               | The same, with the key in a file: other users of the machine can read a command's options |
 | ↳ `--detach`, `--json`                              | Run in the background; print JSON                    |
 | `hi net expose ls [--json]`                         | What this machine is exposing                        |
 | `hi net expose stop <name> | --all`                | Stop it now; `--all` stops every exposure you started by hand, and leaves the ones an app runs for itself |

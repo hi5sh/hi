@@ -103,3 +103,25 @@ func TestAlertTitleIsOneLine(t *testing.T) {
 		t.Fatalf("%d characters", len([]rune(title)))
 	}
 }
+
+// A machine that sends apps here can't have one put in a hidden folder
+// of this account, where other programs run what they find.
+func TestReceivedAppStaysOutOfHiddenFolders(t *testing.T) {
+	setupTeamTest(t)
+	home, _ := os.UserHomeDir()
+	var out bytes.Buffer
+	for _, folder := range []string{filepath.Join(home, ".config", "systemd", "user", "x.service.d"), filepath.Join(home, "apps", ".hidden", "payments")} {
+		err := appReceivePrepare("aiw-one", "payments", folder, &out)
+		if err == nil || !strings.Contains(err.Error(), "hidden folder") {
+			t.Errorf("%s: %v", folder, err)
+		}
+		if fileExists(folder) {
+			t.Errorf("%s was made", folder)
+		}
+	}
+	for _, folder := range []string{filepath.Join(appsDir(), "payments"), filepath.Join(t.TempDir(), "apps", "payments")} {
+		if err := appReceiveFolderAllowed(folder); err != nil {
+			t.Errorf("%s: %v", folder, err)
+		}
+	}
+}

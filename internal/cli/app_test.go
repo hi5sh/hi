@@ -617,6 +617,9 @@ func newTeamTestBroker(t *testing.T) *appTestBroker {
 					domain = args[i+1]
 				case "--key":
 					key = args[i+1]
+				case "--key-file":
+					data, _ := os.ReadFile(args[i+1])
+					key = strings.TrimSpace(string(data))
 				}
 			}
 			name := fmt.Sprintf("%s-x%d", prefix, len(b.calls))

@@ -304,7 +304,7 @@ func netExposeProxyServes(host, address string) bool {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	request, _ := http.NewRequest(http.MethodGet, "https://"+host+"/", nil)
-	request.Header.Set(netExposeProbeHeader, "1")
+	request.Header.Set(netExposeProbeHeader, netExposeProbeValue())
 	response, err := client.Do(request)
 	if err != nil {
 		return false

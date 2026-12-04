@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +44,44 @@ const (
 // netExposeProbeHeader marks hi's own readiness check, which the request
 // log leaves out.
 const netExposeProbeHeader = "X-Hi-Expose-Probe"
+
+// netExposeProbeValue is what hi's own check sends in that header: a
+// value only this machine's hi knows, kept in a file of the user's own.
+// Any value passed for hi's check before, so a visitor who sent the
+// header was not in the log of requests.
+func netExposeProbeValue() string {
+	path := filepath.Join(netExposeDir(), "probe.key")
+	if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) >= 32 {
+		return strings.TrimSpace(string(data))
+	}
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return ""
+	}
+	value := hex.EncodeToString(raw)
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	// Two that start at one time: the one whose file is there first wins.
+	if file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
+		file.WriteString(value + "\n")
+		file.Close()
+		return value
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		return strings.TrimSpace(string(data))
+	}
+	return ""
+}
+
+// netExposeIsProbe says a request is hi's own check that an address
+// works. The file is read only for a request that has the header.
+func netExposeIsProbe(r *http.Request) bool {
+	sent := r.Header.Get(netExposeProbeHeader)
+	if sent == "" {
+		return false
+	}
+	want := netExposeProbeValue()
+	return want != "" && subtle.ConstantTimeCompare([]byte(sent), []byte(want)) == 1
+}
 
 // netExposeAddress finds the NetBird address; tests replace it.
 var netExposeAddress = netbirdAddress
@@ -148,6 +187,8 @@ options:
   --key <key>          with --link, this key instead of a new one, so the links
                        already given out keep working (a new relay on the same
                        --domain)
+  --key-file <file>    the same, with the key in a file: other users of the
+                       machine can read a command's options
   --detach             run in the background; print the address and return
   --json               print the result as JSON
 
@@ -171,8 +212,23 @@ func runNetExpose(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return exitCode(netExposeStop(args[1:], stdout), stderr)
 	case "__run":
 		// The background half of --detach.
+		// Its options are in a file of the user's own, which it removes:
+		// on the command line, the link's key or the password was there
+		// for every user of the machine to read, as long as it ran.
 		var options netExposeOptions
-		if len(args) != 2 || json.Unmarshal([]byte(args[1]), &options) != nil {
+		if len(args) != 2 {
+			return 2
+		}
+		encoded := []byte(args[1])
+		if path, ok := strings.CutPrefix(args[1], "@"); ok {
+			data, err := os.ReadFile(path)
+			os.Remove(path)
+			if err != nil {
+				return 2
+			}
+			encoded = data
+		}
+		if json.Unmarshal(encoded, &options) != nil {
 			return 2
 		}
 		return exitCode(netExposeRun(options, true, stdout, stderr), stderr)
@@ -203,6 +259,7 @@ func parseNetExpose(args []string) (netExposeOptions, bool, error) {
 	vpn := flags.Bool("vpn", false, "only on the NetBird network")
 	link := flags.Bool("link", false, "the key in the link")
 	key := flags.String("key", "", "with --link, this key instead of a new one")
+	keyFile := flags.String("key-file", "", "with --link, a file with the key")
 	name := flags.String("name", "", "address prefix")
 	domain := flags.String("domain", "", "an address that stays")
 	host := flags.String("host", "localhost", "where the service listens")
@@ -284,6 +341,18 @@ func parseNetExpose(args []string) (netExposeOptions, bool, error) {
 	}
 	if options.SSO != "" && !*link {
 		return options, false, errors.New("--sso goes with --link: signing in is another way in beside the key")
+	}
+	if *keyFile != "" {
+		// The key in a file, not on the command line, where every user
+		// of the machine can read it.
+		data, err := os.ReadFile(*keyFile)
+		if err != nil {
+			return options, false, fmt.Errorf("--key-file: %w", err)
+		}
+		*key = strings.TrimSpace(string(data))
+		if *key == "" {
+			return options, false, errors.New("--key-file has no key in it")
+		}
 	}
 	if *key != "" && (!*link || !netExposeLinkKey.MatchString(*key)) {
 		return options, false, errors.New("--key goes with --link, and is 16 to 100 letters, digits, - and _")
@@ -511,7 +580,7 @@ func newNetExposeRelayTo(target func() string, key string, expires time.Time, lo
 				if sso.start(w, r) {
 					return
 				}
-				if r.Header.Get(netExposeProbeHeader) == "" {
+				if !netExposeIsProbe(r) {
 					mu.Lock()
 					fmt.Fprintf(log, "%-6s %-40s %d  no key\n", r.Method, clipPath(r.URL.Path), http.StatusUnauthorized)
 					mu.Unlock()
@@ -532,7 +601,7 @@ func newNetExposeRelayTo(target func() string, key string, expires time.Time, lo
 		if helper.signIn(recorder, r) {
 			return
 		}
-		if r.Header.Get(netExposeProbeHeader) != "" {
+		if netExposeIsProbe(r) {
 			r = netExposeNoWait(r)
 		}
 		var handler http.Handler
@@ -569,7 +638,7 @@ func newNetExposeRelayTo(target func() string, key string, expires time.Time, lo
 			}
 		}
 		handler.ServeHTTP(recorder, r)
-		if r.Header.Get(netExposeProbeHeader) != "" {
+		if netExposeIsProbe(r) {
 			return // hi's own check that the address works
 		}
 		mu.Lock()
@@ -846,7 +915,7 @@ func waitForNetExpose(address string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		request, _ := http.NewRequest(http.MethodGet, address, nil)
-		request.Header.Set(netExposeProbeHeader, "1")
+		request.Header.Set(netExposeProbeHeader, netExposeProbeValue())
 		response, err := client.Do(request)
 		if err == nil {
 			response.Body.Close()
@@ -925,10 +994,15 @@ func netExposeDetach(options netExposeOptions, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer logFile.Close()
-	cmd := exec.Command(executable, "net", "expose", "__run", string(encoded))
+	optionsPath := filepath.Join(netExposeDir(), fmt.Sprintf("%s-%d.options", options.Name, time.Now().UnixNano()))
+	if err := os.WriteFile(optionsPath, encoded, 0o600); err != nil {
+		return err
+	}
+	cmd := exec.Command(executable, "net", "expose", "__run", "@"+optionsPath)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
+		os.Remove(optionsPath)
 		return err
 	}
 	exited := make(chan struct{})

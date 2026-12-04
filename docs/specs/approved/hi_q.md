@@ -184,7 +184,9 @@ model's own risk label can only raise the class, never lower it:
 - **changes files**: anything else in the user's own folders. It needs
   Enter. Where possible hi shows the effect first, for example which files a
   glob in `mv`, `rm`, or `cp` matches.
-- **dangerous**: `sudo`, `rm -r` outside the current folder, `dd`, `mkfs`,
+- **dangerous**: `sudo`, `rm -r` outside the current folder (also after a
+  `cd` out of it, and of nothing but wildcards, such as `*/`),
+  `find . -delete` with nothing between, `dd`, `mkfs`,
   `chmod -R`/`chown -R` on `/` or `~`, `curl ... | sh`, `git push --force`,
   `git reset --hard`, `docker system prune`, writes to `/etc`, and anything
   that touches `~/.ssh` or hi's own config. These are shown in red and need

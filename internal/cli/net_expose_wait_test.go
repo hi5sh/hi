@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +35,11 @@ func TestNetExposeWaitsForARestart(t *testing.T) {
 	}()
 	relay := httptest.NewServer(newNetExposeRelayTo(func() string { return "http://" + address }, "", time.Time{}, io.Discard, nil, nil))
 	defer relay.Close()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	probeValue := netExposeProbeValue()
+	if len(probeValue) < 32 || netExposeProbeValue() != probeValue {
+		t.Fatalf("the check's value: %q", probeValue)
+	}
 	get := func(page, probe bool) (int, string) {
 		t.Helper()
 		request, _ := http.NewRequest("GET", relay.URL+"/orders", nil)
@@ -39,7 +47,7 @@ func TestNetExposeWaitsForARestart(t *testing.T) {
 			request.Header.Set("Sec-Fetch-Dest", "document")
 		}
 		if probe {
-			request.Header.Set(netExposeProbeHeader, "1")
+			request.Header.Set(netExposeProbeHeader, probeValue)
 		}
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
@@ -65,9 +73,48 @@ func TestNetExposeWaitsForARestart(t *testing.T) {
 	if status, body := get(false, false); status != http.StatusServiceUnavailable || !strings.Contains(body, "probably restarting") {
 		t.Fatal(status, body)
 	}
+	// A visitor who sends the header with a value of their own is a
+	// visitor: any value passed for hi's check, and kept them out of the
+	// log of requests.
+	probeValue = "1"
+	if status, body := get(false, true); status != http.StatusServiceUnavailable || !strings.Contains(body, "probably restarting") {
+		t.Fatal("a visitor's own header: ", status, body)
+	}
+	probeValue = netExposeProbeValue()
 	netExposeDialWait = time.Hour
 	started := time.Now()
 	if status, body := get(false, true); status != http.StatusBadGateway || !strings.Contains(body, "nothing answers on") || time.Since(started) > 5*time.Second {
 		t.Fatal(status, body)
+	}
+}
+
+// The link's key comes from a file, and the background half reads its
+// options from a file it removes: neither is on a command line, which
+// every user of the machine can read.
+func TestNetExposeKeepsTheKeyOffTheCommandLine(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "link.key")
+	os.WriteFile(file, []byte("rsRBVGgndWebrISOCchVlw\n"), 0o600)
+	options, _, err := parseNetExpose([]string{"8080", "--link", "--key-file", file})
+	if err != nil || options.Secret != "rsRBVGgndWebrISOCchVlw" {
+		t.Fatalf("%+v %v", options, err)
+	}
+	if _, _, err := parseNetExpose([]string{"8080", "--link", "--key-file", file + ".none"}); err == nil {
+		t.Fatal("a key file that isn't there")
+	}
+	// The app's own calls use the file.
+	for _, source := range []string{"app_devpage.go", "app_preview.go"} {
+		data, _ := os.ReadFile(source)
+		if strings.Contains(string(data), `"--key", key`) {
+			t.Errorf("%s gives the key as an argument", source)
+		}
+	}
+	data, _ := os.ReadFile("net_expose.go")
+	if strings.Contains(string(data), `"__run", string(encoded)`) {
+		t.Error("the background half gets its options, with the key, as an argument")
+	}
+	// A file of options that can't be read ends the background half.
+	var out bytes.Buffer
+	if code := runNetExpose([]string{"__run", "@" + file + ".none"}, strings.NewReader(""), &out, &out); code != 2 {
+		t.Fatalf("exit %d", code)
 	}
 }

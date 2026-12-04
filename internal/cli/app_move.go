@@ -579,6 +579,24 @@ func appReceiveFolderFree(name, folder string) error {
 	return fmt.Errorf("%s is in the way here: move it, or give the app another folder with --dir", folder)
 }
 
+// appReceiveFolderAllowed keeps the sender's choice of folder out of
+// this account's hidden folders, but for hi's own folder of apps. The
+// key of a machine that sends apps "gives no shell" (hi app machines),
+// yet it could have an app's files put in a new folder under ~/.config,
+// where systemd, a shell or an editor runs what it finds.
+func appReceiveFolderAllowed(folder string) error {
+	apps := appsDir()
+	if strings.HasPrefix(folder+"/", filepath.Clean(apps)+"/") {
+		return nil
+	}
+	for _, part := range strings.Split(folder, "/") {
+		if strings.HasPrefix(part, ".") {
+			return fmt.Errorf("%s is in a hidden folder (%s): an app is received into %s, or a folder with no hidden part", folder, part, apps)
+		}
+	}
+	return nil
+}
+
 // appFreeSpace is the room on the disk that would hold path.
 func appFreeSpace(path string) (int64, bool) {
 	for dir := path; ; dir = filepath.Dir(dir) {
@@ -597,6 +615,9 @@ func appReceivePrepare(from, name, folder string, stdout io.Writer) error {
 		return fmt.Errorf("%q isn't a plain absolute path", folder)
 	}
 	folder = filepath.Clean(folder)
+	if err := appReceiveFolderAllowed(folder); err != nil {
+		return err
+	}
 	if err := appReceiveFolderFree(name, folder); err != nil {
 		return err
 	}
