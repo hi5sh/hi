@@ -8677,3 +8677,27 @@ the fix.
   bucket right after the backup, before the Slack log and the clean-up
   of old snapshots. When one of those kept failing, the bucket held
   snapshots that `hi server restore` could not open.
+
+### v2.6.365 — Six more fixes for data safety
+
+Found in the code review of 2026-12. Each has a test.
+
+- [x] `hi server restore` that fails midway takes out what it put back
+  (the server's folder, the vault, the admin page's settings, the Slack
+  log), so it can run again. Before, the machine had half a server and
+  refused the next restore.
+- [x] `hi app rename` does the steps that can fail first: the
+  snapshots' folder and the vault. When the vault refuses, nothing is
+  renamed, and the app starts again if it was up. Before, its service
+  and boxes were gone by then.
+- [x] A release or a rollback moves production's branch first and its
+  data second, and moves the branch back when the data step fails. So
+  data is never put in place with no record of the snapshot before it.
+- [x] Restore of production's data: when an earlier restore was cut
+  off between its two steps, the data it had set aside goes back first.
+  Before, the next restore removed it.
+- [x] `hi app move`: the app's secrets leave the vault only for the
+  last copy, when the app is stopped. A move given up before that
+  leaves none on the other machine.
+- [x] A move that goes back removes the secrets from the copy on the
+  other machine. The copy stays for the next try.

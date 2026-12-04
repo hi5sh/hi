@@ -156,3 +156,47 @@ func TestTeamFreeMadeAsAfterRename(t *testing.T) {
 		t.Fatal(made)
 	}
 }
+
+// A rename that the vault refuses (it is sealed) leaves the app whole
+// under its old name: its service's unit, its snapshots, its folder.
+func TestTeamRenameThatTheVaultRefusesChangesNothing(t *testing.T) {
+	dir := setupTeamTest(t)
+	vaultTest(t)
+	var calls []string
+	savedSystemctl, savedContainers := appSystemctl, appRemoveContainers
+	appSystemctl = func(args ...string) (string, error) { calls = append(calls, strings.Join(args, " ")); return "", nil }
+	appRemoveContainers = func(name string, boxes []string) { t.Errorf("the boxes of %s were removed", name) }
+	t.Cleanup(func() { appSystemctl, appRemoveContainers = savedSystemctl, savedContainers })
+	folder := filepath.Join(dir, "app-payments")
+	os.MkdirAll(folder, 0o700)
+	if err := appRegister("payments", folder); err != nil {
+		t.Fatal(err)
+	}
+	saveTeam(testTeamConfig())
+	os.MkdirAll(filepath.Dir(appUnitPath("payments")), 0o755)
+	os.WriteFile(appUnitPath("payments"), []byte("[Unit]\n"), 0o644)
+	os.MkdirAll(appSnapshotsDir("payments"), 0o700)
+	if _, err := initVault(vaultSlotFile); err != nil {
+		t.Fatal(err)
+	}
+	// The vault can't open: its key file is gone.
+	if err := os.RemoveAll(os.Getenv("HI_VAULT_KEY_DIR")); err != nil {
+		t.Fatal(err)
+	}
+	vaultForget()
+
+	var out bytes.Buffer
+	err := appRename([]string{"payments", "billing", "--yes"}, strings.NewReader(""), &out)
+	if err == nil || !strings.Contains(err.Error(), "Nothing was renamed: app payments is as it was") {
+		t.Fatal(err, out.String())
+	}
+	if !fileExists(appUnitPath("payments")) || !fileExists(appSnapshotsDir("payments")) || fileExists(appSnapshotsDir("billing")) || !fileExists(folder) {
+		t.Fatal("the app isn't whole under its old name")
+	}
+	if config, err := loadTeam("payments"); err != nil || config.Name != "payments" {
+		t.Fatal(err, config.Name)
+	}
+	if _, err := loadTeam("billing"); err == nil {
+		t.Fatal("there is an app named billing")
+	}
+}

@@ -276,6 +276,13 @@ func TestAppMoveGoesBackWhenItDoesntStartThere(t *testing.T) {
 		if !fileExists(filepath.Join(there, appReceivingFile)) {
 			t.Error("ws2's copy doesn't say it's a copy being received")
 		}
+		// The copy stays for the next try; its secrets don't.
+		if fileExists(filepath.Join(there, "secrets.json")) || fileExists(appSnapshotKey("payments")) {
+			t.Error("ws2 keeps the app's secrets after a move that didn't happen")
+		}
+		if !fileExists(filepath.Join(there, "app", "data.db")) {
+			t.Error("ws2's copy is gone")
+		}
 	})
 	if last := m.posts[len(m.posts)-1]; !strings.Contains(last, "same machine") {
 		t.Fatal(m.posts)

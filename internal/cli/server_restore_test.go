@@ -106,6 +106,26 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if fileExists(filepath.Join(orgDir, "config.json")) || vaultExists() {
 		t.Fatal("a refused restore left the server's state")
 	}
+	// A restore that fails after the server's folder and vault are in
+	// place takes them out again, so the next one isn't refused ("this
+	// machine runs a server already").
+	restic, restores := appRestic, 0
+	appRestic = func(env []string, dir string, args ...string) (string, error) {
+		if args[0] == "restore" {
+			if restores++; restores == 2 {
+				return "", errors.New("the bucket stopped answering")
+			}
+		}
+		return restic(env, dir, args...)
+	}
+	err := serverRestoreCommand([]string{"--from", bucket + "/aiw11", "--no-start", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out)
+	appRestic = restic
+	if err == nil || !strings.Contains(err.Error(), "the Slack channels' log") || !strings.Contains(err.Error(), "run hi server restore again") {
+		t.Fatal(err, out.String())
+	}
+	if fileExists(filepath.Join(orgDir, "config.json")) || vaultExists() || fileExists(filepath.Join(adminDir(), "admin.json")) {
+		t.Fatal("a restore that failed midway left half a server")
+	}
 	out.Reset()
 	if err := serverRestoreCommand([]string{"--from", bucket + "/aiw11", "--no-start", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out); err != nil {
 		t.Fatal(err, out.String())

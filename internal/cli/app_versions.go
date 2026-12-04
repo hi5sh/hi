@@ -431,6 +431,18 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 	result := appReleaseResult{Previous: versions.Production, Approval: &approval}
 	event := appVersionEvent{Approval: &approval, At: time.Now().UTC()}
 	var push []string
+	// The branch (and tag) move first and the data second: git's step is
+	// one that is taken back in a moment when the data's fails, and data
+	// that was put in place is never left with no record in versions.json
+	// of the snapshot taken before it.
+	was := boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/heads/"+appProductionBranch)
+	branchBack := func() {
+		if was == "" {
+			appGit(b.repo, "branch", "-D", appProductionBranch)
+			return
+		}
+		appGit(b.repo, "branch", "-f", appProductionBranch, was)
+	}
 	if request.Version != 0 {
 		release, ok := versions.release(request.Version)
 		if !ok {
@@ -451,13 +463,16 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 			if result.Snapshot == "" {
 				return result, fmt.Errorf("nothing was rolled back: production's data now couldn't be snapshotted, so what was entered since v%d would be lost. %s", release.Version, strings.TrimSpace(result.Warning))
 			}
+		}
+		if out, err := appGit(b.repo, "branch", "-f", appProductionBranch, release.Commit); err != nil {
+			return result, fmt.Errorf("nothing was rolled back: git branch: %s", qFirstLine(out, err.Error()))
+		}
+		if request.Data {
 			if err := b.putBackData(left.Snapshot); err != nil {
+				branchBack()
 				return result, fmt.Errorf("nothing was rolled back: %w", err)
 			}
 			result.DataFrom, result.DataAt = left.Snapshot, left.At
-		}
-		if out, err := appGit(b.repo, "branch", "-f", appProductionBranch, release.Commit); err != nil {
-			return result, fmt.Errorf("git branch: %s", qFirstLine(out, err.Error()))
 		}
 		result.Release = release
 		result.Back, result.Again = release.Version < versions.Production, release.Version > versions.Production
@@ -497,17 +512,22 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 			if _, had, _ := appDataUsage(appSlotDataDir(b.team, appSlotProduction)); had > 0 && result.Snapshot == "" {
 				return result, fmt.Errorf("nothing was released: production's data couldn't be snapshotted first, so it would be lost. %s", strings.TrimSpace(result.Warning))
 			}
+		}
+		if out, err := appGit(b.repo, "branch", "-f", appProductionBranch, head); err != nil {
+			return result, fmt.Errorf("nothing was released: git branch: %s", qFirstLine(out, err.Error()))
+		}
+		if out, err := appGit(b.repo, "tag", "-f", "-a", "-m", "Release v"+fmt.Sprint(version)+"\n\n"+notes, appReleaseTag(version), head); err != nil {
+			branchBack()
+			return result, fmt.Errorf("nothing was released: git tag: %s", qFirstLine(out, err.Error()))
+		}
+		if request.DataFrom == appSlotPreview {
 			copied, err := b.copyDataLocked(appSlotPreview, appSlotProduction)
 			if err != nil {
+				branchBack()
+				appGit(b.repo, "tag", "-d", appReleaseTag(version))
 				return result, fmt.Errorf("nothing was released: %w", err)
 			}
 			result.PreviewData = copied.Bytes
-		}
-		if out, err := appGit(b.repo, "branch", "-f", appProductionBranch, head); err != nil {
-			return result, fmt.Errorf("git branch: %s", qFirstLine(out, err.Error()))
-		}
-		if out, err := appGit(b.repo, "tag", "-f", "-a", "-m", "Release v"+fmt.Sprint(version)+"\n\n"+notes, appReleaseTag(version), head); err != nil {
-			return result, fmt.Errorf("git tag: %s", qFirstLine(out, err.Error()))
 		}
 		versions.Releases = append(versions.Releases, release)
 		event.What = fmt.Sprintf("release v%d", version)

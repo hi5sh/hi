@@ -178,6 +178,43 @@ func TestTeamReleaseWithPreviewData(t *testing.T) {
 	}
 }
 
+// A release with the preview's data whose copy fails releases nothing:
+// production's branch is where it was, there is no tag of the release,
+// and versions.json knows no new version.
+func TestTeamReleaseWhoseDataCopyFailsReleasesNothing(t *testing.T) {
+	setupTeamTest(t)
+	b := newTeamTestBroker(t)
+	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
+		return appSnapshot{ID: "snap0001", Kind: kind, Label: label}, nil
+	}
+	appTestMerge(t, b, "Add a news feed")
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "News."}); err != nil {
+		t.Fatal(err)
+	}
+	was := boxGit(b.repo, "rev-parse", appProductionBranch)
+	appTestMerge(t, b, "Add a search")
+	writeTeamTestData(t, appSlotPreview, map[string]string{"app.db": "tried in the preview"})
+	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production"})
+	defer func(free func(string) int64) { appFreeBytes = free }(appFreeBytes)
+	appFreeBytes = func(string) int64 { return 1 << 20 }
+	_, err := b.release(appReleaseRequest{host: "Olga", Notes: "Search.", DataFrom: "preview"})
+	if err == nil || !strings.Contains(err.Error(), "nothing was released") {
+		t.Fatal(err)
+	}
+	if now := boxGit(b.repo, "rev-parse", appProductionBranch); now != was {
+		t.Fatalf("production's branch moved from %s to %s", was, now)
+	}
+	if boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/tags/"+appReleaseTag(2)) != "" {
+		t.Fatal("the release that didn't happen has a tag")
+	}
+	if versions, _ := loadTeamVersions("payments"); versions.Production != 1 || len(versions.Releases) != 1 {
+		t.Fatalf("%+v", versions)
+	}
+	if readTeamTestData(appSlotProduction, "app.db") != "production" {
+		t.Fatal("production's data changed")
+	}
+}
+
 func TestTeamDataCommands(t *testing.T) {
 	setupTeamTest(t)
 	b := newTeamTestBroker(t)

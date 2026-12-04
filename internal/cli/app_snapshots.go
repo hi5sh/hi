@@ -822,6 +822,15 @@ func (b *appBroker) putBackData(id string) error {
 func appRestoreData(team, id string) error {
 	dir := appDir(team)
 	restored := filepath.Join(dir, ".restore-"+id)
+	// A swap that was cut off between its two steps (a power cut) left
+	// production's data set aside and nothing in its place: it goes back
+	// first, whatever happens next, so it is never the copy the swap
+	// removes.
+	if app, aside := filepath.Join(dir, "app"), restored+"-old"; !fileExists(app) && fileExists(aside) {
+		if err := os.Rename(aside, app); err != nil {
+			return err
+		}
+	}
 	os.RemoveAll(restored)
 	defer os.RemoveAll(restored)
 	if _, err := appRestic(appResticEnv(team), dir, "restore", id, "--quiet", "--target", restored, "--include", "/app"); err != nil {

@@ -115,6 +115,36 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	if out, err := appSystemctl("disable", "--now", appUnitName(old)); err != nil && fileExists(appUnitPath(old)) {
 		return fmt.Errorf("systemctl --user disable --now %s: %s", appUnitName(old), qFirstLine(out, err.Error()))
 	}
+	// First the two steps that can fail, while a failure still leaves the
+	// app whole under its old name: the snapshots' folder, and the vault
+	// (sealed, or the server that holds it away). The service's unit and
+	// the boxes go only after them.
+	notRenamed := func(cause error) error {
+		note := "Nothing was renamed: app " + old + " is as it was"
+		if up {
+			if out, err := appSystemctl("enable", "--now", appUnitName(old)); err != nil {
+				note += fmt.Sprintf(", but it didn't start again (%s): hi app up %s", qFirstLine(out, err.Error()), old)
+			} else {
+				note += ", and runs again"
+			}
+		}
+		return fmt.Errorf("%w\n%s", cause, note)
+	}
+	movedSnapshots := false
+	if fileExists(appSnapshotsDir(old)) {
+		if err := os.Rename(appSnapshotsDir(old), appSnapshotsDir(name)); err != nil {
+			return notRenamed(fmt.Errorf("moving the app's snapshots: %w", err))
+		}
+		movedSnapshots = true
+	}
+	vaultSharedRenameApp(old, name)
+	if err := vaultRenameApp(old, name); err != nil {
+		vaultSharedRenameApp(name, old)
+		if movedSnapshots {
+			os.Rename(appSnapshotsDir(name), appSnapshotsDir(old))
+		}
+		return notRenamed(err)
+	}
 	if err := os.Remove(appUnitPath(old)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -125,15 +155,6 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	// boxes keep their names: the tasks know them by those.
 	appRemoveContainers(old, nil)
 
-	if fileExists(appSnapshotsDir(old)) {
-		if err := os.Rename(appSnapshotsDir(old), appSnapshotsDir(name)); err != nil {
-			return fmt.Errorf("moving the app's snapshots: %w", err)
-		}
-	}
-	vaultSharedRenameApp(old, name)
-	if err := vaultRenameApp(old, name); err != nil {
-		return err
-	}
 	if moveTo != "" {
 		if err := os.Rename(folder, moveTo); err != nil {
 			return fmt.Errorf("moving the app's folder: %w", err)
@@ -146,7 +167,7 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 		config.MadeAs = ""
 	}
 	data, _ := json.MarshalIndent(config, "", "  ")
-	if err := os.WriteFile(filepath.Join(folder, appConfigFile), append(data, '\n'), 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(folder, appConfigFile), append(data, '\n'), 0o600); err != nil {
 		return err
 	}
 	appRenameSoul(filepath.Join(folder, "lead"), old, name)

@@ -526,6 +526,21 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 	if !fileExists(filepath.Join(restored, "org", "config.json")) || !fileExists(filepath.Join(restored, "vault", "keys.json")) {
 		return errors.New("the snapshot has no server folder or vault in it")
 	}
+	// From the first part put in its place until the server is whole, a
+	// failure takes out what was put: each place was empty before, and a
+	// machine with half a server refuses the next hi server restore ("runs
+	// a server already").
+	var placed []string
+	undo := func(cause error) error {
+		for _, path := range placed {
+			os.RemoveAll(path)
+		}
+		vaultForget()
+		if len(placed) == 0 {
+			return cause
+		}
+		return fmt.Errorf("%w\nWhat was put back is taken out again, so this machine is as it was: run hi server restore again", cause)
+	}
 	for _, place := range places {
 		from := filepath.Join(restored, place.part)
 		if !fileExists(from) {
@@ -533,11 +548,12 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 		}
 		os.Remove(place.to) // an empty folder
 		if err := os.MkdirAll(filepath.Dir(place.to), 0o700); err != nil {
-			return err
+			return undo(err)
 		}
 		if err := os.Rename(from, place.to); err != nil {
-			return fmt.Errorf("putting the server's %s in %s: %w", place.part, place.to, err)
+			return undo(fmt.Errorf("putting the server's %s in %s: %w", place.part, place.to, err))
 		}
+		placed = append(placed, place.to)
 		fmt.Fprintf(stdout, "%s back in %s.\n", map[string]string{"org": "The server's folder is", "vault": "Its vault is", "admin": "The admin page's settings are"}[place.part], place.to)
 	}
 	// The log of the Slack channels apps record, when it was backed up.
@@ -548,15 +564,16 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 		} else {
 			into := filepath.Join(staging, "slack")
 			if _, err := appRestic(env, staging, "restore", slack.ID, "--quiet", "--target", into); err != nil {
-				return fmt.Errorf("restoring the Slack channels' log: %w", err)
+				return undo(fmt.Errorf("restoring the Slack channels' log: %w", err))
 			}
 			os.Remove(root)
 			if err := os.MkdirAll(filepath.Dir(root), 0o700); err != nil {
-				return err
+				return undo(err)
 			}
 			if err := os.Rename(filepath.Join(into, filepath.Base(root)), root); err != nil {
-				return fmt.Errorf("putting the Slack channels' log in %s: %w", root, err)
+				return undo(fmt.Errorf("putting the Slack channels' log in %s: %w", root, err))
 			}
+			placed = append(placed, root)
 			fmt.Fprintf(stdout, "The Slack channels' log is back in %s.\n", root)
 		}
 	}
@@ -564,7 +581,7 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 	vaultForget()
 	kind, err := vaultUnlockHere(words)
 	if err != nil {
-		return fmt.Errorf("opening the restored vault with the recovery key: %w", err)
+		return undo(fmt.Errorf("opening the restored vault with the recovery key: %w", err))
 	}
 	fmt.Fprintf(stdout, "The vault opens with the recovery key, and from now on with %s on this machine.\n", kind)
 	if drill {
@@ -574,7 +591,7 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 		current := loadServerBackups()
 		current.Bucket, current.Region, current.Claim = "", "", ""
 		if err := saveServerBackups(current); err != nil {
-			return err
+			return undo(err)
 		}
 		fmt.Fprintf(stdout, "A drill: the copy here has no bucket, and %s/ stays the other server's.\n", b.folder())
 	}
@@ -589,7 +606,7 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 		if !strings.HasPrefix(from, "/") {
 			encoded, _ := json.Marshal(serverBucketKeys{KeyID: bucket.KeyID, Secret: bucket.Secret})
 			if err := writeSecretFile(serverBucketSecret(dir), append(encoded, '\n'), 0o600); err != nil {
-				return err
+				return undo(err)
 			}
 		}
 		if claim, err := serverClaimFolder(current, bucket, true); err != nil {
@@ -598,7 +615,7 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 			current.Claim = claim
 		}
 		if err := saveServerBackups(current); err != nil {
-			return err
+			return undo(err)
 		}
 	}
 	if err := serverRestoreListen(dir, stdout); err != nil {

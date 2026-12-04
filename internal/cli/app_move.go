@@ -790,7 +790,12 @@ func appReceiveAbort(name string, stdout io.Writer) error {
 		os.Remove(filepath.Join(appsDir(), name))
 	}
 	os.WriteFile(filepath.Join(incoming.Folder, appReceivingFile), []byte("aborted\n"), 0o600)
-	fmt.Fprintf(stdout, "App %s is stopped here; its copy stays in %s for the next try.\n", name, incoming.Folder)
+	// The copy stays; the secrets that came with it don't. The next try
+	// sends them again.
+	for _, secret := range []string{filepath.Join(incoming.Folder, "secrets.json"), filepath.Join(incoming.Folder, filepath.Base(appSharedExportFile(name))), appSnapshotKey(name)} {
+		os.Remove(secret)
+	}
+	fmt.Fprintf(stdout, "App %s is stopped here; its copy stays in %s for the next try, without its secrets.\n", name, incoming.Folder)
 	return nil
 }
 
@@ -1043,18 +1048,24 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 	if !filepath.IsAbs(snapshotsThere) {
 		return fmt.Errorf("%s didn't say where the app's snapshots go (%s)", target.machine, qFirstLine(prepared, "nothing"))
 	}
-	copyAll := func() error {
-		// Its secrets go as the files they were, and only for the copy.
-		done, err := vaultExportApp(name)
-		if err != nil {
-			return fmt.Errorf("the app's settings from the server's vault: %w", err)
-		}
-		defer done()
-		// The shared keys it uses go with it, for a machine that lacks one.
-		doneShared, err := vaultExportShared(name)
-		defer doneShared()
-		if err != nil {
-			return fmt.Errorf("the shared keys the app uses: %w", err)
+	// The warm passes, while the app runs, carry no secret out of the
+	// vault: a move given up after them (work that doesn't end, a copy
+	// that fails, Ctrl-C) leaves none on the other machine. They go with
+	// the last pass, once the app is stopped here.
+	copyAll := func(last bool) error {
+		if last {
+			// Its secrets go as the files they were, and only for the copy.
+			done, err := vaultExportApp(name)
+			if err != nil {
+				return fmt.Errorf("the app's settings from the server's vault: %w", err)
+			}
+			defer done()
+			// The shared keys it uses go with it, for a machine that lacks one.
+			doneShared, err := vaultExportShared(name)
+			defer doneShared()
+			if err != nil {
+				return fmt.Errorf("the shared keys the app uses: %w", err)
+			}
 		}
 		if err := appMoveRsync(target, folder, destFolder, stdout); err != nil {
 			return err
@@ -1066,12 +1077,12 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "Copying the app's folder (%s) to %s while it runs...\n", qSize(needs.Size), target.machine)
 	started := time.Now()
-	if err := copyAll(); err != nil {
+	if err := copyAll(false); err != nil {
 		return err
 	}
 	if time.Since(started) > time.Minute {
 		fmt.Fprintln(stdout, "Copying what changed meanwhile...")
-		if err := copyAll(); err != nil {
+		if err := copyAll(false); err != nil {
 			return err
 		}
 	}
@@ -1130,7 +1141,7 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 		return cause
 	}
 	fmt.Fprintln(stdout, "Copying the last changes...")
-	if err := copyAll(); err != nil {
+	if err := copyAll(true); err != nil {
 		return goBack(err)
 	}
 

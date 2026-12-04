@@ -742,3 +742,27 @@ func TestTeamRestoreKeepsTheIdentities(t *testing.T) {
 		}
 	}
 }
+
+// A restore whose swap was cut off left production's data set aside
+// (.restore-<id>-old) and no app/. The next restore puts it back in
+// app/ first: also when that restore then fails.
+func TestRestoreDataRecoversASwapThatWasCutOff(t *testing.T) {
+	setupTeamTest(t)
+	writeTeamForAdmin(t, testTeamConfig())
+	dir := appDir("payments")
+	os.RemoveAll(filepath.Join(dir, "app"))
+	aside := filepath.Join(dir, ".restore-snap0001-old")
+	os.MkdirAll(aside, 0o700)
+	writeTestFile(t, filepath.Join(aside, "data.db"), "production's data", 0o600)
+	saved := appRestic
+	appRestic = func(env []string, dir string, args ...string) (string, error) {
+		return "", errors.New("the repository doesn't answer")
+	}
+	t.Cleanup(func() { appRestic = saved })
+	if err := appRestoreData("payments", "snap0001"); err == nil {
+		t.Fatal("restored without restic")
+	}
+	if got := readTestFile(t, filepath.Join(dir, "app", "data.db")); got != "production's data" || fileExists(aside) {
+		t.Fatalf("production's data isn't back in app/: %q", got)
+	}
+}
