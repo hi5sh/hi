@@ -40,8 +40,11 @@ description: The environment variables hi reads and the files it writes.
 | `HI_APP_SLACK_BOT_TOKEN`, `HI_APP_SLACK_APP_TOKEN`, `HI_APP_OPENROUTER_API_KEY` | `hi app new --from`: the app's Slack tokens and OpenRouter key, so the file holds no secrets |
 | `HI_APP_CLAUDE_TOKEN`, `HI_APP_CHATGPT_AUTH` | `hi app new --from`: a member's Claude token, and a ChatGPT `auth.json` for members on ChatGPT |
 | `HI_APP_S3_ACCESS_KEY_ID`, `HI_APP_S3_SECRET_ACCESS_KEY` | `hi app backups --offsite`: the bucket's keys, instead of asking |
+| `HI_S3_ACCESS_KEY_ID`, `HI_S3_SECRET_ACCESS_KEY` | `hi server backups --bucket`: the bucket's keys, instead of asking |
+| `HI_ACTOR`              | Who a change to the vault is recorded as, in place of `$USER`; the admin page sets it to the person signed in |
 | `ANTHROPIC_MODEL`       | `hi agent claude`: the model, when Claude Code's settings name none |
 | `DO_NOT_TRACK`, `DISABLE_TELEMETRY` | `hi skill`: no searches or audits from skills.sh |
+| `HI_SKILLS_SH_URL`, `HI_SKILL_RAW_URL`, `HI_SKILL_GIT_BASE` | `hi skill`: other addresses for skills.sh, for raw files (default `https://raw.githubusercontent.com`), and for cloning `owner/repo` (default `https://github.com/`); for a mirror |
 | `HI_INSTALL_DIR`        | Installer: where to put `hi`                                      |
 | `HI_VERSION`            | Installer: which release to install                               |
 | `HI_PROFILE`            | Installer: the file that gets the `PATH` line; default `~/.profile` |
@@ -49,6 +52,36 @@ description: The environment variables hi reads and the files it writes.
 | `XDG_STATE_HOME`        | Base of `hi`'s state folder; default `~/.local/state`             |
 | `XDG_DATA_HOME`         | Base of `hi`'s data folder (apps, bundles, the machine's domain); default `~/.local/share` |
 | `XDG_CACHE_HOME`        | Base of `hi`'s cache folder; default `~/.cache`                   |
+
+## In an app's box
+
+hi sets these for the app's code, in production and on Stage. An app
+reads them; it does not set them, except `HI_WORKERS_GRACE`.
+
+| Variable                | Holds                                                             |
+|-------------------------|-------------------------------------------------------------------|
+| `HI_SLOT`               | Which copy this is: `production`, or `preview` (Stage)            |
+| `HI_DATA_DIR`           | The folder for the data the app keeps; see [data](/guide/app/data/) |
+| `HI_PUBLIC_URL_FILE`    | A file that holds the app's own address                           |
+| `HI_SETTINGS_DIR`, `HI_SETTINGS_FILE` | The app's [settings](/guide/app/keys/): one file per setting (`/run/hi/settings`), and all of them as `NAME='value'` lines (`/run/hi/settings.env`); the dev box has them too |
+| `HI_JOBS_DIR`           | Where the app reports the progress of its long work, as `<job>.json` |
+| `HI_WORKERS_FILE`       | Background workers run while this file exists                     |
+| `HI_WORKERS_GRACE`      | A setting (`hi app env <name> HI_WORKERS_GRACE=120`): how long the workers get to stop at a release; default 30 seconds, at most 300 |
+| `HI_SAY_URL`            | Where the app posts a message for hi to send to its Slack channel |
+| `HI_SLACK_URL`          | Where the app reads the Slack channels it records                 |
+
+## In a best-of run
+
+`hi agent best-of` sets these for the commands you give it; see
+[validation](/guide/autoresearch/validation/).
+
+| Variable                | Holds                                                             |
+|-------------------------|-------------------------------------------------------------------|
+| `HI_BEST_OF_RUN`        | The run's name                                                    |
+| `HI_PROJECT`            | Your checkout                                                     |
+| `HI_VALIDATE`           | `1` while `--validate` runs                                       |
+| `HI_VALIDATE_DATA`      | The validation folder                                             |
+| `HI_FOLD`, `HI_FOLDS`   | For `--fold`: the new fold's number, and how many folds there are |
 
 ## Files hi writes
 
