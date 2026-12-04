@@ -257,3 +257,22 @@ func TestComputeRecordsSurviveWritersAtOnce(t *testing.T) {
 		t.Fatalf("%d served models of 40: %v", len(served), err)
 	}
 }
+
+// A machine this device started before it joined a server has a record
+// here. Stop finds the device's own provider for it, not the server's
+// of the same name, which doesn't know the machine.
+func TestStopFindsTheDevicesOwnProviderForItsRecord(t *testing.T) {
+	newFakeColab(t)
+	own := &startingProvider{}
+	servers := &managedProvider{provider: "runpod"}
+	savedProviders, savedDirect := computeProviders, computeDirectProviders
+	computeProviders, computeDirectProviders = []computeProvider{servers}, []computeProvider{own}
+	t.Cleanup(func() { computeProviders, computeDirectProviders = savedProviders, savedDirect })
+	if err := saveComputeRecord(computeRecord{Name: "early", Provider: "runpod", Deadline: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	provider, name, err := findInstance("early")
+	if err != nil || name != "early" || provider != computeProvider(own) {
+		t.Fatalf("found %T %q %v, want the device's own provider", provider, name, err)
+	}
+}

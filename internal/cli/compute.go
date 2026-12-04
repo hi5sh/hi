@@ -1134,7 +1134,10 @@ func findInstance(argument string) (computeProvider, string, error) {
 		return nil, "", err
 	}
 	if record, ok := records[name]; ok {
-		provider, err := providerByName(record.Provider)
+		// A record is a machine this device started itself, with its own
+		// sign-in: after it joined a server, the server's provider of the
+		// same name doesn't know the machine, and couldn't stop it.
+		provider, err := computeDirectProvider(record.Provider)
 		return provider, name, err
 	}
 	var listErrors []string

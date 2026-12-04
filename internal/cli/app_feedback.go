@@ -326,8 +326,7 @@ func appHelpModel(ctx context.Context, team string, messages []appHelpTurn, delt
 	if err != nil {
 		return "", err
 	}
-	key, err := appOpenRouterKey(team)
-	if err != nil || key == "" {
+	if key, err := appOpenRouterKey(team); err != nil || key == "" {
 		return "", errors.New("the app has no OpenRouter key")
 	}
 	model := appLeadOpenRouterModel(config)
@@ -335,20 +334,51 @@ func appHelpModel(ctx context.Context, team string, messages []appHelpTurn, delt
 	ctx, cancel := context.WithTimeout(ctx, appHelpModelTimeout)
 	defer cancel()
 	body, _ := json.Marshal(map[string]any{"model": model, "messages": messages, "stream": true, "max_tokens": 1000})
-	request, _ := http.NewRequestWithContext(ctx, http.MethodPost, appOpenRouterUpstream+"/api/v1/chat/completions", strings.NewReader(string(body)))
+	request, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://hi/api/v1/chat/completions", strings.NewReader(string(body)))
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Authorization", "Bearer "+key)
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
+	// Through the app's own way to OpenRouter, as its boxes' calls go: the
+	// budget stops it, and what it cost is in the app's spend. A call made
+	// around it showed as spend outside hi.
+	reader, writer := io.Pipe()
+	answer := &appStreamWriter{header: http.Header{}, started: make(chan struct{}), body: writer}
+	go func() {
+		newTeamModelsProxy(team, appOpenRouterUpstream, "help").ServeHTTP(answer, request)
+		answer.WriteHeader(http.StatusOK) // nothing was written: let the reader go on to the end
+		writer.Close()
+	}()
+	defer reader.Close()
+	<-answer.started
+	if answer.status == http.StatusBadGateway {
 		return "", errors.New("OpenRouter can't be reached")
 	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		data, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return "", fmt.Errorf("%s: %s", response.Status, qErrorMessage(data))
+	if answer.status != http.StatusOK {
+		data, _ := io.ReadAll(io.LimitReader(reader, 4096))
+		return "", fmt.Errorf("%s: %s", http.StatusText(answer.status), qErrorMessage(data))
 	}
-	return appReadChatStream(response.Body, delta)
+	return appReadChatStream(reader, delta)
 }
+
+// appStreamWriter gives a handler's answer to a reader as it is written.
+type appStreamWriter struct {
+	header  http.Header
+	status  int
+	once    sync.Once
+	started chan struct{} // closed when the status is known
+	body    *io.PipeWriter
+}
+
+func (w *appStreamWriter) Header() http.Header { return w.header }
+func (w *appStreamWriter) WriteHeader(status int) {
+	w.once.Do(func() {
+		w.status = status
+		close(w.started)
+	})
+}
+func (w *appStreamWriter) Write(data []byte) (int, error) {
+	w.WriteHeader(http.StatusOK)
+	return w.body.Write(data)
+}
+func (w *appStreamWriter) Flush() {}
 
 // appReadChatStream reads a chat completion's stream: data lines with
 // choices[0].delta.content, then [DONE].

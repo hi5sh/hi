@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -299,5 +300,44 @@ func TestModelSpendLastTwelveMonths(t *testing.T) {
 	month := appModelSpend("payments", months[3])
 	if month.USD != 2 || len(month.ByDay) != 1 || len(month.ByMonth) != 0 || len(month.Months) != 3 {
 		t.Fatalf("%+v", month)
+	}
+}
+
+// A run that ends after the month's sums are written and before how far
+// each file is read: the next run finishes it, and counts no line twice.
+// Counted twice, a budget stopped the app early.
+func TestModelCallSumsSurviveARunThatEndsHalfway(t *testing.T) {
+	budgetTestApp(t, 2)
+	now := time.Now().UTC()
+	month := now.Format("2006-01")
+	file, _ := os.OpenFile(appCallsLogPath("payments", now), os.O_APPEND|os.O_WRONLY, 0o600)
+	file.WriteString(now.Format(time.RFC3339) + ` call {"who":"production","via":"openrouter","model":"m","in":1,"out":1,"usd":3,"key":"app"}` + "\n")
+	file.Close()
+	modelSumBetween = func() error { return errors.New("the machine stopped") }
+	if err := appSumModelCalls("payments"); err == nil {
+		t.Fatal("the run didn't end halfway")
+	}
+	modelSumBetween = func() error { return nil }
+	t.Cleanup(func() { modelSumBetween = func() error { return nil } })
+	for range 2 {
+		if err := appSumModelCalls("payments"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if spend := appModelSpend("payments", month); spend.USD != 5 {
+		t.Fatalf("the month is $%.2f, want $5.00", spend.USD)
+	}
+	if fileExists(filepath.Join(appModelsDirOf("payments"), "read.next.json")) {
+		t.Fatal("the finished run's file stayed")
+	}
+	// A file that is gone is no longer in the list of places.
+	gone := filepath.Join(appEventsDir("payments"), "old-box.log")
+	os.MkdirAll(filepath.Dir(gone), 0o700)
+	os.WriteFile(gone, []byte(now.Format(time.RFC3339)+" spend 1\n"), 0o600)
+	appSumModelCalls("payments")
+	os.Remove(gone)
+	appSumModelCalls("payments")
+	if data, _ := os.ReadFile(filepath.Join(appModelsDirOf("payments"), "read.json")); strings.Contains(string(data), "old-box") || !strings.Contains(string(data), "calls-") {
+		t.Fatalf("read.json: %s", data)
 	}
 }

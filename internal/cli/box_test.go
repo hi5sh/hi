@@ -518,3 +518,18 @@ func TestBoxNetworkLogOneLine(t *testing.T) {
 		t.Fatalf("%q", data)
 	}
 }
+
+// The team's data and an open network don't go together, with or without
+// bundles: the check was among the bundles' lines only.
+func TestBoxRefusesDataWithAnOpenNetwork(t *testing.T) {
+	if _, _, err := detectBoxEngine(); err != nil {
+		t.Skip("no container engine here")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	var stdout, stderr bytes.Buffer
+	_, err := startBox("shell", boxOptions{data: true, network: "open"}, strings.NewReader(""), &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "--data doesn't go with an open network") {
+		t.Fatalf("%v\n%s%s", err, stdout.String(), stderr.String())
+	}
+}

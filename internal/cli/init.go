@@ -248,6 +248,10 @@ func planInit(catalog *templateCatalog, templateName, name, directory string, se
 
 	if !insideGitRepository(target) {
 		plan.commands = append(plan.commands, []string{"git", "init", "-q"})
+	} else if _, err := os.Stat(filepath.Join(target, ".git")); err != nil && github != "" {
+		// git add -A and the commit would take in the outer repository's
+		// whole tree, not the new project's files only.
+		return plan, fmt.Errorf("%s is inside another git repository; --github makes the project a repository of its own, so run hi init in a folder outside it, or without --github", target)
 	}
 	if setup {
 		plan.commands = append(plan.commands, composed.Commands["setup"]...)

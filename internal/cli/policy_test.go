@@ -163,6 +163,9 @@ func TestExtendGoesThroughApproval(t *testing.T) {
 	}
 	if code, _, stderr := runHi("compute", "extend", "nope", "1h", "--reason", "x"); code == 0 || !strings.Contains(stderr, "nope") {
 		t.Fatalf("extending an unknown instance: %d %s", code, stderr)
+	} // More at once than the server takes: refused, and nothing waits.
+	if code, _, stderr := runHi("compute", "extend", "job", "800h", "--reason", "x", "--no-wait"); code == 0 || !strings.Contains(stderr, "at once") {
+		t.Fatalf("a huge extension: %d %s", code, stderr)
 	}
 }
 

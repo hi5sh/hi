@@ -501,3 +501,21 @@ func TestTeamLevelKeepsThePersonAsHiMatchesThem(t *testing.T) {
 		}
 	}
 }
+
+// Which Slack channels the app records is the owners' to change, and the
+// handler says so itself: were its route ever put among a developer's
+// (appDevDeveloperRoutes), a developer still couldn't.
+func TestTeamDevPageSlackChannelsAreTheOwnersInTheHandlerToo(t *testing.T) {
+	b := appTestDevPageWithDeveloper(t)
+	b.running = func(string) bool { return true }
+	route := "POST " + appDevPagePrefix + "api/slack"
+	appDevDeveloperRoutes[route] = true
+	t.Cleanup(func() { delete(appDevDeveloperRoutes, route) })
+	request := httptest.NewRequest(http.MethodPost, appDevPagePrefix+"api/slack", strings.NewReader(`{"remove":"C0123ABCD"}`))
+	request.Header.Set(netExposeUserHeader, appTestDeveloperKey)
+	recorder := httptest.NewRecorder()
+	b.devPageHandler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), "owners") {
+		t.Fatalf("a developer: %d %s", recorder.Code, recorder.Body.String())
+	}
+}

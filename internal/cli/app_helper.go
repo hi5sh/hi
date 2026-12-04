@@ -581,8 +581,28 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 		b.webHelp(w, r, slot, ask)
 	})
 	mux.HandleFunc("POST "+appHelperPrefix+"api/feedback", func(w http.ResponseWriter, r *http.Request) {
+		// Before the body is read, which can be 40 MB of pictures from
+		// anyone with the app's link: is the helper on, is the body no
+		// more than hi takes, and are few others being read just now.
+		if config, err := loadTeam(b.team); err != nil || !appHelperOn(config, slot) {
+			failure(w, http.StatusForbidden, errors.New("the helper is off here"))
+			return
+		}
+		limit := int64(appWebMaxUpload*4/3 + (1 << 20))
+		if r.ContentLength > limit {
+			failure(w, http.StatusRequestEntityTooLarge, errors.New("the feedback and its pictures are too large"))
+			return
+		}
+		select {
+		case appFeedbackReads <- struct{}{}:
+			defer func() { <-appFeedbackReads }()
+		default:
+			w.Header().Set("Retry-After", "5")
+			failure(w, http.StatusTooManyRequests, errors.New("too much feedback is coming in just now; try again in a moment"))
+			return
+		}
 		var send appFeedbackSend
-		if err := json.NewDecoder(io.LimitReader(r.Body, appWebMaxUpload*4/3+(1<<20))).Decode(&send); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&send); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -602,6 +622,9 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	mux.Handle("GET "+appLLMsFullPath, b.llmsHandler(slot, true))
 	return mux
 }
+
+// appFeedbackReads is how many feedback bodies are read at one time.
+var appFeedbackReads = make(chan struct{}, 4)
 
 // appSlackEscape keeps a person's text from becoming Slack markup.
 func appSlackEscape(text string) string {

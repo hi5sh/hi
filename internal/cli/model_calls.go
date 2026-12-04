@@ -9,9 +9,11 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -451,6 +453,17 @@ func appSumModelCalls(team string) error {
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 
 	offsetsPath := filepath.Join(dir, "read.json")
+	// A run that ended between its writes: finish them first.
+	journalPath := filepath.Join(dir, "read.next.json")
+	if data, err := os.ReadFile(journalPath); err == nil {
+		var journal modelSumJournal
+		if json.Unmarshal(data, &journal) == nil && journal.Offsets != nil {
+			if err := journal.apply(team, offsetsPath); err != nil {
+				return err
+			}
+		}
+		os.Remove(journalPath)
+	}
 	offsets := map[string]int64{}
 	if data, err := os.ReadFile(offsetsPath); err == nil {
 		json.Unmarshal(data, &offsets)
@@ -516,6 +529,27 @@ func appSumModelCalls(team string) error {
 			delete(hours, hour)
 		}
 	}
+	// Call lines of the models socket older than last month go.
+	if entries, err := os.ReadDir(dir); err == nil {
+		keep := map[string]bool{filepath.Base(appCallsLogPath(team, now)): true, filepath.Base(appCallsLogPath(team, now.AddDate(0, -1, 0))): true}
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), "calls-") && !keep[entry.Name()] {
+				os.Remove(filepath.Join(dir, entry.Name()))
+			}
+		}
+	}
+	// A file that is gone has no place to go on from: the list of
+	// places grew by each box's log for ever.
+	for path := range offsets {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			delete(offsets, path)
+		}
+	}
+	// The sums and the places go down as one: all of them in one file
+	// first, then each to its own. A run that ended after the sums and
+	// before the places counted each line again the next time, and a
+	// budget stopped the app early.
+	journal := modelSumJournal{Offsets: offsets, Months: map[string]json.RawMessage{}}
 	for month, m := range months {
 		sort.Slice(m.Rows, func(i, j int) bool {
 			a, b := m.Rows[i], m.Rows[j]
@@ -528,28 +562,21 @@ func appSumModelCalls(team string) error {
 			return a.Model < b.Model
 		})
 		data, _ := json.MarshalIndent(m, "", " ")
-		if err := writeFileAtomic(appSpendMonthPath(team, month), append(data, '\n'), 0o600); err != nil {
+		journal.Months[month] = data
+	}
+	if changed {
+		journal.Hours, _ = json.Marshal(hours)
+	}
+	if len(journal.Months) > 0 {
+		data, _ := json.Marshal(journal)
+		if err := writeFileAtomic(journalPath, data, 0o600); err != nil {
 			return err
 		}
 	}
-	if changed {
-		data, _ := json.Marshal(hours)
-		writeFileAtomic(appSpendHoursPath(team), data, 0o600)
-	}
-	data, _ := json.Marshal(offsets)
-	if err := writeFileAtomic(offsetsPath, data, 0o600); err != nil {
+	if err := journal.apply(team, offsetsPath); err != nil {
 		return err
 	}
-	// Call lines of the models socket older than last month go.
-	if entries, err := os.ReadDir(dir); err == nil {
-		keep := map[string]bool{filepath.Base(appCallsLogPath(team, now)): true, filepath.Base(appCallsLogPath(team, now.AddDate(0, -1, 0))): true}
-		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), "calls-") && !keep[entry.Name()] {
-				os.Remove(filepath.Join(dir, entry.Name()))
-				delete(offsets, filepath.Join(dir, entry.Name()))
-			}
-		}
-	}
+	os.Remove(journalPath)
 	// Sums older than 13 months go.
 	if entries, err := os.ReadDir(dir); err == nil {
 		oldest := now.AddDate(0, -13, 0).Format("2006-01")
@@ -560,6 +587,33 @@ func appSumModelCalls(team string) error {
 		}
 	}
 	return nil
+}
+
+// modelSumJournal is one run's writes: the months' sums, the hours', and
+// how far each file is read.
+type modelSumJournal struct {
+	Offsets map[string]int64           `json:"offsets"`
+	Months  map[string]json.RawMessage `json:"months,omitempty"`
+	Hours   json.RawMessage            `json:"hours,omitempty"`
+}
+
+// modelSumBetween is called between a run's writes, in tests.
+var modelSumBetween = func() error { return nil }
+
+func (j modelSumJournal) apply(team, offsetsPath string) error {
+	for month, data := range j.Months {
+		if err := writeFileAtomic(appSpendMonthPath(team, month), append(bytes.TrimRight(data, "\n"), '\n'), 0o600); err != nil {
+			return err
+		}
+	}
+	if err := modelSumBetween(); err != nil {
+		return err
+	}
+	if len(j.Hours) > 0 {
+		writeFileAtomic(appSpendHoursPath(team), j.Hours, 0o600)
+	}
+	data, _ := json.Marshal(j.Offsets)
+	return writeFileAtomic(offsetsPath, data, 0o600)
 }
 
 // ---------------------------------------------------------------------------

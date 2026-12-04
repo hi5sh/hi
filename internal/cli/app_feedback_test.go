@@ -82,7 +82,7 @@ func TestTeamHelpModelHasNoTools(t *testing.T) {
 			t.Error(r.URL.Path, r.Header)
 		}
 		json.NewDecoder(r.Body).Decode(&request)
-		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Use \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Add.\"}}]}\n\ndata: [DONE]\n\n")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Use \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Add.\"}}]}\n\ndata: {\"model\":\"vendor/model\",\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"cost\":0.001}}\n\ndata: [DONE]\n\n")
 	}))
 	defer openrouter.Close()
 	saved := appOpenRouterUpstream
@@ -98,6 +98,25 @@ func TestTeamHelpModelHasNoTools(t *testing.T) {
 	}
 	if _, ok := request["tools"]; ok || request["stream"] != true {
 		t.Fatalf("%+v", request)
+	}
+	// The call is in the app's spend, as its boxes' calls are: made around
+	// the app's way to OpenRouter, it showed as spend outside hi.
+	if calls, _ := os.ReadFile(appCallsLogPath("payments", time.Now().UTC())); !strings.Contains(string(calls), "help") {
+		t.Fatalf("the call isn't in the app's log of model calls: %q", calls)
+	}
+	// OpenRouter says no: the words come back, not a stream.
+	refuses := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":{"message":"No auth credentials found"}}`)
+	}))
+	defer refuses.Close()
+	appOpenRouterUpstream = refuses.URL
+	if _, err := appHelpModel(context.Background(), "payments", []appHelpTurn{{Role: "user", Content: "how?"}}, func(string) {}); err == nil || !strings.Contains(err.Error(), "No auth credentials") {
+		t.Fatalf("%v", err)
+	}
+	appOpenRouterUpstream = "http://127.0.0.1:1"
+	if _, err := appHelpModel(context.Background(), "payments", []appHelpTurn{{Role: "user", Content: "how?"}}, func(string) {}); err == nil || !strings.Contains(err.Error(), "can't be reached") {
+		t.Fatalf("%v", err)
 	}
 }
 
@@ -116,6 +135,23 @@ func TestTeamWebFeedback(t *testing.T) {
 	nameless, _ := json.Marshal(appFeedbackSend{Name: " ", Text: "Overdue should be red"})
 	if response, err := http.Post(server.URL+"/__hi/api/feedback", "application/json", bytes.NewReader(nameless)); err != nil || response.StatusCode != http.StatusBadRequest {
 		t.Fatal(response, err)
+	}
+	// A body larger than hi takes is refused by its size, unread; and
+	// when four are being read, a fifth waits its turn.
+	huge, _ := http.NewRequest(http.MethodPost, server.URL+"/__hi/api/feedback", strings.NewReader("{}"))
+	huge.ContentLength = 1 << 30
+	huge.Body = io.NopCloser(io.LimitReader(neverEnds{}, 1<<30))
+	if response, err := http.DefaultClient.Do(huge); err == nil && response.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatal("a 1 GB body: ", response.Status)
+	}
+	for range cap(appFeedbackReads) {
+		appFeedbackReads <- struct{}{}
+	}
+	if response, err := http.Post(server.URL+"/__hi/api/feedback", "application/json", bytes.NewReader(nameless)); err != nil || response.StatusCode != http.StatusTooManyRequests {
+		t.Fatal(response, err)
+	}
+	for range cap(appFeedbackReads) {
+		<-appFeedbackReads
 	}
 	ref := appWebRef{Selector: "td.status", Tag: "td", Text: "Overdue"}
 	send := appFeedbackSend{Name: "Cleo", Text: "Overdue should be red", Page: &appWebPage{Path: "/suppliers"}, Refs: []appWebRef{ref},
@@ -299,3 +335,8 @@ func TestTeamProductionFeedbackSignedIn(t *testing.T) {
 		t.Fatalf("%+v", status)
 	}
 }
+
+// neverEnds is a body of zeros.
+type neverEnds struct{}
+
+func (neverEnds) Read(p []byte) (int, error) { clear(p); return len(p), nil }

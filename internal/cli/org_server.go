@@ -701,6 +701,8 @@ func (s *orgServer) deviceLimited(limit int64, next deviceHandler) http.HandlerF
 // remembers at once (about 20 minutes of them).
 var (
 	serverMaxPendingEnrolls = 100
+	// serverMaxExtend is the most one ask for more time may add.
+	serverMaxExtend         = 30 * 24 * time.Hour
 	serverMaxStrangerNonces = 5000
 )
 
@@ -1011,6 +1013,19 @@ func (s *orgServer) handleExtend(w http.ResponseWriter, r *http.Request, device 
 	if !ok {
 		writeAPIError(w, http.StatusNotFound, fmt.Sprintf("you have no instance named %q", r.PathValue("name")))
 		return
+	}
+	// The same limits a start has: the provider's own, and a number of
+	// seconds that is a time (a huge one wrapped around to the past).
+	more := time.Duration(input.Seconds) * time.Second
+	if input.Seconds > int64(serverMaxExtend/time.Second) {
+		writeAPIError(w, http.StatusBadRequest, "that is more than "+formatDuration(serverMaxExtend)+" at once; ask again later for more")
+		return
+	}
+	if provider, err := s.provider(lease.Provider); err == nil {
+		if limit := provider.maxLifetime(); limit > 0 && lease.Deadline.Add(more).Sub(lease.Started) > limit {
+			writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("%s would run longer than the %s limit of %s", lease.Name, lease.Provider, formatDuration(limit)))
+			return
+		}
 	}
 	policy := s.policy()
 	now := computeNow()

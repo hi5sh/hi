@@ -99,6 +99,9 @@ plain HTTP, and reading changes nothing.
 A search never reaches a channel the app no longer records, or another
 app's.
 
+`messages` goes no further back than the history the app's owners asked
+for (`--from`), even when another app asked for more of the same channel.
+
 ## Private channels
 
 When the app reads for a person (a search they typed, a page they see),

@@ -243,3 +243,21 @@ func TestHelpFlagFindsTheCommandsHelp(t *testing.T) {
 		}
 	}
 }
+
+// --github inside another repository would add and commit that
+// repository's whole tree: refused, and nothing is written.
+func TestInitGithubInsideAnotherRepositoryIsRefused(t *testing.T) {
+	outer := t.TempDir()
+	os.Mkdir(filepath.Join(outer, ".git"), 0o755)
+	code, stdout, stderr := runInitIn(t, outer, "", "python", "x", "--github", "acme/x", "--yes", "--no-setup")
+	if code == 0 || !strings.Contains(stderr, "inside another git repository") {
+		t.Fatalf("exit %d\n%s%s", code, stdout, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(outer, "x")); err == nil {
+		t.Fatal("the project was written")
+	}
+	// Without --github it is a folder of that repository, as before.
+	if code, stdout, stderr := runInitIn(t, outer, "", "python", "x", "--dry-run"); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, stdout, stderr)
+	}
+}

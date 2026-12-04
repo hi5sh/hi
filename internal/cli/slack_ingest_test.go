@@ -476,6 +476,20 @@ func TestSlackIngestReadAPI(t *testing.T) {
 	if code, _, _ := get("/hi/slack/messages?channel=C0SECRET01&since=all"); code != http.StatusNotFound {
 		t.Errorf("another channel: %d", code)
 	}
+	// No further back than this app's owners asked for, though the log,
+	// which is one for every app that records the channel, has more.
+	config := mustLoadTeam(t, "mech-rms")
+	for i := range config.SlackIngest {
+		config.SlackIngest[i].From = "7d"
+	}
+	saveTeam(config)
+	if code, _, body := get("/hi/slack/messages?channel=C0PRODLAMP&since=all"); code != 200 || !strings.Contains(body, `"text":"new"`) || strings.Contains(body, `"old"`) {
+		t.Fatalf("further back than the app asked for: %d %s", code, body)
+	}
+	for i := range config.SlackIngest {
+		config.SlackIngest[i].From = "all"
+	}
+	saveTeam(config)
 	if code, _, body := get("/hi/slack/files/F0SPEC01"); code != 200 || body != "%PDF" {
 		t.Errorf("a file: %d %q", code, body)
 	}

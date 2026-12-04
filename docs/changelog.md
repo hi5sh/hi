@@ -8172,3 +8172,28 @@ left on the admin page, both "seen" minutes ago.
 - [x] An app's log of web reads (`run/web.jsonl`) is set aside when a
   month ends, as `web-2026-11.jsonl`, and 12 months stay. It grew for
   ever, and each read through the relay reads it whole.
+
+### v2.6.390 — Spend that was missed or counted twice, and five checks made firm
+
+- [x] The helper's answers ("Ask how") called OpenRouter around the
+  app's own way to it. Those calls were not in the app's spend, and the
+  budget did not stop them. They go the same way as a box's calls now.
+- [x] `hi compute extend` on a server took any length of time. It now
+  keeps to the provider's limit, and to 30 days at most in one ask.
+- [x] A machine a device started before it joined a server could not
+  be stopped by hand: hi asked the server, which does not know it. hi
+  now uses the device's own sign-in for it.
+- [x] An app's month of spend could count a call twice when hi stopped
+  between two writes, and a budget then stopped the app early. The two
+  writes are now one (`run/models/read.next.json` for a moment).
+- [x] `run/models/read.json` no longer grows by each box that is gone.
+- [x] `GET $HI_SLACK_URL/messages` goes no further back than the app's
+  owners asked for. Another app's longer history of the same channel
+  was readable.
+- [x] The dev page's Slack view checks for an owner in its own code too.
+- [x] The helper checks that it is on, and the size, before it reads a
+  feedback with pictures. It reads 4 at one time.
+- [x] `hi box` refuses `--data` with `--network open` without bundles
+  too. The check was only made with a bundle.
+- [x] `hi init --github` inside another git repository is refused. It
+  added that repository's whole tree to the first commit.

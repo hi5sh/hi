@@ -424,6 +424,18 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		if thread != "" && since == appSlackTS(now.Add(-7*24*time.Hour)) && query.Get("since") == "" {
 			since = "" // a thread whole, however old
 		}
+		// No further back than this app's owners asked for: the log is
+		// one for all the apps that record the channel, and another's
+		// owners may have asked for more of its history. The memory
+		// keeps to this already.
+		for _, each := range config.SlackIngest {
+			if each.Channel != channel {
+				continue
+			}
+			if from, err := slackIngestFromTS(each.From, each.Added); err == nil && from != "0" && appSlackTSBefore(since, from) {
+				since = from
+			}
+		}
 		messages, more, err := slackIngestRead(slackIngestDir(channel), since, until, thread, limit)
 		if err != nil {
 			return refuse(http.StatusInternalServerError, "%v", err)
@@ -552,6 +564,17 @@ func appSlackIngestOwn(config appConfig, text string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// appSlackTSBefore says a Slack ts is before another; none ("") is
+// before all.
+func appSlackTSBefore(a, b string) bool {
+	if a == "" {
+		return true
+	}
+	x, _ := strconv.ParseFloat(a, 64)
+	y, _ := strconv.ParseFloat(b, 64)
+	return x < y
 }
 
 var appSlackFileIDPattern = regexp.MustCompile(`^F[A-Z0-9]{6,}$`)
@@ -1035,6 +1058,12 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 		config, err := loadTeam(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		// Owners only, said here too: the list of what a developer may
+		// call (appDevDeveloperRoutes) is not this change's only guard.
+		if appLevel(config, person.User) != appLevelOwner {
+			failure(w, http.StatusForbidden, errors.New("only the app's owners change the Slack channels the app records"))
 			return
 		}
 		message := ""

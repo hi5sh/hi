@@ -454,9 +454,13 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 		if network, bundleHosts, err = bundles.widen(network, options.allow, stdin, stdout); err != nil {
 			return meta, err
 		}
-		if data && network == "open" {
-			return meta, errors.New("--data doesn't go with an open network: an agent reading untrusted pages could be told to pass the team's data on; run the data work in a separate box")
-		}
+	}
+	// With or without bundles: the check was among the bundles' lines, so
+	// a box with none got the data and an open network.
+	if data && network == "open" {
+		return meta, errors.New("--data doesn't go with an open network: an agent reading untrusted pages could be told to pass the team's data on; run the data work in a separate box")
+	}
+	if bundles != nil {
 		if err := bundles.fetchSkills(stdout); err != nil {
 			return meta, err
 		}
