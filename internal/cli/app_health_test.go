@@ -117,11 +117,11 @@ func TestTeamAppSilentIncident(t *testing.T) {
 	}
 
 	// Silence from before the team started counts from its start.
-	b.jobsMu.Lock()
+	b.jobsLock()
 	jobs := loadTeamJobsState("payments")
 	jobs.Silent = b.started.Add(-time.Hour)
 	saveTeamJobsState("payments", jobs)
-	b.jobsMu.Unlock()
+	b.jobsUnlock()
 	silent = true
 	b.checkAnswers(now.Add(9 * time.Minute))
 	if len(loadTeamIncidents("payments")) != 1 {

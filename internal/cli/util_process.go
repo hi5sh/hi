@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"syscall"
 )
@@ -26,6 +27,30 @@ func processRuns(pid int, words ...string) bool {
 		return false
 	}
 	return processHasWords(processArguments(pid), words)
+}
+
+// processIsHi says the process with this number is alive and is hi: a
+// review's, a brainstorm's or a best-of's own process, which hi starts
+// in more than one way. After a restart of the machine a number that is
+// another program's made a run that had ended look alive: it could not
+// be removed or started again.
+func processIsHi(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	if pid == os.Getpid() {
+		return true
+	}
+	process, err := os.FindProcess(pid)
+	if err != nil || process.Signal(syscall.Signal(0)) != nil {
+		return false
+	}
+	arguments := processArguments(pid)
+	if arguments == nil {
+		return true
+	}
+	self, err := os.Executable()
+	return err != nil || filepath.Base(arguments[0]) == filepath.Base(self)
 }
 
 // processArguments are a process's arguments, or nil where the system

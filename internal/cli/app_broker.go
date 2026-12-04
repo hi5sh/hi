@@ -236,6 +236,7 @@ type appBroker struct {
 	// started: a box that stopped before it isn't an incident. slotLogs and
 	// appExit read an app's box; tests replace them.
 	jobsMu     sync.Mutex
+	jobsFlock  func() // the lock on a file that goes with jobsMu (jobsLock)
 	incidentMu sync.Mutex
 	started    time.Time
 	slotLogs   func(container string) string

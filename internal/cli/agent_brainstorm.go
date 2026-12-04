@@ -608,7 +608,7 @@ func loadBrainstorm(id string) (brainstorm, error) {
 		return bs, err
 	}
 	// One whose process is gone, without having ended, was cut off.
-	if bs.State == "running" && (bs.PID == 0 && time.Since(bs.Created) > time.Minute || bs.PID > 0 && syscall.Kill(bs.PID, 0) != nil) {
+	if bs.State == "running" && (bs.PID == 0 && time.Since(bs.Created) > time.Minute || bs.PID > 0 && !processIsHi(bs.PID)) {
 		bs.State, bs.Reason = "failed", "the brainstorm's process ended before the brainstorm did"
 	}
 	return bs, nil

@@ -265,7 +265,7 @@ func (l *bestOfLoop) resultText() string {
 }
 
 func bestOfDriverAlive(run bestOfRun) bool {
-	return run.Loop != nil && run.Loop.PID > 0 && syscall.Kill(run.Loop.PID, 0) == nil
+	return run.Loop != nil && run.Loop.PID > 0 && processIsHi(run.Loop.PID)
 }
 
 func bestOfStopRequest(id string) string {

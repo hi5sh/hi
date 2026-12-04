@@ -1698,6 +1698,10 @@ func appForgetRestoredIncidents(team string) error {
 		_, err := loadTeamIncident(team, id)
 		return err == nil
 	}
+	// With the lock the app's service takes for this file (jobsLock).
+	if unlock, err := appFlock(appJobsStatePath(team) + ".lock"); err == nil {
+		defer unlock()
+	}
 	state := loadTeamJobsState(team)
 	for _, watch := range state.Jobs {
 		if watch.Open != "" && !there(watch.Open) {

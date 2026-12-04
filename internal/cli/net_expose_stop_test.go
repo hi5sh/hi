@@ -73,6 +73,14 @@ func TestNetExposeRecordOfAnotherProgramsProcess(t *testing.T) {
 	if fileExists(path) {
 		t.Fatal("the record of an exposure that is gone stayed")
 	}
+	// A review's or a best-of's process number that is another program's
+	// now isn't that run's process, alive as it is.
+	if processIsHi(process.Process.Pid) || !processIsHi(os.Getpid()) || processIsHi(0) {
+		t.Fatal("processIsHi takes another program for hi, or not itself")
+	}
+	if bestOfDriverAlive(bestOfRun{Loop: &bestOfLoop{PID: process.Process.Pid}}) {
+		t.Fatal("a best-of whose process number is another program's reads as running")
+	}
 	if !processRuns(process.Process.Pid, "sleep", "60") || processRuns(process.Process.Pid, "60", "sleep") || processRuns(0) {
 		t.Fatal("processRuns reads the other program's arguments wrong")
 	}

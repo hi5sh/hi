@@ -149,6 +149,24 @@ type appJobSample struct {
 
 func appJobsStatePath(team string) string { return filepath.Join(appDir(team), "run", "jobs.json") }
 
+// jobsLock is for every read-change-save of run/jobs.json: in this
+// process, and, through a lock on a file, in a command that changes it
+// too (a restore forgets the incidents it took away).
+func (b *appBroker) jobsLock() {
+	b.jobsMu.Lock()
+	if unlock, err := appFlock(appJobsStatePath(b.team) + ".lock"); err == nil {
+		b.jobsFlock = unlock
+	}
+}
+
+func (b *appBroker) jobsUnlock() {
+	if b.jobsFlock != nil {
+		b.jobsFlock()
+		b.jobsFlock = nil
+	}
+	b.jobsMu.Unlock()
+}
+
 func loadTeamJobsState(team string) appJobsState {
 	var state appJobsState
 	if data, err := os.ReadFile(appJobsStatePath(team)); err == nil {
@@ -220,8 +238,8 @@ func (b *appBroker) checkJobs(now time.Time) error {
 	if b.stopped() {
 		return nil // the app is paused on purpose: its jobs stand still
 	}
-	b.jobsMu.Lock()
-	defer b.jobsMu.Unlock()
+	b.jobsLock()
+	defer b.jobsUnlock()
 	state := loadTeamJobsState(b.team)
 	var failed []string
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
@@ -624,8 +642,8 @@ func (b *appBroker) forgetJob(request appJobsRequest) error {
 	if !fileExists(path) {
 		return fmt.Errorf("%s has no job %s; hi app jobs lists them", appSlotName(slot), request.Job)
 	}
-	b.jobsMu.Lock()
-	defer b.jobsMu.Unlock()
+	b.jobsLock()
+	defer b.jobsUnlock()
 	if err := os.Remove(path); err != nil {
 		return err
 	}

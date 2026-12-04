@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -925,5 +926,61 @@ func TestManagedSSHOptionsFromTheServer(t *testing.T) {
 	}
 	if err := managedSSHOptionsKnown(nil, "-oProxyCommand=x"); err == nil {
 		t.Error("a destination that is an option was passed on")
+	}
+}
+
+// Only so many asks to join wait for an admin: more are refused, not
+// kept, until an admin answers some.
+func TestEnrollAsksWaitingAreCapped(t *testing.T) {
+	ts := newTestServer(t)
+	saved := serverMaxPendingEnrolls
+	serverMaxPendingEnrolls = 3
+	defer func() { serverMaxPendingEnrolls = saved }()
+	ask := func(user string) int {
+		_, key, _ := ed25519.GenerateKey(nil)
+		body, _ := json.Marshal(apiEnroll{User: user, Hostname: "laptop"})
+		request, _ := http.NewRequest(http.MethodPost, ts.url+"/v1/enroll", bytes.NewReader(body))
+		signRequest(request, key, body)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return response.StatusCode
+	}
+	for i := range 3 {
+		if code := ask(fmt.Sprintf("user%d", i)); code != http.StatusAccepted {
+			t.Fatalf("ask %d: %d", i, code)
+		}
+	}
+	if code := ask("user9"); code != http.StatusTooManyRequests {
+		t.Fatalf("the ask past the cap: %d", code)
+	}
+	ts.server.mu.Lock()
+	kept := len(ts.server.state.Requests)
+	ts.server.mu.Unlock()
+	if kept != 3 {
+		t.Fatalf("%d requests kept", kept)
+	}
+	// A request larger than the server takes says so, not "bad signature".
+	_, key, _ := ed25519.GenerateKey(nil)
+	big := bytes.Repeat([]byte("x"), int(serverMaxBody)+10)
+	request, _ := http.NewRequest(http.MethodPost, ts.url+"/v1/enroll", bytes.NewReader(big))
+	signRequest(request, key, big)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusUnauthorized || !strings.Contains(string(answer), "larger than the server takes") {
+		t.Fatalf("%d %s", response.StatusCode, answer)
+	}
+	// An answer makes room.
+	if _, err := ts.server.decide(ts.pending(t, "enroll"), "bob", false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if code := ask("user9"); code != http.StatusAccepted {
+		t.Fatalf("after an answer: %d", code)
 	}
 }

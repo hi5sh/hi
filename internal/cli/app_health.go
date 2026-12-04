@@ -44,13 +44,13 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 	state, ok := loadTeamSlot(b.team, appSlotProduction)
 	answered := ok && state.HostPort != 0 && b.answers(state.HostPort)
 
-	b.jobsMu.Lock()
+	b.jobsLock()
 	jobs := loadTeamJobsState(b.team)
 	open := jobs.SilentIncident
 	if answered || !ok {
 		jobs.Silent, jobs.SilentIncident = time.Time{}, ""
 		err := saveTeamJobsState(b.team, jobs)
-		b.jobsMu.Unlock()
+		b.jobsUnlock()
 		if open != "" && b.incidentOpen(open) {
 			b.recovered(open, "Production's app answers again.")
 		}
@@ -61,11 +61,11 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 	if jobs.Silent.IsZero() || jobs.Silent.Before(b.started) {
 		jobs.Silent = now.UTC()
 		err := saveTeamJobsState(b.team, jobs)
-		b.jobsMu.Unlock()
+		b.jobsUnlock()
 		return err
 	}
 	since := jobs.Silent
-	b.jobsMu.Unlock()
+	b.jobsUnlock()
 	if open != "" || now.Sub(since) < appBoxSilentAfter || b.appIncidentOpen() {
 		return nil
 	}
@@ -101,8 +101,8 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	b.jobsMu.Lock()
-	defer b.jobsMu.Unlock()
+	b.jobsLock()
+	defer b.jobsUnlock()
 	jobs = loadTeamJobsState(b.team)
 	jobs.SilentIncident = incident.ID
 	return saveTeamJobsState(b.team, jobs)

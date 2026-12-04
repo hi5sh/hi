@@ -873,7 +873,7 @@ func loadReview(id string) (review, error) {
 		return rv, err
 	}
 	// A review whose process is gone, without having ended, was cut off.
-	if rv.State == "running" && (rv.PID == 0 && time.Since(rv.Created) > time.Minute || rv.PID > 0 && syscall.Kill(rv.PID, 0) != nil) {
+	if rv.State == "running" && (rv.PID == 0 && time.Since(rv.Created) > time.Minute || rv.PID > 0 && !processIsHi(rv.PID)) {
 		rv.State, rv.Reason = "failed", "the review's process ended before the review did"
 	}
 	return rv, nil

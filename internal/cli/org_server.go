@@ -474,9 +474,13 @@ func signRequest(request *http.Request, key ed25519.PrivateKey, body []byte) {
 
 // verifyRequest checks the signature and returns the key and its body.
 func (s *orgServer) verifyRequest(request *http.Request, limit int64) (ed25519.PublicKey, []byte, error) {
-	body, err := io.ReadAll(io.LimitReader(request.Body, limit))
+	body, err := io.ReadAll(io.LimitReader(request.Body, limit+1))
 	if err != nil {
 		return nil, nil, err
+	}
+	if int64(len(body)) > limit {
+		// Said as it is: cut to the limit, it read as a bad signature.
+		return nil, nil, fmt.Errorf("the request is larger than the server takes (%d KB)", limit>>10)
 	}
 	public, err := base64.StdEncoding.DecodeString(request.Header.Get(headerKey))
 	if err != nil || len(public) != ed25519.PublicKeySize {
@@ -662,6 +666,9 @@ func (s *orgServer) deviceLimited(limit int64, next deviceHandler) http.HandlerF
 	}
 }
 
+// serverMaxPendingEnrolls is how many asks to join wait at one time.
+var serverMaxPendingEnrolls = 100
+
 func (s *orgServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	public, body, err := s.verifyRequest(r, serverMaxBody)
 	if err != nil {
@@ -695,6 +702,19 @@ func (s *orgServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusAccepted, request)
 			return
 		}
+	}
+	// Anyone who reaches the server can ask to join, with a key they made
+	// themselves: so many asks at most wait for an admin, and no more are
+	// kept (each one is a Slack message and a write of the state).
+	waiting := 0
+	for _, request := range s.state.Requests {
+		if request.Kind == "enroll" && request.State == "pending" {
+			waiting++
+		}
+	}
+	if waiting >= serverMaxPendingEnrolls {
+		writeAPIError(w, http.StatusTooManyRequests, fmt.Sprintf("%d devices wait for an admin's answer already; ask an admin to answer them (hi server requests), then try again", waiting))
+		return
 	}
 	request := &serverRequest{
 		ID:        newServerID("e"),

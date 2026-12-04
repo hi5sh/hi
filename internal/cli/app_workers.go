@@ -293,7 +293,7 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 	view := appWorkersReport(b.team, appSlotProduction, b.running, now)
 	waits := view != nil && view.State == "waits"
 
-	b.jobsMu.Lock()
+	b.jobsLock()
 	jobs := loadTeamJobsState(b.team)
 	open := jobs.WorkersIncident
 	if !waits {
@@ -309,7 +309,7 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 		if changed {
 			err = saveTeamJobsState(b.team, jobs)
 		}
-		b.jobsMu.Unlock()
+		b.jobsUnlock()
 		if open != "" && runs && b.incidentOpen(open) {
 			b.recovered(open, "Production's box has the app's workers again.")
 		}
@@ -318,11 +318,11 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 	if jobs.WorkersWait.IsZero() || jobs.WorkersWait.Before(b.started) {
 		jobs.WorkersWait = now.UTC()
 		err := saveTeamJobsState(b.team, jobs)
-		b.jobsMu.Unlock()
+		b.jobsUnlock()
 		return err
 	}
 	since := jobs.WorkersWait
-	b.jobsMu.Unlock()
+	b.jobsUnlock()
 	if now.Sub(since) >= appWorkersWaitAlert && b.removeLeftoverHolder(view, now.Sub(since)) {
 		// Production's box takes the workers within a second; the next
 		// round closes an incident that was open.
@@ -345,8 +345,8 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	b.jobsMu.Lock()
-	defer b.jobsMu.Unlock()
+	b.jobsLock()
+	defer b.jobsUnlock()
 	jobs = loadTeamJobsState(b.team)
 	jobs.WorkersIncident = incident.ID
 	return saveTeamJobsState(b.team, jobs)

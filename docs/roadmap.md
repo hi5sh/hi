@@ -8862,3 +8862,18 @@ Found in the code review of 2026-12.
 - [x] `hi dev deep-review` and `hi dev brainstorm` with `--budget`:
   the Claude runs that go at one time share what is left. Each got
   all of it, so three runs could spend the budget three times.
+
+### v2.6.375 — Four fixes: runs that look alive, asks to join, jobs
+
+Found in the code review of 2026-12.
+
+- [x] A deep review, a brainstorm or a best-of whose process number is
+  another program's now, after a restart of the machine, reads as
+  ended. It looked alive: it could not be removed or started again.
+- [x] At most 100 asks to join a server wait for an admin. Anyone who
+  reaches the server can ask, with a key of their own; each ask was
+  kept, with a Slack message and a write of the state.
+- [x] A request larger than the server takes says so. It read as "bad
+  signature".
+- [x] An app's `run/jobs.json`: the app's service and a restore, a
+  command, wait for each other.

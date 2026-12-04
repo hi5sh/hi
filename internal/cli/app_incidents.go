@@ -508,13 +508,13 @@ func (b *appBroker) appStopped(state appPreview) {
 	if !ok || finished.Before(b.started) {
 		return
 	}
-	b.jobsMu.Lock()
+	b.jobsLock()
 	jobs := loadTeamJobsState(b.team)
 	key := state.Container + "@" + finished.UTC().Format(time.RFC3339Nano)
 	seen := jobs.AppStopped == key
 	jobs.AppStopped = key
 	saveTeamJobsState(b.team, jobs)
-	b.jobsMu.Unlock()
+	b.jobsUnlock()
 	if seen {
 		return
 	}
