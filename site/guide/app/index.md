@@ -100,6 +100,8 @@ settings.
 | [Apps agents can use](/guide/app/agents/) | The app's MCP server, its page in the docs, `/llms.txt`, and what the lead may do with the app's tools |
 | [Help and feedback in the app](/guide/app/helper/) | The button on every page: help from the app's docs, feedback for the channel, and bug reports filed as tasks |
 | [Keys and settings](/guide/app/keys/) | The app's model key, sign-ins, Slack tokens, and the app's settings, none of them in Slack or the code |
+| [Read web pages](/guide/app/web/) | Prices, pages and search results through Firecrawl, with a key no box holds and rules hi keeps |
+| [Record Slack channels](/guide/app/slack-channels/) | Channels the app only listens in: hi keeps them, and the app reads and searches them without a Slack token |
 | [Dev and production](/guide/app/releases/) | Versions, releases from the dev page, and going back |
 | [Stage and production data](/guide/app/data/) | Production owns the data; Stage runs on a fork of it. Step by step, with pictures |
 | [Reviews from the dev box](/guide/app/reviews/) | A second opinion from the other agent, and a deep review of the whole project |

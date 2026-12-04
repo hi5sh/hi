@@ -39,6 +39,10 @@
       url: /guide/app/keys/
     - title: What an app spends on models
       url: /guide/app/spend/
+    - title: Read web pages
+      url: /guide/app/web/
+    - title: Record Slack channels
+      url: /guide/app/slack-channels/
     - title: Dev and production
       url: /guide/app/releases/
     - title: Stage and production data
