@@ -50,5 +50,7 @@ jobs:
           if [ -n "$unused" ]; then
             echo "Nothing calls these; remove them, or move a test's helper into a _test.go file:"; echo "$unused"; exit 1
           fi
+      - name: restic, as hi install puts it there, for the backup and restore tests
+        run: sudo apt-get install -y --no-install-recommends restic && restic version
       - name: Test
         run: go test -race ./...
