@@ -658,10 +658,7 @@ func qFirstLine(text, fallback string) string {
 		return fallback
 	}
 	line, _, _ := strings.Cut(text, "\n")
-	if len(line) > 300 {
-		line = line[:300] + "…"
-	}
-	return line
+	return clipRunes(line, 300)
 }
 
 // ---------------------------------------------------------------------------

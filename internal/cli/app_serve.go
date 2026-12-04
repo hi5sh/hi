@@ -770,9 +770,7 @@ func appManifest(config appConfig) string {
 // handle.
 func appManifestData(config appConfig) map[string]any {
 	description := firstNonEmpty(config.Purpose, "A hi app")
-	if len(description) > 139 {
-		description = description[:136] + "..."
-	}
+	description = clipRunes(description, 139)
 	lead := "the " + config.Name + " app's lead"
 	if config.Members["lead"].Name != "" {
 		lead = appLeadTitle(config)

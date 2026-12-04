@@ -279,10 +279,7 @@ func runpodError(status int, data []byte) error {
 		detail = strings.TrimSpace(problem.Title + " " + problem.Message)
 	}
 	if detail == "" {
-		detail = strings.TrimSpace(string(data))
-		if len(detail) > 200 {
-			detail = detail[:200] + "..."
-		}
+		detail = clipRunes(strings.TrimSpace(string(data)), 200)
 	}
 	switch status {
 	case http.StatusUnauthorized:

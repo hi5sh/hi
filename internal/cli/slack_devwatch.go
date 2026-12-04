@@ -349,16 +349,6 @@ func (b *slackBridge) devWatchSubmit(callback slack.InteractionCallback) map[str
 	return map[string]any{"response_action": "update", "view": modal}
 }
 
-// slackClip fits text in Slack's limit of max characters, with … where
-// it was cut: Slack counts characters, and refuses a view over a limit.
-func slackClip(text string, max int) string {
-	runes := []rune(text)
-	if len(runes) <= max {
-		return text
-	}
-	return strings.TrimRight(string(runes[:max-1]), " ") + "…"
-}
-
 // devWatchInputBlock is the text box's block ID for a count of messages.
 func devWatchInputBlock(input int) string {
 	return fmt.Sprintf("%s-%d", devWatchMessage, input)
@@ -370,10 +360,10 @@ var devWatchAgentNames = map[string]string{"claude": "Claude Code", "codex": "Co
 // devWatchModal is the window, from the service's view (nil before the
 // first), with a problem in place of the steps when there is one.
 func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.ModalViewRequest {
-	title := slackClip(w.app+" · dev", 24)
+	title := clipRunes(w.app+" · dev", 24)
 	var blocks []slack.Block
 	context := func(text string) {
-		blocks = append(blocks, slack.NewContextBlock("", slack.NewTextBlockObject(slack.MarkdownType, slackClip(text, 2900), false, false)))
+		blocks = append(blocks, slack.NewContextBlock("", slack.NewTextBlockObject(slack.MarkdownType, clipRunes(text, 2900), false, false)))
 	}
 	starting := view != nil && w.startMode()
 	if view != nil && !w.ended {
@@ -385,7 +375,7 @@ func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.Mod
 			if space.Status != "" && space.Agent != "" {
 				label += " · " + space.Status
 			}
-			option := slack.NewOptionBlockObject(space.ID, slackPlain(slackClip(label, 75)), nil)
+			option := slack.NewOptionBlockObject(space.ID, slackPlain(clipRunes(label, 75)), nil)
 			options = append(options, option)
 			if space.ID == view.Workspace && !starting {
 				chosen = option
@@ -524,17 +514,17 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 			}
 			line := mark + " *" + devWatchEscape(entry.Name) + "*"
 			if entry.Summary != "" {
-				line += "  " + devWatchEscape(slackClip(strings.ReplaceAll(entry.Summary, "\n", " "), 200))
+				line += "  " + devWatchEscape(clipRunes(strings.ReplaceAll(entry.Summary, "\n", " "), 200))
 			}
 			if result, ok := results[entry.ID]; ok && result.Error {
 				first, _, _ := strings.Cut(strings.TrimSpace(result.Text), "\n")
-				line += " · " + devWatchEscape(slackClip(first, 200))
+				line += " · " + devWatchEscape(clipRunes(first, 200))
 			}
 			tools = append(tools, line)
 			size += len(line)
 			continue
 		case "user":
-			text = ":speech_balloon: " + devWatchEscape(slackClip(entry.Text, 1500))
+			text = ":speech_balloon: " + devWatchEscape(clipRunes(entry.Text, 1500))
 		case "text":
 			// A long message in parts, cut between lines, so its
 			// formatting holds: Slack takes 3000 characters a section.
@@ -549,7 +539,7 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 			full = count >= devWatchBlocks || size >= devWatchText
 			continue
 		case "title", "note":
-			text = "_" + devWatchEscape(slackClip(entry.Text, 300)) + "_"
+			text = "_" + devWatchEscape(clipRunes(entry.Text, 300)) + "_"
 		default:
 			continue // thinking, results, and what the page alone draws
 		}
@@ -580,14 +570,14 @@ func devWatchSteps(chat appDevChatView) []slack.Block {
 func devWatchAsk(ask *appDevAsk) []slack.Block {
 	question := firstNonEmpty(ask.Question, strings.Join(ask.Text, "\n"))
 	blocks := []slack.Block{slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType,
-		":raising_hand: "+devWatchEscape(slackClip(question, 2400)), false, false), nil, nil)}
+		":raising_hand: "+devWatchEscape(clipRunes(question, 2400)), false, false), nil, nil)}
 	var buttons []slack.BlockElement
 	for i, option := range ask.Options[:min(len(ask.Options), 10)] {
 		value := strconv.Itoa(i+1) + "|" + option.Label
 		if len(value) > 2000 {
 			continue
 		}
-		buttons = append(buttons, slack.NewButtonBlockElement(devWatchAnswerAction+strconv.Itoa(i+1), value, slackPlain(slackClip(option.Label, 75))))
+		buttons = append(buttons, slack.NewButtonBlockElement(devWatchAnswerAction+strconv.Itoa(i+1), value, slackPlain(clipRunes(option.Label, 75))))
 	}
 	if len(buttons) > 0 {
 		blocks = append(blocks, slack.NewActionBlock("", buttons...))

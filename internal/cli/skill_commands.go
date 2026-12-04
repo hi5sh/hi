@@ -306,11 +306,7 @@ func chooseSkills(prepared *preparedSource, options skillOptions, stdin io.Reade
 }
 
 func clipText(text string, width int) string {
-	text = strings.Join(strings.Fields(text), " ")
-	if len([]rune(text)) <= width {
-		return text
-	}
-	return string([]rune(text)[:width-1]) + "…"
+	return clipRunes(strings.Join(strings.Fields(text), " "), width)
 }
 
 // printSkillBlock describes a skill before it's installed or updated.

@@ -634,10 +634,7 @@ func netExposeDropCookie(r *http.Request, name string) {
 }
 
 func clipPath(path string) string {
-	if len(path) > 40 {
-		return path[:37] + "..."
-	}
-	return path
+	return clipRunes(path, 40)
 }
 
 // ---------------------------------------------------------------------------

@@ -215,6 +215,8 @@ func (p *presenceBoard) people(you string) []presencePerson {
 // serve is one window's connection: the pills whenever they change, a
 // ping every presencePing, and the window's {"idle": true|false}.
 func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name string, sameOrigin func(*http.Request) bool) {
+	// Read once: the connection's reader runs on after a test puts them back.
+	wait, every := presenceWait, presencePing
 	upgrader := websocket.Upgrader{CheckOrigin: sameOrigin}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
@@ -225,8 +227,8 @@ func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name 
 	id, tab := p.join(who, name)
 	defer p.leave(id)
 	conn.SetReadLimit(1 << 10)
-	conn.SetReadDeadline(time.Now().Add(presenceWait))
-	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(presenceWait)) })
+	conn.SetReadDeadline(time.Now().Add(wait))
+	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(wait)) })
 	gone := make(chan struct{})
 	go func() {
 		defer close(gone)
@@ -235,7 +237,7 @@ func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name 
 			if err != nil {
 				return
 			}
-			conn.SetReadDeadline(time.Now().Add(presenceWait))
+			conn.SetReadDeadline(time.Now().Add(wait))
 			var message struct {
 				Idle  *bool `json:"idle"`
 				Quiet int64 `json:"quiet"` // ms without input, when idle
@@ -246,7 +248,7 @@ func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name 
 			}
 		}
 	}()
-	ping := time.NewTicker(presencePing)
+	ping := time.NewTicker(every)
 	defer ping.Stop()
 	for {
 		select {

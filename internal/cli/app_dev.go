@@ -639,10 +639,7 @@ var appPeerRefusal = func(engine boxEngine, team string) string {
 			reason = line
 		}
 	}
-	if len(reason) > 240 {
-		reason = reason[:240] + "…"
-	}
-	return reason
+	return clipRunes(reason, 240)
 }
 
 // appDevState is what hi knows of the running dev box, in dev/state.json.

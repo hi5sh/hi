@@ -190,10 +190,7 @@ func shadeformError(status int, data []byte) error {
 	_ = json.Unmarshal(data, &problem)
 	detail := strings.TrimSpace(problem.Message + " " + problem.Error)
 	if detail == "" {
-		detail = strings.TrimSpace(string(data))
-		if len(detail) > 200 {
-			detail = detail[:200] + "..."
-		}
+		detail = clipRunes(strings.TrimSpace(string(data)), 200)
 	}
 	lower := strings.ToLower(detail)
 	switch {

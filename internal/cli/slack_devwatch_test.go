@@ -295,7 +295,7 @@ func TestSlackDevWindowClipsToSlacksLengths(t *testing.T) {
 	var tree any
 	json.Unmarshal(data, &tree)
 	check(tree)
-	if got := slackClip("abcdef", 4); got != "abc…" {
+	if got := clipRunes("abcdef", 4); got != "abc…" {
 		t.Fatalf("slackClip: %q", got)
 	}
 }

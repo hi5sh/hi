@@ -8951,3 +8951,13 @@ left on the admin page, both "seen" minutes ago.
   peer's in a box), and one parses it.
 - [x] The network's domain no longer keeps a last dot when NetBird
   gives the machine's name with one.
+
+### v2.6.382 — Cut text keeps its characters whole
+
+- [x] Eight places cut a text at a byte. A purpose, a path or a
+  provider's error with å, ö or an emoji at the cut came out with
+  half a character, which Slack and JSON don't take: the app's Slack
+  manifest description, an exposure's path, a cloud provider's error,
+  a NetBird refusal, a long line on the Slack home page.
+- [x] One function cuts by characters now. Three copies of it are
+  gone.

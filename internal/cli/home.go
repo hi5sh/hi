@@ -352,9 +352,7 @@ func slackLineSections(lines []string, most int) []slack.Block {
 	}
 	most = max(most, 2)
 	for i, line := range lines {
-		if len(line) > slackSectionMax-100 {
-			line = line[:slackSectionMax-100] + "…"
-		}
+		line = appClipStart(line, slackSectionMax-100)
 		if size+len(line)+1 > slackSectionMax-100 && len(chunk) > 0 {
 			flush()
 			if len(blocks) >= most-1 {

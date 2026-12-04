@@ -537,7 +537,7 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 			present[file.ID] = true
 			context := fmt.Sprintf("A file %s shared in the Slack channel #%s on %s", message.Name, name, appTSTime(message.TS).UTC().Format("2 Jan 2006"))
 			if message.Text != "" {
-				context += ", with the words: " + appTruncate(message.Text, 400)
+				context += ", with the words: " + clipRunes(message.Text, 400)
 			}
 			candidates = append(candidates, candidate{key: file.ID, doc: "slack-file:" + file.ID, path: filepath.Join(dir, file.Path), name: file.Name,
 				context: context, message: message, version: "stored"})
@@ -626,14 +626,6 @@ func appSlackDocTS(doc *appSlackThread) string {
 		return ""
 	}
 	return doc.Messages[0].TS
-}
-
-func appTruncate(text string, n int) string {
-	runes := []rune(text)
-	if len(runes) <= n {
-		return text
-	}
-	return string(runes[:n]) + "…"
 }
 
 // appSlackMemoryKind is how the memory reads a file: native (Hindsight

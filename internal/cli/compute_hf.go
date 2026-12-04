@@ -198,10 +198,7 @@ func (p *hfProvider) apiError(status int, data []byte) error {
 	_ = json.Unmarshal(data, &body)
 	message := strings.TrimSpace(body.Error)
 	if message == "" {
-		message = strings.TrimSpace(string(data))
-		if len(message) > 200 {
-			message = message[:200] + "..."
-		}
+		message = clipRunes(strings.TrimSpace(string(data)), 200)
 	}
 	switch status {
 	case http.StatusUnauthorized:
