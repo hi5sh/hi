@@ -504,7 +504,7 @@ The repository:
 | `scripts/` | The workstation installer and the llama.cpp setup that run on machines. |
 | `third_party/` | Vendored code, under its own licenses. |
 | `site/` | The website, hi5.sh. |
-| `docs/` | Specs, the roadmap, and notes on how the site is built. |
+| `docs/` | Specs, the roadmap, the changelog, and notes on how the site is built. |
 
 Pushing a `v*` tag builds amd64 and arm64 Linux binaries, writes SHA-256
 checksums, and publishes them in a GitHub release. The setup script is embedded

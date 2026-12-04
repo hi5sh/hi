@@ -17,6 +17,13 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: The changelog's last entry is this release
+        run: |
+          last=$(grep -E '^### v[0-9]' docs/changelog.md | tail -1 | awk '{print $2}')
+          if [ "$last" != "$GITHUB_REF_NAME" ]; then
+            echo "docs/changelog.md ends with ${last:-no entry}, not $GITHUB_REF_NAME: add the release's entry at its end"
+            exit 1
+          fi
       - name: Vet and test, before anything is published
         run: |
           go vet ./...
