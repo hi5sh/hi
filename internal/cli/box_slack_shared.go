@@ -170,7 +170,7 @@ func (s *boxSlackSwap) shared() bool {
 // boxSlackSharedChannels are slack.env's lines for the app's channels.
 func boxSlackSharedChannels(channels []string, feed string) string {
 	lines := boxSlackChannelsKey + "=" + strings.Join(channels, ",") + "\n"
-	if feed != "" && containsString(channels, feed) {
+	if feed != "" && slices.Contains(channels, feed) {
 		lines += boxSlackFeedKey + "=" + feed + "\n"
 	}
 	return lines
@@ -359,7 +359,7 @@ func (s *boxSlackSwap) onlyAppChannels(body []byte) []byte {
 	mine := s.channels()
 	kept := []map[string]any{}
 	for _, channel := range channels {
-		if id, _ := channel["id"].(string); containsString(mine, id) {
+		if id, _ := channel["id"].(string); slices.Contains(mine, id) {
 			kept = append(kept, channel)
 		}
 	}
@@ -434,11 +434,11 @@ func (s *boxSlackSwap) refuse(host string, r *http.Request) string {
 	}
 	mine := s.channels()
 	for _, channel := range named {
-		if !containsString(mine, channel) {
+		if !slices.Contains(mine, channel) {
 			return method + " in " + channel + ", not the app's"
 		}
 	}
-	if feed := s.feed(); feed != "" && containsString(named, feed) {
+	if feed := s.feed(); feed != "" && slices.Contains(named, feed) {
 		return s.refuseInFeed(method, params)
 	}
 	return ""

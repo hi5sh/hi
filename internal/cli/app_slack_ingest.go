@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -98,7 +99,7 @@ func appSlackIngestAdd(app, text, by, label, from string, now time.Time) (appSla
 			return added, fmt.Errorf("app %s records %s already", app, firstNonEmpty("#"+each.Name, channel))
 		}
 	}
-	if containsString(config.appChannels(), channel) {
+	if slices.Contains(config.appChannels(), channel) {
 		return added, errors.New("that is the app's own channel, where its lead talks; an ingestion channel is another one")
 	}
 	if channel == appServerOpsFeed() {
@@ -108,7 +109,7 @@ func appSlackIngestAdd(app, text, by, label, from string, now time.Time) (appSla
 		if other == app {
 			continue
 		}
-		if otherConfig, err := loadTeam(other); err == nil && containsString(otherConfig.appChannels(), channel) {
+		if otherConfig, err := loadTeam(other); err == nil && slices.Contains(otherConfig.appChannels(), channel) {
 			return added, fmt.Errorf("that is the %s app's own channel, which no other app records", other)
 		}
 	}

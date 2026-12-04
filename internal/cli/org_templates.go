@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing/fstest"
@@ -256,7 +257,7 @@ func checkTemplateSource(name string, files fs.FS) ([]apiTemplateLayer, []string
 			problems = append(problems, err.Error())
 		}
 		for _, skill := range layer.Skills {
-			if skill != "hi" && !containsString(skills, skill) {
+			if skill != "hi" && !slices.Contains(skills, skill) {
 				problems = append(problems, fmt.Sprintf("%s names the skill %q, which is not in skills/", layerName, skill))
 			}
 		}
@@ -270,15 +271,6 @@ func checkTemplateSource(name string, files fs.FS) ([]apiTemplateLayer, []string
 	sort.Slice(listed, func(i, j int) bool { return listed[i].Name < listed[j].Name })
 	sort.Strings(skills)
 	return listed, skills, nil
-}
-
-func containsString(values []string, value string) bool {
-	for _, candidate := range values {
-		if candidate == value {
-			return true
-		}
-	}
-	return false
 }
 
 // addTemplateSource mirrors a repository and serves it once its current
@@ -451,7 +443,7 @@ func (s *orgServer) syncTemplateSource(name, actor string) templateSource {
 		} else {
 			previous := source.Commit
 			source.Commit, source.Layers, source.Skills = commit, layers, skills
-			if !containsString(source.Commits, commit) {
+			if !slices.Contains(source.Commits, commit) {
 				source.Commits = append(source.Commits, commit)
 			}
 			s.audit(actor, "updated template source", name, fmt.Sprintf("%s to %s: %s",
@@ -537,7 +529,7 @@ func (s *orgServer) templateSourcesFor(user string) []templateSource {
 	}
 	var sources []templateSource
 	for name, source := range s.state.TemplateSources {
-		if source.Commit == "" || (allowed != nil && !containsString(*allowed, name)) {
+		if source.Commit == "" || (allowed != nil && !slices.Contains(*allowed, name)) {
 			continue
 		}
 		sources = append(sources, *source)
@@ -579,7 +571,7 @@ func (s *orgServer) handleTemplateBundle(w http.ResponseWriter, r *http.Request,
 		writeAPIError(w, http.StatusNotFound, fmt.Sprintf("no template source %q for you", name))
 		return
 	}
-	if !containsString(source.Commits, commit) {
+	if !slices.Contains(source.Commits, commit) {
 		writeAPIError(w, http.StatusNotFound, fmt.Sprintf("%s has never served %s", name, shortCommit(commit)))
 		return
 	}

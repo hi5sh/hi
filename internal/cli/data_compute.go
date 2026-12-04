@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -33,7 +34,7 @@ type dataRunRef struct {
 
 func parseDataRunRef(value string) (dataRunRef, error) {
 	kind, rest := "", value
-	if before, after, found := strings.Cut(value, ":"); found && containsString(dataKinds, before) {
+	if before, after, found := strings.Cut(value, ":"); found && slices.Contains(dataKinds, before) {
 		kind, rest = before+":", after
 	}
 	parts := strings.SplitN(rest, "/", 3)

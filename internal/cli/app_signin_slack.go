@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -54,7 +55,7 @@ func (b *appBroker) webSignin(user, provider string) (string, error) {
 	if b.channel == nil {
 		return "", fmt.Errorf("hi isn't connected to Slack, so it can't send you the sign-in")
 	}
-	if !containsString(config.Owners, user) {
+	if !slices.Contains(config.Owners, user) {
 		var owners []string
 		for _, owner := range config.Owners {
 			owners = append(owners, appMention(owner))

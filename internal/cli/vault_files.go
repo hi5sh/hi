@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -224,7 +225,7 @@ func diskHoldsSecret(f secretFile, data []byte) bool {
 		return true
 	}
 	for name := range object {
-		if !containsString(appSecretDisk, name) {
+		if !slices.Contains(appSecretDisk, name) {
 			return true
 		}
 	}
@@ -507,7 +508,7 @@ func jsonToVault(object map[string]json.RawMessage) vaultData {
 func vaultToJSON(data vaultData) map[string]json.RawMessage {
 	object := map[string]json.RawMessage{}
 	for name, value := range data.Values {
-		if containsString(data.JSON, name) {
+		if slices.Contains(data.JSON, name) {
 			object[name] = json.RawMessage(value)
 			continue
 		}

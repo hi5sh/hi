@@ -8623,3 +8623,10 @@ The first step of a clean-up of the code. Nothing a person sees changes.
   uses for networking, gRPC, and cryptography are at their newest.
 - [x] A weekly check, and one at each change of the libraries, says
   when Go or a library hi calls has a known vulnerability.
+
+### v2.6.362 — One way to ask if a list holds a value
+
+A clean-up of the code. Nothing a person sees changes.
+
+- [x] hi's own `containsString` is gone: its 79 uses are Go's
+  `slices.Contains` now.

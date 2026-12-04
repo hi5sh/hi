@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -57,7 +58,7 @@ func appDependencyChanges(repo, from, to string) []appDependencyProject {
 			continue
 		}
 		name := path.Base(file)
-		if strings.Contains("/"+file, "/node_modules/") || (name != "package.json" && !containsString(appNpmLockfiles, name)) {
+		if strings.Contains("/"+file, "/node_modules/") || (name != "package.json" && !slices.Contains(appNpmLockfiles, name)) {
 			continue
 		}
 		dirs[path.Dir(file)] = true
@@ -94,7 +95,7 @@ func appDependencyProjectChange(repo, from, to, dir string) appDependencyProject
 		}
 	}
 	for _, name := range after.trusted {
-		if !containsString(before.trusted, name) {
+		if !slices.Contains(before.trusted, name) {
 			project.Trusted = append(project.Trusted, name)
 		}
 	}
@@ -162,7 +163,7 @@ var appNpmLockfiles = []string{"bun.lock", "package-lock.json", "yarn.lock", "pn
 func appLockPackages(lockfile, data string) map[string][]string {
 	packages := map[string][]string{}
 	add := func(name, version string) {
-		if name != "" && version != "" && !containsString(packages[name], version) {
+		if name != "" && version != "" && !slices.Contains(packages[name], version) {
 			packages[name] = append(packages[name], version)
 		}
 	}
@@ -221,12 +222,12 @@ func appLockDiff(before, after map[string][]string) (added, removed, changed []s
 		old := before[name]
 		var gone, fresh []string
 		for _, version := range versions {
-			if !containsString(old, version) {
+			if !slices.Contains(old, version) {
 				fresh = append(fresh, version)
 			}
 		}
 		for _, version := range old {
-			if !containsString(versions, version) {
+			if !slices.Contains(versions, version) {
 				gone = append(gone, version)
 			}
 		}

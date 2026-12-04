@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,7 +94,7 @@ func appChoose(stdin io.Reader, stdout io.Writer, question string, options []app
 			values = append(values, option.value)
 		}
 		answer, err := appAskUntil(stdin, stdout, question+" ["+offered+"]", false, func(answer string) error {
-			if !containsString(values, firstNonEmpty(answer, offered)) {
+			if !slices.Contains(values, firstNonEmpty(answer, offered)) {
 				return fmt.Errorf("the %s is %s, not %q", strings.ToLower(title), strings.Join(values, ", "), answer)
 			}
 			return nil

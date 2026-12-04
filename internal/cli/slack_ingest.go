@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -403,7 +404,7 @@ func (l *liveTeamChannel) canvases(channel string) ([]slackCanvasFile, error) {
 		ids = append(ids, id)
 	}
 	for _, tab := range info.Channel.Properties.Tabs {
-		if tab.Type == "canvas" && tab.Data.FileID != "" && !containsString(ids, tab.Data.FileID) {
+		if tab.Type == "canvas" && tab.Data.FileID != "" && !slices.Contains(ids, tab.Data.FileID) {
 			ids = append(ids, tab.Data.FileID)
 		}
 	}

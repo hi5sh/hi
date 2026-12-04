@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1092,7 +1093,7 @@ func applyFrontMatter(kind string, options *boxOptions, stdin io.Reader, stdout 
 		options.network = "dev"
 	}
 	for _, host := range front.Allow {
-		if !containsString(options.allow, host) {
+		if !slices.Contains(options.allow, host) {
 			asks, flags = append(asks, host), append(flags, "--allow "+host)
 			apply = append(apply, func() { options.allow = append(options.allow, host) })
 		}

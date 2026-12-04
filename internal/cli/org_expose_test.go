@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -103,8 +104,8 @@ func TestComputeDataUsesTheExposureOnHuggingFace(t *testing.T) {
 	defer os.Unsetenv(dataRunTokenSecret)
 	wrapper, _ := os.ReadFile(request.script)
 	if !strings.Contains(string(wrapper), "HI_DATA_ENDPOINT") || strings.Contains(string(wrapper), dataTokenPrefix) ||
-		!containsString(request.secrets, dataRunTokenSecret) || !strings.HasPrefix(os.Getenv(dataRunTokenSecret), dataTokenPrefix) ||
-		!containsString(request.env, "HI_DATA_ENDPOINT="+public+"/hf") {
+		!slices.Contains(request.secrets, dataRunTokenSecret) || !strings.HasPrefix(os.Getenv(dataRunTokenSecret), dataTokenPrefix) ||
+		!slices.Contains(request.env, "HI_DATA_ENDPOINT="+public+"/hf") {
 		t.Fatalf("request %+v\n%s\n%s", request, stderr.String(), wrapper)
 	}
 	// Colab keeps the signed links.

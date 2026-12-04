@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -273,7 +274,7 @@ func (b *appBroker) checkUpstream(now time.Time) error {
 	}
 	var fresh []string
 	for _, tag := range view.NewTags {
-		if appReleaseTagPattern.MatchString(tag) && !containsString(state.Seen, tag) {
+		if appReleaseTagPattern.MatchString(tag) && !slices.Contains(state.Seen, tag) {
 			fresh = append(fresh, tag)
 		}
 	}
@@ -281,7 +282,7 @@ func (b *appBroker) checkUpstream(now time.Time) error {
 	// version within the quiet week waits for the next check after it.
 	markSeen := func() {
 		for _, tag := range strings.Fields(boxGit(b.repo, "tag", "--list", appUpstream+"/*")) {
-			if tag = strings.TrimPrefix(tag, appUpstream+"/"); !containsString(state.Seen, tag) {
+			if tag = strings.TrimPrefix(tag, appUpstream+"/"); !slices.Contains(state.Seen, tag) {
 				state.Seen = append(state.Seen, tag)
 			}
 		}

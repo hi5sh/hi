@@ -30,7 +30,7 @@ const (
 // appBuilds says someone works in the development environment: an owner
 // or a developer.
 func appBuilds(config appConfig, user string) bool {
-	return containsString(config.Owners, user) || containsString(config.Developers, user) || containsString(config.VibeDevelopers, user)
+	return slices.Contains(config.Owners, user) || slices.Contains(config.Developers, user) || slices.Contains(config.VibeDevelopers, user)
 }
 
 // appHasShell says someone gets the dev box's terminal and SSH: whoever
@@ -53,11 +53,11 @@ func appParseLevel(level string) string {
 // appLevel is someone's level: owner, developer, contributor, or none.
 func appLevel(config appConfig, user string) string {
 	switch {
-	case containsString(config.Owners, user):
+	case slices.Contains(config.Owners, user):
 		return appLevelOwner
-	case containsString(config.Developers, user), containsString(config.VibeDevelopers, user):
+	case slices.Contains(config.Developers, user), slices.Contains(config.VibeDevelopers, user):
 		return appLevelDeveloper
-	case containsString(config.Contributors, user):
+	case slices.Contains(config.Contributors, user):
 		return appLevelContributor
 	}
 	return appLevelNone
@@ -71,7 +71,7 @@ func appSetLevel(config *appConfig, user, level string) (string, error) {
 	if err := appCheckPeople(user); err != nil {
 		return "", err
 	}
-	if containsString(config.Owners, user) {
+	if slices.Contains(config.Owners, user) {
 		return "", fmt.Errorf("%s is an owner of app %s; an admin of the machine changes owners (hi app owners %s remove %s)", user, config.Name, config.Name, user)
 	}
 	level = appParseLevel(level)

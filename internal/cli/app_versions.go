@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -159,7 +160,7 @@ func appDevWork(all, changes []appTask) []appWork {
 			i, at[root.ID] = len(work), len(work)
 			work = append(work, appWork{Root: root})
 		}
-		if root.ID != task.ID && !containsString(work[i].IDs, root.ID) {
+		if root.ID != task.ID && !slices.Contains(work[i].IDs, root.ID) {
 			work[i].IDs = append(work[i].IDs, root.ID)
 		}
 		work[i].IDs = append(work[i].IDs, task.ID)

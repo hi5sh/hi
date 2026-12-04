@@ -1037,7 +1037,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	switch {
 	case action == "add" && len(args) == 3:
-		if containsString(config.Owners, user) {
+		if slices.Contains(config.Owners, user) {
 			fmt.Fprintf(stdout, "%s is an owner of app %s already.\n", user, config.Name)
 			return nil
 		}
@@ -1056,7 +1056,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "%s is an owner of app %s. For the dev box they give a public SSH key:\n  hi app owners %s key %s \"$(cat ~/.ssh/id_ed25519.pub)\"\n", who, config.Name, config.Name, user)
 	case action == "remove" && len(args) == 3:
-		if !containsString(config.Owners, user) {
+		if !slices.Contains(config.Owners, user) {
 			return fmt.Errorf("%s isn't an owner of app %s", user, config.Name)
 		}
 		if len(config.Owners) == 1 {

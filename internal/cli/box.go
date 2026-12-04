@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -285,7 +286,7 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 		case command == "agent" && arg == "--no-project-settings":
 			options.noProjectSettings = true
 		case command == "agent" && (arg == "--effort" || strings.HasPrefix(arg, "--effort=")):
-			if options.effort, err = value(); err == nil && !containsString(agentEfforts, options.effort) {
+			if options.effort, err = value(); err == nil && !slices.Contains(agentEfforts, options.effort) {
 				err = fmt.Errorf("--effort is %s, not %q", strings.Join(agentEfforts, ", "), options.effort)
 			}
 		case command == "agent" && (arg == "--team" || strings.HasPrefix(arg, "--team=")):
@@ -327,7 +328,7 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 		case arg == "--bundle" || strings.HasPrefix(arg, "--bundle="):
 			text, err = value()
 			for _, name := range strings.Split(text, ",") {
-				if name = strings.TrimSpace(name); name != "" && !containsString(options.bundles, name) {
+				if name = strings.TrimSpace(name); name != "" && !slices.Contains(options.bundles, name) {
 					options.bundles = append(options.bundles, name)
 				}
 			}
@@ -1358,7 +1359,7 @@ func removeAllBoxes(options boxOptions, stdin io.Reader, stdout io.Writer) error
 func mergeBundleNames(project, flags []string) []string {
 	var names []string
 	for _, name := range append(append([]string{}, project...), flags...) {
-		if name = strings.TrimSpace(name); name != "" && !containsString(names, name) {
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}

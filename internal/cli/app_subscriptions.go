@@ -594,7 +594,7 @@ var appOpenRouterModelIDs = func() ([]string, error) {
 // replace it.
 var appOpenRouterHasModel = func(model string) (bool, error) {
 	ids, err := appOpenRouterModelIDs()
-	return containsString(ids, model), err
+	return slices.Contains(ids, model), err
 }
 
 // ---------------------------------------------------------------------------

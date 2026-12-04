@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -219,7 +220,7 @@ func reviewBrief(area, root string, local bool) (name, brief string, err error) 
 	if len(name) > 24 {
 		name = strings.TrimRight(name[:24], "-")
 	}
-	if containsString(reviewAreas, name) {
+	if slices.Contains(reviewAreas, name) {
 		name += "-brief"
 	}
 	return name, brief, nil

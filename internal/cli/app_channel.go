@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -348,7 +349,7 @@ func (l *liveTeamChannel) inChannel(channel, user string) bool {
 		if err != nil {
 			return false
 		}
-		if containsString(members, user) {
+		if slices.Contains(members, user) {
 			return true
 		}
 		if next == "" {

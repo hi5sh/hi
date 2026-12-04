@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -896,7 +897,7 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 				continue
 			}
 		}
-		if len(request.Labels) > 0 && !containsString(request.Labels, sub.Label) {
+		if len(request.Labels) > 0 && !slices.Contains(request.Labels, sub.Label) {
 			continue
 		}
 		if allowed != nil && !allowed(sub.Channel) {

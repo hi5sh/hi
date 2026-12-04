@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -117,7 +118,7 @@ func resolveDataItem(catalog apiDataCatalog, ref string) (dataItem, error) {
 	kind, id := "", ref
 	if before, after, found := strings.Cut(ref, ":"); found {
 		kind, id = before, after
-		if !containsString(dataKinds, kind) {
+		if !slices.Contains(dataKinds, kind) {
 			return dataItem{}, usageError{fmt.Sprintf("%q: put dataset:, model:, or bucket: in front, or nothing", ref)}
 		}
 	}
@@ -154,7 +155,7 @@ func dataListCommand(args []string, stdout, stderr io.Writer) error {
 	if err != nil || len(positional) > 1 {
 		return usageError{"usage: hi data ls [<org>] [--kind dataset|model|bucket] [--json]"}
 	}
-	if *kind != "" && !containsString(dataKinds, *kind) {
+	if *kind != "" && !slices.Contains(dataKinds, *kind) {
 		return usageError{"--kind is dataset, model, or bucket"}
 	}
 	client, _, err := dataClient()

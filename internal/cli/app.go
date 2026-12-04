@@ -377,7 +377,7 @@ func validateTeam(config appConfig) error {
 		default:
 			return fmt.Errorf("%s: the provider is openrouter, chatgpt, or claude, not %q", role, member.Provider)
 		}
-		if member.Effort != "" && !containsString(agentEfforts, member.Effort) {
+		if member.Effort != "" && !slices.Contains(agentEfforts, member.Effort) {
 			return fmt.Errorf("%s: the effort is %s, not %q", role, strings.Join(agentEfforts, ", "), member.Effort)
 		}
 		if member.Fallback != "" && !agentModelName.MatchString(member.Fallback) {
@@ -1052,19 +1052,19 @@ func slackMissingScopes(botToken string, want []string) []string {
 func appScopesAdvice(missing []string) string {
 	advice := fmt.Sprintf("the Slack app lacks %s, so the lead can't read what people share or post everything it should. In Slack's app settings (api.slack.com/apps), add them under OAuth & Permissions → Bot Token Scopes, then Reinstall to Workspace", strings.Join(missing, ", "))
 	var lost []string
-	if containsString(missing, "commands") || containsString(missing, "im:write") {
+	if slices.Contains(missing, "commands") || slices.Contains(missing, "im:write") {
 		lost = append(lost, "/hi-<name>, which DMs owners their link to the dev page")
 	}
-	if containsString(missing, "im:history") || containsString(missing, "im:read") {
+	if slices.Contains(missing, "im:history") || slices.Contains(missing, "im:read") {
 		lost = append(lost, "talking to the lead in a DM")
 	}
 	if scopesOnly(missing) {
 		// Scopes alone: no command or event to add.
 		var why []string
-		if containsString(missing, "users:read.email") {
+		if slices.Contains(missing, "users:read.email") {
 			why = append(why, "hi can't find people by their email (one person across the apps, and signing in by email as the Slack account they are)")
 		}
-		if containsString(missing, "usergroups:read") {
+		if slices.Contains(missing, "usergroups:read") {
 			why = append(why, "the app gets no one's Slack user groups (X-Hi-Groups)")
 		}
 		it := "it"
@@ -1476,7 +1476,7 @@ func appAskChatGPTModel(stdin io.Reader, stdout io.Writer, member *appMember, mo
 		models = append([]string{appDefaultLeadModel}, models...)
 	}
 	offered := openAIOnChatGPT(member.Model)
-	if !containsString(models, offered) && len(models) > 0 {
+	if !slices.Contains(models, offered) && len(models) > 0 {
 		offered = models[0]
 	}
 	if len(models) > 0 && !appStyled(stdin, stdout) {

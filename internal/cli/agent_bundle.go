@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -221,13 +222,13 @@ func planBundles(names []string, all map[string]*loadedBundle) (*bundlePlan, err
 		}
 	}
 	for _, skill := range plan.skills {
-		if skill.needs != nil && containsString(skill.needs.Browsers, "chrome") {
+		if skill.needs != nil && slices.Contains(skill.needs.Browsers, "chrome") {
 			if !npm["agent-browser"] {
 				return nil, fmt.Errorf("%s asks for chrome, which comes from agent-browser install; add agent-browser to its npm packages", skill.Name)
 			}
 			plan.chrome = true
 		}
-		if skill.needs != nil && containsString(skill.needs.Browsers, "chromium") && !containsPrefix(allBundlePip(plan), "playwright==") {
+		if skill.needs != nil && slices.Contains(skill.needs.Browsers, "chromium") && !containsPrefix(allBundlePip(plan), "playwright==") {
 			return nil, fmt.Errorf("%s asks for chromium, which comes from Playwright; add playwright to its pip packages", skill.Name)
 		}
 	}
@@ -293,7 +294,7 @@ func (p *bundlePlan) widen(network string, allowed []string, stdin io.Reader, st
 	var extra []string
 	if mode != "open" {
 		for _, host := range p.hosts {
-			if !containsString(boxPresetHosts(mode), host) && !containsString(allowed, host) {
+			if !slices.Contains(boxPresetHosts(mode), host) && !slices.Contains(allowed, host) {
 				extra = append(extra, host)
 			}
 		}

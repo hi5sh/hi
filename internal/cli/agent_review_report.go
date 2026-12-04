@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 )
@@ -537,7 +538,7 @@ func reviewShortSeverity(severity string) string {
 func reviewUnique(items []string) []string {
 	var out []string
 	for _, item := range items {
-		if !containsString(out, item) {
+		if !slices.Contains(out, item) {
 			out = append(out, item)
 		}
 	}

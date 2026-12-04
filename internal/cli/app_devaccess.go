@@ -668,7 +668,7 @@ func (b *appBroker) webSite(user, value string, allow bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !containsString(config.Owners, user) {
+	if !slices.Contains(config.Owners, user) {
 		return "", errors.New("only the app's owners allow sites for the dev box; ask one of them")
 	}
 	name := user

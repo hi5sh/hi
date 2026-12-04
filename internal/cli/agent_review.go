@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -547,7 +548,7 @@ func planReview(folder string, flags reviewFlags, id, source string) (*review, e
 				}
 				area, rv.Briefs[name] = name, brief
 			}
-			if area != "" && !containsString(rv.Areas, area) {
+			if area != "" && !slices.Contains(rv.Areas, area) {
 				rv.Areas = append(rv.Areas, area)
 			}
 		}
@@ -647,12 +648,12 @@ func planReview(folder string, flags reviewFlags, id, source string) (*review, e
 	} else {
 		// The investigators' agents, then the other agents ready here.
 		for i, kind := range kinds {
-			if !containsString(rv.Judges, kind) {
+			if !slices.Contains(rv.Judges, kind) {
 				rv.Judges, rv.JudgeModels = append(rv.Judges, kind), append(rv.JudgeModels, models[i])
 			}
 		}
 		for _, kind := range agentOrder {
-			if !containsString(rv.Judges, kind) && agentReady(kind) == nil {
+			if !slices.Contains(rv.Judges, kind) && agentReady(kind) == nil {
 				rv.Judges, rv.JudgeModels = append(rv.Judges, kind), append(rv.JudgeModels, defaultAgentModel(kind))
 			}
 		}
@@ -661,7 +662,7 @@ func planReview(folder string, flags reviewFlags, id, source string) (*review, e
 		var judges, judgeModels []string
 		for j, judge := range rv.Judges {
 			for _, kind := range kinds {
-				if reviewJudgeFor(rv.Judges, kind) == judge && !containsString(judges, judge) {
+				if reviewJudgeFor(rv.Judges, kind) == judge && !slices.Contains(judges, judge) {
 					judges, judgeModels = append(judges, judge), append(judgeModels, rv.JudgeModels[j])
 				}
 			}
@@ -759,7 +760,7 @@ func confirmReview(rv *review, yes bool, stdin io.Reader, w io.Writer) error {
 func reviewRunAgents(rv review) []string {
 	var kinds []string
 	for _, run := range rv.Runs {
-		if run.Kind == "investigate" && !containsString(kinds, run.Agent) {
+		if run.Kind == "investigate" && !slices.Contains(kinds, run.Agent) {
 			kinds = append(kinds, run.Agent)
 		}
 	}
@@ -768,7 +769,7 @@ func reviewRunAgents(rv review) []string {
 
 func reviewJudgeText(rv review) string {
 	investigators := reviewRunAgents(rv)
-	if len(rv.Judges) == 1 && containsString(investigators, rv.Judges[0]) {
+	if len(rv.Judges) == 1 && slices.Contains(investigators, rv.Judges[0]) {
 		return fmt.Sprintf("%s checks every finding, in a fresh session", rv.Judges[0])
 	}
 	if len(rv.Judges) == 1 {
@@ -781,7 +782,7 @@ func reviewProviders(rv review) string {
 	names := map[string]string{"claude": "Anthropic", "codex": "OpenAI", "hermes": "OpenRouter", "agy": "Google"}
 	var providers []string
 	for _, kind := range append(reviewRunAgents(rv), rv.Judges...) {
-		if name := names[kind]; !containsString(providers, name) {
+		if name := names[kind]; !slices.Contains(providers, name) {
 			providers = append(providers, name)
 		}
 	}
@@ -1256,7 +1257,7 @@ func reviewTask(rv review, run reviewRun) (string, error) {
 		var batch, others []map[string]any
 		groups := map[int]bool{}
 		for _, f := range rv.Findings {
-			if containsString(run.Batch, f.ID) {
+			if slices.Contains(run.Batch, f.ID) {
 				batch = append(batch, listed(f))
 				if f.Group != 0 {
 					groups[f.Group] = true
@@ -1266,7 +1267,7 @@ func reviewTask(rv review, run reviewRun) (string, error) {
 		// Findings on the same lines that other agents check, so this one
 		// can say when one of its own repeats them.
 		for _, f := range rv.Findings {
-			if !containsString(run.Batch, f.ID) && groups[f.Group] {
+			if !slices.Contains(run.Batch, f.ID) && groups[f.Group] {
 				others = append(others, map[string]any{"id": f.ID, "area": f.Area, "title": f.Title, "file": f.File,
 					"start_line": f.Start, "end_line": f.End, "failure": f.Failure})
 			}
@@ -1402,7 +1403,7 @@ var reviewSeverities = []string{"critical", "high", "medium", "low"}
 func reviewSeverity(text string) string {
 	text = strings.ToLower(strings.TrimSpace(text))
 	switch {
-	case containsString(reviewSeverities, text):
+	case slices.Contains(reviewSeverities, text):
 		return text
 	case text == "med" || text == "moderate":
 		return "medium"
@@ -1553,7 +1554,7 @@ func settleReview(rv *review) {
 			continue
 		}
 		for _, v := range out.Verdicts {
-			if containsString(run.Batch, v.ID) {
+			if slices.Contains(run.Batch, v.ID) {
 				verdicts[v.ID], judges[v.ID] = v, run.Agent
 			}
 		}
@@ -1644,7 +1645,7 @@ func settleReview(rv *review) {
 				continue
 			}
 			f.OwnVerdict, f.Verdict, f.DuplicateOf = f.Verdict, "duplicate", keep.ID
-			if f.Agent != keep.Agent && !containsString(keep.AlsoRaisedBy, f.Agent) {
+			if f.Agent != keep.Agent && !slices.Contains(keep.AlsoRaisedBy, f.Agent) {
 				keep.AlsoRaisedBy = append(keep.AlsoRaisedBy, f.Agent)
 			}
 		}

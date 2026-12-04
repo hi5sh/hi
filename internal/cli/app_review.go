@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -163,7 +164,7 @@ func (b *appBroker) launchDeepReview(config appConfig, request appDeepReviewRequ
 			if member.Model != "" {
 				agent += ":" + member.Model
 			}
-			if !containsString(agents, agent) {
+			if !slices.Contains(agents, agent) {
 				agents = append(agents, agent)
 			}
 		}

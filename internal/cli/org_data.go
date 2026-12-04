@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -554,7 +555,7 @@ func parseDataScope(scope string) (kind, id string, err error) {
 	}
 	kind, id, _ = strings.Cut(scope, ":")
 	org, name, found := strings.Cut(id, "/")
-	if !containsString(dataKinds, kind) || !found || !validRepoPart(org) || !validRepoPart(name) {
+	if !slices.Contains(dataKinds, kind) || !found || !validRepoPart(org) || !validRepoPart(name) {
 		return "", "", fmt.Errorf("invalid scope %q; expected dataset:, model:, or bucket:<org>/<name>", scope)
 	}
 	return kind, id, nil
@@ -756,7 +757,7 @@ func parseDataRoute(method, escapedPath string) (dataRoute, bool) {
 		route.download, route.file = true, strings.Join(parts[4:], "/")
 		return route, ok && read
 	// /<org>/<name>/resolve/<rev>/<file>, a model
-	case len(parts) >= 5 && parts[2] == "resolve" && !containsString([]string{"api", "datasets", "spaces", "buckets"}, parts[0]):
+	case len(parts) >= 5 && parts[2] == "resolve" && !slices.Contains([]string{"api", "datasets", "spaces", "buckets"}, parts[0]):
 		route, ok := repo("model", parts[0], parts[1])
 		route.download, route.file = true, strings.Join(parts[4:], "/")
 		return route, ok && read

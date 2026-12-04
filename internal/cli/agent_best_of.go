@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -686,7 +687,7 @@ func confirmBestOf(run bestOfRun, options boxOptions, stdin io.Reader, w io.Writ
 
 func containsAny(list []string, items ...string) bool {
 	for _, item := range items {
-		if containsString(list, item) {
+		if slices.Contains(list, item) {
 			return true
 		}
 	}
@@ -736,7 +737,7 @@ func bestOfExtraHosts(meta boxMeta, agent string, allow []string) []string {
 		skip = append(skip, boxDataHosts...)
 	}
 	for _, host := range strings.Split(string(data), "\n") {
-		if host = strings.TrimSpace(host); host != "" && !containsString(skip, host) && !containsString(hosts, host) {
+		if host = strings.TrimSpace(host); host != "" && !slices.Contains(skip, host) && !slices.Contains(hosts, host) {
 			hosts = append(hosts, host)
 		}
 	}
