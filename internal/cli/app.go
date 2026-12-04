@@ -2953,10 +2953,9 @@ func appRebuild(name string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "\nIts preview and production move to the new image in a few minutes, on the same addresses. The dev box moves when it restarts: hi app dev %s restart (agents working there stop; herdr brings their conversations back).\n", name)
 	var others []string
-	entries, _ := os.ReadDir(appsDir())
-	for _, entry := range entries {
-		if entry.Name() != name && appNamePattern.MatchString(entry.Name()) && appState(entry.Name()) == "up" {
-			others = append(others, entry.Name())
+	for _, other := range adminAppNames() {
+		if other != name && appState(other) == "up" {
+			others = append(others, other)
 		}
 	}
 	if len(others) > 0 {

@@ -27,9 +27,8 @@ func (config appConfig) madeAs() string { return firstNonEmpty(config.MadeAs, co
 // it; then name-2, name-3, and on, so the two never share them.
 func appFreeMadeAs(name string) string {
 	taken := map[string]bool{}
-	entries, _ := os.ReadDir(appsDir())
-	for _, entry := range entries {
-		if config, err := loadTeam(entry.Name()); err == nil && appNamePattern.MatchString(entry.Name()) {
+	for _, app := range adminAppNames() {
+		if config, err := loadTeam(app); err == nil {
 			taken[config.madeAs()] = true
 		}
 	}

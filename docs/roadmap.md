@@ -8907,3 +8907,13 @@ Found in the docs review of 2026-12; each row checked against the code.
   `--management-url`, `hi app channel` (the name is left out in the
   lead's box; `--new`, `--ids`), `hi heartbeat --every`,
   `hi app adopt --no-survey`, `hi compute live --once --width`.
+
+### v2.6.378 — One list of the machine's apps
+
+The first shared helper of the clean-up of 2026-12.
+
+- [x] hi asks one function which names in the apps' folder are apps.
+  Nine places walked the folder themselves, each with its own check.
+- [x] hi's own folder there, `web` (Firecrawl Local), is no app for
+  any of them: the admin page, the sign-in checks, the apps' domain,
+  `hi update`'s restarts. v2.6.370 said so for `hi app ls` only.

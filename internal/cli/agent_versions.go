@@ -358,13 +358,7 @@ func agentRestartCommand(args []string, stdout io.Writer) error {
 // taking a snapshot, and with dev each running dev box. One that fails
 // doesn't stop the others.
 func agentRestartApps(dev bool, stdout io.Writer) error {
-	var names []string
-	entries, _ := os.ReadDir(appsDir())
-	for _, entry := range entries {
-		if appNamePattern.MatchString(entry.Name()) {
-			names = append(names, entry.Name())
-		}
-	}
+	names := adminAppNames()
 	var failed []string
 	restarted := 0
 	for _, name := range names {

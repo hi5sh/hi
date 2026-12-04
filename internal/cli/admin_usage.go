@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -247,11 +248,15 @@ func (s *adminServer) measureFolders(names []string, folderSize func(string) int
 	sampler.mu.Unlock()
 }
 
+// adminAppNames are the names in the apps' folder that an app can have,
+// in order: not hi's own files and folders there (settings.json, web).
+// The one place that says what in that folder is an app; a name here may
+// still have no app.json that reads.
 func adminAppNames() []string {
 	entries, _ := os.ReadDir(appsDir())
 	var names []string
 	for _, entry := range entries {
-		if appNamePattern.MatchString(entry.Name()) {
+		if appNamePattern.MatchString(entry.Name()) && !slices.Contains(appReservedNames, entry.Name()) {
 			names = append(names, entry.Name())
 		}
 	}

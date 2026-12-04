@@ -278,10 +278,9 @@ func appSSOProviderRemove(name string, stdout io.Writer) error {
 // appSSOTeams are the teams that have sign-in on.
 func appSSOTeams() []string {
 	var teams []string
-	entries, _ := os.ReadDir(appsDir())
-	for _, entry := range entries {
-		if appNamePattern.MatchString(entry.Name()) && fileExists(appSSOFile(entry.Name())) {
-			teams = append(teams, entry.Name())
+	for _, name := range adminAppNames() {
+		if fileExists(appSSOFile(name)) {
+			teams = append(teams, name)
 		}
 	}
 	sort.Strings(teams)

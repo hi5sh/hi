@@ -969,12 +969,9 @@ func adminAppOf(name string) adminAppView {
 
 // adminApps are the machine's apps, by name.
 func adminApps() []adminAppView {
-	entries, _ := os.ReadDir(appsDir())
 	apps := []adminAppView{}
-	for _, entry := range entries {
-		if appNamePattern.MatchString(entry.Name()) {
-			apps = append(apps, adminAppOf(entry.Name()))
-		}
+	for _, name := range adminAppNames() {
+		apps = append(apps, adminAppOf(name))
 	}
 	sort.Slice(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
 	return apps

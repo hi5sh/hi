@@ -72,9 +72,8 @@ func appDomainCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			return nil
 		}
 		var on []string
-		entries, _ := os.ReadDir(appsDir())
-		for _, entry := range entries {
-			if config, err := loadTeam(entry.Name()); err == nil && appNamePattern.MatchString(entry.Name()) && config.Domain {
+		for _, app := range adminAppNames() {
+			if config, err := loadTeam(app); err == nil && config.Domain {
 				on = append(on, fmt.Sprintf("  %s: https://%s", config.Name, appSlotDomain(config.Name, appSlotProduction)))
 			}
 		}

@@ -845,12 +845,8 @@ var adminSlackTokens = func() []string {
 			tokens, seen[config.BotToken] = append(tokens, config.BotToken), true
 		}
 	}
-	entries, _ := os.ReadDir(appsDir())
-	for _, entry := range entries {
-		if !appNamePattern.MatchString(entry.Name()) {
-			continue
-		}
-		if secrets, err := loadTeamSecrets(entry.Name()); err == nil && secrets.SlackBotToken != "" && !seen[secrets.SlackBotToken] {
+	for _, name := range adminAppNames() {
+		if secrets, err := loadTeamSecrets(name); err == nil && secrets.SlackBotToken != "" && !seen[secrets.SlackBotToken] {
 			tokens, seen[secrets.SlackBotToken] = append(tokens, secrets.SlackBotToken), true
 		}
 	}
