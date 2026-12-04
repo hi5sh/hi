@@ -172,7 +172,7 @@ func TestShadeformUpRegistersTheKeyAndSetsAutoDelete(t *testing.T) {
 		t.Fatalf("create body: %v", body)
 	}
 	deadline, err := time.Parse(time.RFC3339, body["auto_delete"].(map[string]any)["date_threshold"].(string))
-	if err != nil || deadline.Sub(time.Now()) < 119*time.Minute || deadline.Sub(time.Now()) > 121*time.Minute {
+	if err != nil || time.Until(deadline) < 119*time.Minute || time.Until(deadline) > 121*time.Minute {
 		t.Fatalf("auto_delete %v", body["auto_delete"])
 	}
 	// A second start reuses the registered key.

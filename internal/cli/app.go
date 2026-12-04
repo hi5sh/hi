@@ -1305,7 +1305,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 	}
 	if secrets.OpenRouterAPIKey == "" && config.OpenRouterFrom == "" {
 		if key, err := readDotEnvValue(hermesEnvPath(), "OPENROUTER_API_KEY"); err != nil || key == "" {
-			return errors.New(strings.ReplaceAll(appNoOpenRouterKey.Error(), "<name>", name))
+			return errors.New(strings.ReplaceAll(errAppNoOpenRouterKey.Error(), "<name>", name))
 		}
 	}
 	if !answers.checked {
@@ -2238,11 +2238,8 @@ func appRoles(config appConfig) []string {
 }
 
 func splitList(text string) []string {
-	var out []string
-	for _, part := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' }) {
-		out = append(out, part)
-	}
-	return out
+	// nil, not an empty list, when there is nothing: app.json leaves it out.
+	return append([]string(nil), strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' })...)
 }
 
 // appAsk asks one question; Enter takes the fallback.

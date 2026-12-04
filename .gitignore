@@ -8,3 +8,8 @@ templates/*/dist/
 /hi
 # The demos' copies of the pages' stylesheets and fonts, made by the site's build.
 /site/assets/pages/
+# Python caches, and what stays on this machine only.
+__pycache__/
+*.pyc
+/reports/
+/research_notes/

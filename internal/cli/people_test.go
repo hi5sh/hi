@@ -322,9 +322,9 @@ func TestDevPageSigninByEmail(t *testing.T) {
 	if code != http.StatusOK || dana["text"] != strings.Replace(nobody["text"], "nobody@", "dana@", 1) {
 		t.Fatal("the answers differ:", dana, nobody)
 	}
-	sent := mail.wait(1)
+	mail.wait(1)
 	time.Sleep(50 * time.Millisecond)
-	sent = mail.all()
+	sent := mail.all()
 	if len(sent) != 1 || sent[0].To != "dana@corp.example" {
 		t.Fatalf("%+v", sent)
 	}
@@ -579,9 +579,10 @@ func TestAdminSigninByEmail(t *testing.T) {
 	}
 	ask("eve@corp.example")
 	answer := ask("ola@corp.example")
-	sent := mail.wait(1)
+	mail.wait(1)
 	time.Sleep(50 * time.Millisecond)
-	if sent = mail.all(); len(sent) != 1 || sent[0].To != "ola@corp.example" || !strings.Contains(sent[0].Text, "http://127.0.0.1:1984/email?t=") {
+	sent := mail.all()
+	if len(sent) != 1 || sent[0].To != "ola@corp.example" || !strings.Contains(sent[0].Text, "http://127.0.0.1:1984/email?t=") {
 		t.Fatalf("%+v", sent)
 	}
 	code := appTestCodePattern.FindStringSubmatch(sent[0].Text)[1]

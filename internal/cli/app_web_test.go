@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -22,29 +21,6 @@ func testPNG(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return buffer.Bytes()
-}
-
-// readEvent reads the next server-sent event's id, name, and data.
-func readEvent(t *testing.T, reader *bufio.Reader) (string, string, string) {
-	t.Helper()
-	var id, name, data string
-	for {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		line = strings.TrimRight(line, "\n")
-		switch {
-		case line == "" && name != "":
-			return id, name, data
-		case strings.HasPrefix(line, "id: "):
-			id = line[4:]
-		case strings.HasPrefix(line, "event: "):
-			name = line[7:]
-		case strings.HasPrefix(line, "data: "):
-			data = line[6:]
-		}
-	}
 }
 
 func TestTeamLeadAPIPictures(t *testing.T) {

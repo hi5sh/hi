@@ -886,14 +886,14 @@ func (t appMoveTarget) output(stdin io.Reader, words ...string) (string, error) 
 	if err != nil {
 		text := strings.TrimSpace(errOut.String())
 		if strings.Contains(text, "Permission denied") {
-			return "", appMoveNoAccess
+			return "", errAppMoveNoAccess
 		}
 		return out.String(), errors.New(qFirstLine(lastLines(text, 1), err.Error()))
 	}
 	return out.String(), nil
 }
 
-var appMoveNoAccess = errors.New("the machine doesn't take apps from this one yet")
+var errAppMoveNoAccess = errors.New("the machine doesn't take apps from this one yet")
 
 // appMoveExcludes are what a move leaves out of the folder: what only
 // means something on this machine while it runs. Stage's data overlay's
@@ -1182,7 +1182,7 @@ func appMoveCheck(name string, target appMoveTarget, destFolder string) (appMove
 	needs := appMoveNeedsOf(name, destFolder)
 	data, _ := json.Marshal(needs)
 	out, err := target.output(strings.NewReader(string(data)), "check")
-	if errors.Is(err, appMoveNoAccess) {
+	if errors.Is(err, errAppMoveNoAccess) {
 		return report, needs, fmt.Errorf("%s doesn't take apps from this machine yet. On %s, as the account that runs hi, run:\n  hi app machines add %s %s\nor add it on %s's admin page (Machine, Other machines, Takes apps from); then move the app again", target.machine, target.machine, appMoveThisMachine(), key, target.machine)
 	}
 	if err != nil {

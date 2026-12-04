@@ -84,12 +84,12 @@ func TestTeamDocsPages(t *testing.T) {
 	}
 
 	// A project from before the user docs: HELP.md is its user docs.
-	old := appDocsTestRepo(t, nil)
+	appDocsTestRepo(t, nil)
 	boxGit(filepath.Join(appDir("payments"), "repo"), "rm", "-rq", "docs/user")
 	os.WriteFile(filepath.Join(appDir("payments"), "repo", "HELP.md"), []byte("# Help\n"), 0o600)
 	boxGit(filepath.Join(appDir("payments"), "repo"), "add", "HELP.md")
 	boxGit(filepath.Join(appDir("payments"), "repo"), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "help")
-	old = boxGit(filepath.Join(appDir("payments"), "repo"), "rev-parse", "HEAD")
+	old := boxGit(filepath.Join(appDir("payments"), "repo"), "rev-parse", "HEAD")
 	if pages := loadTeamDocs(filepath.Join(appDir("payments"), "repo"), old).User; len(pages) != 1 || pages[0].File != "HELP.md" || pages[0].URL() != "/docs/user/" {
 		t.Fatalf("%+v", pages)
 	}

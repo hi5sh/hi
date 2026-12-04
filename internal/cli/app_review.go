@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,8 +65,6 @@ var (
 	// appDeepReviewPoll is how often the broker looks at a running review;
 	// tests shorten it.
 	appDeepReviewPoll = 30 * time.Second
-	appFindingRef     = regexp.MustCompile(`^(r-[0-9]{1,6}):(F-[0-9]{1,4})$`)
-	appDollars        = regexp.MustCompile(`\$\s?([0-9]+(?:\.[0-9]{1,2})?)`)
 )
 
 func appReviewsDir(team string) string  { return filepath.Join(appDir(team), "reviews") }

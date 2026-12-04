@@ -297,7 +297,7 @@ func (b *slackBridge) appCreateRun(form appCreateForm, person adminPerson) {
 		return
 	}
 	if form.Channel == "" {
-		if draft, err = adminMakeDraftChannels(name, "", "", form.Private, true, person); err != nil {
+		if draft, err = adminMakeDraftChannels(name, "", form.Private, person); err != nil {
 			failed(fmt.Errorf("the channel: %w", err))
 			return
 		}

@@ -23,15 +23,9 @@ import (
 )
 
 const (
-	// watchSilentAfter is how long a team may send nothing before it is an
-	// incident, and watchSilentAfterRestart after a stop it said was a
-	// restart.
-	watchSilentAfter        = 3 * time.Minute
-	watchSilentAfterRestart = 10 * time.Minute
-	watchNetworkLinesMax    = 2000
-	watchLineMax            = 1024
-	watchDeadmanEvery       = time.Minute
-	watchKeep               = 7 * 24 * time.Hour
+	watchNetworkLinesMax = 2000
+	watchLineMax         = 1024
+	watchKeep            = 7 * 24 * time.Hour
 )
 
 // apiHeartbeat is what a team sends every minute.

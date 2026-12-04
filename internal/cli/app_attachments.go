@@ -13,9 +13,8 @@ import (
 // helpers that copy them: from hi 2.4 the lead hands out no tasks.
 
 const (
-	appMaxAttachment   = 50 << 20 // as large as the channel's log keeps
-	appMaxAttachments  = 150 << 20
-	appMaxConversation = 24 << 10
+	appMaxAttachment  = 50 << 20 // as large as the channel's log keeps
+	appMaxAttachments = 150 << 20
 )
 
 // appAttachment is a file the lead sends, from its box.

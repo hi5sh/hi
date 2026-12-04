@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -169,19 +168,6 @@ func TestTeamWatchTakesOverFromTheServer(t *testing.T) {
 	}
 	if state := loadTeamWatchState("payments"); open != 1 || state.Server != "" || len(state.Told) != 1 {
 		t.Fatal(open, state)
-	}
-}
-
-// An org server turns away what a team from before hi 2.6.32 sends.
-func TestServerTurnsHeartbeatsAway(t *testing.T) {
-	ts := newTestServer(t)
-	ts.connectAs(t, "anna", "staff")
-	key, _ := loadDeviceKey(false)
-	for _, path := range []string{"/v1/watch/heartbeat", "/v1/watch/bom", "/v1/watch/key"} {
-		err := newServerClient(ts.url, key).call(http.MethodPost, path, apiHeartbeat{Team: "payments"}, nil)
-		if err == nil || !strings.Contains(err.Error(), "watch themselves") {
-			t.Fatal(path, err)
-		}
 	}
 }
 

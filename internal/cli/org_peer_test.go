@@ -377,7 +377,7 @@ func TestServerNetJoinAndMove(t *testing.T) {
 	}
 
 	// A move: a new peer, on another network; the first answers beside it.
-	status, err = serverNetJoin(ts.dir, serverNetJoinOptions{Key: []byte("KEY-2"), ManagementURL: "https://netbird.example.net/"}, "olga", io.Discard)
+	_, err = serverNetJoin(ts.dir, serverNetJoinOptions{Key: []byte("KEY-2"), ManagementURL: "https://netbird.example.net/"}, "olga", io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,6 +586,7 @@ func TestOldPeerRetires(t *testing.T) {
 	keep := func() {
 		ts.server.keepNet()
 		ts.server.net.keeping.Lock() // its containers, kept in the background
+		//lint:ignore SA2001 taking the lock is the wait
 		ts.server.net.keeping.Unlock()
 	}
 	config, _ := loadServerConfig(ts.dir)
@@ -723,6 +724,7 @@ func TestPeerOffItsNetworkIsAnIncident(t *testing.T) {
 	keep := func() {
 		ts.server.keepNet()
 		ts.server.net.keeping.Lock()
+		//lint:ignore SA2001 taking the lock is the wait
 		ts.server.net.keeping.Unlock()
 	}
 	keep()
@@ -759,7 +761,7 @@ func TestServerNetSaysWhereTheServerIs(t *testing.T) {
 	}
 	writeServerConfig(t, ts.dir, map[string]any{"listen": "100.64.0.9:7373",
 		"peer": map[string]any{"id": "ab12cd", "name": "ws1-server", "since": time.Now()}})
-	code, stdout, _ = runHi("server", "net", "--dir", ts.dir)
+	_, stdout, _ = runHi("server", "net", "--dir", ts.dir)
 	for _, want := range []string{
 		"The server's NetBird peer: ws1-server.example.net (100.92.0.7), on its network, at netbird.example.net.",
 		"Devices join with: hi server join ws1-server.example.net",

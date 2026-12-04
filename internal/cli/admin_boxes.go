@@ -99,13 +99,6 @@ var adminBoxesCache = struct {
 
 const adminBoxesFresh = 10 * time.Second
 
-// adminBoxesForget empties the cache, for tests.
-func adminBoxesForget() {
-	adminBoxesCache.Lock()
-	adminBoxesCache.at, adminBoxesCache.boxes = map[string]time.Time{}, map[string][]adminBox{}
-	adminBoxesCache.Unlock()
-}
-
 // adminAppBoxes are an app's boxes, the ones people think of first first:
 // the lead, production, Stage, the dev box, then what helps them.
 func adminAppBoxes(app string) []adminBox {

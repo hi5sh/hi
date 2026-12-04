@@ -410,19 +410,6 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 	}
 }
 
-// fakeTeamSlackNamed names some channels.
-type fakeTeamSlackNamed struct {
-	fakeTeamSlack
-	names map[string]string
-}
-
-func (f fakeTeamSlackNamed) channel(token, channel string) (string, bool, error) {
-	if name, ok := f.names[channel]; ok {
-		return name, true, nil
-	}
-	return f.fakeTeamSlack.channel(token, channel)
-}
-
 // With the server's ops feed, a new app takes it as its ops channel: hi
 // makes the app's channel alone, and another ops channel can still be
 // picked.

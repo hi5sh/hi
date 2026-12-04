@@ -146,7 +146,7 @@ func TestSiteCheckAllows(t *testing.T) {
 	}
 	access := loadTeamDevAccess("payments")
 	site := access.Allowed[0]
-	if site.By != appSiteCheckBy || site.Check == nil || site.Check.Until.Sub(time.Now()) < 6*24*time.Hour || access.Today == nil || access.Today.Thread == "" {
+	if site.By != appSiteCheckBy || site.Check == nil || time.Until(site.Check.Until) < 6*24*time.Hour || access.Today == nil || access.Today.Thread == "" {
 		t.Fatal(access)
 	}
 	if !strings.Contains(channel.calls[0], "hi allowed 1 site for the dev box by itself today") || !strings.Contains(channel.calls[0], "[Keep query1.finance.yahoo.com hi_site_keep=query1.finance.yahoo.com "+site.Check.Key+"]") {

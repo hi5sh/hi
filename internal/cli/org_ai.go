@@ -74,8 +74,6 @@ var serverAIModels struct {
 	data    []byte
 }
 
-func (s *orgServer) aiSettingsPath() string { return filepath.Join(s.dir, "ai.json") }
-
 func readServerAISettings(dir string) serverAISettings {
 	settings := serverAISettings{URL: serverAIDefaultURL, Model: serverAIDefaultModel}
 	if data, err := os.ReadFile(filepath.Join(dir, "ai.json")); err == nil {

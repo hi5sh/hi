@@ -464,27 +464,18 @@ func (r *statusRecorder) Flush() {
 // Unwrap lets http.ResponseController reach the hijacker for WebSockets.
 func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
-// newNetExposeRelay passes requests to the local service, keeping the
-// Host header the browser sent, and logs one line per request.
-func newNetExposeRelay(target string, log io.Writer) http.Handler {
-	return newNetExposeRelayWithKey(target, "", time.Time{}, log)
-}
-
 const (
 	netExposeKeyParam  = "hi_key"
 	netExposeKeyCookie = "hi_expose_key"
 )
 
-// newNetExposeRelayWithKey is the relay of a --link exposure: a request
-// gets through with the key, from the link, a cookie, or a Bearer header.
-// The link's key becomes a cookie that lasts until the exposure ends, and
-// the browser is sent on to the address without it.
-func newNetExposeRelayWithKey(target, key string, expires time.Time, log io.Writer) http.Handler {
-	return newNetExposeRelayTo(func() string { return target }, key, expires, log, nil, nil)
-}
-
-// newNetExposeRelayTo is the relay for a target that may move. helper adds
-// hi's paths and script, when there is one, and sso a sign-in beside the key.
+// newNetExposeRelayTo passes requests to the local service, which may
+// move, keeping the Host header the browser sent, and logs one line per
+// request. With a key, as for --link, a request gets through with the key
+// from the link, a cookie, or a Bearer header: the link's key becomes a
+// cookie that lasts until the exposure ends, and the browser is sent on to
+// the address without it. helper adds hi's paths and script, when there is
+// one, and sso a sign-in beside the key.
 func newNetExposeRelayTo(target func() string, key string, expires time.Time, log io.Writer, helper *netExposeHelper, sso *netExposeSSO) http.Handler {
 	var mu sync.Mutex
 	matches := func(given string) bool {

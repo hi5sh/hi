@@ -225,7 +225,7 @@ func TestManagedComputeGoesThroughApproval(t *testing.T) {
 	if code != 2 || !strings.Contains(stderr, "--reason") {
 		t.Fatalf("a request without a reason: code %d, stderr %s", code, stderr)
 	}
-	code, stdout, stderr = runHi("compute", "up", "--on", "runpod", "--gpu", "rtx-4090", "--name", "job1",
+	code, _, stderr = runHi("compute", "up", "--on", "runpod", "--gpu", "rtx-4090", "--name", "job1",
 		"--max", "none", "--reason", "thesis", "--yes", "--no-wait")
 	if code == 0 || !strings.Contains(stderr, "time limit") {
 		t.Fatalf("a request without a time limit: code %d, stderr %s", code, stderr)
@@ -537,7 +537,7 @@ func TestServerAdminCommandsUseTheSocket(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout, "Stopped carol-job") {
 		t.Fatalf("server stop --user: %d %s%s", code, stdout, stderr)
 	}
-	code, stdout, _ = runHi("server", "audit", "--dir", ts.dir)
+	_, stdout, _ = runHi("server", "audit", "--dir", ts.dir)
 	for _, want := range []string{"dana approved enrollment", "dana approved " + request, "dana stopped carol-job"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("audit is missing %q:\n%s", want, stdout)

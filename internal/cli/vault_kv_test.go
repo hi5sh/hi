@@ -30,7 +30,6 @@ type fakeBao struct {
 	kv2       map[string][]fakeBaoVersion
 	kv1       map[string]map[string]any
 	pubkeys   []ed25519.PublicKey
-	subject   string
 	roleID    string
 	secretID  string
 	// read and write are the path prefixes a token may read and write,

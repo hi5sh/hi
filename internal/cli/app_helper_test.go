@@ -47,36 +47,6 @@ func appTestKey(t *testing.T, team, user, name string) string {
 	return key
 }
 
-// webEvents posts a message to the helper and returns its events, in order.
-func webEvents(t *testing.T, server *httptest.Server, send appWebSend) ([]string, map[string]json.RawMessage) {
-	t.Helper()
-	data, _ := json.Marshal(send)
-	response, err := http.Post(server.URL+"/__hi/api/messages", "application/json", strings.NewReader(string(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	body, _ := io.ReadAll(response.Body)
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("%s: %s", response.Status, body)
-	}
-	var names []string
-	last := map[string]json.RawMessage{}
-	for _, chunk := range strings.Split(strings.TrimSpace(string(body)), "\n\n") {
-		var name, payload string
-		for _, line := range strings.Split(chunk, "\n") {
-			if value, ok := strings.CutPrefix(line, "event: "); ok {
-				name = value
-			} else if value, ok := strings.CutPrefix(line, "data: "); ok {
-				payload = value
-			}
-		}
-		names = append(names, name)
-		last[name] = json.RawMessage(payload)
-	}
-	return names, last
-}
-
 func TestTeamWebLink(t *testing.T) {
 	setupTeamTest(t)
 	b := newTeamTestBroker(t)

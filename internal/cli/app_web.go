@@ -12,11 +12,11 @@ import (
 	"time"
 )
 
-// What the helper's chat has besides words: files on a message, both ways;
-// a picture of each part of the page the person points at; and what the
-// lead says in a chat after its answer, with hi app web post. The panel
-// hears new messages over GET /__hi/api/events
-// (docs/specs/approved/hi_app_helper.md, slice 3).
+// The files that come with the helper's feedback: what a person attaches,
+// and a picture of each part of the page they point at. hi app web lists
+// the feedback for the lead. The chat these came with left the helper in
+// hi 2.4; hi app web show still reads an old one
+// (docs/specs/approved/hi_app_helper.md).
 
 const (
 	// appWebMaxFiles is how many files a person attaches to one message;
@@ -24,15 +24,8 @@ const (
 	appWebMaxFiles  = 6
 	appWebMaxFile   = 20 << 20
 	appWebMaxUpload = 32 << 20 // a message's files and pictures together
-	// appWebMaxPicture is the largest picture the lead's model looks at
-	// itself, and appWebMaxPictures how many per message; the rest it
-	// opens from the folder when it needs them.
-	appWebMaxPicture  = 4 << 20
-	appWebMaxPictures = 8
 	// appWebInBox is web/ in the lead's box.
 	appWebInBox = "/team/web"
-	// appWebPing keeps an event stream open through the proxies on the way.
-	appWebPing = 25 * time.Second
 )
 
 // appWebFile is a file on a message, in web/<id>-files.
@@ -51,13 +44,6 @@ type appWebUpload struct {
 	Ref    int    `json:"ref,omitempty"`
 	Screen bool   `json:"screen,omitempty"`
 	Data   []byte `json:"data"`
-}
-
-// appWebPost is a message the lead posts in a chat: hi app web post.
-type appWebPost struct {
-	Conversation string          `json:"conversation"`
-	Text         string          `json:"text"`
-	Attachments  []appAttachment `json:"attachments,omitempty"`
 }
 
 // appLeadPicture is a picture the lead's model sees with a message.

@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -208,23 +207,6 @@ func appDevEnv(team, proxyIP string) map[string]string {
 	// relay the box starts with (hi app __relay) takes them to the broker.
 	for key, value := range appFirecrawlEnv() {
 		env[key] = value
-	}
-	return env
-}
-
-// appDevSettings are the dev box's own settings, values and files, as
-// its environment: a file's variable holds its path in the box.
-func appDevSettings(team string) map[string]string {
-	secrets, err := loadTeamSecrets(team)
-	if err != nil {
-		return nil
-	}
-	env := maps.Clone(secrets.EnvDev)
-	if env == nil {
-		env = map[string]string{}
-	}
-	for key := range secrets.FilesDev {
-		env[key] = appBoxFilesDir + "/" + key
 	}
 	return env
 }

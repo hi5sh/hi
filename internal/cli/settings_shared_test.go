@@ -104,8 +104,8 @@ func TestDevPageSettingAll(t *testing.T) {
 	if secrets.Env["API_URL"] != "https://api.example.com" || secrets.EnvDev["API_URL"] != "https://api.example.com" {
 		t.Fatalf("%+v", secrets)
 	}
-	if appDevSettings("payments")["API_URL"] != "https://api.example.com" {
-		t.Fatal(appDevSettings("payments"))
+	if appTestDevSettings("payments")["API_URL"] != "https://api.example.com" {
+		t.Fatal(appTestDevSettings("payments"))
 	}
 	vaultSharedSet("market", "mk-secret-1", "ana")
 	vaultSharedGive("market", []string{"payments"}, false, "ana")

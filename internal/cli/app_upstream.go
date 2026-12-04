@@ -319,8 +319,6 @@ What you write is posted under hi's message about the new version.`,
 		config.Adopted.Name, tag, at, view.Base, appUpstream)
 }
 
-var appUpstreamRefPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/+-]{0,200}$`)
-
 // appUpstreamWorkOf is the task that brought upstream in, among the
 // work a task continues.
 func appUpstreamWorkOf(tasks []appTask, task appTask) (appTask, bool) {

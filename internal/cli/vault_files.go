@@ -349,11 +349,6 @@ func removeSecretFile(f secretFile) error {
 	return nil
 }
 
-func secretFileExists(f secretFile) bool {
-	_, err := readSecretFile(f)
-	return err == nil
-}
-
 // vaultActor is who a change is by: the command's or service's user.
 func vaultActor() string {
 	if name := firstNonEmpty(os.Getenv("HI_ACTOR"), os.Getenv("USER")); name != "" {

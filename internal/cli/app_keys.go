@@ -309,16 +309,6 @@ func appBoxFiles(secrets appSecrets, slot string) map[string]string {
 	return files
 }
 
-// writeTeamAppFiles writes a slot's settings folder and gives the folder
-// of its file settings, which its box mounts at /hi-files.
-func writeTeamAppFiles(team, slot string) (string, error) {
-	dir, _, err := writeAppSlotSettings(team, slot)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "files"), nil
-}
-
 // writeTeamAppEnvFile writes env for --env-file, so the settings stay out
 // of the engine's command line, where anyone on the machine can see them.
 func writeTeamAppEnvFile(name string, env map[string]string) (string, error) {

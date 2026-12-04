@@ -60,16 +60,6 @@ var (
 	bundleEnvPattern    = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
-// readSkillBundle reads and checks one bundle file in this repository's
-// bundles/, where every skill comes from a repository at a commit.
-func readSkillBundle(path string) (skillBundle, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return skillBundle{}, err
-	}
-	return parseSkillBundle(data, path, false)
-}
-
 // parseSkillBundle checks one bundle file. An unknown key or a package that
 // isn't a plain pinned name refuses the whole bundle. With ownSkills, a
 // skill's source may be ".", the bundle source's own skills/<name>, as in a

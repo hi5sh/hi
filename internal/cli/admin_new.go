@@ -1009,16 +1009,13 @@ func adminDraftSlackToken(draft adminDraft) (string, error) {
 	return draft.BotToken, nil
 }
 
-// adminMakeDraftChannels is Make them for me: the app's channel and its
-// ops channel, named as given (the app's name and <main>-ops when empty),
-// made by the server's bot with the admin and the owners so far in them,
-// and picked for the new app. A channel the draft already has by that
-// name is kept, so trying again after the ops channel failed doesn't
-// make the main one twice.
-//
-// With feed, the ops channel is the server's ops feed, and hi makes the
-// app's channel alone.
-func adminMakeDraftChannels(name, mainName, opsName string, private, feed bool, admin adminPerson) (adminDraft, error) {
+// adminMakeDraftChannels is Make it for me: the app's channel, named as
+// given (the app's name when empty), made by the server's bot with the
+// admin and the owners so far in it, and picked for the new app. A
+// channel the draft already has by that name is kept, so trying again
+// doesn't make it twice. The app's operations go to the server's ops
+// channel (hi_slack_one_ops_channel.md).
+func adminMakeDraftChannels(name, mainName string, private bool, admin adminPerson) (adminDraft, error) {
 	draft, err := loadAdminDraft(name)
 	if err != nil {
 		return draft, err
@@ -1029,21 +1026,9 @@ func adminMakeDraftChannels(name, mainName, opsName string, private, feed bool, 
 	if mainName, err = appSlackChannelName(firstNonEmpty(strings.TrimSpace(mainName), name)); err != nil {
 		return draft, err
 	}
-	// The app's operations go to the server's ops channel: hi makes the
-	// app's own channel alone (hi_slack_one_ops_channel.md).
-	feed = true
-	feedChannel := ""
-	if feed {
-		if feedChannel = appServerOpsFeed(); feedChannel == "" {
-			return draft, errors.New("the server's Slack app has no ops channel: Server → Slack")
-		}
-	} else {
-		if opsName, err = appSlackChannelName(firstNonEmpty(strings.TrimSpace(opsName), mainName+"-ops")); err != nil {
-			return draft, fmt.Errorf("the ops channel: %w", err)
-		}
-		if opsName == mainName {
-			return draft, errors.New("the ops channel needs another name than the app channel")
-		}
+	ops := appServerOpsFeed()
+	if ops == "" {
+		return draft, errors.New("the server's Slack app has no ops channel: Server → Slack")
 	}
 	token, err := appServerSlackToken()
 	if err != nil {
@@ -1053,41 +1038,23 @@ func adminMakeDraftChannels(name, mainName, opsName string, private, feed bool, 
 	if slackIDPattern.MatchString(admin.Slack) && !slices.Contains(people, admin.Slack) {
 		people = append(people, admin.Slack)
 	}
-	makeOne := func(want, have string, private bool) (string, error) {
-		if have != "" {
-			if named, _, err := appSlack.channel(token, have); err == nil && named == want {
-				return have, nil
-			}
+	main := draft.Answers.Channel
+	if main != "" {
+		if named, _, err := appSlack.channel(token, main); err != nil || named != mainName {
+			main = ""
 		}
-		return appSlackMakeChannel(token, want, private, people)
 	}
-	main, err := makeOne(mainName, draft.Answers.Channel, private)
 	if main == "" {
-		return draft, err
-	}
-	ops, opsErr := feedChannel, error(nil)
-	if !feed {
-		have := draft.Answers.OpsChannel
-		if have == appServerOpsFeed() {
-			have = "" // the feed, picked before: a channel of the app's own now
+		if main, err = appSlackMakeChannel(token, mainName, private, people); main == "" {
+			return draft, err
 		}
-		ops, opsErr = makeOne(opsName, have, true)
 	}
-	draft, err = adminChangeDraft(name, func(draft *adminDraft) error {
+	return adminChangeDraft(name, func(draft *adminDraft) error {
 		draft.Answers.Channel = main
-		if ops != "" {
-			draft.Answers.OpsChannel = ops
-			draft.Done["channel"] = true
-		}
+		draft.Answers.OpsChannel = ops
+		draft.Done["channel"] = true
 		return nil
 	})
-	if err != nil {
-		return draft, err
-	}
-	if ops == "" {
-		return draft, fmt.Errorf("#%s is made and picked; %w", mainName, opsErr)
-	}
-	return draft, nil
 }
 
 // adminSlackChannel and adminSlackPerson are what the pickers offer.
@@ -1411,13 +1378,10 @@ func (s *adminServer) newRoutes(mux *http.ServeMux, reply func(http.ResponseWrit
 			Folder string          `json:"folder"`
 			From   json.RawMessage `json:"from"`
 			Source string          `json:"source"`
-			// Private makes the app's channel private, and ChannelName and
-			// OpsName name the two channels hi makes (channels).
+			// Private makes the app's channel private, and ChannelName
+			// names it (channels).
 			Private     bool   `json:"private"`
 			ChannelName string `json:"channel_name"`
-			OpsName     string `json:"ops_name"`
-			// Feed makes the server's ops feed the ops channel (channels).
-			Feed bool `json:"feed"`
 		}
 		var step adminStepInput
 		body, err := readLimited(r, 256<<10)
@@ -1459,7 +1423,7 @@ func (s *adminServer) newRoutes(mux *http.ServeMux, reply func(http.ResponseWrit
 				return nil
 			})
 		case "channels":
-			draft, err = adminMakeDraftChannels(request.Name, request.ChannelName, request.OpsName, request.Private, request.Feed, admin)
+			draft, err = adminMakeDraftChannels(request.Name, request.ChannelName, request.Private, admin)
 			if err == nil {
 				adminRecord(admin.Name, request.Name, "made the new app's Slack channels")
 			}

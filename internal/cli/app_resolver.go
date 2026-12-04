@@ -26,7 +26,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -202,7 +201,6 @@ func serveTeamResolver(team string, done <-chan struct{}) error {
 type appResolver struct {
 	upstream string
 	log      *boxNetworkLog
-	mu       sync.Mutex
 }
 
 // appDNSName is the name a DNS query asks about.

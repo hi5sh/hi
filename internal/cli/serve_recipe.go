@@ -229,9 +229,7 @@ func (r serveRecipe) forProvider(provider string) serveRecipe {
 // places lists where a recipe runs, such as colab, hf, and local (cpu, rocm).
 func (r serveRecipe) places() []string {
 	var places []string
-	for _, provider := range sortedKeys(r.hardware) {
-		places = append(places, provider)
-	}
+	places = append(places, sortedKeys(r.hardware)...)
 	if len(r.local) > 0 {
 		places = append(places, "local ("+strings.Join(sortedKeys(r.local), ", ")+")")
 	}

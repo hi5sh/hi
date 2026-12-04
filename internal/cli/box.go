@@ -1303,7 +1303,7 @@ func removeAllBoxes(options boxOptions, stdin io.Reader, stdout io.Writer) error
 		fmt.Fprintln(stdout, "No boxes to remove.")
 		return nil
 	}
-	var remove, keep []boxMeta
+	var remove []boxMeta
 	fmt.Fprintln(stdout, "hi box rm --all removes these boxes, with their containers and worktrees:")
 	for _, meta := range boxes {
 		dirty := meta.Worktree && fileExists(meta.Workdir) && !boxWorktreeClean(meta.Workdir)
@@ -1311,7 +1311,6 @@ func removeAllBoxes(options boxOptions, stdin io.Reader, stdout io.Writer) error
 		switch {
 		case dirty && !options.force:
 			note = "   kept: uncommitted work (use --force to remove it too)"
-			keep = append(keep, meta)
 		case dirty:
 			note = "   ⚠ uncommitted work is lost"
 			remove = append(remove, meta)

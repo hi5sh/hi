@@ -212,7 +212,6 @@ type orgServer struct {
 	// dataMu guards the hi data listings and data_usage.jsonl.
 	dataMu    sync.Mutex
 	dataLists map[string]*dataListing
-	// watch is hi watch: the teams' heartbeats (server_watch.go).
 }
 
 // orgDirectory is the org server's state: --dir, then HI_ORG_DIR, then
@@ -323,7 +322,6 @@ func openServer(dir string, log io.Writer) (*orgServer, error) {
 		fmt.Fprintln(server.log, "hi server: the provider keys wait for the vault, locked")
 	}
 	server.feed.loadRecentAudit(dir)
-	serverWatchRetiredNote(dir, server.log)
 	// A start interrupted by a restart can't be resumed. If the instance was
 	// created, the reconciler reports it as unleased.
 	for _, request := range server.state.Requests {
@@ -596,9 +594,6 @@ func (s *orgServer) clientHandler() http.Handler {
 	mux.HandleFunc("POST /v1/slack-link", s.device(s.handleSlackLink))
 	mux.HandleFunc("GET /v1/templates", s.device(s.handleTemplateCatalog))
 	mux.HandleFunc("GET /v1/templates/{source}/{commit}", s.device(s.handleTemplateBundle))
-	// Teams watch themselves from hi 2.6.32 (hi_app_ops.md): an older
-	// team's heartbeat, bill, or key is turned away.
-	mux.HandleFunc("POST /v1/watch/", s.deviceLimited(32<<20, s.handleWatchGone))
 	s.aiRoutes(mux)
 	s.serveRoutes(mux)
 	s.dataRoutes(mux)
@@ -2870,28 +2865,6 @@ func orgAuditCommand(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stdout, text)
 	}
 	return nil
-}
-
-// handleWatchGone answers a team from before hi 2.6.32, which still sends
-// the server its heartbeat, bill, or key request: teams watch themselves.
-func (s *orgServer) handleWatchGone(w http.ResponseWriter, _ *http.Request, _ serverDevice, _ []byte) {
-	writeAPIError(w, http.StatusGone, "apps watch themselves on their own machine from hi v2.6.32 (hi app watch); update hi on the app's machine")
-}
-
-// serverWatchRetiredNote says, when the server watched teams before, what
-// replaced it: its watch/ folder is read by nothing now, and its dead-man's
-// switch is this machine's heartbeat.
-func serverWatchRetiredNote(dir string, log io.Writer) {
-	data, err := os.ReadFile(filepath.Join(dir, "watch", "config.json"))
-	if err != nil {
-		return
-	}
-	fmt.Fprintf(log, "hi server: apps watch themselves now; %s is read by nothing and can be deleted.\n", filepath.Join(dir, "watch"))
-	if strings.Contains(string(data), `"deadman"`) {
-		if _, set := loadMachineHeartbeat(); !set {
-			fmt.Fprintln(log, "hi server: its dead-man's switch is gone: send this machine's heartbeat to the same check with hi heartbeat <url>.")
-		}
-	}
 }
 
 // tellSharedKeys posts what checkSharedKeys found in the server's Slack

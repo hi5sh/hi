@@ -8599,3 +8599,19 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
   ("- **Doc..."). It comes whole now, in parts cut between lines, up to
   about 9,000 characters; lists show as • bullets.
 - [x] An agent hi couldn't name was "** · idle"; it is "The agent".
+
+### v2.6.360 — Unused code is gone
+
+The first step of a clean-up of the code. Nothing a person sees changes.
+
+- [x] Code that nothing ran is removed: what was left of the helper's
+  old chat, of the old spend log, and of the server's watch of apps, and
+  some 30 other unused names. About 360 lines less.
+- [x] Helpers that only the tests use are in the tests now.
+- [x] A server no longer answers the heartbeat of an app on hi from
+  before v2.6.32, and no longer writes about an old `watch/` folder at
+  its start. hi before v2.6.203 is not supported any more.
+- [x] The admin page's **Make it for me** sends only what the server
+  reads: the app's channel name and whether it is private.
+- [x] Stray files are out of the repository: five screenshots and two
+  Python cache files.

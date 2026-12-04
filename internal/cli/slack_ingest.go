@@ -70,9 +70,6 @@ type appSlackIngest struct {
 	Added   time.Time `json:"added"`
 }
 
-// slackIngestFroms are the choices besides a date.
-var slackIngestFroms = []string{"now", "7d", "30d", "90d", "all"}
-
 var slackIngestDatePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // slackIngestFromTS is the oldest Slack timestamp a From reaches: "0" for

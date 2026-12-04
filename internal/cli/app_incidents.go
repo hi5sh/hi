@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -810,14 +811,8 @@ func appIncidentsReport(team string, now time.Time) []appIncident {
 			recent = append(recent, incident)
 		}
 	}
-	slicesReverse(recent)
+	slices.Reverse(recent)
 	return append(open, recent...)
-}
-
-func slicesReverse[T any](items []T) {
-	for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
-		items[i], items[j] = items[j], items[i]
-	}
 }
 
 func printTeamIncidents(incidents []appIncident, w io.Writer) {
@@ -918,9 +913,6 @@ func appIncidentsCommand(args []string, stdout io.Writer) error {
 	}
 	return nil
 }
-
-// appAlertPrefix starts a member's follow-up that raises an alert.
-const appAlertPrefix = "Alert:"
 
 // ---------------------------------------------------------------------------
 // the lead's commands, through its socket

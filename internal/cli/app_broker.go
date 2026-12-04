@@ -105,10 +105,6 @@ type appTask struct {
 	Finished    time.Time `json:"finished,omitempty"`
 }
 
-// appSpecsRule ends every brief: the specs are the lead's, and a merge
-// leaves out a member's changes to them.
-const appSpecsRule = "docs/specs/ is the lead's: read it, but don't change it, not even a feature's status; the lead updates it. docs/specs/notes/ holds the lead's notes for the team (research, how outside services behave, what the people shared): read the ones your brief names, and look there before you research something yourself."
-
 var (
 	appTaskID     = regexp.MustCompile(`^t-[0-9]{1,6}$`)
 	appVersionArg = regexp.MustCompile(`^v[1-9][0-9]{0,5}$`)
@@ -230,11 +226,8 @@ type appBroker struct {
 	// lead answers a message from the app's chat as the lead, calling delta
 	// with its text as it comes; tests replace it (app_helper.go).
 	lead func(ctx context.Context, conversation, input string, pictures []appLeadPicture, delta func(string)) (string, error)
-	// webMu guards the web chats; answering, those the lead is answering;
-	// webListeners, the panels that show each chat (app_web.go).
-	webMu        sync.Mutex
-	answering    map[string]bool
-	webListeners map[string]map[chan appWebMessage]bool
+	// webMu guards the helper's feedback and its files (app_feedback.go).
+	webMu sync.Mutex
 	// sayMu guards run/say.json, the messages from hi app say.
 	sayMu sync.Mutex
 	// appSayMu guards appSaySent, each slot's messages to Slack in the
@@ -269,7 +262,7 @@ type appBroker struct {
 }
 
 func newTeamBroker(team, hi string) *appBroker {
-	b := &appBroker{team: team, repo: filepath.Join(appDir(team), "repo"), hi: hi, answering: map[string]bool{}, webListeners: map[string]map[chan appWebMessage]bool{}}
+	b := &appBroker{team: team, repo: filepath.Join(appDir(team), "repo"), hi: hi}
 	b.help = appHelpModel
 	b.started = time.Now()
 	b.slotLogs = func(container string) string {

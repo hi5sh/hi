@@ -271,7 +271,7 @@ func (s *adminServer) changePerson(admin adminPerson, change adminPersonChange) 
 			return nil, errors.New("give them an email first")
 		}
 		if _, ok := loadMailSettings(); !ok {
-			return nil, mailErrOff
+			return nil, errMailOff
 		}
 		return map[string]any{"text": "Sent: " + strings.Join(machineInvite(person, by), "; ") + "."}, nil
 	case "remove":

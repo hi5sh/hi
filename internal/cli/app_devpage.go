@@ -1229,11 +1229,6 @@ func init() {
 		method, path, _ := strings.Cut(route, " ")
 		appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] = true
 	}
-	code := strings.TrimSuffix(appDevPagePrefix, "/") + "/code"
-	appDevDeveloperRoutes["GET "+code] = true
-	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-		appDevDeveloperRoutes[method+" "+code+"/"] = true
-	}
 }
 
 // appDevAccessCheck is how often an open terminal asks

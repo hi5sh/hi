@@ -2325,16 +2325,6 @@ async function wallEnd(name) {
   try { toast((await api("/api/walls", { action: "end", name })).text); refreshOrgSettings(); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
 }
 
-function groupLine(g) {
-  const bits = [];
-  if (g.max_hours) bits.push("up to " + g.max_hours + " h for each start");
-  if (g.hardware && g.hardware.length) bits.push("only " + g.hardware.join(", "));
-  if (g.auto_approve) bits.push("auto-approved up to " + dollars(g.auto_approve.max_price_per_hour) + "/h for " + g.auto_approve.max_hours + " h");
-  if (g.user_monthly_budget_usd) bits.push(dollars(g.user_monthly_budget_usd) + " for each user each month");
-  if (g.group_monthly_budget_usd) bits.push(dollars(g.group_monthly_budget_usd) + " for the group each month");
-  return bits.join(", ") || "no limits. A person approves each start";
-}
-
 // People: everyone with a level in the apps. The server's users are the server's.
 function renderPeople() {
   $("people-apps").replaceChildren(peopleAppsBlock());
@@ -2358,8 +2348,6 @@ function renderKeys() {
 let policyDraft = null;
 let policyEdited = false;
 let policyText = false;
-
-function openPolicy() { openOrg("policy"); }
 
 function hoursText(h) {
   h = Number(h) || 0;
@@ -2966,7 +2954,7 @@ function renderDraft() {
         const make = el("button", { type: "button", class: "small", onclick: async () => {
           make.disabled = true; made.className = "small muted"; made.textContent = "hi is making the channel…";
           try {
-            draft = await api("/api/new", { action: "channels", name: d.name, private: privateBox.checked, channel_name: mainName.value.trim(), ops_name: "", feed: true });
+            draft = await api("/api/new", { action: "channels", name: d.name, private: privateBox.checked, channel_name: mainName.value.trim() });
             names.error = "";
           } catch (e) {
             if (e instanceof SignIn) return;

@@ -234,9 +234,9 @@ func startBoxDatabases(egress *boxEgressProxy) {
 			continue
 		}
 		go func() {
-			if err := d.serveTLS(listener, port); err != nil {
-				egress.log.record("problem", "port "+port+": "+err.Error())
-			}
+			// serveTLS ends only when the listener fails.
+			err := d.serveTLS(listener, port)
+			egress.log.record("problem", "port "+port+": "+err.Error())
 		}()
 	}
 }

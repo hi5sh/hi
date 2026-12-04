@@ -365,7 +365,8 @@ func TestSlackDevWindowNewestFirst(t *testing.T) {
 		t.Fatalf("order: box %d, newest %d, edit %d, read %d, first %d", box, point, edit, read, first)
 	}
 	if strings.Contains(text, "**") {
-		i := strings.Index(text, "**"); t.Fatalf("Markdown left: %q", text[max(0, i-80):i+40])
+		i := strings.Index(text, "**")
+		t.Fatalf("Markdown left: %q", text[max(0, i-80):i+40])
 	}
 	parts := devWatchParts(long, 2400, 4)
 	if len(parts) != 3 {

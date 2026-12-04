@@ -447,12 +447,6 @@ func appWebMirrored(team string) map[string]appChannelWeb {
 // ---------------------------------------------------------------------------
 // the helper's API, on the web sockets
 
-// appWebPerson is who is signed in, from their key.
-type appWebPerson struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 // appWebStatus is GET /__hi/api/status.
 type appWebStatus struct {
 	Team    string `json:"team"`
@@ -469,15 +463,6 @@ type appWebStatus struct {
 	// may report bugs as tasks, in place of Feedback (app_report.go).
 	You    string `json:"you,omitempty"`
 	Report bool   `json:"report,omitempty"`
-}
-
-// appWebSend is POST /__hi/api/messages.
-type appWebSend struct {
-	Conversation string         `json:"conversation,omitempty"`
-	Text         string         `json:"text"`
-	Page         *appWebPage    `json:"page,omitempty"`
-	Refs         []appWebRef    `json:"refs,omitempty"`
-	Files        []appWebUpload `json:"files,omitempty"`
 }
 
 // listenWeb opens a socket per address for the helper.
@@ -617,26 +602,6 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	mux.Handle("GET "+appLLMsFullPath, b.llmsHandler(slot, true))
 	return mux
 }
-
-// appWebChatSummary is a chat in the helper's history.
-type appWebChatSummary struct {
-	ID       string    `json:"id"`
-	Title    string    `json:"title"` // its first message, clipped
-	Started  time.Time `json:"started"`
-	Last     time.Time `json:"last"`
-	Messages int       `json:"messages"`
-	Open     bool      `json:"open,omitempty"` // the chat the panel shows
-}
-
-// appWebHistory is how many past chats the helper lists.
-const appWebHistory = 30
-
-// appWebProductionNote starts a chat from production, where the person
-// uses the app rather than shapes it.
-const appWebProductionNote = `(They are on production, the version people rely on. What they ask for goes into dev, as from anywhere: say so, then send them the preview link with hi app web post when it is ready to try, naming the version ("dev, v3 + 1 change"). Production gets it with the next release, which an owner or a developer makes on the dev page; when you ask for it, say what else in dev would go with it. If they only report a problem or ask how something works, answer that; nothing needs to change.)`
-
-// appWebFirstNote starts each web chat for the lead.
-const appWebFirstNote = `(This message comes from the helper in the app: a chat panel beside the page the person is on, not Slack. The header in brackets says who it is (signed in through Slack, so checked), which address and version they see, and the page. "Referenced elements" are parts of the page they clicked on to show what they mean: #1, #2 in their words are those; put them in a task, since the owners' agents find them in the code by their text, classes, and html. A picture of each comes with the message, and so do files they attach, listed with their paths in /team/web. Answer in a few short sentences, as in Slack: the panel is narrow. hi copies this chat into a thread in their DM with you (in the channel when they aren't signed in through Slack). Your answer ends when you stop writing; to tell them something here later, run hi app web post <chat> "...". What they ask to change becomes a task for the owners (hi app task add): say its number.)`
 
 // appSlackEscape keeps a person's text from becoming Slack markup.
 func appSlackEscape(text string) string {

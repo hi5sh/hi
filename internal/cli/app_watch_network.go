@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -352,20 +353,11 @@ func (w *appWatcher) noteAppHostLocked(team *watchTeam, host string, at time.Tim
 		team.AppHostsSince, team.NetReported = at, at
 	}
 	last, seen := team.AppHosts[host]
-	if (!seen || at.Sub(last) > watchNewHostAfter) && at.Sub(team.AppHostsSince) > 24*time.Hour && !slicesContains(team.NewHosts, host) {
+	if (!seen || at.Sub(last) > watchNewHostAfter) && at.Sub(team.AppHostsSince) > 24*time.Hour && !slices.Contains(team.NewHosts, host) {
 		team.NewHosts = append(team.NewHosts, host)
 	}
 	team.AppHosts[host] = at
 	return nil
-}
-
-func slicesContains(list []string, value string) bool {
-	for _, item := range list {
-		if item == value {
-			return true
-		}
-	}
-	return false
 }
 
 // networkQuietLocked closes network incidents not seen again in a day, and

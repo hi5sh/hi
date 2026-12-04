@@ -116,8 +116,8 @@ type mailMessage struct {
 	Text    string
 }
 
-// mailErrOff is the machine without an email setting.
-var mailErrOff = errors.New("this machine doesn't send email yet: an admin sets it up on the admin page (Keys, Email), or with hi server mail set")
+// errMailOff is the machine without an email setting.
+var errMailOff = errors.New("this machine doesn't send email yet: an admin sets it up on the admin page (Keys, Email), or with hi server mail set")
 
 // mailSend sends one email; tests replace it.
 var mailSend = smtpSend
@@ -126,7 +126,7 @@ var mailSend = smtpSend
 func sendMail(message mailMessage) error {
 	settings, ok := loadMailSettings()
 	if !ok {
-		return mailErrOff
+		return errMailOff
 	}
 	return mailSend(settings, message)
 }

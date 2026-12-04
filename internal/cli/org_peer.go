@@ -425,7 +425,6 @@ type serverPeerName struct {
 	Address string `json:"address"`
 }
 
-//
 // A status without a name or an address is a peer still joining its
 // network (it was just started): the last name stays, as the peer's name
 // doesn't change with a start, and the admin page decides from it.

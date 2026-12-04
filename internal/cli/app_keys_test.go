@@ -386,7 +386,7 @@ func TestTeamEnvDev(t *testing.T) {
 	if !strings.Contains(out.String(), "dev box gets its own DEBUG") || !strings.Contains(out.String(), "hi app dev payments restart") {
 		t.Fatal(out.String())
 	}
-	got := appDevSettings("payments")
+	got := appTestDevSettings("payments")
 	if got["MONGODB_CERT"] != "/hi-files/MONGODB_CERT" || got["MONGODB_URI"] != "mongodb+srv://test.example.com/" || got["DEBUG"] != "1" || len(got) != 3 {
 		t.Fatal(got)
 	}

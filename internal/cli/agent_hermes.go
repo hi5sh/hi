@@ -309,15 +309,15 @@ func hermesInstalled() error {
 	return nil
 }
 
-// appNoOpenRouterKey is what an app without an OpenRouter key is told: its
+// errAppNoOpenRouterKey is what an app without an OpenRouter key is told: its
 // own, or this machine's in Hermes' .env.
-var appNoOpenRouterKey = errors.New("the app has no OpenRouter key: give it one with hi app key <name> openrouter, or put this machine's in ~/.hermes/.env with hermes setup")
+var errAppNoOpenRouterKey = errors.New("the app has no OpenRouter key: give it one with hi app key <name> openrouter, or put this machine's in ~/.hermes/.env with hermes setup")
 
 // appHasOpenRouterKey checks that an app has an OpenRouter key: its own,
 // or this machine's.
 func appHasOpenRouterKey(name string) error {
 	if key, err := appOpenRouterKey(name); err != nil || key == "" {
-		return errors.New(strings.ReplaceAll(appNoOpenRouterKey.Error(), "<name>", name))
+		return errors.New(strings.ReplaceAll(errAppNoOpenRouterKey.Error(), "<name>", name))
 	}
 	return nil
 }

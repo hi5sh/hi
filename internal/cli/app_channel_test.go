@@ -16,15 +16,12 @@ import (
 )
 
 type fakeTeamChannel struct {
-	dms      map[string][]slack.Message // by person, oldest first
 	messages []slack.Message
 	threads  map[string][]slack.Message
 	calls    []string
 	// mu guards calls: the broker's goroutines, such as a sign-in's, write
 	// them while a test reads.
 	mu sync.Mutex
-	// updateErr is what updateBlocks answers, such as message_not_found.
-	updateErr string
 }
 
 func (f *fakeTeamChannel) history(channel, oldest string) ([]slack.Message, error) {

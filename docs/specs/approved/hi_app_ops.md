@@ -238,7 +238,9 @@ hi team advisory <name> ignore <id> --because "…"
 - **Migration**: from this release a team sends no heartbeat. A server on
   the new hi answers the old endpoint with 410 and a line naming
   `hi team watch`; it closes its open watch incidents with a note, and
-  keeps `watch/` as it was, read by nothing, for an admin to delete. A
+  keeps `watch/` as it was, read by nothing, for an admin to delete.
+  (From v2.6.360 the old endpoint is gone and the server says nothing
+  about `watch/`: hi before v2.6.203 is not supported any more.) A
   server on an old hi sees the team stop: the release notes say to
   update the server first.
 - **Keys the server made** stay normal OpenRouter keys on the teams that

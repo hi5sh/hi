@@ -165,13 +165,6 @@ func (b *slackBridge) enqueue(job func()) {
 	}
 }
 
-// flush waits for queued Slack calls; tests use it.
-func (b *slackBridge) flush() {
-	done := make(chan struct{})
-	b.queue <- func() { close(done) }
-	<-done
-}
-
 func (b *slackBridge) approver(slackUser string) (string, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -930,7 +923,9 @@ func (b *slackBridge) run(ctx context.Context) {
 		}()
 		err := client.RunContext(round)
 		cancel()
-		if err != nil && ctx.Err() == nil {
+		// RunContext always ends with an error: the connection's, or the
+		// context's when the server stops.
+		if ctx.Err() == nil {
 			fmt.Fprintf(b.server.log, "slack: %v; reconnecting in 10s\n", err)
 			select {
 			case <-ctx.Done():

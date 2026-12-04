@@ -89,23 +89,6 @@ func saveTeamWatchState(team string, state appWatchState) error {
 	return writeFileAtomic(appWatchStatePath(team), append(data, '\n'), 0o600)
 }
 
-var appSpendMu sync.Mutex
-
-// appRecordSpend notes what one model call through the app's proxy cost.
-func appRecordSpend(team, slot string, cost float64) {
-	if cost <= 0 {
-		return
-	}
-	appSpendMu.Lock()
-	defer appSpendMu.Unlock()
-	file, err := os.OpenFile(appSpendLogPath(team), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	fmt.Fprintf(file, "%s %s %s\n", time.Now().UTC().Format(time.RFC3339), slot, strconv.FormatFloat(cost, 'f', -1, 64))
-}
-
 // appServeStoppedPath marks a stop __serve was asked for: systemd's
 // SIGTERM, for an update, hi app up, or hi app down.
 func appServeStoppedPath(team string) string {
@@ -151,14 +134,6 @@ func appUnplannedStarts(team string, from time.Time) int {
 		}
 	}
 	return count
-}
-
-// appSpendSince adds up what model calls cost through hi since from: the
-// app's proxy (run/spend.log) and the lead's (spend lines in the network
-// log, which Hindsight's calls go through too).
-func appSpendSince(team string, from time.Time) float64 {
-	total, _ := appSpendBetween(team, from, time.Now().UTC().Add(time.Minute))
-	return total
 }
 
 // apiSpendSource is who spent how much, on what: a call line's who, via,
