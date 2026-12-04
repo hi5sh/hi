@@ -8721,3 +8721,21 @@ of the third.
 - [x] `hi serve` on this machine with `--max`: hi makes the timer
   before it starts the server. A server whose timer cannot be made
   does not start.
+
+### v2.6.367 — hi q: commands that only looked read-only ask first
+
+Spec: [hi_q.md](specs/approved/hi_q.md). Found in the code review of
+2026-12; a table test holds each case.
+
+- [x] A long option is read-only only when hi knows it, spelled in
+  full. `sort --outp=f`, `sed --in-pl`, `man --pag=…` and
+  `git ls-remote --upload-pack=…` passed as read-only before, and ran
+  with no question.
+- [x] `let`, `(( ))`, `printf -v`, and a `$(…)` kept as text in
+  `test`, `[`, `[[ ]]` or `printf` are not read-only: bash runs it.
+- [x] awk programs with `system` (also with a space before the
+  bracket), `@name(…)` or `getline` are not read-only.
+- [x] `git grep -O`, `nvidia-smi -f`, `ss -D`, `ss -K`,
+  `ip netns exec`, `less -o` and `file -C` are not read-only.
+- [x] `cat .en?` is refused as `cat .env` is: a pattern is checked as
+  the files it matches.

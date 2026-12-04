@@ -996,3 +996,84 @@ func TestQOpenAIKeyStaysWithOpenAI(t *testing.T) {
 		t.Fatalf("OpenAI gets %q", key)
 	}
 }
+
+// Commands that run code or write a file, in forms the check once took
+// for read-only (the code review of 2026-12): each asks first now.
+func TestRiskOfCommandsThatOnlyLookReadOnly(t *testing.T) {
+	for _, command := range []string{
+		`awk 'BEGIN{system ("touch x")}'`,
+		`awk 'BEGIN{f="system"; @f("touch x")}'`,
+		`awk '{ "date" | getline d; print d }' f.txt`,
+		`test -v 'a[$(touch x)]'`,
+		`[ 'a[$(touch x)]' -eq 0 ]`,
+		`[[ 'a[$(touch x)]' -eq 0 ]]`,
+		`printf -v 'a[$(touch x)]' x`,
+		`let 'a[$(touch x)]=1'`,
+		`(( a[$(touch x)] = 1 ))`,
+		`sed --expres='1e touch x' f.txt`,
+		`sed --in-pl 's/hello/bye/' f.txt`,
+		`sort --outp=x f.txt`,
+		`sort --compress-prog=sh f.txt`,
+		`git ls-remote --upload-pack='touch x;' .`,
+		`git ls-remote --upload-pa='touch x;' .`,
+		`git grep --open-files-in-pager='touch x' -e bye`,
+		`git grep -O'touch x' -e bye`,
+		`git log --outp=x`,
+		`man --pag='touch x' ls`,
+		`nvidia-smi -q -f out.txt`,
+		`nvidia-smi --filename=out.txt`,
+		`ss -D out.bin`,
+		`ss -K dst 10.0.0.1`,
+		`ip netns exec x touch y`,
+		`less -o copy.txt f.txt`,
+		`file -C -m magic`,
+		`ls --some-option-of-tomorrow`,
+	} {
+		if got := assessCommand(command, "/home/u"); got.risk < qChanges {
+			t.Errorf("%s: %s, want at least %s", command, got.risk, qChanges)
+		}
+	}
+	// What people ask for every day stays read-only.
+	for _, command := range []string{
+		`ls -la --color=auto --group-directories-first`,
+		`grep -rn --include='*.go' --exclude-dir=.git TODO .`,
+		`rg --hidden --glob '!node_modules' -n todo`,
+		`sort -u --reverse --key=2 f.txt`,
+		`git log --oneline --graph --decorate -n 20`,
+		`git status --short --branch`,
+		`git diff --stat --cached`,
+		`git grep -n --ignore-case todo`,
+		`du -sh --max-depth=1 .`,
+		`ps aux --sort=-%mem`,
+		`sed -n --expression='1,5p' f.txt`,
+		`awk '{print $1}' f.txt`,
+		`test -f go.mod`,
+		`[ -d internal ]`,
+		`printf '%s\n' hello`,
+		`nvidia-smi --query-gpu=name,memory.used --format=csv`,
+		`ss -tlnp`,
+		`ip addr show`,
+		`tail -n 20 --follow=name app.log`,
+		`df -h --total`,
+	} {
+		if got := assessCommand(command, "/home/u"); got.risk != qReadOnly {
+			t.Errorf("%s: %s, want %s", command, got.risk, qReadOnly)
+		}
+	}
+}
+
+// A pattern that matches a file of credentials is refused as the file is.
+func TestRunRefusesAPatternThatMatchesCredentials(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeTestFile(t, filepath.Join(dir, ".env"), "TOKEN=x\n", 0o600)
+	writeTestFile(t, filepath.Join(dir, "notes.txt"), "notes\n", 0o600)
+	for _, command := range []string{"cat .en?", "cat .e*", "head -n 1 .[e]nv"} {
+		if why, ask := qRunRefusal(command); !strings.Contains(why, "holds credentials") || ask {
+			t.Errorf("%s: %q, ask %v", command, why, ask)
+		}
+	}
+	if why, _ := qRunRefusal("cat note?.txt"); why != "" {
+		t.Errorf("cat note?.txt: %q", why)
+	}
+}

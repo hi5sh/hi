@@ -159,6 +159,20 @@ model's own risk label can only raise the class, never lower it:
   (`sed -i` in any cluster, sed's `w` and `e`, `sort -o`, `fd -x`,
   `rg --pre`, `xxd in out`, `git log --output`, `git stash`) are not
   read-only (v2.6.103).
+  From v2.6.367 a long option counts as read-only only when hi knows
+  it, spelled in full: GNU programs and git take any unique start of
+  one (`sort --outp=f`, `sed --in-pl`, `git ls-remote --upload-pa=…`),
+  so a list of the options that write could not be complete. An option
+  hi does not know asks first. Also not read-only: `let`, `(( ))`, and
+  a `$(…)` kept as text in `test`, `[`, `[[ ]]` or `printf` (bash runs
+  it when it works out a subscript such as `a[$(cmd)]`); `printf -v`;
+  awk programs with `system`, `@name(…)` or `getline`; `git grep -O`;
+  `nvidia-smi -f`; `ss -D` and `-K`; `ip netns exec`; `less -o`;
+  `file -C`. A pattern is checked as the files it matches: `cat .en?`
+  is refused as `cat .env` is.
+  Still open: short options are checked against a list of the ones
+  that write, per command; brace patterns (`.en{v,x}`) are not expanded
+  for the credential check.
 - **changes files**: anything else in the user's own folders. It needs
   Enter. Where possible hi shows the effect first, for example which files a
   glob in `mv`, `rm`, or `cp` matches.

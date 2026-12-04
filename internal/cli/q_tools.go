@@ -432,6 +432,19 @@ func qOutsideFolder(word, folder string) string {
 		word = value // --file=~/.netrc
 	}
 	path := qExpandHome(word)
+	// A pattern is what it matches: .en? is .env.
+	if strings.ContainsAny(path, "*?[") {
+		if matches, err := filepath.Glob(path); err == nil {
+			for _, match := range matches {
+				if strings.ContainsAny(match, "*?[") {
+					continue
+				}
+				if reason := qOutsideFolder(match, folder); strings.HasSuffix(reason, "holds credentials") {
+					return word + " matches " + match + ", which holds credentials"
+				}
+			}
+		}
+	}
 	for _, name := range qSensitiveNames {
 		if strings.Contains("/"+path+"/", "/"+name) || strings.HasSuffix(path, "/"+strings.TrimSuffix(name, "/")) || path == strings.TrimSuffix(name, "/") {
 			return word + " holds credentials"

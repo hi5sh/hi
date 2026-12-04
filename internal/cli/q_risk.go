@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -140,6 +141,25 @@ func assessCommandInto(a *qAssessment, command, home string, depth int) {
 			a.raise(qChanges, "")
 		case *syntax.DeclClause:
 			a.raise(qChanges, "")
+		case *syntax.LetClause, *syntax.ArithmCmd:
+			// let and (( )) assign, and evaluate a subscript such as
+			// a[$(cmd)] even from inside quotes.
+			a.raise(qChanges, "")
+		case *syntax.TestClause:
+			// [[ ]] evaluates the same subscripts in its numbers.
+			syntax.Walk(n, func(inner syntax.Node) bool {
+				switch part := inner.(type) {
+				case *syntax.SglQuoted:
+					if qHidesCode(part.Value) {
+						a.raise(qChanges, "")
+					}
+				case *syntax.Lit:
+					if qHidesCode(part.Value) {
+						a.raise(qChanges, "")
+					}
+				}
+				return true
+			})
 		}
 		return true
 	})
@@ -296,7 +316,23 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 		}
 	}
 
+	if qReadOnlyCommands[name] && !qLongFlagsKnown(name, rest) {
+		// A long option hi doesn't know, or a shortened one (GNU takes
+		// --outp for --output): not read-only until someone says it is.
+		a.raise(qChanges, "")
+	}
 	switch name {
+	case "test", "[", "printf":
+		// bash works out a subscript such as a[$(cmd)] in test -v, in a
+		// number test compares, and in printf -v, also from inside quotes.
+		for _, arg := range rest {
+			if qHidesCode(arg) {
+				a.raise(qChanges, "")
+			}
+		}
+		if name == "printf" && qHasShortFlag(rest[:min(1, len(rest))], 'v') {
+			a.raise(qChanges, "") // it sets a variable
+		}
 	case "sh", "bash", "zsh", "dash", "ksh":
 		for i, arg := range rest {
 			if arg == "-c" && i+1 < len(rest) {
@@ -354,17 +390,20 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 		assessSed(a, rest)
 	case "awk", "gawk", "mawk":
 		for _, arg := range rest {
-			if strings.Contains(arg, "system(") || strings.Contains(arg, ">") || strings.Contains(arg, "|") || strings.Contains(arg, "@load") {
+			// system with or without a space before its bracket, gawk's
+			// call through a name (@f), a pipe or a file to write to, and
+			// getline from a command.
+			if strings.Contains(arg, "system") || strings.Contains(arg, "@") || strings.Contains(arg, ">") || strings.Contains(arg, "|") || strings.Contains(arg, "getline") {
 				a.raise(qChanges, "")
 			}
 		}
 		// -i inplace edits files; -f, -E, and -l load programs hi can't see.
-		if qHasShortFlag(rest, 'i', 'f', 'E', 'l') || qHasFlag(rest, "--include", "--file", "--exec", "--load") {
+		if qHasShortFlag(rest, 'i', 'f', 'E', 'l') || qHasAnyLongFlag(rest) {
 			a.raise(qChanges, "")
 		}
 	case "sort":
-		if qHasShortFlag(rest, 'o') || qHasFlag(rest, "--output", "--compress-program") {
-			a.raise(qChanges, "")
+		if qHasShortFlag(rest, 'o') || !qLongFlagsKnown(name, rest) {
+			a.raise(qChanges, "") // -o and --output write a file; --compress-program runs one
 		}
 	case "fd", "fdfind":
 		if qHasShortFlag(rest, 'x', 'X') || qHasFlag(rest, "--exec", "--exec-batch") {
@@ -379,9 +418,21 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 		if len(qOperands(rest)) > 1 {
 			a.raise(qChanges, "")
 		}
-	case "tree":
-		if qHasShortFlag(rest, 'o') {
-			a.raise(qChanges, "")
+	case "tree", "less", "more":
+		if qHasShortFlag(rest, 'o', 'O') {
+			a.raise(qChanges, "") // -o writes what it shows to a file
+		}
+	case "nvidia-smi":
+		if qHasShortFlag(rest, 'f') {
+			a.raise(qChanges, "") // -f writes its answer to a file
+		}
+	case "ss":
+		if qHasShortFlag(rest, 'D', 'K') {
+			a.raise(qChanges, "") // -D writes a file; -K closes sockets
+		}
+	case "file":
+		if qHasShortFlag(rest, 'C') {
+			a.raise(qChanges, "") // -C writes a compiled magic file
 		}
 	case "man":
 		if qHasShortFlag(rest, 'P', 'H') || qHasFlag(rest, "--pager", "--html") {
@@ -408,12 +459,14 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 			a.raise(qChanges, "")
 		}
 	case "journalctl":
-		if qHasFlag(rest, "--vacuum-size", "--vacuum-time", "--vacuum-files", "--rotate", "--flush") {
-			a.raise(qChanges, "")
+		if !qLongFlagsKnown(name, rest) {
+			a.raise(qChanges, "") // --vacuum-…, --rotate, --flush, and what hi doesn't know
 		}
 	case "ip":
 		for _, arg := range rest {
-			if qOneOf(arg, "add", "del", "delete", "set", "flush", "change", "replace") {
+			// exec is ip netns exec, which runs a command; -batch reads
+			// commands from a file.
+			if qOneOf(arg, "add", "del", "delete", "set", "flush", "change", "replace", "exec", "-b", "-batch", "-force") {
 				a.raise(qChanges, "")
 			}
 		}
@@ -505,6 +558,12 @@ func assessGit(a *qAssessment, args []string) {
 		// --output writes the diff or log to a file; --ext-diff and
 		// --textconv run programs the repository's config names.
 		if qHasFlag(rest, "--output", "--ext-diff", "--textconv") {
+			a.raise(qChanges, "")
+		}
+		// --upload-pack and --open-files-in-pager run a command, -O is
+		// the pager's short form, and git takes any unique start of a
+		// long option: one hi doesn't know isn't read-only.
+		if !qLongFlagsKnown("git", rest) || (sub == "grep" && qHasShortFlag(rest, 'O')) {
 			a.raise(qChanges, "")
 		}
 	case "reflog":
@@ -672,6 +731,89 @@ func qOperands(args []string) []string {
 	return out
 }
 
+// qHidesCode says a word holds a command substitution as text, which
+// the parser didn't see as one (it was quoted) and which bash runs when
+// it works the word out as a number or a subscript.
+func qHidesCode(text string) bool {
+	return strings.Contains(text, "$(") || strings.Contains(text, "`")
+}
+
+// qSafeLongFlags are the long options hi knows to only read, for the
+// commands people ask about most; qSafeLongFlagsAny are safe on every
+// read-only command. They are matched whole: GNU programs take any
+// unique start of a long option, so a list of the ones that write could
+// never be complete (--outp, --in-pl), and a list of the ones that read
+// can. An option not here isn't refused: the command asks first.
+var qSafeLongFlagsAny = []string{"help", "version", "color", "colour", "no-color", "verbose", "quiet", "silent", "all",
+	"human-readable", "ignore-case", "line-number", "count", "recursive", "reverse", "null", "zero", "zero-terminated",
+	"lines", "bytes", "no-pager", "json", "no-headers", "no-heading", "numeric-sort", "unique", "max-depth", "summarize",
+	"total", "si", "width", "delimiter", "fields", "characters", "only-delimited", "number", "show-all", "format",
+	"time-style", "sort", "time", "brief", "unified", "context", "side-by-side", "ignore-all-space", "ignore-space-change",
+	"ignore-blank-lines", "text", "long", "tree", "raw-output", "compact-output", "sort-keys", "arg", "argjson", "slurp",
+	"null-input", "tab", "indent", "exit-status", "follow", "retry", "pid", "full", "forest", "no-headers", "headers",
+	"utc", "universal", "iso-8601", "rfc-3339", "date", "reference", "dereference", "terse", "printf", "file-system",
+	"kernel-name", "kernel-release", "machine", "nodename", "processor", "operating-system", "block-size", "apparent-size",
+	"one-file-system", "threshold", "exclude", "inodes", "local", "print-type", "type", "output-delimiter", "complement",
+	"squeeze-repeats", "truncate-set1", "check", "ignore-leading-blanks", "dictionary-order", "general-numeric-sort",
+	"human-numeric-sort", "month-sort", "version-sort", "random-sort", "stable", "key", "field-separator", "merge",
+	"skip-fields", "skip-chars", "repeated", "all-repeated", "group", "check-chars", "mega", "giga", "kilo", "wide", "seconds",
+	"listening", "tcp", "udp", "numeric", "processes", "extended", "memory", "info", "ipv4", "ipv6", "query-gpu", "query",
+	"id", "loop", "list-gpus"}
+
+var qSafeLongFlags = map[string][]string{
+	"ls":         {"almost-all", "directory", "classify", "group-directories-first", "size", "inode", "no-group", "numeric-uid-gid", "hide", "ignore", "indicator-style", "literal", "quote-name", "author", "escape", "file-type", "full-time", "hyperlink"},
+	"grep":       {"extended-regexp", "fixed-strings", "perl-regexp", "regexp", "invert-match", "word-regexp", "line-regexp", "max-count", "files-with-matches", "files-without-match", "only-matching", "with-filename", "no-filename", "include", "exclude-dir", "after-context", "before-context", "binary-files", "no-messages", "byte-offset", "initial-tab", "label", "line-buffered", "dereference-recursive", "devices", "directories"},
+	"rg":         {"hidden", "no-ignore", "no-ignore-vcs", "glob", "iglob", "type", "type-not", "files", "files-with-matches", "files-without-match", "fixed-strings", "word-regexp", "line-regexp", "invert-match", "smart-case", "case-sensitive", "max-count", "max-depth", "after-context", "before-context", "context", "only-matching", "no-line-number", "no-filename", "with-filename", "heading", "multiline", "multiline-dotall", "pcre2", "sort", "sortr", "stats", "count-matches", "column", "vimgrep", "trim", "max-columns", "follow", "regexp", "replace", "passthru", "unrestricted", "type-list", "search-zip", "binary", "no-messages", "one-file-system", "crlf", "encoding", "engine", "line-buffered", "max-filesize", "threads", "pretty", "no-config"},
+	"fd":         {"hidden", "no-ignore", "no-ignore-vcs", "glob", "regex", "fixed-strings", "extension", "type", "max-depth", "min-depth", "exact-depth", "exclude", "follow", "full-path", "absolute-path", "list-details", "case-sensitive", "ignore-case", "size", "changed-within", "changed-before", "owner", "max-results", "print0", "strip-cwd-prefix", "one-file-system", "prune", "base-directory", "path-separator", "search-path", "unrestricted", "threads"},
+	"du":         {"dereference-args", "separate-dirs", "exclude-from", "time", "files0-from"},
+	"ps":         {"ppid", "user", "User", "group", "sid", "tty", "cols", "columns", "rows", "cumulative", "deselect", "quick-pid", "lines"},
+	"tree":       {"dirsfirst", "filelimit", "noreport", "charset", "gitignore", "prune", "du", "sort", "matchdirs", "ignore-case", "fromfile", "filesfirst", "inodes", "device", "nolinks", "timefmt"},
+	"diff":       {"recursive", "new-file", "report-identical-files", "minimal", "suppress-common-lines", "label", "ignore-case", "ignore-matching-lines", "strip-trailing-cr", "exclude-from", "starting-file", "show-c-function", "show-function-line", "normal", "ed", "rcs", "expand-tabs", "initial-tab", "no-dereference", "speed-large-files", "from-file", "to-file", "ignore-tab-expansion", "ignore-trailing-space"},
+	"tail":       {"pid", "sleep-interval", "max-unchanged-stats"},
+	"cat":        {"number-nonblank", "show-ends", "show-tabs", "show-nonprinting", "squeeze-blank"},
+	"wc":         {"chars", "words", "max-line-length", "files0-from"},
+	"lsblk":      {"fs", "paths", "output", "nodeps", "list", "pairs", "raw", "scsi", "topology", "ascii", "discard", "perms", "output-all", "inverse", "noheadings"},
+	"stat":       {"cached"},
+	"tr":         {"delete"},
+	"journalctl": {"unit", "user", "system", "since", "until", "output", "boot", "priority", "grep", "kernel", "dmesg", "identifier", "catalog", "pager-end", "list-boots", "disk-usage", "no-full", "no-hostname", "user-unit", "facility", "case-sensitive", "output-fields", "show-cursor", "after-cursor", "cursor", "merge", "header", "field", "no-tail", "this-boot"},
+	"free":       {"bytes", "kibi", "mebi", "gibi", "tera", "lohi", "committed", "count"},
+	"nvidia-smi": {"list-gpus", "query-compute-apps", "query-gpu", "format", "id", "loop", "loop-ms", "display", "query-accounted-apps", "query-retired-pages"},
+	"sed":        {"quiet", "silent", "regexp-extended", "null-data", "separate", "unbuffered", "line-length", "posix", "debug", "sandbox", "expression", "file", "in-place", "help", "version"},
+	"git":        {"oneline", "stat", "graph", "all", "decorate", "no-decorate", "name-only", "name-status", "cached", "staged", "since", "until", "after", "before", "author", "committer", "grep", "format", "pretty", "abbrev-commit", "abbrev", "short", "porcelain", "branch", "follow", "patch", "no-patch", "reverse", "max-count", "skip", "first-parent", "merges", "no-merges", "date", "color", "no-color", "word-diff", "heads", "tags", "show-toplevel", "abbrev-ref", "verify", "quiet", "count", "numstat", "shortstat", "summary", "diff-filter", "ignore-all-space", "ignore-space-change", "unified", "topo-order", "date-order", "line-number", "ignore-case", "files-with-matches", "untracked-files", "ignored", "contains", "merged", "no-merged", "sort", "list", "verbose", "show-current", "remotes", "long", "always", "dirty", "others", "modified", "deleted", "stage", "exclude-standard", "full-name", "recurse-submodules", "left-right", "cherry-pick", "no-renames", "find-renames", "find-copies", "minimal", "patience", "histogram", "word-diff-regex", "color-words", "name-only", "raw", "full-index", "binary", "relative", "show-signature", "source", "simplify-by-decoration", "ancestry-path", "boundary", "no-walk", "walk-reflogs", "all-match", "invert-grep", "regexp-ignore-case", "extended-regexp", "fixed-strings", "perl-regexp", "word-regexp", "invert-match", "show-function", "function-context", "break", "heading", "null", "text", "no-index", "refs", "symref", "exit-code", "get-url", "is-inside-work-tree", "git-dir", "show-cdup", "show-prefix", "symbolic", "symbolic-full-name", "batch", "batch-check", "textconv-off", "numbered", "email", "help", "version", "no-pager", "stat-width", "compact-summary", "dirstat", "check", "ignore-submodules", "submodule", "no-ext-diff", "no-textconv", "no-color-moved", "color-moved", "indent-heuristic", "inter-hunk-context", "root", "combined", "cc", "show-notes", "no-notes", "notes", "expand-tabs", "encoding", "children", "parents", "objects", "unpacked", "branches", "glob", "exclude", "not", "stdin", "merge", "full-history", "dense", "sparse", "simplify-merges", "show-pulls", "date-format", "incremental", "line-porcelain", "show-name", "show-number", "show-email", "show-stats", "score-debug", "ahead-behind", "no-ahead-behind", "column", "no-column", "find-object", "pickaxe-all", "pickaxe-regex", "irreversible-delete", "break-rewrites", "no-prefix", "src-prefix", "dst-prefix", "line-prefix", "ita-invisible-in-index", "no-abbrev", "no-abbrev-commit", "candidates", "exact-match", "match", "first-match", "debug", "broken", "tags"},
+}
+
+// qLongFlagsKnown says every long option in args is one hi knows to only
+// read, spelled in full.
+func qLongFlagsKnown(name string, args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return true
+		}
+		if !strings.HasPrefix(arg, "--") {
+			continue
+		}
+		flag, _, _ := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
+		if !slices.Contains(qSafeLongFlags[name], flag) && (name == "sed" || !slices.Contains(qSafeLongFlagsAny, flag)) {
+			return false
+		}
+	}
+	return true
+}
+
+// qHasAnyLongFlag says args hold a long option, for a command whose long
+// options hi takes none of on trust.
+func qHasAnyLongFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if strings.HasPrefix(arg, "--") {
+			return true
+		}
+	}
+	return false
+}
+
 func qHasFlag(args []string, flags ...string) bool {
 	for _, arg := range args {
 		for _, flag := range flags {
@@ -757,6 +899,11 @@ func assessSed(a *qAssessment, args []string) {
 			a.raise(qChanges, "")
 			explicit = true
 		case strings.HasPrefix(arg, "--"):
+			// Any other long option, and a shortened one such as --in-pl
+			// or --expres=…, which GNU sed takes: hi can't say what it is.
+			if !qLongFlagsKnown("sed", []string{arg}) {
+				a.raise(qChanges, "")
+			}
 		default:
 			// A cluster of short flags: -n, -E, -i[SUFFIX], -e SCRIPT, -f FILE.
 			for j := 1; j < len(arg); j++ {
