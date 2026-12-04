@@ -7,26 +7,48 @@ on:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      - "staticcheck.conf"
       - "helper/**"
       - "templates/**"
       - "skills/**"
       - "recipes/**"
+      - "bundles/**"
       - "scripts/**"
+      - "third_party/**"
+      - "site/**"
+      - "README.md"
+      - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      - "staticcheck.conf"
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Vet and test
+      - name: Format
         run: |
-          go vet ./...
-          go test -race ./...
+          unformatted=$(gofmt -l cmd internal embed.go)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt -w these files:"; echo "$unformatted"; exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Staticcheck (settings in staticcheck.conf)
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: No code that nothing calls
+        run: |
+          unused=$(go run golang.org/x/tools/cmd/deadcode@v0.52.0 ./...)
+          if [ -n "$unused" ]; then
+            echo "Nothing calls these; remove them, or move a test's helper into a _test.go file:"; echo "$unused"; exit 1
+          fi
+      - name: Test
+        run: go test -race ./...
