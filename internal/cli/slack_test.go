@@ -129,7 +129,7 @@ func withSlack(t *testing.T, ts *testServer) *fakeSlack {
 	if err := saveSlackConfig(ts.dir, config); err != nil {
 		t.Fatal(err)
 	}
-	ts.server.slack = newSlackBridge(ts.server, config, fake)
+	ts.server.setBridge(newSlackBridge(ts.server, config, fake))
 	return fake
 }
 
@@ -147,7 +147,7 @@ func click(action, value, user string) slack.InteractionCallback {
 func eventually(t *testing.T, ts *testServer, what string, check func() bool) {
 	t.Helper()
 	for i := 0; i < 200; i++ {
-		ts.server.slack.flush()
+		ts.server.bridge().flush()
 		if check() {
 			return
 		}
@@ -164,7 +164,7 @@ func TestSlackApprovesStartsAndStopsFromButtons(t *testing.T) {
 	runHi("compute", "up", "--on", "runpod", "--gpu", "l4", "--name", "slack-job", "--max", "2h",
 		"--reason", "thesis sweep", "--yes", "--no-wait")
 	id := ts.pending(t, "compute")
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	last := posts[len(posts)-1]
 	for _, want := range []string{"carol", "slack-job", "$0.49/h", "at most $0.98", "thesis sweep", `"action_id":"approve"`, `"action_id":"deny"`} {
@@ -174,7 +174,7 @@ func TestSlackApprovesStartsAndStopsFromButtons(t *testing.T) {
 	}
 	messageTS := strings.SplitN(last, ":", 2)[0]
 
-	ts.server.slack.handleInteraction(click("approve", id, "USTRANGER"))
+	ts.server.bridge().handleInteraction(click("approve", id, "USTRANGER"))
 	_, _, _, ephemerals := fake.snapshot()
 	if len(ephemerals) == 0 || !strings.Contains(ephemerals[0], "Only approvers") {
 		t.Fatalf("a non-approver was not refused: %v", ephemerals)
@@ -183,7 +183,7 @@ func TestSlackApprovesStartsAndStopsFromButtons(t *testing.T) {
 		t.Fatalf("a non-approver changed the request to %s", state)
 	}
 
-	ts.server.slack.handleInteraction(click("approve", id, "UBOB"))
+	ts.server.bridge().handleInteraction(click("approve", id, "UBOB"))
 	eventually(t, ts, "the running message and its thread note", func() bool {
 		_, updates, threads, _ := fake.snapshot()
 		started := false
@@ -200,7 +200,7 @@ func TestSlackApprovesStartsAndStopsFromButtons(t *testing.T) {
 		t.Fatalf("no approval note in the thread: %v", threads)
 	}
 
-	ts.server.slack.handleInteraction(click("stop", "slack-job", "UBOB"))
+	ts.server.bridge().handleInteraction(click("stop", "slack-job", "UBOB"))
 	eventually(t, ts, "the stopped message", func() bool {
 		_, updates, _, _ := fake.snapshot()
 		return strings.Contains(updates[messageTS], "stopped by bob")
@@ -218,13 +218,13 @@ func TestSlackRefusesSelfApprovalAndDeniesWithAReason(t *testing.T) {
 		"--reason", "x", "--yes", "--no-wait")
 	id := ts.pending(t, "compute")
 
-	ts.server.slack.handleInteraction(click("approve", id, "UALICE"))
+	ts.server.bridge().handleInteraction(click("approve", id, "UALICE"))
 	_, _, _, ephemerals := fake.snapshot()
 	if len(ephemerals) == 0 || !strings.Contains(ephemerals[len(ephemerals)-1], "own request") {
 		t.Fatalf("alice approved her own request from Slack: %v", ephemerals)
 	}
 
-	ts.server.slack.handleInteraction(click("deny", id, "UBOB"))
+	ts.server.bridge().handleInteraction(click("deny", id, "UBOB"))
 	if len(fake.views) != 1 || fake.views[0].PrivateMetadata != id {
 		t.Fatalf("deny did not open a form: %+v", fake.views)
 	}
@@ -236,7 +236,7 @@ func TestSlackRefusesSelfApprovalAndDeniesWithAReason(t *testing.T) {
 	submit.View.State = &slack.ViewState{Values: map[string]map[string]slack.BlockAction{
 		"reason": {"reason": {Value: "use an L4 for this"}},
 	}}
-	ts.server.slack.handleInteraction(submit)
+	ts.server.bridge().handleInteraction(submit)
 	eventually(t, ts, "the denied message", func() bool {
 		_, updates, _, _ := fake.snapshot()
 		for _, text := range updates {
@@ -257,12 +257,12 @@ func TestSlackEnrollmentButtonsChooseTheGroup(t *testing.T) {
 	fake := withSlack(t, ts)
 	runHi("connect", ts.url, "--user", "dave", "--no-wait")
 	id := ts.pending(t, "enroll")
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	if len(posts) == 0 || !strings.Contains(posts[0], "Approve as student") || !strings.Contains(posts[0], id+"|students") {
 		t.Fatalf("enrollment message: %v", posts)
 	}
-	ts.server.slack.handleInteraction(click("enroll", id+"|students", "UBOB"))
+	ts.server.bridge().handleInteraction(click("enroll", id+"|students", "UBOB"))
 	if user := ts.server.state.Users["dave"]; user == nil || user.Group != "students" {
 		t.Fatalf("dave was not added to students: %+v", user)
 	}
@@ -276,18 +276,18 @@ func TestSlashCommandShowsStatusAndConfirmsStops(t *testing.T) {
 		User: "carol", Started: now.Add(-time.Hour), Deadline: now.Add(time.Hour)}
 
 	encode := func(v any) string { data, _ := json.Marshal(v); return string(data) }
-	response := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "status"}))
+	response := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "status"}))
 	if !strings.Contains(response, "1 running, $0.49/h now. Nothing is waiting") || !strings.Contains(response, `"action_id":"stop"`) {
 		t.Fatalf("/hi status: %s", response)
 	}
-	response = encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "stop all"}))
+	response = encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "stop all"}))
 	if !strings.Contains(response, "Stop all 1 running instances?") || !strings.Contains(response, "stop_all") {
 		t.Fatalf("/hi stop all: %s", response)
 	}
 	if len(ts.fake.stopped) != 0 {
 		t.Fatal("/hi stop all stopped without a confirming click")
 	}
-	response = encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "USTRANGER", Text: "status"}))
+	response = encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "USTRANGER", Text: "status"}))
 	if !strings.Contains(response, "Only approvers") {
 		t.Fatalf("a non-approver used /hi: %s", response)
 	}
@@ -305,7 +305,7 @@ func TestSlackWarnsNearTheLimitAndReportsUnleasedPods(t *testing.T) {
 
 	ts.server.reconcile()
 	ts.server.reconcile()
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, threads, _ := fake.snapshot()
 	warnings := 0
 	for _, thread := range threads {
@@ -393,7 +393,7 @@ func TestSlashStopUnderstandsMentionsAndReplacesItsPrompt(t *testing.T) {
 		User: "noor", Started: now.Add(-time.Minute), Deadline: now.Add(time.Hour)}
 	encode := func(v any) string { data, _ := json.Marshal(v); return string(data) }
 	for _, text := range []string{"stop @noor", "stop user @noor", "stop user <@U123|noor>"} {
-		response := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: text}))
+		response := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: text}))
 		if !strings.Contains(response, "Stop noor's 1 instance?") || !strings.Contains(response, `"value":"noor"`) {
 			t.Fatalf("/hi %s: %s", text, response)
 		}
@@ -406,7 +406,7 @@ func TestSlashStopUnderstandsMentionsAndReplacesItsPrompt(t *testing.T) {
 	callback := click("stop_user", "noor", "UBOB")
 	callback.Container.IsEphemeral = true
 	callback.ResponseURL = "https://hooks.slack.test/1"
-	ts.server.slack.handleInteraction(callback)
+	ts.server.bridge().handleInteraction(callback)
 	if replaced != "https://hooks.slack.test/1 Stopped everything noor was running." {
 		t.Fatalf("the private prompt was not replaced: %q", replaced)
 	}
@@ -441,11 +441,11 @@ func TestSlashCommandKnowsAboutStartingInstances(t *testing.T) {
 	ts.server.state.Requests["r-9"] = &serverRequest{ID: "r-9", Kind: "compute", State: "starting", User: "noor",
 		Name: "warming", Provider: "runpod", Hardware: "a40"}
 	encode := func(v any) string { data, _ := json.Marshal(v); return string(data) }
-	if out := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "status"})); !strings.Contains(out, "1 starting") ||
+	if out := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "status"})); !strings.Contains(out, "1 starting") ||
 		!strings.Contains(out, "warming") {
 		t.Fatalf("/hi status: %s", out)
 	}
-	if out := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "stop @noor"})); !strings.Contains(out, "still starting") {
+	if out := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "stop @noor"})); !strings.Contains(out, "still starting") {
 		t.Fatalf("/hi stop @noor: %s", out)
 	}
 }

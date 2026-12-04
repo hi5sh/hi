@@ -79,7 +79,7 @@ func (f *fakeSlack) redrawnView(id string) string {
 
 func TestSlackDevHereOpensTheWindowForDevelopersOnly(t *testing.T) {
 	ts, fake, _, _ := devWatchTest(t)
-	b := ts.server.slack
+	b := ts.server.bridge()
 	if answer := b.slashResponse(devWatchCommand("UBOB", "C07PAYMENTS", "dev here")); answer == nil ||
 		!strings.Contains(answer["text"].(string), "Only payments's owners and developers") {
 		t.Fatalf("someone else got %v", answer)
@@ -109,7 +109,7 @@ func TestSlackDevHereOpensTheWindowForDevelopersOnly(t *testing.T) {
 
 func TestSlackDevWindowFollowsTheWork(t *testing.T) {
 	ts, fake, requests, set := devWatchTest(t)
-	b := ts.server.slack
+	b := ts.server.bridge()
 	set(appDevWatchView{
 		Spaces:    []appDevWatchSpace{{ID: "w1", Label: "12-chart · Chart misses the last day", Agent: "claude", Status: "working"}, {ID: "w2", Label: "main"}},
 		Workspace: "w1",
@@ -201,7 +201,7 @@ func TestSlackDevWindowFollowsTheWork(t *testing.T) {
 
 func TestSlackDevWindowAnswersAndStops(t *testing.T) {
 	ts, fake, requests, set := devWatchTest(t)
-	b := ts.server.slack
+	b := ts.server.bridge()
 	set(appDevWatchView{
 		Spaces:    []appDevWatchSpace{{ID: "w1", Label: "main", Agent: "codex", Status: "blocked"}},
 		Workspace: "w1",
@@ -236,7 +236,7 @@ func TestSlackDevWindowAnswersAndStops(t *testing.T) {
 func TestSlackDevWindowStopsAfterItsTime(t *testing.T) {
 	ts, fake, _, _ := devWatchTest(t)
 	devWatchMost = 30 * time.Millisecond
-	ts.server.slack.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
+	ts.server.bridge().slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
 	eventually(t, ts, "stopped following", func() bool { return strings.Contains(fake.redrawnView("V1"), "Stopped following") })
 	eventually(t, ts, "the window dropped", func() bool { return devWatching.get("V1") == nil })
 }
@@ -302,7 +302,7 @@ func TestSlackDevWindowClipsToSlacksLengths(t *testing.T) {
 
 func TestSlackDevWindowStartsSomethingNew(t *testing.T) {
 	ts, fake, requests, set := devWatchTest(t)
-	b := ts.server.slack
+	b := ts.server.bridge()
 	// No work in the box: the window offers to start some.
 	set(appDevWatchView{Agents: []string{"claude", "codex"}, Chat: appDevChatView{Note: appDevWatchNoWork}})
 	b.slashResponse(devWatchCommand("U07OWNER1", "C07PAYMENTS", "dev here"))
@@ -431,7 +431,7 @@ func TestAppDevWatch(t *testing.T) {
 
 func TestSlackDevWindowSaysWhenNotSent(t *testing.T) {
 	ts, fake, _, _ := devWatchTest(t)
-	b := ts.server.slack
+	b := ts.server.bridge()
 	devWatchCall = func(string, appDevWatchRequest) (appDevWatchView, bool, error) {
 		return appDevWatchView{}, false, nil // the app stopped
 	}

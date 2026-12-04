@@ -620,12 +620,12 @@ func adminUnitText(executable string) string {
 	env := ""
 	for _, name := range []string{"HI_APPS_DIR", "HI_ADMIN_DIR"} {
 		if value := os.Getenv(name); value != "" {
-			env += "Environment=" + name + "=" + value + "\n"
+			env += unitEnvironment(name, value)
 		}
 	}
 	// The commands it runs find podman, git, and the agents as the shell
 	// that ran hi server init did.
-	env += "Environment=PATH=" + os.Getenv("PATH") + "\n"
+	env += unitEnvironment("PATH", os.Getenv("PATH"))
 	return fmt.Sprintf(`[Unit]
 Description=hi admin page (hi server)
 After=network-online.target

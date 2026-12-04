@@ -13,7 +13,7 @@ import (
 
 func slashText(t *testing.T, ts *testServer, user, text string) string {
 	t.Helper()
-	data, _ := json.Marshal(ts.server.slack.slashResponse(slack.SlashCommand{UserID: user, Text: text}))
+	data, _ := json.Marshal(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: user, Text: text}))
 	return string(data)
 }
 
@@ -50,7 +50,7 @@ func TestSlackLinkIsProvenFromTheUsersOwnDevice(t *testing.T) {
 	if config == nil || config.Links["UCAROL"] != "carol" {
 		t.Fatalf("links: %+v", config)
 	}
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	if !strings.Contains(strings.Join(posts, "\n"), "now linked to *carol*") {
 		t.Fatalf("no welcome message: %v", posts)
@@ -67,7 +67,7 @@ func TestLinkedUsersGetMessagesAndCanStopTheirOwn(t *testing.T) {
 	link(t, ts, "UCAROL", "carol")
 
 	runHi("compute", "up", "--on", "runpod", "--gpu", "l4", "--name", "mine", "--max", "1h", "--reason", "x", "--yes", "--no-wait")
-	ts.server.slack.handleInteraction(click("approve", ts.pending(t, "compute"), "UBOB"))
+	ts.server.bridge().handleInteraction(click("approve", ts.pending(t, "compute"), "UBOB"))
 	eventually(t, ts, "a message to carol that it started", func() bool {
 		posts, _, _, _ := fake.snapshot()
 		return strings.Contains(strings.Join(posts, "\n"), "`mine`: Started on l4")
@@ -77,18 +77,18 @@ func TestLinkedUsersGetMessagesAndCanStopTheirOwn(t *testing.T) {
 	ts.server.state.Leases["theirs"] = &serverLease{Name: "theirs", Provider: "runpod", User: "alice",
 		Started: now, Deadline: now.Add(time.Hour)}
 	ts.fake.instances["theirs"] = upRequest{name: "theirs"}
-	ts.server.slack.handleInteraction(click("stop", "theirs", "UCAROL"))
+	ts.server.bridge().handleInteraction(click("stop", "theirs", "UCAROL"))
 	if _, running := ts.server.state.Leases["theirs"]; !running {
 		t.Fatal("carol stopped alice's machine")
 	}
-	ts.server.slack.handleInteraction(click("stop", "mine", "UCAROL"))
+	ts.server.bridge().handleInteraction(click("stop", "mine", "UCAROL"))
 	if _, running := ts.server.state.Leases["mine"]; running {
 		t.Fatal("carol could not stop her own machine")
 	}
 
 	runHi("compute", "up", "--on", "runpod", "--gpu", "l4", "--name", "nope", "--max", "1h", "--reason", "x", "--yes", "--no-wait")
 	ts.server.decide(ts.pending(t, "compute"), "bob", false, "", "too long")
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	if !strings.Contains(strings.Join(posts, "\n"), "was denied by bob. Reason: too long") {
 		t.Fatalf("no denial message: %v", posts)
@@ -104,7 +104,7 @@ func TestAppHomeShowsEachPersonTheirOwnView(t *testing.T) {
 	ts.server.state.Leases["carols"] = &serverLease{Name: "carols", Provider: "runpod", Hardware: "l4", Rate: "$0.49/h",
 		User: "carol", Started: now.Add(-time.Minute), Deadline: now.Add(time.Hour)}
 
-	ts.server.slack.publishHome("UBOB")
+	ts.server.bridge().publishHome("UBOB")
 	approver := fake.home("UBOB")
 	for _, want := range []string{"Now", "Waiting", "This month", "Devices", "train", "carols", `"action_id":"approve"`,
 		`"action_id":"stop"`, "Community Cloud", "carol"} {
@@ -112,13 +112,13 @@ func TestAppHomeShowsEachPersonTheirOwnView(t *testing.T) {
 			t.Fatalf("the approver's home is missing %q:\n%s", want, approver)
 		}
 	}
-	ts.server.slack.publishHome("UCAROL")
+	ts.server.bridge().publishHome("UCAROL")
 	mine := fake.home("UCAROL")
 	if !strings.Contains(mine, "Your machines") || !strings.Contains(mine, "carols") || strings.Contains(mine, "train") ||
 		strings.Contains(mine, `"action_id":"approve"`) {
 		t.Fatalf("carol's home:\n%s", mine)
 	}
-	ts.server.slack.publishHome("USTRANGER")
+	ts.server.bridge().publishHome("USTRANGER")
 	if stranger := fake.home("USTRANGER"); !strings.Contains(stranger, "/hi link") || strings.Contains(stranger, "train") {
 		t.Fatalf("a stranger's home:\n%s", stranger)
 	}
@@ -173,8 +173,8 @@ func TestHomeShowsYourApps(t *testing.T) {
 
 	// Drawn twice, as Slack sends app_home_opened on every visit: the
 	// second replaces the first.
-	ts.server.slack.publishHome("UBOB")
-	ts.server.slack.publishHome("UBOB")
+	ts.server.bridge().publishHome("UBOB")
+	ts.server.bridge().publishHome("UBOB")
 	bob := fake.home("UBOB")
 	for _, want := range []string{"Your apps", "*payments* · owner", "Dev page", "https://payments-production.corp.example/",
 		"https://payments-preview.corp.example/", "app_redirect?channel=C07PAYMENTS", "Admin page", "Waiting"} {
@@ -186,23 +186,23 @@ func TestHomeShowsYourApps(t *testing.T) {
 		t.Fatalf("bob sees an app he isn't in:\n%s", bob)
 	}
 	// A developer by email: the dev page too; no admin page.
-	ts.server.slack.publishHome("UCLEO")
+	ts.server.bridge().publishHome("UCLEO")
 	if cleo := fake.home("UCLEO"); !strings.Contains(cleo, "*payments* · developer") || !strings.Contains(cleo, "Dev page") || strings.Contains(cleo, "Admin page") {
 		t.Fatalf("cleo's home:\n%s", cleo)
 	}
 	// A contributor: Stage and Production, not the dev page.
-	ts.server.slack.publishHome("UDANA")
+	ts.server.bridge().publishHome("UDANA")
 	if dana := fake.home("UDANA"); !strings.Contains(dana, "contributor") || strings.Contains(dana, "Dev page") || !strings.Contains(dana, "Production") {
 		t.Fatalf("dana's home:\n%s", dana)
 	}
 	// An admin on the page's own list, by email, who isn't a Slack
 	// approver: the admin page, above the apps.
 	saveAdminConfig(adminConfig{Reach: adminReachNetBird, Admins: []adminPerson{{Name: "cleo", Email: "cleo@corp.example"}}})
-	ts.server.slack.publishHome("UCLEO")
+	ts.server.bridge().publishHome("UCLEO")
 	if cleo := fake.home("UCLEO"); !strings.Contains(cleo, "Admin page") || strings.Index(cleo, "Admin page") > strings.Index(cleo, "Your apps") {
 		t.Fatalf("cleo's home as an admin:\n%s", cleo)
 	}
-	ts.server.slack.publishHome("USTRANGER")
+	ts.server.bridge().publishHome("USTRANGER")
 	if stranger := fake.home("USTRANGER"); strings.Contains(stranger, "Admin page") || !strings.Contains(stranger, "in no app on this server") {
 		t.Fatalf("a stranger's home:\n%s", stranger)
 	}
@@ -210,7 +210,7 @@ func TestHomeShowsYourApps(t *testing.T) {
 	fake.mu.Lock()
 	before := len(fake.ephemerals)
 	fake.mu.Unlock()
-	ts.server.slack.handleInteraction(slack.InteractionCallback{Type: slack.InteractionTypeBlockActions, User: slack.User{ID: "UDANA"},
+	ts.server.bridge().handleInteraction(slack.InteractionCallback{Type: slack.InteractionTypeBlockActions, User: slack.User{ID: "UDANA"},
 		ActionCallback: slack.ActionCallbacks{BlockActions: []*slack.BlockAction{{ActionID: homeLinkAction + "_production"}}}})
 	fake.mu.Lock()
 	after := len(fake.ephemerals)

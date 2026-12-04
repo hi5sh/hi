@@ -49,3 +49,19 @@ func fileTail(path string, max int64) []byte {
 	}
 	return data
 }
+
+// unitEnvironment is a unit file's line that sets a variable. A value
+// with a space, a quote, a backslash or a percent sign is quoted as
+// systemd reads it: plain, systemd took the part after a space for
+// another variable, and a percent sign for one of its own names. A value
+// with a line break gives no line: it would be more lines of the unit.
+func unitEnvironment(name, value string) string {
+	if strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		return ""
+	}
+	if !strings.ContainsAny(value, " \"'\\%") {
+		return "Environment=" + name + "=" + value + "\n"
+	}
+	value = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`).Replace(value)
+	return "Environment=\"" + name + "=" + value + "\"\n"
+}

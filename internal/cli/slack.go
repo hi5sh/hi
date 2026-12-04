@@ -221,15 +221,15 @@ func (b *slackBridge) opsFeed() string {
 
 // notifyRequest posts or updates the request's message.
 func (s *orgServer) notifyRequest(id string) {
-	if s.slack == nil {
+	if s.bridge() == nil {
 		return
 	}
-	s.slack.enqueue(func() { s.slack.syncRequest(id) })
+	s.bridge().enqueue(func() { s.bridge().syncRequest(id) })
 }
 
 // notifyThread adds a line to the request's thread.
 func (s *orgServer) notifyThread(id, text string) {
-	if s.slack == nil {
+	if s.bridge() == nil {
 		return
 	}
 	s.mu.Lock()
@@ -241,7 +241,7 @@ func (s *orgServer) notifyThread(id, text string) {
 	if requester != "" {
 		s.notifyUser(requester, fmt.Sprintf("`%s`: %s", name, text))
 	}
-	s.slack.enqueue(func() {
+	s.bridge().enqueue(func() {
 		s.mu.Lock()
 		request, ok := s.state.Requests[id]
 		ts := ""
@@ -252,7 +252,7 @@ func (s *orgServer) notifyThread(id, text string) {
 		if ts == "" {
 			return
 		}
-		if _, _, err := s.slack.api.PostMessage(s.slack.channel(), slack.MsgOptionText(slackEscape(text), false),
+		if _, _, err := s.bridge().api.PostMessage(s.bridge().channel(), slack.MsgOptionText(slackEscape(text), false),
 			slack.MsgOptionTS(ts)); err != nil {
 			fmt.Fprintf(s.log, "slack: %v\n", err)
 		}
@@ -261,11 +261,11 @@ func (s *orgServer) notifyThread(id, text string) {
 
 // notifyChannel posts a message of its own.
 func (s *orgServer) notifyChannel(text string) {
-	if s.slack == nil {
+	if s.bridge() == nil {
 		return
 	}
-	s.slack.enqueue(func() {
-		if _, _, err := s.slack.api.PostMessage(s.slack.channel(), slack.MsgOptionText(slackEscape(text), false)); err != nil {
+	s.bridge().enqueue(func() {
+		if _, _, err := s.bridge().api.PostMessage(s.bridge().channel(), slack.MsgOptionText(slackEscape(text), false)); err != nil {
 			fmt.Fprintf(s.log, "slack: %v\n", err)
 		}
 	})
@@ -507,17 +507,20 @@ func (s *orgServer) startSlack(ctx context.Context) error {
 		}
 	}
 	client := newSlackClient(config.BotToken, slack.OptionAppLevelToken(config.AppToken))
-	s.slack = newSlackBridge(s, *config, client)
-	s.slack.client = client
+	// Whole before anything reads it: handlers and the vault's callback
+	// run while this does.
+	bridge := newSlackBridge(s, *config, client)
+	bridge.client = client
+	bridge.router = newSlackRouter(bridge)
+	bridge.ingest = newSlackIngest(newLiveAppChannel(config.BotToken), s.log)
+	s.setBridge(bridge)
 	if was.OpsChannel != "" && was.Channel != config.Channel {
 		fmt.Fprintf(s.log, "slack: the approvals channel %s and the ops feed %s are one channel now: %s\n", was.Channel, was.OpsChannel, config.Channel)
 		s.movedSlackChannel(config.Channel)
 	}
 	// The apps on the server's bot: their sockets, kept with their app.json.
-	router := newSlackRouter(s.slack)
-	s.slack.router = router
-	s.slack.ingest = newSlackIngest(newLiveAppChannel(config.BotToken), s.log)
-	go s.slack.ingest.run(ctx)
+	router := bridge.router
+	go bridge.ingest.run(ctx)
 	if moved := s.alignAppsOps(*config); len(moved) > 0 {
 		fmt.Fprintf(s.log, "slack: %s post in the ops channel %s now\n", strings.Join(moved, ", "), config.Channel)
 	}
@@ -533,7 +536,7 @@ func (s *orgServer) startSlack(ctx context.Context) error {
 			}
 		}
 	}()
-	go s.slack.run(ctx)
+	go bridge.run(ctx)
 	if len(config.Approvers) == 0 {
 		fmt.Fprintln(s.log, "slack: warning: no approvers yet; add one with `hi server approvers add`")
 	}

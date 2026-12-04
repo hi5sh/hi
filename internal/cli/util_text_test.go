@@ -126,3 +126,16 @@ func TestReceivedAppStaysOutOfHiddenFolders(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitEnvironment(t *testing.T) {
+	for value, want := range map[string]string{
+		"/usr/bin:/home/ana/.local/bin": "Environment=PATH=/usr/bin:/home/ana/.local/bin\n",
+		"/opt/my tools/bin:/usr/bin":    "Environment=\"PATH=/opt/my tools/bin:/usr/bin\"\n",
+		`/a"b\c%d`:                      "Environment=\"PATH=/a\\\"b\\\\c%%d\"\n",
+		"/usr/bin\nExecStartPre=/bin/x": "",
+	} {
+		if got := unitEnvironment("PATH", value); got != want {
+			t.Errorf("%q: %q, want %q", value, got, want)
+		}
+	}
+}

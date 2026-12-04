@@ -134,7 +134,7 @@ func TestBoxSlackSwap(t *testing.T) {
 	}
 
 	// Socket Mode's websocket, and every other host, is a plain tunnel.
-	for address, want := range map[string]bool{"slack.com:443": true, "Files.Slack.com:443": true, "wss-primary.slack.com:443": false, "slack.com:80": false, "hooks.slack.com:443": false, "example.com:443": false} {
+	for address, want := range map[string]bool{"slack.com:443": true, "Files.Slack.com:443": true, "wss-primary.bridge().com:443": false, "slack.com:80": false, "hooks.slack.com:443": false, "example.com:443": false} {
 		if got := swap.intercepts(address); got != want {
 			t.Errorf("intercepts(%s) = %v", address, got)
 		}

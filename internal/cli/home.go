@@ -69,10 +69,10 @@ func (b *slackBridge) startLink(slackUser, user string) string {
 // finishLink links the Slack account that asked for the code, if the code
 // was asked for this device's user.
 func (s *orgServer) finishLink(code, user string) error {
-	if s.slack == nil {
+	if s.bridge() == nil {
 		return fmt.Errorf("this server has no Slack")
 	}
-	b := s.slack
+	b := s.bridge()
 	code = strings.ToUpper(strings.TrimSpace(code))
 	b.links.mu.Lock()
 	link, ok := b.links.pending[code]
@@ -140,15 +140,15 @@ func (b *slackBridge) linkedUser(slackUser string) (string, bool) {
 
 // notifyUser sends a direct message to a linked user.
 func (s *orgServer) notifyUser(user, text string) {
-	if s.slack == nil {
+	if s.bridge() == nil {
 		return
 	}
-	slackUser := s.slack.slackUserFor(user)
+	slackUser := s.bridge().slackUserFor(user)
 	if slackUser == "" {
 		return
 	}
-	s.slack.enqueue(func() {
-		if _, _, err := s.slack.api.PostMessage(slackUser, slack.MsgOptionText(slackEscape(text), false)); err != nil {
+	s.bridge().enqueue(func() {
+		if _, _, err := s.bridge().api.PostMessage(slackUser, slack.MsgOptionText(slackEscape(text), false)); err != nil {
 			fmt.Fprintf(s.log, "slack: message to %s: %v\n", user, err)
 		}
 	})

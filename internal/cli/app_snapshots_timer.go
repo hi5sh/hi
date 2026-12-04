@@ -14,9 +14,9 @@ func appSnapshotUnitName(name string) string { return "hi-app-" + name + "-snaps
 func appSnapshotUnits(config appConfig, executable string) (service, timer string) {
 	env := ""
 	if dir := os.Getenv("HI_APPS_DIR"); dir != "" {
-		env += "Environment=HI_APPS_DIR=" + dir + "\n"
+		env += unitEnvironment("HI_APPS_DIR", dir)
 	}
-	env += "Environment=PATH=" + os.Getenv("PATH") + "\n"
+	env += unitEnvironment("PATH", os.Getenv("PATH"))
 	service = fmt.Sprintf(`[Unit]
 Description=hi app %[1]s: the daily snapshot
 

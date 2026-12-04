@@ -8341,3 +8341,18 @@ left on the admin page, both "seen" minutes ago.
 - [x] Kept on purpose: the field `team` in hi's files and answers, the
   paths `/team/run` and `/team/web`, `HI_TEAM`, and the plumbing
   commands `hi team __…`.
+
+### v2.6.400 — A Slack connection set while it is read, and units with spaces
+
+- [x] The server sets its Slack connection while requests read it (the
+  vault opens late, or Slack is set up from the admin page). The
+  connection is now whole before anything reads it.
+- [x] `hi app up` wrote the watcher's record again each time, over what
+  the app's service had just saved. It writes only when it renames an
+  old box name.
+- [x] A `PATH` or an apps folder with a space, a quote or a percent
+  sign is quoted in the units hi writes (app, admin page, snapshots,
+  backups). systemd read the part after a space as another variable.
+- [x] Five more large files are split along their sections, with no
+  line lost: `agent_best_of.go`, `serve_local.go`, `net_expose.go`,
+  `agent_brainstorm.go`, `box.go`.

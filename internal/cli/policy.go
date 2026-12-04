@@ -513,7 +513,7 @@ func (s *orgServer) report(which string, end time.Time) string {
 // maybeReport posts the reports that are due, at 09:00 server time: daily,
 // weekly on Mondays, and monthly on the 1st.
 func (s *orgServer) maybeReport(now time.Time) {
-	if s.slack == nil {
+	if s.bridge() == nil {
 		return
 	}
 	local := now.Local()

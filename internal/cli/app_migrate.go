@@ -213,15 +213,17 @@ func migrateAppWatchState(name, folder string) {
 		}
 		return key[:i] + "box:app-" + name + rest, true
 	}
-	carry := func(values map[string]any) {
+	carry := func(values map[string]any) (changed bool) {
 		for key, value := range values {
 			if next, ok := renamed(key); ok {
 				if _, there := values[next]; !there {
 					values[next] = value
 				}
 				delete(values, key)
+				changed = true
 			}
 		}
+		return changed
 	}
 	rewrite := func(path string, fields func(map[string]any) []map[string]any) {
 		data, err := os.ReadFile(path)
@@ -232,12 +234,16 @@ func migrateAppWatchState(name, folder string) {
 		if json.Unmarshal(data, &state) != nil {
 			return
 		}
+		changed := false
 		for _, values := range fields(state) {
-			carry(values)
+			changed = carry(values) || changed
 		}
-		if data, err := json.MarshalIndent(state, "", "  "); err == nil {
-			writeFileAtomic(path, append(data, '\n'), 0o600)
+		// Only a file with an old name in it: this ran at each hi app up,
+		// and wrote over what the app's service had just saved there.
+		if !changed {
+			return
 		}
+		writeJSONFile(path, state, 0o600)
 	}
 	field := func(state map[string]any, keys ...string) map[string]any {
 		var current any = state

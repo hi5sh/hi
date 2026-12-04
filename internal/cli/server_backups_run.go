@@ -727,13 +727,13 @@ func serverBackupsQueued() bool { return fileExists(serverBackupsTimerPath()) }
 func serverBackupsUnits(executable string, b serverBackups) (service, timer string) {
 	env := ""
 	if dir := os.Getenv("HI_APPS_DIR"); dir != "" {
-		env += "Environment=HI_APPS_DIR=" + dir + "\n"
+		env += unitEnvironment("HI_APPS_DIR", dir)
 	}
 	path := os.Getenv("PATH")
 	if path == "" {
 		path = "/usr/local/bin:/usr/bin:/bin"
 	}
-	env += "Environment=PATH=" + path + "\n"
+	env += unitEnvironment("PATH", path)
 	service = fmt.Sprintf(`[Unit]
 Description=hi server: back up each app in turn, then the server
 

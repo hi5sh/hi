@@ -30,9 +30,9 @@ func appCreateTest(t *testing.T) (*testServer, *fakeSlack, adminTest) {
 	// The server's ops channel, as the server's Slack app and the apps
 	// see it.
 	appServerOpsFeed = func() string { return "C0FEED" }
-	ts.server.slack.mu.Lock()
-	ts.server.slack.config.Channel = "C0FEED"
-	ts.server.slack.mu.Unlock()
+	ts.server.bridge().mu.Lock()
+	ts.server.bridge().config.Channel = "C0FEED"
+	ts.server.bridge().mu.Unlock()
 	// The lead's default model, as OpenRouter keeps it.
 	ids := appOpenRouterModelIDs
 	t.Cleanup(func() { appOpenRouterModelIDs = ids })
@@ -83,7 +83,7 @@ func appCreateValues(name string) map[string]slack.BlockAction {
 
 func TestSlackCreateAppFormOpensForAdminsOnly(t *testing.T) {
 	ts, fake, _ := appCreateTest(t)
-	bridge := ts.server.slack
+	bridge := ts.server.bridge()
 	// An approver: the form, with them as its first owner.
 	if response := bridge.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "app create", TriggerID: "t1"}); response != nil {
 		t.Fatalf("the command answered: %v", response)
@@ -141,7 +141,7 @@ func TestSlackRoutesHiAppToTheServer(t *testing.T) {
 
 func TestSlackCreateAppFormSaysWhatIsWrong(t *testing.T) {
 	ts, _, _ := appCreateTest(t)
-	bridge := ts.server.slack
+	bridge := ts.server.bridge()
 	values := appCreateValues("Orders!")
 	values["channel"] = slack.BlockAction{SelectedConversation: "C07PAYMENTS"}
 	values["private"] = slack.BlockAction{SelectedOptions: []slack.OptionBlockObject{{Value: "private"}}}
@@ -179,7 +179,7 @@ func TestSlackCreateAppMakesTheChannelAndTheApp(t *testing.T) {
 		greeted = append(greeted, name+" "+request.Thread+" "+request.Who)
 		return true, nil
 	}
-	if response := ts.server.slack.appCreateSubmit(appCreateSubmission("U07OWNER1", appCreateValues("orders"))); response != nil {
+	if response := ts.server.bridge().appCreateSubmit(appCreateSubmission("U07OWNER1", appCreateValues("orders"))); response != nil {
 		t.Fatalf("response: %v", response)
 	}
 	eventually(t, ts, "the app is created", func() bool {
@@ -227,7 +227,7 @@ func TestSlackCreateAppSaysWhatFailed(t *testing.T) {
 	ts, fake, _ := appCreateTest(t)
 	// The channel can't be made: no app, the person hears why in a DM, and
 	// the ops channel hears it too.
-	if response := ts.server.slack.appCreateSubmit(appCreateSubmission("U07OWNER1", appCreateValues("taken"))); response != nil {
+	if response := ts.server.bridge().appCreateSubmit(appCreateSubmission("U07OWNER1", appCreateValues("taken"))); response != nil {
 		t.Fatalf("response: %v", response)
 	}
 	eventually(t, ts, "the failure is told", func() bool {

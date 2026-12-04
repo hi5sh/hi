@@ -18,10 +18,10 @@ import (
 func appUnit(config appConfig, executable string) string {
 	env := ""
 	if dir := os.Getenv("HI_APPS_DIR"); dir != "" {
-		env += "Environment=HI_APPS_DIR=" + dir + "\n"
+		env += unitEnvironment("HI_APPS_DIR", dir)
 	}
 	// The agents, git, and podman are found as in the shell that ran hi app up.
-	env += "Environment=PATH=" + os.Getenv("PATH") + "\n"
+	env += unitEnvironment("PATH", os.Getenv("PATH"))
 	return fmt.Sprintf(`[Unit]
 Description=hi app %[1]s
 After=network-online.target

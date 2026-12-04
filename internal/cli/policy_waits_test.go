@@ -31,7 +31,7 @@ func TestPolicySaysWhyARequestWaits(t *testing.T) {
 	if group != "staff" || waits != "$1.99/h is over the staff group's auto-approval, up to $1.00/h" {
 		t.Fatalf("%q %q", group, waits)
 	}
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	if !strings.Contains(posts[len(posts)-1], "Waits for a person: $1.99/h is over the staff group's auto-approval") || !strings.Contains(posts[len(posts)-1], "Budgets and approval") {
 		t.Fatal(posts[len(posts)-1])

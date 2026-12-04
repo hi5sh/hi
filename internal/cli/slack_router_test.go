@@ -59,9 +59,9 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	ts := newTestServer(t)
 	fake := withSlack(t, ts)
 	// The server's ops channel is a channel of its own, not an app's.
-	ts.server.slack.mu.Lock()
-	ts.server.slack.config.Channel = "C0OPS"
-	ts.server.slack.mu.Unlock()
+	ts.server.bridge().mu.Lock()
+	ts.server.bridge().config.Channel = "C0OPS"
+	ts.server.bridge().mu.Unlock()
 	config := testAppConfig()
 	config.Name, config.Channel, config.OpsChannel, config.Slack = "patman", "C1", "C2", appSlackServer
 	os.MkdirAll(appDir("patman"), 0o700)
@@ -72,8 +72,8 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	other.Name, other.Channel = "ledger", "C7" // its own Slack app: not routed
 	os.MkdirAll(appDir("ledger"), 0o700)
 	saveApp(other)
-	router := newSlackRouter(ts.server.slack)
-	ts.server.slack.router = router
+	router := newSlackRouter(ts.server.bridge())
+	ts.server.bridge().router = router
 	router.refresh()
 	t.Cleanup(router.close)
 	if apps := router.apps(); strings.Join(apps, ",") != "patman" {
@@ -94,14 +94,14 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	}
 
 	// No lead yet: a command hears it isn't running; a mention, once.
-	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
+	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
 		Request: ptr(slackTestRequest("slash_commands", "s0", `{"command":"/hi","text":"patman dev","channel_id":"C9"}`))}, ack)
 	eventually(t, ts, "the command's answer", func() bool {
 		return strings.Contains(acked(), "s0 [{\"response_type\":\"ephemeral\",\"text\":\"The patman app's lead isn't running")
 	})
 	mention := `{"event":{"type":"app_mention","channel":"C1","ts":"5.1","text":"<@UHI> help"}}`
-	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m0", mention))}, ack)
-	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m1", mention))}, ack)
+	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m0", mention))}, ack)
+	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m1", mention))}, ack)
 	eventually(t, ts, "one notice in the thread", func() bool {
 		_, _, threads, _ := fake.snapshot()
 		return len(threads) == 1 && strings.Contains(threads[0], "5.1: The patman app's lead isn't running")
@@ -126,7 +126,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	if hello := next(); !strings.Contains(hello, `"type":"hello"`) {
 		t.Fatal(hello)
 	}
-	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
+	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
 		Request: ptr(slackTestRequest("events_api", "e1", `{"event":{"type":"message","channel":"C2","text":"deploy?"}}`))}, ack)
 	if frame := next(); !strings.Contains(frame, `"envelope_id":"e1"`) || !strings.Contains(frame, `"type":"events_api"`) {
 		t.Fatal(frame)
@@ -135,7 +135,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	// A message and its edit (a link's preview) reach the lead in Slack's
 	// order: it takes an edit that comes first for another message.
 	for i := range 20 {
-		ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
+		ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
 			Request: ptr(slackTestRequest("events_api", fmt.Sprintf("o%d", i), `{"event":{"type":"message","channel":"C1","text":"hi"}}`))}, ack)
 	}
 	for i := range 20 {
@@ -143,7 +143,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 			t.Fatalf("event %d: %s", i, frame)
 		}
 	}
-	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
+	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
 		Request: ptr(slackTestRequest("slash_commands", "s1", `{"command":"/hi","text":"dev","channel_id":"C1"}`))}, ack)
 	if frame := next(); !strings.Contains(frame, `"command":"/hi-patman"`) {
 		t.Fatal(frame)
@@ -155,7 +155,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 
 	// Another app's channel, and the server's own command, stay the
 	// server's.
-	ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
+	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI,
 		Request: ptr(slackTestRequest("events_api", "e2", `{"event":{"type":"message","channel":"C7"}}`))}, ack)
 	eventually(t, ts, "the server's own event acked", func() bool { return strings.Contains(acked(), "e2 null") })
 
@@ -178,11 +178,11 @@ func TestSlackHelloWarnsOfASharedApp(t *testing.T) {
 	fake := withSlack(t, ts)
 	ack := func(socketmode.Request, ...interface{}) {}
 	hello := func(n int) {
-		ts.server.slack.dispatch(socketmode.Event{Type: socketmode.EventTypeHello,
+		ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeHello,
 			Request: &socketmode.Request{Type: socketmode.RequestTypeHello, NumConnections: n}}, ack)
 	}
 	posts := func() string {
-		ts.server.slack.flush()
+		ts.server.bridge().flush()
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		return strings.Join(fake.posts, "\n")
@@ -197,7 +197,7 @@ func TestSlackHelloWarnsOfASharedApp(t *testing.T) {
 	if strings.Count(got, "2 programs are connected") != 1 || !strings.Contains(got, "hi server slack manifest") {
 		t.Fatalf("one warning a day: %q", got)
 	}
-	ts.server.slack.noteConnections(3, time.Now().Add(slackSharedWarnEvery+time.Minute))
+	ts.server.bridge().noteConnections(3, time.Now().Add(slackSharedWarnEvery+time.Minute))
 	if got := posts(); !strings.Contains(got, "3 programs are connected") {
 		t.Fatalf("again a day later: %q", got)
 	}
@@ -216,9 +216,9 @@ func TestSlackOffKeepsTheTokens(t *testing.T) {
 	if err != nil || config == nil || !config.Off || config.BotToken != "xoxb-test" {
 		t.Fatalf("saved: %+v %v", config, err)
 	}
-	ts.server.slack = nil
-	if err := ts.server.startSlack(context.Background()); err != nil || ts.server.slack != nil {
-		t.Fatalf("an off server connects: %v %v", err, ts.server.slack)
+	ts.server.setBridge(nil)
+	if err := ts.server.startSlack(context.Background()); err != nil || ts.server.bridge() != nil {
+		t.Fatalf("an off server connects: %v %v", err, ts.server.bridge())
 	}
 	out.Reset()
 	if err := orgSlackOnOff(ts.dir, true, &out); err != nil || !strings.Contains(out.String(), "is on") {
@@ -244,9 +244,9 @@ func TestSlackOffKeepsTheTokens(t *testing.T) {
 func TestSlackRouterTwoAppsOnOneChannel(t *testing.T) {
 	ts := newTestServer(t)
 	withSlack(t, ts)
-	ts.server.slack.mu.Lock()
-	ts.server.slack.config.Channel = "C0OPS"
-	ts.server.slack.mu.Unlock()
+	ts.server.bridge().mu.Lock()
+	ts.server.bridge().config.Channel = "C0OPS"
+	ts.server.bridge().mu.Unlock()
 	for _, each := range []struct{ name, channel, ops string }{{"patman", "C1", "C2"}, {"zeta", "C1", "C8"}} {
 		config := testAppConfig()
 		config.Name, config.Channel, config.OpsChannel, config.Slack = each.name, each.channel, each.ops, appSlackServer
@@ -255,7 +255,7 @@ func TestSlackRouterTwoAppsOnOneChannel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	router := newSlackRouter(ts.server.slack)
+	router := newSlackRouter(ts.server.bridge())
 	t.Cleanup(router.close)
 	for range 8 { // the apps come in any order
 		router.refresh()

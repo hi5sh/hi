@@ -266,15 +266,15 @@ func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
 	// An app came onto the server's bot, or left it (hi app slack shared):
 	// its socket and channels now, not at the next refresh.
 	mux.HandleFunc("POST /admin/slack/apps", func(w http.ResponseWriter, r *http.Request) {
-		if s.slack == nil || s.slack.router == nil {
+		if s.bridge() == nil || s.bridge().router == nil {
 			writeAPIError(w, http.StatusConflict, "the server's Slack app isn't connected: Server → Slack on the admin page")
 			return
 		}
 		if config, err := loadSlackConfig(s.dir); err == nil && config != nil {
 			s.alignAppsOps(*config)
 		}
-		s.slack.router.refresh()
-		writeJSON(w, http.StatusOK, map[string]any{"apps": s.slack.router.apps()})
+		s.bridge().router.refresh()
+		writeJSON(w, http.StatusOK, map[string]any{"apps": s.bridge().router.apps()})
 	})
 	// The ops channel (hi_slack_one_ops_channel.md): the server's and
 	// every app's operations. The apps move with it.
@@ -393,7 +393,7 @@ func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
 		s.alignAppsOps(config)
 		text := "Slack is set up in " + team + " as @" + user + ", posting in the channel."
 		restart := false
-		if s.slack == nil && s.runCtx != nil {
+		if s.bridge() == nil && s.runCtx != nil {
 			if err := s.startSlack(s.runCtx); err != nil {
 				fmt.Fprintf(s.log, "slack: %v\n", err)
 				restart = true
@@ -449,12 +449,12 @@ func (s *orgServer) setOpsChannel(channel string) (string, error) {
 // posts there, and open requests' cards are posted there afresh, since
 // Slack updates a message only in its own channel.
 func (s *orgServer) movedSlackChannel(channel string) {
-	if s.slack == nil {
+	if s.bridge() == nil {
 		return
 	}
-	s.slack.mu.Lock()
-	s.slack.config.Channel = channel
-	s.slack.mu.Unlock()
+	s.bridge().mu.Lock()
+	s.bridge().config.Channel = channel
+	s.bridge().mu.Unlock()
 	var open []string
 	s.mu.Lock()
 	for id, request := range s.state.Requests {
@@ -499,8 +499,8 @@ func (s *orgServer) alignAppsOps(config slackConfig) []string {
 		boxSlackSetChannels(appKeysDir(name), app.appChannels(), config.Channel)
 		moved = append(moved, name)
 	}
-	if s.slack != nil && s.slack.router != nil {
-		s.slack.router.refresh()
+	if s.bridge() != nil && s.bridge().router != nil {
+		s.bridge().router.refresh()
 	}
 	return moved
 }
@@ -591,12 +591,12 @@ var slackWhoAmI = func(botToken string) (team, user string, err error) {
 func (s *orgServer) approversHandler(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/approvers", func(w http.ResponseWriter, _ *http.Request) {
 		approvers := map[string]string{}
-		if s.slack != nil {
-			s.slack.mu.Lock()
-			for id, name := range s.slack.config.Approvers {
+		if s.bridge() != nil {
+			s.bridge().mu.Lock()
+			for id, name := range s.bridge().config.Approvers {
 				approvers[id] = name
 			}
-			s.slack.mu.Unlock()
+			s.bridge().mu.Unlock()
 		} else if config, err := loadSlackConfig(s.dir); err == nil && config != nil {
 			approvers = config.Approvers
 		}
@@ -624,10 +624,10 @@ func (s *orgServer) approversHandler(mux *http.ServeMux) {
 			writeAPIError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if s.slack != nil {
-			s.slack.mu.Lock()
-			s.slack.config.Approvers = config.Approvers
-			s.slack.mu.Unlock()
+		if s.bridge() != nil {
+			s.bridge().mu.Lock()
+			s.bridge().config.Approvers = config.Approvers
+			s.bridge().mu.Unlock()
 		}
 		s.audit(input.As, input.Action+" approver", input.ID, input.Name)
 		writeJSON(w, http.StatusOK, map[string]string{"ok": input.ID})

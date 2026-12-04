@@ -193,4 +193,15 @@ func TestAppMigrateCarriesTheWatchersRecord(t *testing.T) {
 	if !strings.Contains(string(data), `"box:app-goat-dev": 2142908`) || strings.Contains(string(data), "team-goat") || !strings.Contains(string(data), `"kept": 4`) {
 		t.Fatal(string(data))
 	}
+	// A second run finds no old name, and leaves the files as they are:
+	// it wrote them again at each hi app up, over what the service saved.
+	for _, path := range []string{filepath.Join(folder, "watch", "state.json"), filepath.Join(folder, "run", "watch.json")} {
+		os.WriteFile(path, []byte(`{"kept":   9}`), 0o600)
+	}
+	migrateAppWatchState("goat", folder)
+	for _, path := range []string{filepath.Join(folder, "watch", "state.json"), filepath.Join(folder, "run", "watch.json")} {
+		if data, _ := os.ReadFile(path); string(data) != `{"kept":   9}` {
+			t.Fatalf("%s was written again: %s", path, data)
+		}
+	}
 }

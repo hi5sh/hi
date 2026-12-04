@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -188,7 +189,10 @@ type orgServer struct {
 	// fallback bounds replacements for sold-out hardware.
 	fallback priceBound
 	// slack is the Slack bridge, or nil when Slack isn't set up.
-	slack *slackBridge
+	// slack is the connection to Slack, nil with none: read with
+	// bridge(), set with setBridge. It is set while the server serves
+	// (the vault opening late, a setup from the admin page).
+	slack atomic.Pointer[slackBridge]
 	// runCtx is serve's: a Slack set up from the page runs under it.
 	runCtx context.Context
 	// net is the server's NetBird peers and addresses (org_peer.go), and
@@ -559,3 +563,8 @@ func netbirdAddress() (string, error) {
 	}
 	return "", errors.New("the NetBird interface has no IPv4 address; pass --listen")
 }
+
+// bridge is the server's connection to Slack, or nil.
+func (s *orgServer) bridge() *slackBridge { return s.slack.Load() }
+
+func (s *orgServer) setBridge(bridge *slackBridge) { s.slack.Store(bridge) }

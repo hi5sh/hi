@@ -119,3 +119,26 @@ func TestProxyPassesALargeBodyOnWhole(t *testing.T) {
 		t.Fatalf("a small one: %s", got)
 	}
 }
+
+// The server's Slack connection is set while handlers read it (the
+// vault opening late, a setup from the admin page): under the race
+// detector, a read during a set is no race.
+func TestServerSlackBridgeIsSetWhileRead(t *testing.T) {
+	server := &orgServer{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 200; i++ {
+			server.setBridge(&slackBridge{})
+		}
+	}()
+	for i := 0; i < 200; i++ {
+		if bridge := server.bridge(); bridge != nil {
+			_ = bridge.router
+		}
+	}
+	<-done
+	if server.bridge() == nil {
+		t.Fatal("no bridge after it was set")
+	}
+}

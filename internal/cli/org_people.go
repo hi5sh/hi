@@ -241,10 +241,10 @@ func orgSyncApprovers(dir string, server *orgServer, add map[string]string, remo
 	if saveSlackConfig(dir, *config) != nil {
 		return
 	}
-	if server != nil && server.slack != nil {
-		server.slack.mu.Lock()
-		server.slack.config.Approvers = config.Approvers
-		server.slack.mu.Unlock()
+	if server != nil && server.bridge() != nil {
+		server.bridge().mu.Lock()
+		server.bridge().config.Approvers = config.Approvers
+		server.bridge().mu.Unlock()
 	}
 }
 

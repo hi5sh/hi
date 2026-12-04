@@ -108,7 +108,7 @@ func TestOverBudgetWarnsButDoesNotBlock(t *testing.T) {
 	if !strings.Contains(stdout, "Warning: This month: $12.00 of alice's $10.00") || !strings.Contains(stdout, "Over alice's monthly budget") {
 		t.Fatalf("the user was not warned:\n%s", stdout)
 	}
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	if !strings.Contains(posts[len(posts)-1], "⚠️ This month: $12.00 of alice's $10.00") {
 		t.Fatalf("the approvers were not warned: %s", posts[len(posts)-1])
@@ -116,7 +116,7 @@ func TestOverBudgetWarnsButDoesNotBlock(t *testing.T) {
 
 	ts.server.checkBudgets(time.Now())
 	ts.server.checkBudgets(time.Now())
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ = fake.snapshot()
 	alerts := 0
 	for _, post := range posts {
@@ -149,12 +149,12 @@ func TestExtendGoesThroughApproval(t *testing.T) {
 		t.Fatalf("extend: %d\n%s%s", code, stdout, stderr)
 	}
 	id := ts.pending(t, "extend")
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	if !strings.Contains(posts[len(posts)-1], "asks for more time: `job` 2h longer") {
 		t.Fatalf("extend message: %s", posts[len(posts)-1])
 	}
-	ts.server.slack.handleInteraction(click("approve", id, "UBOB"))
+	ts.server.bridge().handleInteraction(click("approve", id, "UBOB"))
 	if code, stdout, _ := runHi("compute", "requests", id, "--wait", "--timeout", "5s"); code != 0 || !strings.Contains(stdout, "job runs 2h longer") {
 		t.Fatalf("waiting on the extension: %d %s", code, stdout)
 	}
@@ -186,7 +186,7 @@ func TestAgentsAreLabelledAndCanEnrollOnTheirOwn(t *testing.T) {
 	ts.connectAs(t, "noor", "staff")
 	t.Setenv("HI_AGENT", "Claude Code")
 	runHi("compute", "up", "--on", "runpod", "--gpu", "l4", "--name", "agentjob", "--max", "1h", "--reason", "x", "--yes", "--no-wait")
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	if !strings.Contains(posts[len(posts)-1], "*noor* via Claude Code (staff") {
 		t.Fatalf("no agent label: %s", posts[len(posts)-1])
@@ -199,12 +199,12 @@ func TestAgentsAreLabelledAndCanEnrollOnTheirOwn(t *testing.T) {
 		t.Fatalf("agent connect: %d %s", code, stderr)
 	}
 	id := ts.pending(t, "enroll")
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ = fake.snapshot()
 	if !strings.Contains(posts[len(posts)-1], "Agent *build-bot* (owner noor)") || !strings.Contains(posts[len(posts)-1], id+"|agents") {
 		t.Fatalf("agent enrollment message: %s", posts[len(posts)-1])
 	}
-	ts.server.slack.handleInteraction(click("enroll", id+"|agents", "UBOB"))
+	ts.server.bridge().handleInteraction(click("enroll", id+"|agents", "UBOB"))
 	if user := ts.server.state.Users["build-bot"]; user == nil || user.Kind != "agent" || user.Owner != "noor" || user.Group != "agents" {
 		t.Fatalf("agent user: %+v", user)
 	}
@@ -240,7 +240,7 @@ func TestReportsAndSlashCommandsForSpend(t *testing.T) {
 	next := morning.AddDate(0, 0, 1)
 	ts.server.maybeReport(next)
 	ts.server.maybeReport(next.Add(time.Hour))
-	ts.server.slack.flush()
+	ts.server.bridge().flush()
 	posts, _, _, _ := fake.snapshot()
 	daily := 0
 	for _, post := range posts {
@@ -256,20 +256,20 @@ func TestReportsAndSlashCommandsForSpend(t *testing.T) {
 	}
 
 	encode := func(v any) string { data, _ := json.Marshal(v); return string(data) }
-	if out := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "spend"})); !strings.Contains(out, "alice (staff) $2.00 of $10.00") {
+	if out := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "spend"})); !strings.Contains(out, "alice (staff) $2.00 of $10.00") {
 		t.Fatalf("/hi spend: %s", out)
 	}
-	if out := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "users"})); !strings.Contains(out, "sam (students)") {
+	if out := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "users"})); !strings.Contains(out, "sam (students)") {
 		t.Fatalf("/hi users: %s", out)
 	}
-	out := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "budget students 40"}))
+	out := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "budget students 40"}))
 	if !strings.Contains(out, "bob set the monthly budget for each user in students to $40.00") {
 		t.Fatalf("/hi budget: %s", out)
 	}
 	if ts.server.policy().Groups["students"].UserMonthlyBudget != 40 || len(ts.server.policy().Groups["students"].Hardware) != 2 {
 		t.Fatalf("policy after /hi budget: %+v", ts.server.policy().Groups["students"])
 	}
-	if out := encode(ts.server.slack.slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "audit"})); !strings.Contains(out, "set budget students") {
+	if out := encode(ts.server.bridge().slashResponse(slack.SlashCommand{UserID: "UBOB", Text: "audit"})); !strings.Contains(out, "set budget students") {
 		t.Fatalf("/hi audit: %s", out)
 	}
 }

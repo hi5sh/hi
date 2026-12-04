@@ -191,8 +191,8 @@ func TestSetOpsChannel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	router := newSlackRouter(ts.server.slack)
-	ts.server.slack.router = router
+	router := newSlackRouter(ts.server.bridge())
+	ts.server.bridge().router = router
 	t.Cleanup(router.close)
 	if _, err := ts.server.setOpsChannel("C0MECH"); err == nil || !strings.Contains(err.Error(), "app channel of mech") {
 		t.Fatal(err)
@@ -209,8 +209,8 @@ func TestSetOpsChannel(t *testing.T) {
 	if router.feed != "C0FEED" || strings.Join(slices.Sorted(slices.Values(router.feedApps)), ",") != "mech,patman" || !strings.Contains(string(env), boxSlackFeedKey+"=C0FEED") {
 		t.Fatalf("router %q %v, env %s", router.feed, router.feedApps, env)
 	}
-	if config, _ := loadSlackConfig(ts.dir); config.Channel != "C0FEED" || config.OpsChannel != "" || ts.server.slack.channel() != "C0FEED" {
-		t.Fatal(config, ts.server.slack.channel())
+	if config, _ := loadSlackConfig(ts.dir); config.Channel != "C0FEED" || config.OpsChannel != "" || ts.server.bridge().channel() != "C0FEED" {
+		t.Fatal(config, ts.server.bridge().channel())
 	}
 	text, err = ts.server.setOpsChannel("C0NEWOPS")
 	if err != nil || !strings.Contains(text, "mech, patman moved") {
