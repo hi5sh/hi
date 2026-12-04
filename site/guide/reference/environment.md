@@ -88,6 +88,7 @@ reads them; it does not set them, except `HI_WORKERS_GRACE`.
 | Path                                        | Contents                                             |
 |---------------------------------------------|------------------------------------------------------|
 | `~/.local/bin/hi`                           | The `hi` binary                                      |
+| `~/.local/bin/.hi.previous`                 | The `hi` from before the last update, for `hi update --back` |
 | `~/.config/hi/compute.json`                 | The account chosen with `hi compute billing`         |
 | `~/.runpod/config.toml`                     | The RunPod API key from `hi login runpod` (`apiKey`, mode 0600), shared with runpodctl |
 | `~/.local/state/hi/compute/instances.json`  | Instances `hi` started: name, provider, start, limit |

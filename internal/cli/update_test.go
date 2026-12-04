@@ -72,8 +72,14 @@ func fakeReleasesWith(t *testing.T, latest string, tamper, redirect bool, apiCal
 }
 
 func fakeBinary(tag string) string {
+	if tag == fakeBrokenRelease {
+		return "#!/bin/sh\necho 'cannot execute binary file' >&2\nexit 126\n"
+	}
 	return "#!/bin/sh\necho 'hi " + tag + "'\n"
 }
+
+// fakeBrokenRelease is a release whose hi doesn't run.
+const fakeBrokenRelease = "v0.0.126"
 
 // installedBinary makes a fake installed hi and points the updater at it.
 func installedBinary(t *testing.T, installed string) string {
@@ -113,8 +119,66 @@ func TestUpdateInstallsTheLatestReleaseAndReportsBothVersions(t *testing.T) {
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o755 {
 		t.Fatalf("mode = %v, want 0755", info.Mode().Perm())
 	}
-	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+	// The hi it replaced is kept beside it, and nothing else.
+	if got := readTestFile(t, previousBinary(path)); got != fakeBinary("v0.7.0") {
+		t.Fatalf("the hi from before wasn't kept:\n%s", got)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 2 {
 		t.Fatalf("temporary files were left behind: %v", entries)
+	}
+}
+
+// hi update --back puts back the hi from before the update, and a second
+// one undoes the first.
+func TestUpdateBack(t *testing.T) {
+	requireLinux(t)
+	fakeReleases(t, "v0.9.0", false)
+	path := installedBinary(t, "v0.7.0")
+	if code, _, stderr := runUpdateTest("--back"); code == 0 || !strings.Contains(stderr, "no hi to go back to") {
+		t.Fatalf("with nothing kept: %d %s", code, stderr)
+	}
+	if code, _, stderr := runUpdateTest(); code != 0 {
+		t.Fatal(stderr)
+	}
+	version = "v0.9.0"
+	code, stdout, stderr := runUpdateTest("--back")
+	if code != 0 || !strings.Contains(stdout, "Went back from v0.9.0 to v0.7.0 at "+path) {
+		t.Fatalf("%d %s%s", code, stdout, stderr)
+	}
+	if readTestFile(t, path) != fakeBinary("v0.7.0") || readTestFile(t, previousBinary(path)) != fakeBinary("v0.9.0") {
+		t.Fatal("the two didn't change places")
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o755 {
+		t.Fatalf("mode = %v, want 0755", info.Mode().Perm())
+	}
+	version = "v0.7.0"
+	if code, stdout, _ := runUpdateTest("--back"); code != 0 || !strings.Contains(stdout, "Went back from v0.7.0 to v0.9.0") || readTestFile(t, path) != fakeBinary("v0.9.0") {
+		t.Fatalf("the second --back: %d %s", code, stdout)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 2 {
+		t.Fatalf("temporary files were left behind: %v", entries)
+	}
+	for _, args := range [][]string{{"--back", "--check"}, {"--back", "--version", "v0.9.0"}} {
+		if code, _, stderr := runUpdateTest(args...); code != 2 || !strings.Contains(stderr, "hi update --back") {
+			t.Fatalf("%v: %d %s", args, code, stderr)
+		}
+	}
+}
+
+// A release whose hi doesn't run on this machine replaces nothing.
+func TestUpdateRefusesAReleaseThatDoesNotRun(t *testing.T) {
+	requireLinux(t)
+	fakeReleases(t, "v0.9.0", false)
+	path := installedBinary(t, "v0.7.0")
+	code, _, stderr := runUpdateTest("--version", fakeBrokenRelease)
+	if code != 1 || !strings.Contains(stderr, "does not run on this machine") || !strings.Contains(stderr, "nothing was changed") {
+		t.Fatalf("exit code = %d, stderr = %s", code, stderr)
+	}
+	if got := readTestFile(t, path); got != fakeBinary("v0.7.0") {
+		t.Fatal("the binary was replaced")
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+		t.Fatalf("files were left behind: %v", entries)
 	}
 }
 

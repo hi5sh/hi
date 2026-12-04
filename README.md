@@ -68,7 +68,7 @@ hi q [request]     Ask an AI model for a shell command, or chat with it (hi q --
 hi skills          Find, install, and update agent skills from skills.sh; hi skill add hi teaches agents hi
 hi verify strix    Check an installed Strix Halo workstation
 hi heartbeat <url> This machine's heartbeat to a service such as healthchecks.io, which alerts when it stops
-hi update          Update hi to the latest release, and restart a server or app on the old one (--check, --version, --restart)
+hi update          Update hi to the latest release, and restart a server or app on the old one (--check, --version, --restart, --back)
 hi version         Print the installed version
 hi help            Show help
 ```

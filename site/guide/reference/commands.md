@@ -30,6 +30,7 @@ description: Every hi command and option in one place.
 | `hi people …`                    | Everyone on this machine, by email: their level in each app, their SSH key; see below |
 | `hi adduser <name>`              | Create a user with GPU access                          |
 | `hi update [--check] [--version <tag>] [--restart|--no-restart]` | Update `hi`; offer to restart `hi server` and app services still on the old version |
+| `hi update --back [--restart|--no-restart]` | Put back the `hi` from before the last update, which hi keeps beside the binary; a second `--back` undoes the first |
 | `hi heartbeat [<url>\|off\|test]`  | This machine's heartbeat to a service such as healthchecks.io; see `hi app` below |
 | `hi version`, `hi help`          | Version and help                                       |
 

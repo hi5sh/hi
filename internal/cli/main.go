@@ -200,7 +200,8 @@ Usage:
                                 hi skill add hi teaches agents to use hi
   hi verify strix               Check an installed Strix Halo workstation
   hi heartbeat [<url>|off|test] This machine's heartbeat to a service such as healthchecks.io, which alerts when it stops
-  hi update [--check]           Update hi to the latest release, and restart a hi server or app running the old one
+  hi update [--check|--back]    Update hi to the latest release, and restart a hi server or app running the old one;
+                                --back puts back the hi from before the last update
   hi version                    Print the installed version
   hi help                       Show this help`)
 }

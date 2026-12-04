@@ -8630,3 +8630,17 @@ A clean-up of the code. Nothing a person sees changes.
 
 - [x] hi's own `containsString` is gone: its 79 uses are Go's
   `slices.Contains` now.
+
+### v2.6.363 — hi update keeps the hi before it, and can go back
+
+Spec: [hi_update.md](specs/approved/hi_update.md).
+
+- [x] The downloaded hi runs once before it replaces the old one. One
+  that does not run on the machine changes nothing.
+- [x] It is on disk before the rename, so a power cut does not leave
+  an empty hi.
+- [x] hi keeps the hi it replaces, beside the binary.
+  `hi update --back` puts it back, without the network, and offers the
+  same restarts. A second `--back` undoes the first.
+- [x] When a service does not come back after an update, hi names
+  `hi update --back --restart`.

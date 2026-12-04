@@ -178,6 +178,10 @@ func TestUpdateRestartGoesOnAfterAFailure(t *testing.T) {
 	if code == 0 || !strings.Contains(stderr, "hi-server.service failed") {
 		t.Fatalf("code %d: %s", code, stderr)
 	}
+	// It says how to go back to the hi that ran.
+	if !strings.Contains(stderr, "hi update --back --restart") {
+		t.Fatalf("no way back named: %s", stderr)
+	}
 	if !slices.Contains(runs, "systemctl --user restart hi-test.service") {
 		t.Fatalf("the next one wasn't restarted: %q", runs)
 	}

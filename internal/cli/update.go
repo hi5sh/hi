@@ -40,8 +40,9 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	check := flags.Bool("check", false, "only report whether an update is available")
 	restart := flags.Bool("restart", false, "restart a hi server or app service that runs the old version, without asking")
 	noRestart := flags.Bool("no-restart", false, "never restart a hi server or app service; print the command instead")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (*restart && *noRestart) {
-		fmt.Fprintln(stderr, "usage: hi update [--version vX.Y.Z] [--check] [--restart | --no-restart]")
+	back := flags.Bool("back", false, "put back the hi from before the last update")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (*restart && *noRestart) || (*back && (*check || *requested != "")) {
+		fmt.Fprintln(stderr, "usage: hi update [--version vX.Y.Z] [--check] [--restart | --no-restart]\n       hi update --back [--restart | --no-restart]")
 		return 2
 	}
 	mode := "ask"
@@ -56,7 +57,11 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return exitCode(fmt.Errorf("%w\nhi update waits until it has one: the apps couldn't start again on the new hi", err), stderr)
 		}
 	}
-	if err := update(*requested, *check, stdout); err != nil {
+	if *back {
+		if err := updateBack(stdout); err != nil {
+			return exitCode(err, stderr)
+		}
+	} else if err := update(*requested, *check, stdout); err != nil {
 		return exitCode(err, stderr)
 	}
 	// An org server started before this update still runs the old binary,
@@ -71,6 +76,10 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		err := restartStaleServers(path, installed, mode, stdin, stdout, stderr)
 		orgUpdateNotes(stdout)
+		if err != nil && !*back && fileExists(previousBinary(path)) {
+			// A service that didn't come back on the new hi has a way home.
+			err = fmt.Errorf("%w\nTo put back the hi from before this update and restart on it: hi update --back --restart", err)
+		}
 		return exitCode(err, stderr)
 	}
 	return 0
@@ -141,6 +150,79 @@ func update(requested string, check bool, stdout io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// previousBinary is where the hi from before the last update is kept,
+// beside the one at path so that putting it back is one rename.
+func previousBinary(path string) string {
+	return filepath.Join(filepath.Dir(path), ".hi.previous")
+}
+
+// updateBack puts back the hi from before the last update, and keeps the
+// one it replaces in its place, so a second --back undoes the first.
+func updateBack(stdout io.Writer) error {
+	path, err := updatablePath()
+	if err != nil {
+		return err
+	}
+	previous := previousBinary(path)
+	if !fileExists(previous) {
+		return errors.New("there is no hi to go back to: hi keeps the one from before each update, from v2.6.363 on")
+	}
+	output, err := exec.Command(previous, "version").Output()
+	if err != nil {
+		return fmt.Errorf("the hi from before the update, at %s, does not run (%v); nothing was changed", previous, err)
+	}
+	// A copy, not a link: a running hi's /proc entry must still say its
+	// file is gone, which is how hi update finds what to restart.
+	aside, err := os.CreateTemp(filepath.Dir(path), ".hi-update-*")
+	if err != nil {
+		return fmt.Errorf("cannot write to %s: %w", filepath.Dir(path), err)
+	}
+	aside.Close()
+	defer os.Remove(aside.Name())
+	if err := copyBinary(path, aside.Name()); err != nil {
+		return err
+	}
+	if err := os.Rename(previous, path); err != nil {
+		return err
+	}
+	if err := os.Rename(aside.Name(), previous); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Went back from %s to %s at %s. hi update --back again undoes this.\n", version, strings.TrimPrefix(strings.TrimSpace(string(output)), "hi "), path)
+	return nil
+}
+
+// copyBinary copies a hi with its mode, and has it on disk before it
+// answers.
+func copyBinary(from, to string) error {
+	source, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	info, err := source.Stat()
+	if err != nil {
+		return err
+	}
+	target, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, info.Mode().Perm())
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(target, source); err != nil {
+		target.Close()
+		return err
+	}
+	if err := target.Chmod(info.Mode().Perm()); err != nil {
+		target.Close()
+		return err
+	}
+	if err := target.Sync(); err != nil {
+		target.Close()
+		return err
+	}
+	return target.Close()
 }
 
 // latestRelease finds the newest release. GitHub redirects
@@ -253,8 +335,9 @@ func updatablePath() (string, error) {
 	return path, nil
 }
 
-// replaceBinary downloads a release next to path, verifies its checksum, and
-// renames it over path. Any failure leaves path untouched.
+// replaceBinary downloads a release next to path, verifies its checksum,
+// runs it once, keeps the hi it replaces (previousBinary), and renames it
+// over path. Any failure leaves path untouched.
 func replaceBinary(path, tag string) error {
 	asset := "hi-linux-" + runtime.GOARCH
 	base := fmt.Sprintf("%s/%s/releases/download/%s/", updateDownloadBase, updateRepository, tag)
@@ -288,6 +371,12 @@ func replaceBinary(path, tag string) error {
 		temporary.Close()
 		return err
 	}
+	// On disk before it takes the old one's place: a power cut right after
+	// the rename must not leave an empty hi.
+	if err := temporary.Sync(); err != nil {
+		temporary.Close()
+		return err
+	}
 	if err := temporary.Close(); err != nil {
 		return err
 	}
@@ -301,6 +390,23 @@ func replaceBinary(path, tag string) error {
 	}
 	if err := os.Chmod(temporary.Name(), info.Mode().Perm()|0o100); err != nil {
 		return err
+	}
+	// It runs before it replaces a hi that does.
+	if err := exec.Command(temporary.Name(), "version").Run(); err != nil {
+		return fmt.Errorf("the downloaded %s %s does not run on this machine (%v); nothing was changed", tag, asset, err)
+	}
+	// hi update --back puts this one back.
+	kept, err := os.CreateTemp(directory, ".hi-update-*")
+	if err != nil {
+		return fmt.Errorf("cannot write to %s: %w", directory, err)
+	}
+	kept.Close()
+	defer os.Remove(kept.Name())
+	if err := copyBinary(path, kept.Name()); err != nil {
+		return fmt.Errorf("keep the hi from before the update: %w; nothing was changed", err)
+	}
+	if err := os.Rename(kept.Name(), previousBinary(path)); err != nil {
+		return fmt.Errorf("keep the hi from before the update: %w; nothing was changed", err)
 	}
 	return os.Rename(temporary.Name(), path)
 }

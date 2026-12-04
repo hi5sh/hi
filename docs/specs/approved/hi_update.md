@@ -14,6 +14,7 @@ Update the installed `hi` binary safely without rerunning the bootstrap script.
 hi update
 hi update --version v0.4.0
 hi update --check
+hi update --back
 ```
 
 Bare update selects the latest non-draft, non-prerelease version from
@@ -36,6 +37,19 @@ installer, `curl -fsSL https://hi5.sh/install.sh | sh`.
 8. Run the new binary's version command and report old and new versions.
 
 If already current, exit successfully without replacing the file.
+
+From v2.6.363, between steps 6 and 7:
+
+- The downloaded binary is written to disk (fsync) and runs once
+  (`version`). One that does not run replaces nothing.
+- The old binary is copied to `.hi.previous` in the same directory.
+
+`hi update --back` puts `.hi.previous` back with one rename and keeps the
+binary it replaces as the new `.hi.previous`, so a second `--back` undoes
+the first. It then offers the same restarts as an update. It needs no
+network. When a service does not come back after an update, hi names
+this command; it does not go back by itself, because a service can fail
+to start for a reason that the old hi does not fix.
 
 ## Safety
 
