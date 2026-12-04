@@ -168,11 +168,11 @@ func TestAgentUpdateWithoutTheNewest(t *testing.T) {
 }
 
 func TestAgentRestartApps(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
-	stopped := testTeamConfig()
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
+	stopped := testAppConfig()
 	stopped.Name = "stopped"
-	writeTeamForAdmin(t, stopped)
+	writeAppForAdmin(t, stopped)
 	var calls []string
 	systemctl := appSystemctl
 	appSystemctl = func(args ...string) (string, error) {

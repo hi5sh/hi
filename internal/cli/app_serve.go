@@ -32,7 +32,7 @@ var appLeadHosts = []string{"*"}
 const appTrustInBox = "/box/trust"
 
 func appServe(name string, stdout, stderr io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -50,13 +50,13 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	if err := moveAppHeartbeat(name); err != nil {
 		fmt.Fprintf(stderr, "hi: the heartbeat's move to app.json: %v\n", err)
 	}
-	secrets, err := loadTeamSecrets(name)
+	secrets, err := loadAppSecrets(name)
 	if err != nil {
 		return fmt.Errorf("the app's Slack tokens: %w", err)
 	}
 	if secrets.LeadAPIKey == "" {
 		secrets.LeadAPIKey = netExposeKey() + netExposeKey()
-		if err := saveTeamSecrets(name, secrets); err != nil {
+		if err := saveAppSecrets(name, secrets); err != nil {
 			return err
 		}
 	}
@@ -112,7 +112,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	appUnpauseLeftovers(engine, name, stderr)
 	memorySite := ""
 	leadHosts := appLeadHosts
-	if stop := loadTeamWatchStop(name); stop.Frozen {
+	if stop := loadAppWatchStop(name); stop.Frozen {
 		leadHosts = appLeadFrozenHosts // the freeze holds across a restart
 	}
 	if err := os.WriteFile(filepath.Join(proxyDir, "allow"), []byte(strings.Join(leadHosts, "\n")+"\n"), 0o600); err != nil {
@@ -121,13 +121,13 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	if meta.Image, err = engine.ensureBaseImage(stdout, stderr); err != nil {
 		return err
 	}
-	if err := writeTeamKeys(name, secrets); err != nil {
+	if err := writeAppKeys(name, secrets); err != nil {
 		return err
 	}
 	if appUsesChatGPT(config) {
 		// The lead's first call already has the token; a sign-in that
 		// doesn't work sends it to its fallback, and the channel hears.
-		if err := prepareTeamChatGPT(name, time.Now()); err != nil {
+		if err := prepareAppChatGPT(name, time.Now()); err != nil {
 			fmt.Fprintf(stderr, "hi: the app's ChatGPT sign-in: %v\n", err)
 		}
 	}
@@ -142,7 +142,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 			feed = config.OpsChannel
 		}
 	}
-	swapSlack, err := prepareTeamSlackSwap(appKeysDir(name), trustDir, secrets, sharedChannels, feed)
+	swapSlack, err := prepareAppSlackSwap(appKeysDir(name), trustDir, secrets, sharedChannels, feed)
 	if err != nil {
 		return fmt.Errorf("the lead's Slack tokens: %w", err)
 	}
@@ -160,7 +160,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	// The lead's long-term memory: Hindsight on the team's network.
 	memoryIP := ""
 	if site, ok := appPrepareMemory(engine, config, runtime, stderr); ok {
-		if err := startTeamMemory(engine, config, meta.ProxyIP); err != nil {
+		if err := startAppMemory(engine, config, meta.ProxyIP); err != nil {
 			fmt.Fprintf(stderr, "hi: the lead's long-term memory (Hindsight) is off this time: %v\n", err)
 		} else {
 			defer engine.output("stop", "-t", "20", appMemoryContainer(name))
@@ -172,10 +172,10 @@ func appServe(name string, stdout, stderr io.Writer) error {
 			}
 		}
 	}
-	if err := writeTeamLead(config, boxSecrets, meta.ProxyIP, memoryIP); err != nil {
+	if err := writeAppLead(config, boxSecrets, meta.ProxyIP, memoryIP); err != nil {
 		return err
 	}
-	if n, err := refreshTeamLeadPrompts(filepath.Join(appDir(name), "lead")); err != nil {
+	if n, err := refreshAppLeadPrompts(filepath.Join(appDir(name), "lead")); err != nil {
 		fmt.Fprintf(stderr, "hi: the lead's conversations keep their old SOUL.md until they end: %v\n", err)
 	} else if n > 0 {
 		fmt.Fprintf(stderr, "hi: %d of the lead's conversations pick up SOUL.md as it is now on their next message.\n", n)
@@ -191,7 +191,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	// A deploy the last broker didn't finish gives the old box its
 	// workers back.
 	clearWorkersYields(name)
-	broker := newTeamBroker(name, hi)
+	broker := newAppBroker(name, hi)
 	appNoteServeStart(name)
 	slackChannel := appLiveChannel(config, secrets.SlackBotToken)
 	broker.channel = slackChannel
@@ -289,7 +289,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	go broker.keepDevSites(ctx.Done(), stderr)
 	go func() {
 		// The owners' dev box keeps running across restarts of the service.
-		if err := startTeamDev(config, hi, stderr, stderr); err != nil {
+		if err := startAppDev(config, hi, stderr, stderr); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box: %v\n", err)
 		}
 		// The org server's freeze or pause holds across the restart: the
@@ -298,11 +298,11 @@ func appServe(name string, stdout, stderr io.Writer) error {
 		// v2.5.0's production and preview peers: the team's one peer has
 		// every address now.
 		if engine, _, err := detectBoxEngine(); err == nil {
-			stopTeamPeers(engine, name)
+			stopAppPeers(engine, name)
 		}
-		keepTeamPeer(ctx.Done(), name, hi, stderr)
+		keepAppPeer(ctx.Done(), name, hi, stderr)
 	}()
-	startTeamResolver(name, hi, ctx.Done(), stderr)
+	startAppResolver(name, hi, ctx.Done(), stderr)
 	go func() {
 		if err := broker.serveModels(ctx); err != nil {
 			fmt.Fprintf(stderr, "hi: the app's models (OpenRouter) are off this time: %v\n", err)
@@ -475,10 +475,10 @@ func appLeadModelSettings(config appConfig, proxyIP string) string {
 	return settings + fmt.Sprintf("  provider: custom\n  base_url: %s\n  api_key: %s\n  api_mode: %s\n", openRouter, boxClaudePlacehold, apiMode)
 }
 
-// writeTeamLead writes what hi owns in the lead's Hermes home on every
+// writeAppLead writes what hi owns in the lead's Hermes home on every
 // start: its settings, its .env, and the hi-team skill. SOUL.md and the
 // memories are the lead's own and are left alone.
-func writeTeamLead(config appConfig, secrets appSecrets, proxyIP, memoryIP string) error {
+func writeAppLead(config appConfig, secrets appSecrets, proxyIP, memoryIP string) error {
 	lead := filepath.Join(appDir(config.Name), "lead")
 	settings := appLeadModelSettings(config, proxyIP)
 	settings += "terminal:\n  backend: local\n  cwd: /team\n"
@@ -571,11 +571,11 @@ func writeTeamLead(config appConfig, secrets appSecrets, proxyIP, memoryIP strin
 		if err := os.WriteFile(filepath.Join(lead, "SOUL.md"), []byte(appSoul(config)), 0o600); err != nil {
 			return err
 		}
-	} else if err := updateTeamSoul(filepath.Join(lead, "SOUL.md"), config); err != nil {
+	} else if err := updateAppSoul(filepath.Join(lead, "SOUL.md"), config); err != nil {
 		return err
 	}
 	if memoryIP != "" {
-		if err := writeTeamHindsightConfig(lead, config.Name, config.madeAs(), memoryIP); err != nil {
+		if err := writeAppHindsightConfig(lead, config.Name, config.madeAs(), memoryIP); err != nil {
 			return err
 		}
 	}
@@ -612,7 +612,7 @@ func writeTeamLead(config appConfig, secrets appSecrets, proxyIP, memoryIP strin
 			return err
 		}
 	}
-	return writeTeamSkill(filepath.Join(lead, "skills", "hi-team"), appSkill(config), notes)
+	return writeAppSkill(filepath.Join(lead, "skills", "hi-team"), appSkill(config), notes)
 }
 
 // appNotesSkill is the lead's own skill, for what it learns: hi creates it
@@ -690,13 +690,13 @@ func appEnsureChannelJob(engine boxEngine, runtime hermesRuntime, container, lea
 	}
 }
 
-// writeTeamSkill writes hi's hi-team skill, but keeps the lead's own edits:
+// writeAppSkill writes hi's hi-team skill, but keeps the lead's own edits:
 // Hermes improves its skills as it works. hi replaces the skill only when
 // its own text changed, in a new hi, and keeps the lead's last version
 // beside it.
 // The lead's edits to hi's text move to its notes skill (notes) when hi
 // replaces the text: each paragraph hi didn't write.
-func writeTeamSkill(dir, text, notes string) error {
+func writeAppSkill(dir, text, notes string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -715,7 +715,7 @@ func writeTeamSkill(dir, text, notes string) error {
 			return err
 		}
 		if old, err := os.ReadFile(previous); err == nil && sum(old) == strings.TrimSpace(string(written)) {
-			if err := appendTeamNotes(notes, appLeadParagraphs(string(old), string(current))); err != nil {
+			if err := appendAppNotes(notes, appLeadParagraphs(string(old), string(current))); err != nil {
 				return err
 			}
 		}
@@ -745,7 +745,7 @@ func appLeadParagraphs(hi, edited string) []string {
 	return theirs
 }
 
-func appendTeamNotes(path string, paragraphs []string) error {
+func appendAppNotes(path string, paragraphs []string) error {
 	if len(paragraphs) == 0 {
 		return nil
 	}
@@ -944,10 +944,10 @@ var appSoulBuilds = []string{"You hand tasks to the members", "The hi-team skill
 // v2.6.67 names them, when hi team became hi app.
 var appSoulCommands = regexp.MustCompile(`\bhi team (task|incidents|jobs|versions|web|channel|alert|agy|data|helper|env|advisories)\b`)
 
-// updateTeamSoul gives a SOUL.md from before hi 2.4, which still has the
+// updateAppSoul gives a SOUL.md from before hi 2.4, which still has the
 // lead building, the lead's new one; the old one is kept beside it, with
 // what the owners wrote in it. A later one gets appSoulRewrites.
-func updateTeamSoul(path string, config appConfig) error {
+func updateAppSoul(path string, config appConfig) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -996,10 +996,10 @@ except Exception as e:
     print(json.dumps({"error": str(e)}))
 `
 
-// refreshTeamLeadPrompts has the lead's sessions pick up SOUL.md as it is
+// refreshAppLeadPrompts has the lead's sessions pick up SOUL.md as it is
 // now on their next message, keeping their conversation. It runs before
 // the lead's gateway starts, and returns how many sessions it refreshed.
-func refreshTeamLeadPrompts(lead string) (int, error) {
+func refreshAppLeadPrompts(lead string) (int, error) {
 	db := filepath.Join(lead, "state.db")
 	if !fileExists(db) || !fileExists(filepath.Join(lead, "SOUL.md")) {
 		return 0, nil

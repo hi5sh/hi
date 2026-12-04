@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// adoptTestTeam adopts the test upstream as team payments, fetching it
+// adoptTestApp adopts the test upstream as team payments, fetching it
 // later from the folder it came from.
-func adoptTestTeam(t *testing.T) (upstream string) {
+func adoptTestApp(t *testing.T) (upstream string) {
 	t.Helper()
 	upstream = makeTestUpstream(t)
 	fakeAdoptGitHub(t, upstream, appRepoInfo{Description: "A kanban board", DefaultBranch: "main"}, false)
@@ -38,9 +38,9 @@ func gitIn(t *testing.T, dir string, args ...string) {
 	}
 }
 
-func TestTeamUpstream(t *testing.T) {
-	setupTeamTest(t)
-	upstream := adoptTestTeam(t)
+func TestAppUpstream(t *testing.T) {
+	setupAppTest(t)
+	upstream := adoptTestApp(t)
 	var out bytes.Buffer
 	if err := appUpstreamCommand([]string{"payments"}, &out); err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestTeamUpstream(t *testing.T) {
 		t.Fatal(out.String(), boxGit(repo, "tag", "--list"))
 	}
 	// Dev at an annotated tag is named by it.
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	gitIn(t, upstream, "tag", "-a", "v1.1.1", "-m", "Fix", "main")
 	gitIn(t, repo, "fetch", "-q", appUpstream)
 	gitIn(t, repo, "merge", "-q", "--no-edit", "upstream/main")
@@ -75,11 +75,11 @@ func TestTeamUpstream(t *testing.T) {
 	}
 }
 
-func TestTeamUpstreamWakesTheLead(t *testing.T) {
-	setupTeamTest(t)
-	upstream := adoptTestTeam(t)
-	b := newTeamBroker("payments", "hi")
-	channel := &fakeTeamChannel{}
+func TestAppUpstreamWakesTheLead(t *testing.T) {
+	setupAppTest(t)
+	upstream := adoptTestApp(t)
+	b := newAppBroker("payments", "hi")
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	var mu sync.Mutex
 	var woken []string

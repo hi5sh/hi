@@ -42,7 +42,7 @@ var (
 
 // decisions lists the decisions on the team's branch, the newest number first.
 func (b *appBroker) decisions() ([]appDecision, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func appDecisionSlug(title string) string {
 func (b *appBroker) saveDecision(file, blob, text, who string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}

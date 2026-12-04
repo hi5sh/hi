@@ -25,7 +25,7 @@ var (
 
 // appConfig is app.json. It holds no secrets.
 type appConfig struct {
-	// read is the app.json this was read from; see saveTeam.
+	// read is the app.json this was read from; see saveApp.
 	read *jsonRead
 
 	Name    string `json:"name"`
@@ -58,7 +58,7 @@ type appConfig struct {
 	// (app_access.go).
 	Developers []string `json:"developers,omitempty"`
 	// VibeDevelopers were Vibe Devs, in the dev page's Chat only, until hi
-	// 2.6.202: loadTeam makes them developers, as everyone who builds is.
+	// 2.6.202: loadApp makes them developers, as everyone who builds is.
 	// Vibe and Pro are the dev page's views now, each person's own choice.
 	VibeDevelopers []string             `json:"vibe_developers,omitempty"`
 	Contributors   []string             `json:"contributors,omitempty"`
@@ -194,7 +194,7 @@ type appMember struct {
 
 // appSecrets is secrets.json, readable only by its owner.
 type appSecrets struct {
-	// loaded is the file as loadTeamSecrets read it, so saveTeamSecrets
+	// loaded is the file as loadAppSecrets read it, so saveAppSecrets
 	// writes only what the caller changed; not kept.
 	loaded *appSecrets
 
@@ -286,13 +286,13 @@ const (
 	legacyAppConfigFile = "team.json"
 )
 
-// defaultTeamMembers is the roster the wizard offers: the reviewer is a
+// defaultAppMembers is the roster the wizard offers: the reviewer is a
 // different agent from the coder, so the code is checked by someone other
 // than its author. Both get the web bundle, a browser: a team builds a web
 // app, and the lead's specs ask for its pages to be looked at (on team
 // orbit, 2026-10-23, a coder without one built Chromium by hand); and
 // the data bundle, DuckDB and charts, for the files the app works with.
-func defaultTeamMembers() map[string]appMember {
+func defaultAppMembers() map[string]appMember {
 	return map[string]appMember{
 		"lead":     {Agent: "hermes", Model: appDefaultLeadModel},
 		"coder":    {Agent: "claude", Model: "opus", Bundle: "web,data"},
@@ -300,7 +300,7 @@ func defaultTeamMembers() map[string]appMember {
 	}
 }
 
-func validateTeam(config appConfig) error {
+func validateApp(config appConfig) error {
 	if !appNamePattern.MatchString(config.Name) {
 		return fmt.Errorf("an app's name starts with a letter and has lowercase letters, digits, and dashes, up to 20: %q", config.Name)
 	}
@@ -387,7 +387,7 @@ func validateTeam(config appConfig) error {
 	return nil
 }
 
-func loadTeam(name string) (appConfig, error) {
+func loadApp(name string) (appConfig, error) {
 	var config appConfig
 	if !appNamePattern.MatchString(name) {
 		return config, fmt.Errorf("no app named %q", name)
@@ -403,7 +403,7 @@ func loadTeam(name string) (appConfig, error) {
 	if err != nil {
 		return config, err
 	}
-	config, err = parseTeam(data)
+	config, err = parseApp(data)
 	if err != nil {
 		return config, err
 	}
@@ -411,8 +411,8 @@ func loadTeam(name string) (appConfig, error) {
 	return config, nil
 }
 
-// parseTeam reads an app.json's text.
-func parseTeam(data []byte) (appConfig, error) {
+// parseApp reads an app.json's text.
+func parseApp(data []byte) (appConfig, error) {
 	var config appConfig
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, fmt.Errorf("app.json: %w", err)
@@ -432,7 +432,7 @@ func parseTeam(data []byte) (appConfig, error) {
 // the admin page).
 var appConfigMu sync.Mutex
 
-// saveTeam writes app.json whole, or not at all: a reader never sees half
+// saveApp writes app.json whole, or not at all: a reader never sees half
 // of it, and one that can't be written as JSON (a dollar amount of inf)
 // is refused, not written empty.
 //
@@ -444,7 +444,7 @@ var appConfigMu sync.Mutex
 // A setting is one of app.json's names, or one name in a map under it (a
 // box's memory, a slot's helper); when both changed the same one, the
 // later save has it.
-func saveTeam(config appConfig) error {
+func saveApp(config appConfig) error {
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return fmt.Errorf("the app's settings: %w", err)
@@ -460,7 +460,7 @@ func saveTeam(config appConfig) error {
 		defer unlock()
 	}
 	if current, err := os.ReadFile(path); err == nil && !bytes.Equal(current, config.read.data) {
-		if merged, err := mergeTeam(config.read.data, current, data); err == nil {
+		if merged, err := mergeApp(config.read.data, current, data); err == nil {
 			data = merged
 		}
 	}
@@ -471,12 +471,12 @@ func saveTeam(config appConfig) error {
 	return nil
 }
 
-// mergeTeam puts the settings that differ between was and now, a
+// mergeApp puts the settings that differ between was and now, a
 // writer's own changes, onto current, the file as another writer left it.
-func mergeTeam(was, current, now []byte) ([]byte, error) {
+func mergeApp(was, current, now []byte) ([]byte, error) {
 	plain := func(data []byte) ([]byte, error) {
 		// Through the config, so the three are written alike.
-		config, err := parseTeam(data)
+		config, err := parseApp(data)
 		if err != nil {
 			return nil, err
 		}
@@ -494,7 +494,7 @@ func mergeTeam(was, current, now []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, err := parseTeam(jsonMergeChanges(before, onDisk, after, 2))
+	merged, err := parseApp(jsonMergeChanges(before, onDisk, after, 2))
 	if err != nil {
 		return nil, err
 	}
@@ -505,12 +505,12 @@ func mergeTeam(was, current, now []byte) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-func loadTeamSecrets(name string) (appSecrets, error) {
-	secrets, err := loadTeamSecretsFile(name)
+func loadAppSecrets(name string) (appSecrets, error) {
+	secrets, err := loadAppSecretsFile(name)
 	if err != nil {
 		return secrets, err
 	}
-	if config, err := loadTeam(name); err == nil && appUsesServerSlack(config) {
+	if config, err := loadApp(name); err == nil && appUsesServerSlack(config) {
 		// The server's bot speaks for the app; its own tokens, if any are
 		// left, are never used. Both copies get it, so a save doesn't
 		// write it into the app's secrets. Without the server's token the
@@ -522,8 +522,8 @@ func loadTeamSecrets(name string) (appSecrets, error) {
 	return secrets, nil
 }
 
-// loadTeamSecretsFile is secrets.json as it is, for changing it.
-func loadTeamSecretsFile(name string) (appSecrets, error) {
+// loadAppSecretsFile is secrets.json as it is, for changing it.
+func loadAppSecretsFile(name string) (appSecrets, error) {
 	var secrets appSecrets
 	data, err := readSecretFile(appSecretsSecret(name))
 	if err != nil {
@@ -560,19 +560,19 @@ var appServerSlackToken = func() (string, error) {
 	return config.BotToken, nil
 }
 
-// saveTeamSecrets writes secrets.json whole, under the lock the service's
-// sign-in refreshes take (updateTeamSecrets). For secrets that came from
-// loadTeamSecrets, only what the caller changed is written, over the file
+// saveAppSecrets writes secrets.json whole, under the lock the service's
+// sign-in refreshes take (updateAppSecrets). For secrets that came from
+// loadAppSecrets, only what the caller changed is written, over the file
 // as it is now: a command that waited at a prompt doesn't put back a
 // ChatGPT grant the service refreshed meanwhile.
-func saveTeamSecrets(name string, secrets appSecrets) error {
+func saveAppSecrets(name string, secrets appSecrets) error {
 	if secrets.loaded == nil {
-		return updateTeamSecretsFile(name, func(current *appSecrets) error {
+		return updateAppSecretsFile(name, func(current *appSecrets) error {
 			*current = secrets
 			return nil
 		}, true)
 	}
-	return updateTeamSecretsFile(name, func(current *appSecrets) error {
+	return updateAppSecretsFile(name, func(current *appSecrets) error {
 		now, before, after := reflect.ValueOf(current).Elem(), reflect.ValueOf(secrets.loaded).Elem(), reflect.ValueOf(&secrets).Elem()
 		for i := range after.NumField() {
 			if !after.Type().Field(i).IsExported() {

@@ -15,7 +15,7 @@ import (
 func TestAppDevNeedsYouDM(t *testing.T) {
 	appTestHooksReset(t)
 	b, _ := appTestDevPage(t)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	data, _ := json.Marshal(appDevPageState{URL: "https://dev-payments.corp.example/__hi/dev/?k=secret"})
 	os.MkdirAll(filepath.Dir(appDevPageStatePath("payments")), 0o700)

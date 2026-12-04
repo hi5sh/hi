@@ -33,7 +33,7 @@ const appSlackUsage = "usage: hi app slack <name>                           whic
 func appSlackCommand(args []string, stdout io.Writer) error {
 	switch {
 	case len(args) == 1:
-		config, err := loadTeam(args[0])
+		config, err := loadApp(args[0])
 		if err != nil {
 			return err
 		}
@@ -122,7 +122,7 @@ var appSlackMakeChannel = func(token, name string, private bool, invite []string
 
 // appSlackShare moves an app onto the server's Slack app.
 func appSlackShare(name string, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -153,11 +153,11 @@ func appSlackShare(name string, stdout io.Writer) error {
 		return fmt.Errorf("%s; then run this again", strings.Join(missing, "; "))
 	}
 	config.OpsChannel, config.Slack = opsChannel, appSlackServer
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	// The app's own tokens go: the server's bot speaks for it now.
-	if err := updateTeamSecretsFile(name, func(secrets *appSecrets) error {
+	if err := updateAppSecretsFile(name, func(secrets *appSecrets) error {
 		secrets.SlackBotToken, secrets.SlackAppToken = "", ""
 		return nil
 	}, false); err != nil {

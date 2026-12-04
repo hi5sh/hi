@@ -21,9 +21,9 @@ func appSayPost(t *testing.T, b *appBroker, slot, body string) (appAppSayAnswer,
 }
 
 func TestAppSayProduction(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 
 	// The channel, as is: no prefix, so a report reads as the app's.
@@ -70,9 +70,9 @@ func TestAppSayProduction(t *testing.T) {
 
 // The preview answers what it would have sent, and sends nothing.
 func TestAppSayPreview(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	answer, code := appSayPost(t, b.appBroker, appSlotPreview, `{"text": "Your report", "to": "U07ANNA01"}`)
 	if code != http.StatusOK || answer.Sent || !strings.Contains(answer.Note, "production would have sent this as a DM to") {
@@ -88,8 +88,8 @@ func TestAppSayPreview(t *testing.T) {
 }
 
 func TestAppSayNoSlack(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	if answer, code := appSayPost(t, b.appBroker, appSlotProduction, `{"text": "hi"}`); code != http.StatusServiceUnavailable || answer.Sent {
 		t.Fatalf("%d %+v", code, answer)
 	}
@@ -114,7 +114,7 @@ func TestAppSayHourLimit(t *testing.T) {
 // The slot's socket passes /hi/say to the broker and the rest to the
 // models proxy.
 func TestAppBoxSayURL(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	env := appBoxOwnEnv("payments", appSlotProduction, 8000)
 	if env["HI_SAY_URL"] != "http://127.0.0.1:3129/hi/say" || !appBoxEnvReserved["HI_SAY_URL"] {
 		t.Fatal(env["HI_SAY_URL"])

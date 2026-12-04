@@ -13,14 +13,14 @@ import (
 // hi app slack shared: the app's bot becomes the server's, @hi, with two
 // channels; its own tokens go, and the server's never land in its secrets.
 func TestAppSlackShared(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
+	setupAppTest(t)
+	config := testAppConfig()
 	config.Owners = []string{"U07OWNER1", "owner@corp.example"}
 	os.MkdirAll(filepath.Join(appDir("payments"), "lead"), 0o700)
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-own", SlackAppToken: "xapp-own", OpenRouterAPIKey: "sk-or-1"}); err != nil {
+	if err := saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-own", SlackAppToken: "xapp-own", OpenRouterAPIKey: "sk-or-1"}); err != nil {
 		t.Fatal(err)
 	}
 	previousToken, previousSlack, previousInvite, previousFeed := appServerSlackToken, appSlack, appSlackInvite, appServerOpsFeed
@@ -28,7 +28,7 @@ func TestAppSlackShared(t *testing.T) {
 		appServerSlackToken, appSlack, appSlackInvite, appServerOpsFeed = previousToken, previousSlack, previousInvite, previousFeed
 	})
 	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	var invited []string
 	appSlackInvite = func(token, channel string, people []string) error {
 		invited = append(invited, token+" "+channel+" "+strings.Join(people, ","))
@@ -49,16 +49,16 @@ func TestAppSlackShared(t *testing.T) {
 		t.Fatal("took --make-ops")
 	}
 	// @hi must be in its channel.
-	appSlack = fakeTeamSlack{notMember: true}
+	appSlack = fakeAppSlack{notMember: true}
 	if err := appSlackCommand([]string{"shared", "payments"}, io.Discard); err == nil || !strings.Contains(err.Error(), "/invite @hi") {
 		t.Fatal(err)
 	}
 	// An older server's Slack app, without the leads' scopes.
-	appSlack = fakeTeamSlack{fewScopes: true}
+	appSlack = fakeAppSlack{fewScopes: true}
 	if err := appSlackCommand([]string{"shared", "payments"}, io.Discard); err == nil || !strings.Contains(err.Error(), "new manifest") {
 		t.Fatal(err)
 	}
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	out.Reset()
 	if err := appSlackCommand([]string{"shared", "payments"}, &out); err != nil {
 		t.Fatal(err, out.String())
@@ -66,13 +66,13 @@ func TestAppSlackShared(t *testing.T) {
 	if len(invited) != 0 || !strings.Contains(out.String(), "@hi") {
 		t.Fatal(invited, out.String())
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if !appUsesServerSlack(config) || config.OpsChannel != "C07OPS0001" {
 		t.Fatalf("%+v", config)
 	}
 
 	// The server's token speaks for the app; the file has neither.
-	secrets, err := loadTeamSecrets("payments")
+	secrets, err := loadAppSecrets("payments")
 	if err != nil || secrets.SlackBotToken != "xoxb-server" || secrets.SlackAppToken != "" || secrets.OpenRouterAPIKey != "sk-or-1" {
 		t.Fatalf("%+v %v", secrets, err)
 	}
@@ -87,10 +87,10 @@ func TestAppSlackShared(t *testing.T) {
 	}
 	// A save, and an update, keep the server's token out of the file.
 	secrets.OpenRouterAPIKey = "sk-or-2"
-	if err := saveTeamSecrets("payments", secrets); err != nil {
+	if err := saveAppSecrets("payments", secrets); err != nil {
 		t.Fatal(err)
 	}
-	updateTeamSecrets("payments", func(s *appSecrets) error { s.LeadAPIKey = "k"; return nil })
+	updateAppSecrets("payments", func(s *appSecrets) error { s.LeadAPIKey = "k"; return nil })
 	if file := raw(); file.SlackBotToken != "" || file.OpenRouterAPIKey != "sk-or-2" || file.LeadAPIKey != "k" {
 		t.Fatalf("the file: %+v", file)
 	}
@@ -109,7 +109,7 @@ func TestAppSlackShared(t *testing.T) {
 
 	// The lead: no DMs, an app placeholder for Socket Mode, and channels
 	// only in its skill.
-	if err := writeTeamLead(config, appSecrets{SlackBotToken: boxSlackBotPlacehold}, "10.234.7.2", ""); err != nil {
+	if err := writeAppLead(config, appSecrets{SlackBotToken: boxSlackBotPlacehold}, "10.234.7.2", ""); err != nil {
 		t.Fatal(err)
 	}
 	env, _ := os.ReadFile(filepath.Join(appDir("payments"), "lead", ".env"))
@@ -121,14 +121,14 @@ func TestAppSlackShared(t *testing.T) {
 	if skill := appSkill(config); !strings.Contains(skill, "## Channels only") || strings.Contains(skill, "## DMs") {
 		t.Fatal(skill)
 	}
-	if skill := appSkill(testTeamConfig()); !strings.Contains(skill, "## DMs") {
+	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "## DMs") {
 		t.Fatal("an app with its own Slack app lost its DMs")
 	}
 
 	// The proxy's keys: the server's token, the channels, and no box ever
 	// holds the token.
 	keys, trust := filepath.Join(t.TempDir(), "keys"), filepath.Join(t.TempDir(), "trust")
-	ok, err := prepareTeamSlackSwap(keys, trust, appSecrets{SlackBotToken: "xoxb-server"}, config.appChannels(), "")
+	ok, err := prepareAppSlackSwap(keys, trust, appSecrets{SlackBotToken: "xoxb-server"}, config.appChannels(), "")
 	if !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -139,7 +139,7 @@ func TestAppSlackShared(t *testing.T) {
 
 	// Without the server's token, the rest of the secrets still load.
 	appServerSlackToken = func() (string, error) { return "", os.ErrNotExist }
-	if secrets, err := loadTeamSecrets("payments"); err != nil || secrets.SlackBotToken != "" || secrets.OpenRouterAPIKey != "sk-or-2" {
+	if secrets, err := loadAppSecrets("payments"); err != nil || secrets.SlackBotToken != "" || secrets.OpenRouterAPIKey != "sk-or-2" {
 		t.Fatalf("%+v %v", secrets, err)
 	}
 }

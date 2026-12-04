@@ -774,7 +774,7 @@ func appBudgetCommand(args []string, stdout io.Writer) error {
 		}
 	}
 	if monthly != nil || daily != nil {
-		if _, err := loadTeam(name); err != nil {
+		if _, err := loadApp(name); err != nil {
 			return err
 		}
 		appSumModelCalls(name)
@@ -788,7 +788,7 @@ func appBudgetCommand(args []string, stdout io.Writer) error {
 	if _, err := time.Parse("2006-01", month); err != nil {
 		return fmt.Errorf("%q isn't a month: YYYY-MM, such as %s", month, time.Now().UTC().Format("2006-01"))
 	}
-	if _, err := loadTeam(name); err != nil {
+	if _, err := loadApp(name); err != nil {
 		return err
 	}
 	if err := appSumModelCalls(name); err != nil {
@@ -797,7 +797,7 @@ func appBudgetCommand(args []string, stdout io.Writer) error {
 	spend := appModelSpend(name, month)
 	at, _ := time.Parse("2006-01", month)
 	fmt.Fprintf(stdout, "App %s, %s: %s on models through hi, in %d calls.\n", name, at.Format("January 2006"), formatDollars(spend.USD), spend.Calls)
-	if config, err := loadTeam(name); err == nil && month == time.Now().UTC().Format("2006-01") {
+	if config, err := loadApp(name); err == nil && month == time.Now().UTC().Format("2006-01") {
 		state := appBudgetStateOf(config, time.Now())
 		switch {
 		case state.Monthly == 0 && state.Daily == 0:
@@ -919,7 +919,7 @@ func checkSharedKeys(now time.Time) []string {
 	}
 	names := map[string]bool{}
 	for _, app := range machineAppNames() {
-		if config, err := loadTeam(app); err == nil {
+		if config, err := loadApp(app); err == nil {
 			if name, ok := appSharedName(config.OpenRouterFrom); ok {
 				names[name] = true
 			}
@@ -967,7 +967,7 @@ func checkSharedKeys(now time.Time) []string {
 		from := then.At.Truncate(time.Hour)
 		var users []string
 		for _, app := range machineAppNames() {
-			if config, err := loadTeam(app); err == nil {
+			if config, err := loadApp(app); err == nil {
 				if used, ok := appSharedName(config.OpenRouterFrom); ok && used == name {
 					users = append(users, app)
 				}

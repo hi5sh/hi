@@ -66,11 +66,11 @@ func (b *appBroker) devSiteCheckPaused(access appDevAccess, config appConfig) st
 	if access.CheckPaused != "" {
 		return "it's paused: " + access.CheckPaused
 	}
-	if stop := loadTeamWatchStop(b.team); stop.Frozen || stop.Paused {
+	if stop := loadAppWatchStop(b.team); stop.Frozen || stop.Paused {
 		return "the app is frozen or paused"
 	}
 	box := appDevBox(b.team)
-	for _, incident := range loadTeamIncidents(b.team) {
+	for _, incident := range loadAppIncidents(b.team) {
 		// The watcher's note that the box may reach a site an owner allowed
 		// is routine, not trouble: it doesn't stop the check.
 		if strings.Contains(incident.Title, " may now reach ") {
@@ -90,11 +90,11 @@ func (b *appBroker) devSiteCheckPaused(access appDevAccess, config appConfig) st
 // devSiteCheck runs the check on a new ask. It allows the site by itself
 // and says so, or says why not, which goes in the owners' post.
 func (b *appBroker) devSiteCheck(host, why, work string) (allowed bool, found string) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return false, ""
 	}
-	if paused := b.devSiteCheckPaused(loadTeamDevAccess(b.team), config); paused != "" {
+	if paused := b.devSiteCheckPaused(loadAppDevAccess(b.team), config); paused != "" {
 		if appDevSitesCheckMode(config) == appSiteCheckOff {
 			return false, ""
 		}
@@ -109,9 +109,9 @@ func (b *appBroker) devSiteCheck(host, why, work string) (allowed bool, found st
 			// A site a threat list names stops the check until an owner
 			// turns it on again: the agent may have been misled.
 			appDevAccessMu.Lock()
-			access := loadTeamDevAccess(b.team)
+			access := loadAppDevAccess(b.team)
 			access.CheckPaused = fmt.Sprintf("the dev box asked for %s, which %s lists as harmful", host, facts.Listed)
-			saveTeamDevAccess(b.team, access)
+			saveAppDevAccess(b.team, access)
 			appDevAccessMu.Unlock()
 			return false, ":warning: " + because + ". hi's check stops allowing sites by itself until an owner turns it on again (hi app dev " + b.team + " sites check rules)."
 		}
@@ -126,7 +126,7 @@ func (b *appBroker) devSiteCheck(host, why, work string) (allowed bool, found st
 	key := rand.Text()
 	found = facts.words(now)
 	appDevAccessMu.Lock()
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	access.Allowed = append(access.Allowed, appDevSite{Host: host, Why: why, By: appSiteCheckBy, At: now.UTC(),
 		Check: &appDevSiteCheck{Found: found, Until: now.Add(appSiteCheckFor).UTC(), Key: key}})
 	access.Requests = slices.DeleteFunc(access.Requests, func(ask appDevSiteAsk) bool { return ask.Host == host })
@@ -137,10 +137,10 @@ func (b *appBroker) devSiteCheck(host, why, work string) (allowed bool, found st
 	}
 	access.Today.Sites = append(access.Today.Sites, appDevCheckEntry{Host: host, Found: found, Why: why, Work: work, Key: key})
 	day := *access.Today
-	err = saveTeamDevAccess(b.team, access)
+	err = saveAppDevAccess(b.team, access)
 	appDevAccessMu.Unlock()
 	if err == nil {
-		err = writeTeamDevAllow(b.team)
+		err = writeAppDevAllow(b.team)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hi: allowing %s by hi's check: %v\n", host, err)
@@ -171,7 +171,7 @@ func (b *appBroker) devCheckPost(day appDevCheckDay) {
 	}
 	text, buttons := appDevCheckPostText(b.team, day)
 	if day.Thread == "" {
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			return
 		}
@@ -182,10 +182,10 @@ func (b *appBroker) devCheckPost(day appDevCheckDay) {
 			return
 		}
 		appDevAccessMu.Lock()
-		access := loadTeamDevAccess(b.team)
+		access := loadAppDevAccess(b.team)
 		if access.Today != nil && access.Today.Day == day.Day {
 			access.Today.Channel, access.Today.Thread = channel, thread
-			saveTeamDevAccess(b.team, access)
+			saveAppDevAccess(b.team, access)
 		}
 		appDevAccessMu.Unlock()
 		return
@@ -244,7 +244,7 @@ func appDevCheckPostText(team string, day appDevCheckDay) (string, []appSlackBut
 func (b *appBroker) devSiteKeep(person appPersonKey, host string) error {
 	host = appDevSiteHost(host)
 	appDevAccessMu.Lock()
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	i := slices.IndexFunc(access.Allowed, func(site appDevSite) bool { return site.Host == host && site.Check != nil })
 	if i < 0 {
 		appDevAccessMu.Unlock()
@@ -252,7 +252,7 @@ func (b *appBroker) devSiteKeep(person appPersonKey, host string) error {
 	}
 	access.Allowed[i].By, access.Allowed[i].At, access.Allowed[i].Check = person.Name, time.Now().UTC(), nil
 	day := appDevCheckAnswered(&access, host, "kept", person.Name)
-	err := saveTeamDevAccess(b.team, access)
+	err := saveAppDevAccess(b.team, access)
 	appDevAccessMu.Unlock()
 	if err != nil {
 		return err
@@ -268,7 +268,7 @@ func (b *appBroker) devSiteKeep(person appPersonKey, host string) error {
 func (b *appBroker) devSiteUndo(person appPersonKey, host string) error {
 	host = appDevSiteHost(host)
 	appDevAccessMu.Lock()
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	before := len(access.Allowed)
 	access.Allowed = slices.DeleteFunc(access.Allowed, func(site appDevSite) bool { return site.Host == host && site.Check != nil })
 	if len(access.Allowed) == before {
@@ -279,10 +279,10 @@ func (b *appBroker) devSiteUndo(person appPersonKey, host string) error {
 	access.Requests = slices.DeleteFunc(access.Requests, func(ask appDevSiteAsk) bool { return ask.Host == host })
 	access.Requests = append(access.Requests, appDevSiteAsk{Host: host, At: now, State: appDevSiteDenied, By: person.Name, Decided: now})
 	day := appDevCheckAnswered(&access, host, "undone", person.Name)
-	err := saveTeamDevAccess(b.team, access)
+	err := saveAppDevAccess(b.team, access)
 	appDevAccessMu.Unlock()
 	if err == nil {
-		err = writeTeamDevAllow(b.team, host)
+		err = writeAppDevAllow(b.team, host)
 	}
 	if err != nil {
 		return err
@@ -316,12 +316,12 @@ func (b *appBroker) webSiteCheck(user, value string, keep bool) (string, error) 
 	}
 	host, key, _ := strings.Cut(strings.TrimSpace(value), " ")
 	host = appDevSiteHost(host)
-	if key == "" || !slices.ContainsFunc(loadTeamDevAccess(b.team).Allowed, func(site appDevSite) bool {
+	if key == "" || !slices.ContainsFunc(loadAppDevAccess(b.team).Allowed, func(site appDevSite) bool {
 		return site.Host == host && site.Check != nil && site.Check.Key == key
 	}) {
 		return "", fmt.Errorf("%s was kept or undone already, or isn't this one; the dev page's Keys, Sites, says where it stands", host)
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}
@@ -349,7 +349,7 @@ func (b *appBroker) webSiteCheck(user, value string, keep bool) (string, error) 
 // over, and nobody kept.
 func (b *appBroker) devSitesExpire(now time.Time) {
 	appDevAccessMu.Lock()
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	var gone []string
 	access.Allowed = slices.DeleteFunc(access.Allowed, func(site appDevSite) bool {
 		if site.Check != nil && now.After(site.Check.Until) {
@@ -366,10 +366,10 @@ func (b *appBroker) devSitesExpire(now time.Time) {
 	access.Requests = slices.DeleteFunc(access.Requests, func(ask appDevSiteAsk) bool {
 		return slices.Contains(gone, ask.Host) && ask.State == appDevSiteAllowed && ask.By == appSiteCheckBy
 	})
-	err := saveTeamDevAccess(b.team, access)
+	err := saveAppDevAccess(b.team, access)
 	appDevAccessMu.Unlock()
 	if err == nil {
-		err = writeTeamDevAllow(b.team, gone...)
+		err = writeAppDevAllow(b.team, gone...)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hi: ending what hi's check allowed: %v\n", err)
@@ -383,7 +383,7 @@ func (b *appBroker) keepDevSites(done <-chan struct{}, stderr io.Writer) {
 	defer ticker.Stop()
 	for {
 		b.devSitesExpire(time.Now())
-		if config, err := loadTeam(b.team); err == nil && appDevSitesCheckMode(config) != appSiteCheckOff {
+		if config, err := loadApp(b.team); err == nil && appDevSitesCheckMode(config) != appSiteCheckOff {
 			if err := appSiteKeepTranco(appSiteHTTP); err != nil {
 				fmt.Fprintf(stderr, "hi: the list of the most used sites, for hi's check: %v\n", err)
 			}
@@ -399,12 +399,12 @@ func (b *appBroker) keepDevSites(done <-chan struct{}, stderr io.Writer) {
 // appDevSitesCheckCommand is hi app dev <app> sites check [off|rules].
 func appDevSitesCheckCommand(team string, args []string, stdout io.Writer) error {
 	usage := usageError{"usage: hi app dev <app> sites check [off|rules|watch]"}
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}
 	if len(args) == 0 {
-		access := loadTeamDevAccess(team)
+		access := loadAppDevAccess(team)
 		mode := appDevSitesCheckMode(config)
 		if mode == appSiteCheckOff {
 			fmt.Fprintf(stdout, "hi's check is off: every site the dev box asks for goes to the owners. On: hi app dev %s sites check rules\n", team)
@@ -440,13 +440,13 @@ func appDevSitesCheckCommand(team string, args []string, stdout io.Writer) error
 	if args[0] == appSiteCheckRules {
 		config.SitesCheck = "" // the default
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	appDevAccessMu.Lock()
-	access := loadTeamDevAccess(team)
+	access := loadAppDevAccess(team)
 	access.CheckPaused = ""
-	err = saveTeamDevAccess(team, access)
+	err = saveAppDevAccess(team, access)
 	appDevAccessMu.Unlock()
 	if err != nil {
 		return err

@@ -23,17 +23,17 @@ func appTestProduction(t *testing.T, b *appTestBroker) appPreview {
 	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "Suppliers"}); err != nil {
 		t.Fatal(err)
 	}
-	state, ok := loadTeamSlot("payments", appSlotProduction)
+	state, ok := loadAppSlot("payments", appSlotProduction)
 	if !ok || state.Container == "" || state.Expose == "" {
 		t.Fatalf("%+v", state)
 	}
 	return state
 }
 
-func TestTeamProductionAddressGoneKeepsTheBox(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	b.channel = &fakeTeamChannel{}
+func TestAppProductionAddressGoneKeepsTheBox(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	b.channel = &fakeAppChannel{}
 	first := appTestProduction(t, b)
 	b.mu.Lock()
 	boxes := len(b.apps)
@@ -51,7 +51,7 @@ func TestTeamProductionAddressGoneKeepsTheBox(t *testing.T) {
 	done := make(chan struct{})
 	close(done)
 	b.keepLinks(done, io.Discard)
-	second, _ := loadTeamSlot("payments", appSlotProduction)
+	second, _ := loadAppSlot("payments", appSlotProduction)
 	b.mu.Lock()
 	after := len(b.apps)
 	b.mu.Unlock()
@@ -68,24 +68,24 @@ func TestTeamProductionAddressGoneKeepsTheBox(t *testing.T) {
 	delete(b.exposures, second.Expose)
 	b.mu.Unlock()
 	b.keepLinks(done, io.Discard)
-	third, _ := loadTeamSlot("payments", appSlotProduction)
+	third, _ := loadAppSlot("payments", appSlotProduction)
 	if third.Container == second.Container || third.Expose == second.Expose {
 		t.Fatalf("a box that doesn't answer kept its place: %+v", third)
 	}
 }
 
-func TestTeamAppSilentIncident(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppSilentIncident(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	woken := appTestWakes(b.appBroker)
 	appTestProduction(t, b)
 	now := time.Now()
 
 	// An app that answers is no news.
-	if err := b.checkAnswers(now); err != nil || len(loadTeamIncidents("payments")) != 0 {
-		t.Fatal(err, loadTeamIncidents("payments"))
+	if err := b.checkAnswers(now); err != nil || len(loadAppIncidents("payments")) != 0 {
+		t.Fatal(err, loadAppIncidents("payments"))
 	}
 	// One that stops answering is an incident after five minutes, once.
 	silent := true
@@ -93,12 +93,12 @@ func TestTeamAppSilentIncident(t *testing.T) {
 	for _, after := range []time.Duration{0, 4 * time.Minute} {
 		b.checkAnswers(now.Add(after))
 	}
-	if incidents := loadTeamIncidents("payments"); len(incidents) != 0 {
+	if incidents := loadAppIncidents("payments"); len(incidents) != 0 {
 		t.Fatalf("an incident before five minutes: %+v", incidents)
 	}
 	b.checkAnswers(now.Add(6 * time.Minute))
 	b.checkAnswers(now.Add(7 * time.Minute))
-	incidents := loadTeamIncidents("payments")
+	incidents := loadAppIncidents("payments")
 	if len(incidents) != 1 || incidents[0].Kind != "app" || incidents[0].Status != "open" ||
 		!strings.Contains(incidents[0].Title, "hasn't answered for 6 minutes") || !strings.Contains(incidents[0].Detail, "a restart starts the same work again") {
 		t.Fatalf("%+v", incidents)
@@ -109,7 +109,7 @@ func TestTeamAppSilentIncident(t *testing.T) {
 	// Answering again closes it, and says so in its thread.
 	silent = false
 	b.checkAnswers(now.Add(8 * time.Minute))
-	if closed, _ := loadTeamIncident("payments", "i-1"); closed.Status != "closed" {
+	if closed, _ := loadAppIncident("payments", "i-1"); closed.Status != "closed" {
 		t.Fatalf("%+v", closed)
 	}
 	if !strings.Contains(strings.Join(channel.calls, "\n"), "Production's app answers again. Incident i-1 is closed.") {
@@ -118,13 +118,13 @@ func TestTeamAppSilentIncident(t *testing.T) {
 
 	// Silence from before the team started counts from its start.
 	b.jobsLock()
-	jobs := loadTeamJobsState("payments")
+	jobs := loadAppJobsState("payments")
 	jobs.Silent = b.started.Add(-time.Hour)
-	saveTeamJobsState("payments", jobs)
+	saveAppJobsState("payments", jobs)
 	b.jobsUnlock()
 	silent = true
 	b.checkAnswers(now.Add(9 * time.Minute))
-	if len(loadTeamIncidents("payments")) != 1 {
+	if len(loadAppIncidents("payments")) != 1 {
 		t.Fatal("old silence opened an incident at once")
 	}
 }

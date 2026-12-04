@@ -110,7 +110,7 @@ func loadSlackConfig(dir string) (*slackConfig, error) {
 // on a file beside it is for the hi server slack commands.
 var slackConfigMu sync.Mutex
 
-// As saveTeam does for app.json, a save keeps what another writer
+// As saveApp does for app.json, a save keeps what another writer
 // changed since this config was read: someone linking their account
 // while an admin changes the approvers, or hi server slack off while the
 // server saves. Each wrote the whole file, and one change was lost.
@@ -516,7 +516,7 @@ func (s *orgServer) startSlack(ctx context.Context) error {
 	// The apps on the server's bot: their sockets, kept with their app.json.
 	router := newSlackRouter(s.slack)
 	s.slack.router = router
-	s.slack.ingest = newSlackIngest(newLiveTeamChannel(config.BotToken), s.log)
+	s.slack.ingest = newSlackIngest(newLiveAppChannel(config.BotToken), s.log)
 	go s.slack.ingest.run(ctx)
 	if moved := s.alignAppsOps(*config); len(moved) > 0 {
 		fmt.Fprintf(s.log, "slack: %s post in the ops channel %s now\n", strings.Join(moved, ", "), config.Channel)

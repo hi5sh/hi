@@ -87,8 +87,8 @@ func appSlotJobsDir(team, slot string) string {
 	return filepath.Join(appDir(team), "run", slot+"-jobs")
 }
 
-// readTeamJobs reads a slot's job files, skipping what isn't one.
-func readTeamJobs(team, slot string) []appJob {
+// readAppJobs reads a slot's job files, skipping what isn't one.
+func readAppJobs(team, slot string) []appJob {
 	entries, _ := os.ReadDir(appSlotJobsDir(team, slot))
 	var jobs []appJob
 	for _, entry := range entries {
@@ -167,7 +167,7 @@ func (b *appBroker) jobsUnlock() {
 	b.jobsMu.Unlock()
 }
 
-func loadTeamJobsState(team string) appJobsState {
+func loadAppJobsState(team string) appJobsState {
 	var state appJobsState
 	if data, err := os.ReadFile(appJobsStatePath(team)); err == nil {
 		json.Unmarshal(data, &state)
@@ -178,7 +178,7 @@ func loadTeamJobsState(team string) appJobsState {
 	return state
 }
 
-func saveTeamJobsState(team string, state appJobsState) error {
+func saveAppJobsState(team string, state appJobsState) error {
 	if err := os.MkdirAll(filepath.Dir(appJobsStatePath(team)), 0o700); err != nil {
 		return err
 	}
@@ -239,10 +239,10 @@ func (b *appBroker) checkJobs(now time.Time) error {
 	}
 	b.jobsLock()
 	defer b.jobsUnlock()
-	state := loadTeamJobsState(b.team)
+	state := loadAppJobsState(b.team)
 	var failed []string
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		for _, job := range readTeamJobs(b.team, slot) {
+		for _, job := range readAppJobs(b.team, slot) {
 			id := slot + "/" + job.Job
 			if now.Sub(job.At) > appJobKeep {
 				os.Remove(filepath.Join(appSlotJobsDir(b.team, slot), job.Job+".json"))
@@ -296,7 +296,7 @@ func (b *appBroker) checkJobs(now time.Time) error {
 			delete(state.Jobs, id)
 		}
 	}
-	if err := saveTeamJobsState(b.team, state); err != nil {
+	if err := saveAppJobsState(b.team, state); err != nil {
 		return err
 	}
 	if len(failed) > 0 {
@@ -353,15 +353,15 @@ func (b *appBroker) checkUnreported() error {
 		return nil
 	}
 	merged := false
-	for _, task := range loadTeamTasks(b.team) {
+	for _, task := range loadAppTasks(b.team) {
 		merged = merged || task.Status == "merged"
 	}
-	reported := len(readTeamJobs(b.team, "production")) > 0 || len(readTeamJobs(b.team, "preview")) > 0
+	reported := len(readAppJobs(b.team, "production")) > 0 || len(readAppJobs(b.team, "preview")) > 0
 	if merged && !reported {
 		if b.wakeLead == nil {
 			return nil // asked once the lead is there
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			return err
 		}
@@ -479,9 +479,9 @@ type appJobView struct {
 
 // appJobsReport is a slot's jobs as they stand.
 func appJobsReport(team, slot string, now time.Time) []appJobView {
-	state := loadTeamJobsState(team)
+	state := loadAppJobsState(team)
 	views := []appJobView{}
-	for _, job := range readTeamJobs(team, slot) {
+	for _, job := range readAppJobs(team, slot) {
 		if now.Sub(job.At) > appJobKeep {
 			continue
 		}
@@ -495,7 +495,7 @@ func appJobsReport(team, slot string, now time.Time) []appJobView {
 				view.Condition = condition
 			}
 			if watch.Open != "" {
-				if incident, err := loadTeamIncident(team, watch.Open); err == nil && incident.Status != "closed" {
+				if incident, err := loadAppIncident(team, watch.Open); err == nil && incident.Status != "closed" {
 					view.Incident = incident.ID
 				}
 			}
@@ -532,7 +532,7 @@ func appJobLines(team string, now time.Time) []string {
 	return lines
 }
 
-func printTeamJobs(views []appJobView, slot string, now time.Time, w io.Writer) {
+func printAppJobs(views []appJobView, slot string, now time.Time, w io.Writer) {
 	if len(views) == 0 {
 		fmt.Fprintf(w, "No jobs in %s. An app's long work (a backfill, an import, a recalculation) shows here once it writes $HI_JOBS_DIR/<job>.json, or runs \"$HI\" app job.\n", appSlotName(slot))
 		return
@@ -602,7 +602,7 @@ func (b *appBroker) restartApp(request appJobsRequest) (appPreview, error) {
 	if request.Preview {
 		slot = appSlotPreview
 	}
-	current, ok := loadTeamSlot(b.team, slot)
+	current, ok := loadAppSlot(b.team, slot)
 	if !ok {
 		return appPreview{}, fmt.Errorf("%s isn't running", appSlotName(slot))
 	}
@@ -646,14 +646,14 @@ func (b *appBroker) forgetJob(request appJobsRequest) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	state := loadTeamJobsState(b.team)
+	state := loadAppJobsState(b.team)
 	if watch := state.Jobs[slot+"/"+request.Job]; watch != nil && watch.Open != "" {
-		if incident, err := loadTeamIncident(b.team, watch.Open); err == nil {
+		if incident, err := loadAppIncident(b.team, watch.Open); err == nil {
 			b.logIncidentAction(incident, appIncidentEvent{Who: "lead", Action: "forget", Command: "hi app jobs forget " + request.Job, Because: request.Because})
 		}
 	}
 	delete(state.Jobs, slot+"/"+request.Job)
-	return saveTeamJobsState(b.team, state)
+	return saveAppJobsState(b.team, state)
 }
 
 type appJobsRequest struct {
@@ -777,7 +777,7 @@ func appJobsCommand(args []string, stdout io.Writer) error {
 	if len(words) != 1 {
 		return usageError{"usage: hi app jobs <name> [--preview] [--json]"}
 	}
-	if _, err := loadTeam(words[0]); err != nil {
+	if _, err := loadApp(words[0]); err != nil {
 		return err
 	}
 	views := appJobsReport(words[0], slot, time.Now())
@@ -787,7 +787,7 @@ func appJobsCommand(args []string, stdout io.Writer) error {
 		fmt.Fprintln(stdout, string(data))
 		return nil
 	}
-	printTeamWorkers(workers, time.Now(), stdout)
-	printTeamJobs(views, slot, time.Now(), stdout)
+	printAppWorkers(workers, time.Now(), stdout)
+	printAppJobs(views, slot, time.Now(), stdout)
 	return nil
 }

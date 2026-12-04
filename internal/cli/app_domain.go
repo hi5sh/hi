@@ -30,7 +30,7 @@ type appsSettings struct {
 
 func appsSettingsPath() string { return filepath.Join(appsDir(), "settings.json") }
 
-func loadTeamsSettings() appsSettings {
+func loadAppsSettings() appsSettings {
 	var settings appsSettings
 	if data, err := os.ReadFile(appsSettingsPath()); err == nil {
 		json.Unmarshal(data, &settings)
@@ -38,7 +38,7 @@ func loadTeamsSettings() appsSettings {
 	return settings
 }
 
-func saveTeamsSettings(settings appsSettings) error {
+func saveAppsSettings(settings appsSettings) error {
 	if err := os.MkdirAll(appsDir(), 0o700); err != nil {
 		return err
 	}
@@ -48,11 +48,11 @@ func saveTeamsSettings(settings appsSettings) error {
 // appSlotDomain is the name a team's preview or production is on, or ""
 // for an address NetBird makes up.
 func appSlotDomain(team, slot string) string {
-	domain := loadTeamsSettings().Domain
+	domain := loadAppsSettings().Domain
 	if domain == "" {
 		return ""
 	}
-	if config, err := loadTeam(team); err != nil || !config.Domain {
+	if config, err := loadApp(team); err != nil || !config.Domain {
 		return ""
 	}
 	if slot == appSlotPreview {
@@ -64,7 +64,7 @@ func appSlotDomain(team, slot string) string {
 // appDomainCommand is hi app domain [<domain>|off], and hi app domain
 // <team> on|off.
 func appDomainCommand(args []string, stdin io.Reader, stdout io.Writer) error {
-	settings := loadTeamsSettings()
+	settings := loadAppsSettings()
 	if len(args) == 0 {
 		if settings.Domain == "" {
 			fmt.Fprintln(stdout, "The apps get an address from NetBird that changes each day. hi app domain <domain> gives them names that stay.")
@@ -72,7 +72,7 @@ func appDomainCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		var on []string
 		for _, app := range adminAppNames() {
-			if config, err := loadTeam(app); err == nil && config.Domain {
+			if config, err := loadApp(app); err == nil && config.Domain {
 				on = append(on, fmt.Sprintf("  %s: https://%s", config.Name, appSlotDomain(config.Name, appSlotProduction)))
 			}
 		}
@@ -96,7 +96,7 @@ func appDomainCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	if args[0] == "off" {
 		settings.Domain = ""
-		if err := saveTeamsSettings(settings); err != nil {
+		if err := saveAppsSettings(settings); err != nil {
 			return err
 		}
 		fmt.Fprintln(stdout, "The apps go back to addresses NetBird makes up: production's within a minute, a preview with the next one, for the apps that run this version of hi.")
@@ -160,7 +160,7 @@ func appDomainCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	settings.Domain = domain
-	if err := saveTeamsSettings(settings); err != nil {
+	if err := saveAppsSettings(settings); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "The domain for the apps is %s. No app moves until you turn it on for it: hi app domain <name> on.\n", domain)
@@ -240,16 +240,16 @@ func appStdinTerminal(file *os.File) bool {
 
 // appDomainSwitch turns the machine's domain on or off for one team.
 func appDomainSwitch(name string, on bool, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
-	domain := loadTeamsSettings().Domain
+	domain := loadAppsSettings().Domain
 	if on && domain == "" {
 		return errors.New("this machine has no domain for the apps yet: hi app domain <domain> first")
 	}
 	config.Domain = on
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	if !on {
@@ -289,7 +289,7 @@ func appWarnOldHi(name string, stdout io.Writer) {
 
 // appAllowIPs is the team's --allow-ip, or "" for any address.
 func appAllowIPs(team string) string {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return ""
 	}
@@ -310,7 +310,7 @@ func appAllowIPCommand(args []string, stdout io.Writer) error {
 	if len(args) != 1 && len(args) != 2 {
 		return usageError{"usage: hi app allow-ip <name> [<ip,cidr> | off]"}
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
@@ -325,7 +325,7 @@ func appAllowIPCommand(args []string, stdout io.Writer) error {
 			}
 		}
 		config.AllowIPs = allowed
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}

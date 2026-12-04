@@ -80,11 +80,11 @@ func appSlotSettingsDir(team, slot string) string {
 // each file setting's path in its box, and the files' contents.
 func appSlotSettings(team, slot string) (map[string]string, map[string][]byte, error) {
 	values, files := map[string]string{}, map[string][]byte{}
-	secrets, err := loadTeamSecrets(team)
+	secrets, err := loadAppSecrets(team)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, err
 	}
-	config, _ := loadTeam(team)
+	config, _ := loadApp(team)
 	shared := func(scope string) map[string]string {
 		got, _ := appSharedScope(config, scope)
 		return got
@@ -92,7 +92,7 @@ func appSlotSettings(team, slot string) (map[string]string, map[string][]byte, e
 	// A team store's values come first: the app's own beat them, since a
 	// name both give was refused unless it overrides (vault_connect.go).
 	for _, scope := range map[bool][]string{true: {appSlotDev}, false: {"", slot}}[slot == appSlotDev] {
-		team, _, err := appTeamScope(config, scope)
+		team, _, err := appScope(config, scope)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -346,7 +346,7 @@ func appSettingsRestart(config appConfig) bool {
 // signals the app when it asked to be. An app that asked for a restart
 // gets new boxes instead (appSettingsStamp).
 func (b *appBroker) syncSettings(stderr io.Writer) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return
 	}
@@ -354,14 +354,14 @@ func (b *appBroker) syncSettings(stderr io.Writer) {
 	// A shared OpenRouter key's or Claude token's new value reaches the
 	// proxy as settings do.
 	if config.OpenRouterFrom != "" || config.ClaudeFrom != "" {
-		if secrets, err := loadTeamSecrets(b.team); err == nil {
-			if err := writeTeamKeys(b.team, secrets); err != nil {
+		if secrets, err := loadAppSecrets(b.team); err == nil {
+			if err := writeAppKeys(b.team, secrets); err != nil {
 				fmt.Fprintf(stderr, "hi: the app's keys: %v\n", err)
 			}
 		}
 	}
 	for _, slot := range []string{appSlotPreview, appSlotProduction} {
-		state, ok := loadTeamSlot(b.team, slot)
+		state, ok := loadAppSlot(b.team, slot)
 		if !ok || state.Container == "" || b.running == nil || !b.running(state.Container) {
 			continue
 		}

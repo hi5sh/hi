@@ -132,7 +132,7 @@ func TestSiteModelWatch(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
 	appTestSiteFacts(t, map[string]int{"example.com": 300_000, "example.org": 400_000}, map[string]time.Duration{"example.com": 9 * appTestYear, "example.org": 9 * appTestYear}, nil)
-	b.channel = &fakeTeamChannel{}
+	b.channel = &fakeAppChannel{}
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	savedGo, savedKey, savedCall, savedPage := appSiteModelGo, appSiteModelKey, appSiteModelCall, appSitePageFetch
 	t.Cleanup(func() {

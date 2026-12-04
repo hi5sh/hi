@@ -37,27 +37,27 @@ func webTestServer(t *testing.T, b *appBroker, slot, user, name string) *httptes
 // appTestKey gives someone a key, as /hi does, and returns it.
 func appTestKey(t *testing.T, team, user, name string) string {
 	t.Helper()
-	people := loadTeamPeople(team)
+	people := loadAppPeople(team)
 	key := "key-" + user + "-0123456789abcdef"
 	now := time.Now().UTC()
 	people.Keys = append(people.Keys, appPersonKey{Key: key, User: user, Name: name, Made: now, Ends: now.Add(appKeyLasts)})
-	if err := saveTeamPeople(team, people); err != nil {
+	if err := saveAppPeople(team, people); err != nil {
 		t.Fatal(err)
 	}
 	return key
 }
 
-func TestTeamWebLink(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppWebLink(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", Commit: "abc123", URL: "https://team-payments-ab12.example.net/?hi_key=K1", Expose: "team-payments"})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", Commit: "abc123", URL: "https://team-payments-ab12.example.net/?hi_key=K1", Expose: "team-payments"})
 	b.exposed = func(name string) (netExposeState, bool) { return netExposeState{}, name == "team-payments" }
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Owners = append(config.Owners, "U07ANNA01")
-	saveTeam(config)
+	saveApp(config)
 
 	if _, err := b.webLink("not-an-id", false); err == nil {
 		t.Fatal("took a bad ID")
@@ -74,7 +74,7 @@ func TestTeamWebLink(t *testing.T) {
 	if err != nil || !strings.Contains(line, "DM, Anna") {
 		t.Fatal(line, err)
 	}
-	people := loadTeamPeople("payments")
+	people := loadAppPeople("payments")
 	if len(people.Keys) != 1 || people.Keys[0].User != "U07ANNA01" || len(people.Keys[0].Key) != 43 || people.Keys[0].DM != "DU07ANNA01" {
 		t.Fatalf("%+v", people)
 	}
@@ -87,7 +87,7 @@ func TestTeamWebLink(t *testing.T) {
 	if _, err := b.webLink("U07ANNA01", false); err != nil {
 		t.Fatal(err)
 	}
-	people = loadTeamPeople("payments")
+	people = loadAppPeople("payments")
 	if len(people.Keys) != 1 || people.Keys[0].Key == first.Key {
 		t.Fatalf("%+v", people)
 	}
@@ -98,19 +98,19 @@ func TestTeamWebLink(t *testing.T) {
 		t.Fatalf("%q", channel.calls)
 	}
 	// A new address: the DM gets it.
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", Commit: "abc123", URL: "https://team-payments-cd34.example.net/?hi_key=K2", Expose: "team-payments"})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", Commit: "abc123", URL: "https://team-payments-cd34.example.net/?hi_key=K2", Expose: "team-payments"})
 	b.refreshLinks()
 	if last := channel.calls[len(channel.calls)-1]; !strings.HasPrefix(last, "update DU07ANNA01 ") || !strings.Contains(last, "cd34.example.net/?hi_key=K2&hi_user="+people.Keys[0].Key) {
 		t.Fatal(last)
 	}
 }
 
-func TestTeamHelperSwitch(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppHelperSwitch(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if err := appSyncHelper(config); err != nil {
 		t.Fatal(err)
 	}
@@ -132,14 +132,14 @@ func TestTeamHelperSwitch(t *testing.T) {
 	if _, err := b.setHelper(appHelperRequest{Slot: "production", On: false, owner: "Anna on the dev page"}); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if fileExists(appHelperFile("payments", "production")) || appHelperOn(config, "production") {
 		t.Fatal("production's helper is still on")
 	}
 	if line := appHelperLine(config); line != "The helper (help and feedback in the app): off in preview and production." {
 		t.Fatal(line)
 	}
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	if n := len(versions.History); n == 0 || versions.History[n-1].What != "production's helper off" {
 		t.Fatalf("%+v", versions.History)
 	}
@@ -154,7 +154,7 @@ func TestTeamHelperSwitch(t *testing.T) {
 	if err := appHelperCommand([]string{"payments", "preview", "on"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if config.Helper != nil || !fileExists(appHelperFile("payments", "production")) {
 		t.Fatalf("%+v", config.Helper)
 	}
@@ -163,8 +163,8 @@ func TestTeamHelperSwitch(t *testing.T) {
 	}
 }
 
-func TestTeamExposeHasTheHelper(t *testing.T) {
-	setupTeamTest(t)
+func TestAppExposeHasTheHelper(t *testing.T) {
+	setupAppTest(t)
 	args := strings.Join(appExposeHelperArgs("payments", appSlotProduction), " ")
 	for _, want := range []string{"--route /__hi/=unix:" + appWebSocket("payments", "production"), "--inject /__hi/helper.js --inject-if",
 		"--inject-if " + filepath.Join(appDir("payments"), "run", "production.helper")} {
@@ -177,7 +177,7 @@ func TestTeamExposeHasTheHelper(t *testing.T) {
 	}
 }
 
-func TestTeamReadLeadStream(t *testing.T) {
+func TestAppReadLeadStream(t *testing.T) {
 	stream := "event: response.created\ndata: {\"type\":\"response.created\"}\n\n" +
 		": keepalive\n\n" +
 		"event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"Hej \"}\n\n" +
@@ -197,7 +197,7 @@ func TestTeamReadLeadStream(t *testing.T) {
 	}
 }
 
-func TestTeamLeadAPIRelay(t *testing.T) {
+func TestAppLeadAPIRelay(t *testing.T) {
 	// Hermes' API server, inside the box.
 	hermes := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
@@ -212,7 +212,7 @@ func TestTeamLeadAPIRelay(t *testing.T) {
 	defer hermes.Close()
 	port := hermes.URL[strings.LastIndex(hermes.URL, ":")+1:]
 	socket := filepath.Join(shortTempDir(t), appLeadAPISocket)
-	go runTeamLeadAPI([]string{socket, port}, io.Discard)
+	go runAppLeadAPI([]string{socket, port}, io.Discard)
 	for i := 0; i < 100 && !fileExists(socket); i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -231,11 +231,11 @@ func TestTeamLeadAPIRelay(t *testing.T) {
 	os.Remove(socket)
 }
 
-func TestWriteTeamLeadOpensTheAPI(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
+func TestWriteAppLeadOpensTheAPI(t *testing.T) {
+	setupAppTest(t)
+	config := testAppConfig()
 	os.MkdirAll(filepath.Join(appDir("payments"), "lead"), 0o700)
-	if err := writeTeamLead(config, appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1", LeadAPIKey: "0123456789abcdef0123"}, "10.0.0.2", ""); err != nil {
+	if err := writeAppLead(config, appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1", LeadAPIKey: "0123456789abcdef0123"}, "10.0.0.2", ""); err != nil {
 		t.Fatal(err)
 	}
 	env, _ := os.ReadFile(filepath.Join(appDir("payments"), "lead", ".env"))
@@ -246,7 +246,7 @@ func TestWriteTeamLeadOpensTheAPI(t *testing.T) {
 	}
 }
 
-func TestTeamHelperScriptHasFinder(t *testing.T) {
+func TestAppHelperScriptHasFinder(t *testing.T) {
 	script := string(appHelperScript)
 	if !strings.Contains(script, "function finder(input, options)") || strings.Contains(script, "\nexport ") || !strings.HasPrefix(script, "(() => {") {
 		t.Fatal("the served script isn't finder and the helper in one closure")
@@ -283,7 +283,7 @@ func TestHelperInABrowser(t *testing.T) {
 	}
 }
 
-func TestTeamWebRefs(t *testing.T) {
+func TestAppWebRefs(t *testing.T) {
 	long := strings.Repeat("é", 3000)
 	refs := []appWebRef{
 		{Selector: "", Tag: "div"}, // no selector: dropped
@@ -327,7 +327,7 @@ func TestTeamWebRefs(t *testing.T) {
 	}
 }
 
-func TestTeamAskedBy(t *testing.T) {
+func TestAppAskedBy(t *testing.T) {
 	tasks := []appTask{
 		{ID: "t-1", Approval: &appApproval{Name: "Anna"}},
 		{ID: "t-2", Approval: &appApproval{Name: "Bo"}},
@@ -347,7 +347,7 @@ func TestTeamAskedBy(t *testing.T) {
 	}
 }
 
-func TestTeamReleaseHelperNote(t *testing.T) {
+func TestAppReleaseHelperNote(t *testing.T) {
 	if note := appReleaseHelperNote(appConfig{}); note != "" {
 		t.Fatalf("on by default, but %q", note)
 	}

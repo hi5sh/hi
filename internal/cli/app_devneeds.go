@@ -60,7 +60,7 @@ func (b *appBroker) checkNeedsYou(now time.Time) error {
 	if err != nil {
 		return nil
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func appDevNeedsText(config appConfig, space appDevSpace, waited time.Duration) 
 // appDevWorkLink is the dev page, open on a piece of work's chat: the
 // page's own address, without a key; the person's browser has theirs.
 func appDevWorkLink(team, name string) string {
-	page, ok := loadTeamDevPage(team)
+	page, ok := loadAppDevPage(team)
 	if !ok || page.URL == "" {
 		return ""
 	}

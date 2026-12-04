@@ -13,9 +13,9 @@ import (
 // app's boxes aren't its.
 func TestAdminAppBoxes(t *testing.T) {
 	a := setupAdminTest(t)
-	writeTeamForAdmin(t, appConfig{Name: "payments-eu", Channel: "C07EU", Owners: []string{"U07OWNER1"}, Members: defaultTeamMembers(), Branch: "main"})
+	writeAppForAdmin(t, appConfig{Name: "payments-eu", Channel: "C07EU", Owners: []string{"U07OWNER1"}, Members: defaultAppMembers(), Branch: "main"})
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	if err := saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v3", Commit: "0123456789abcdef", Command: "npm start", Port: 8080, Container: "hi-box-app-payments-app-production-7"}); err != nil {
+	if err := saveAppSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v3", Commit: "0123456789abcdef", Command: "npm start", Port: 8080, Container: "hi-box-app-payments-app-production-7"}); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()

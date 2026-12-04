@@ -28,7 +28,7 @@ const appPreviewModelUSD = 5.0
 // appPreviewModelLimit is the preview's daily limit in dollars; 0 for
 // none.
 func appPreviewModelLimit(team string) float64 {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return appPreviewModelUSD
 	}
@@ -55,8 +55,8 @@ func appPreviewSpendPath(team string) string {
 	return filepath.Join(appDir(team), "run", "models-preview.json")
 }
 
-// loadTeamPreviewSpend is today's; a record from another day is none.
-func loadTeamPreviewSpend(team string) appPreviewSpend {
+// loadAppPreviewSpend is today's; a record from another day is none.
+func loadAppPreviewSpend(team string) appPreviewSpend {
 	today := time.Now().UTC().Format(time.DateOnly)
 	var spend appPreviewSpend
 	data, err := os.ReadFile(appPreviewSpendPath(team))
@@ -69,7 +69,7 @@ func loadTeamPreviewSpend(team string) appPreviewSpend {
 func appAddPreviewSpend(team string, cost float64) {
 	appPreviewSpendMu.Lock()
 	defer appPreviewSpendMu.Unlock()
-	spend := loadTeamPreviewSpend(team)
+	spend := loadAppPreviewSpend(team)
 	spend.USD += cost
 	spend.Calls++
 	data, _ := json.Marshal(spend)
@@ -190,7 +190,7 @@ func appMemoryCommand(config appConfig, args []string, stdout io.Writer) error {
 			}
 			config.BoxMemory[box] = size
 		}
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 		updated, err := appUpdateMemory(config.Name, box, appBoxMemory(config, box))
@@ -228,7 +228,7 @@ var appMachineMemory = func() int64 {
 func appLimitCommand(args []string, stdout io.Writer) error {
 	usage := usageError{"usage: hi app limit <name> [stage <dollars a day> | stage off | memory [dev|app <size>|default]]"}
 	if len(args) >= 2 && args[1] == "memory" {
-		config, err := loadTeam(args[0])
+		config, err := loadApp(args[0])
 		if err != nil {
 			return err
 		}
@@ -238,7 +238,7 @@ func appLimitCommand(args []string, stdout io.Writer) error {
 		return usage
 	}
 	team := args[0]
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}
@@ -251,11 +251,11 @@ func appLimitCommand(args []string, stdout io.Writer) error {
 		} else {
 			config.PreviewModelUSD = usd
 		}
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}
-	spend := loadTeamPreviewSpend(team)
+	spend := loadAppPreviewSpend(team)
 	if limit := appPreviewModelLimit(team); limit > 0 {
 		fmt.Fprintf(stdout, "App %s's preview may spend $%.2f a day on model calls; today it spent $%.2f in %d call(s). Production has no limit from hi.\n", team, limit, spend.USD, spend.Calls)
 	} else {

@@ -29,4 +29,4 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2.2.0
       - name: The helper's tests in happy-dom, on the script hi serves
-        run: go test -run 'TestHelperInABrowser|TestTeamHelper' -v ./internal/cli
+        run: go test -run 'TestHelperInABrowser|TestAppHelper' -v ./internal/cli

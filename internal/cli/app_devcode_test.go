@@ -8,9 +8,9 @@ import (
 
 // VS Code went in 2.6.144: what it left in the dev box's home goes, and
 // nothing else there.
-func TestTeamRemoveDevCode(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppRemoveDevCode(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	home := filepath.Join(appDevDir("payments"), "home")
 	for _, rel := range appDevCodeLeftovers {
 		path := filepath.Join(home, rel)

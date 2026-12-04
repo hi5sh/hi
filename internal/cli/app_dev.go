@@ -90,7 +90,7 @@ func appDevContainerfile(base string) string {
 		" && rm -rf /var/lib/apt/lists/*\n"
 }
 
-func ensureTeamDevImage(engine boxEngine, stdout, stderr io.Writer) (string, error) {
+func ensureAppDevImage(engine boxEngine, stdout, stderr io.Writer) (string, error) {
 	base, err := engine.ensureBaseImage(stdout, stderr)
 	if err != nil {
 		return "", err
@@ -137,9 +137,9 @@ PidFile /box/home/.sshd.pid
 Subsystem sftp internal-sftp
 `
 
-// writeTeamDevSSH writes what the box's sshd reads: its settings, and the
+// writeAppDevSSH writes what the box's sshd reads: its settings, and the
 // keys of the team's owners, without those of people who no longer are.
-func writeTeamDevSSH(config appConfig) error {
+func writeAppDevSSH(config appConfig) error {
 	dir := filepath.Join(appDevDir(config.Name), "ssh")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -231,10 +231,10 @@ const appDevSettingsLine = `if [ -r ` + appBoxSettingsFile + ` ]; then set -a; .
 
 const appDevSourceLine = `[ -f "$HOME/.hi-env" ] && . "$HOME/.hi-env"`
 
-// prepareTeamDevHome sets the box's home up for the agents: their
+// prepareAppDevHome sets the box's home up for the agents: their
 // sign-ins through the proxy, and permissions skipped, since the box is
 // the boundary. What an owner set themselves stays.
-func prepareTeamDevHome(team, proxyIP string, env map[string]string) error {
+func prepareAppDevHome(team, proxyIP string, env map[string]string) error {
 	home := filepath.Join(appDevDir(team), "home")
 	for _, dir := range []string{".tmp", ".claude", ".codex"} {
 		if err := boxedMkdirAll(home, filepath.Join(home, dir), 0o700); err != nil {
@@ -367,9 +367,9 @@ func appDevClaudeSettings(home string) error {
 	return nil
 }
 
-// prepareTeamDevRepo clones the team's repository for the box once; its
+// prepareAppDevRepo clones the team's repository for the box once; its
 // origin is the team's repository, read-only in the box.
-func prepareTeamDevRepo(team string) error {
+func prepareAppDevRepo(team string) error {
 	repo := filepath.Join(appDevDir(team), "repo")
 	if fileExists(filepath.Join(repo, ".git")) {
 		return nil
@@ -419,7 +419,7 @@ func appDevProxyArgs(team string, args []string) ([]string, string, error) {
 	args = append(args, "-e", boxFallbackEnv+"="+fallback, "-e", boxRoleEnv+"=dev", "-e", boxEventsEnv+"=/events/"+appDevBox(team)+".log",
 		"-e", boxPublicOnlyEnv+"=1", "-e", boxAskEnv+"="+appDevBox(team))
 	if appCodexViaProxy(team) {
-		if err := prepareTeamChatGPT(team, time.Now()); err == nil || fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
+		if err := prepareAppChatGPT(team, time.Now()); err == nil || fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
 			args = append(args, "-e", boxChatGPTEnv+"=/secrets/team/"+appChatGPTKeyFile)
 		}
 	}
@@ -435,10 +435,10 @@ func appDevHosts() []string {
 // ---------------------------------------------------------------------------
 // starting and stopping
 
-// startTeamDev starts the dev box, and its NetBird peer, unless they run;
+// startAppDev starts the dev box, and its NetBird peer, unless they run;
 // a running box only gets the owners' keys as they are now. Tests replace
 // it.
-var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) error {
+var startAppDev = func(config appConfig, hi string, stdout, stderr io.Writer) error {
 	engine, _, err := detectBoxEngine()
 	if err != nil {
 		return err
@@ -450,29 +450,29 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 		return err
 	}
 	defer unlock()
-	if err := writeTeamDevSSH(config); err != nil {
+	if err := writeAppDevSSH(config); err != nil {
 		return err
 	}
 	// The box runs hi from its folder, so a new hi reaches a running box.
-	if err := copyTeamDevHi(name, hi); err != nil {
+	if err := copyAppDevHi(name, hi); err != nil {
 		return err
 	}
 	if engine.state(appDevContainer(name)) == "running" {
 		// A new hi brings its skills without a new box.
-		if err := installTeamDevKit(config, filepath.Join(appDevDir(name), "home")); err != nil {
+		if err := installAppDevKit(config, filepath.Join(appDevDir(name), "home")); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box's skills: %v\n", err)
 		}
 		if err := appDevClaudeSettings(filepath.Join(appDevDir(name), "home")); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box's Claude Code settings: %v\n", err)
 		}
 		// agy, with the app's sign-in, and Google's agy sites, or neither.
-		if _, err := prepareTeamDevAgy(name); err != nil {
+		if _, err := prepareAppDevAgy(name); err != nil {
 			fmt.Fprintf(stderr, "hi: agy in the dev box: %v\n", err)
 		}
-		if err := writeTeamDevAllow(name); err != nil {
+		if err := writeAppDevAllow(name); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box's sites: %v\n", err)
 		}
-		return startTeamDevNet(engine, name, hi, stderr)
+		return startAppDevNet(engine, name, hi, stderr)
 	}
 	herdr, err := boxHostBinary("herdr")
 	if err != nil {
@@ -493,14 +493,14 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 			return err
 		}
 	}
-	image, err := ensureTeamDevImage(engine, stdout, stderr)
+	image, err := ensureAppDevImage(engine, stdout, stderr)
 	if err != nil {
 		return err
 	}
 	if err := appDevHostKey(engine, name, image); err != nil {
 		return err
 	}
-	if err := prepareTeamDevRepo(name); err != nil {
+	if err := prepareAppDevRepo(name); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(netDir, "allow"), []byte(strings.Join(appDevAllowHosts(name), "\n")+"\n"), 0o600); err != nil {
@@ -521,15 +521,15 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 		teardownBox(engine, meta)
 		return err
 	}
-	if err := prepareTeamDevHome(name, meta.ProxyIP, env); err != nil {
+	if err := prepareAppDevHome(name, meta.ProxyIP, env); err != nil {
 		teardownBox(engine, meta)
 		return err
 	}
-	if err := installTeamDevKit(config, filepath.Join(dev, "home")); err != nil {
+	if err := installAppDevKit(config, filepath.Join(dev, "home")); err != nil {
 		teardownBox(engine, meta)
 		return fmt.Errorf("the dev box's skills: %w", err)
 	}
-	if _, err := prepareTeamDevAgy(name); err != nil {
+	if _, err := prepareAppDevAgy(name); err != nil {
 		fmt.Fprintf(stderr, "hi: agy in the dev box: %v\n", err)
 	}
 	run := []string{"run", "-d", "--init", "--name", appDevContainer(name), "--hostname", appDevHost(name),
@@ -567,10 +567,10 @@ var startTeamDev = func(config appConfig, hi string, stdout, stderr io.Writer) e
 		teardownBox(engine, meta)
 		return fmt.Errorf("starting the dev box: %s", qFirstLine(out, err.Error()))
 	}
-	if err := saveTeamDevState(name, appDevState{ProxyIP: meta.ProxyIP, Image: image, Started: meta.Created}); err != nil {
+	if err := saveAppDevState(name, appDevState{ProxyIP: meta.ProxyIP, Image: image, Started: meta.Created}); err != nil {
 		return err
 	}
-	return startTeamDevNet(engine, name, hi, stderr)
+	return startAppDevNet(engine, name, hi, stderr)
 }
 
 // appDevStartCommand is the dev box's first process.
@@ -640,11 +640,11 @@ type appDevState struct {
 	Started time.Time `json:"started"`
 }
 
-func saveTeamDevState(team string, state appDevState) error {
+func saveAppDevState(team string, state appDevState) error {
 	return writeJSONFile(filepath.Join(appDevDir(team), "state.json"), state, 0o600)
 }
 
-func loadTeamDevState(team string) (appDevState, bool) {
+func loadAppDevState(team string) (appDevState, bool) {
 	var state appDevState
 	data, err := os.ReadFile(filepath.Join(appDevDir(team), "state.json"))
 	if err != nil || json.Unmarshal(data, &state) != nil || state.ProxyIP == "" {
@@ -653,11 +653,11 @@ func loadTeamDevState(team string) (appDevState, bool) {
 	return state, true
 }
 
-// startTeamDevNet starts the dev box's NetBird peer, unless it runs: it
+// startAppDevNet starts the dev box's NetBird peer, unless it runs: it
 // joins with the setup key the first time, and is the same peer after
 // that, from the identity in dev/netbird. Without either, or without
 // NetBird on this machine, the box has no peer yet.
-func startTeamDevNet(engine boxEngine, team, hi string, stderr io.Writer) error {
+func startAppDevNet(engine boxEngine, team, hi string, stderr io.Writer) error {
 	dev := appDevDir(team)
 	identityDir, keyFile := filepath.Join(dev, "netbird"), filepath.Join(dev, appDevSetupKey)
 	joined := fileExists(filepath.Join(identityDir, "default.json"))
@@ -671,7 +671,7 @@ func startTeamDevNet(engine boxEngine, team, hi string, stderr io.Writer) error 
 	if err != nil {
 		return errors.New("NetBird isn't installed on this machine, so the dev box isn't on the app's network; hi install netbird")
 	}
-	state, ok := loadTeamDevState(team)
+	state, ok := loadAppDevState(team)
 	if !ok {
 		return errors.New("the dev box hasn't started yet")
 	}
@@ -716,9 +716,9 @@ func startTeamDevNet(engine boxEngine, team, hi string, stderr io.Writer) error 
 // it, in the background; tests, which watch nothing, turn it off.
 var appDevPeerWatch = func(watch func()) { go watch() }
 
-// stopTeamDev removes the dev box, its peer, its proxy, and its network;
+// stopAppDev removes the dev box, its peer, its proxy, and its network;
 // what it keeps is in the team's folder.
-func stopTeamDev(engine boxEngine, team string) {
+func stopAppDev(engine boxEngine, team string) {
 	engine.output("rm", "-f", appDevNetContainer(team))
 	teardownBox(engine, boxMeta{Name: appDevBox(team)})
 }
@@ -779,7 +779,7 @@ func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		return usage
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
@@ -827,8 +827,8 @@ func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			return err
 		}
 		fmt.Fprintln(stdout, "Restarting the dev box: agents that are working stop; herdr brings their conversations back.")
-		stopTeamDev(engine, config.Name)
-		if err := startTeamDev(config, hi, stdout, stdout); err != nil {
+		stopAppDev(engine, config.Name)
+		if err := startAppDev(config, hi, stdout, stdout); err != nil {
 			return err
 		}
 		return appDevStatus(config, stdout)
@@ -851,7 +851,7 @@ func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 				return err
 			}
 		}
-		if err := setTeamDevNetBird(config.Name, key); err != nil {
+		if err := setAppDevNetBird(config.Name, key); err != nil {
 			return err
 		}
 		engine, _, err := detectBoxEngine()
@@ -870,7 +870,7 @@ func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			os.Remove(filepath.Join(dev, "netbird-fqdn"))
 		}
 		engine.output("rm", "-f", appDevNetContainer(config.Name))
-		if err := startTeamDev(config, hi, stdout, stdout); err != nil {
+		if err := startAppDev(config, hi, stdout, stdout); err != nil {
 			return err
 		}
 		if appDevJoined(config.Name, time.Minute) {
@@ -890,8 +890,8 @@ func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		stopTeamDev(engine, config.Name)
-		if err := startTeamDev(config, hi, stdout, stdout); err != nil {
+		stopAppDev(engine, config.Name)
+		if err := startAppDev(config, hi, stdout, stdout); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "The dev box has a new SSH host key. Owners' ssh warns once that it changed; they remove the old one with:\n  ssh-keygen -R %s\n", appPeerHostname(config.Name))
@@ -912,9 +912,9 @@ func appExecutable() (string, error) {
 	return hi, nil
 }
 
-// setTeamDevNetBird keeps a setup key for the dev box to join with, and
+// setAppDevNetBird keeps a setup key for the dev box to join with, and
 // forgets the peer it had, so it joins again with this one.
-func setTeamDevNetBird(team, key string) error {
+func setAppDevNetBird(team, key string) error {
 	if !appNetBirdKeyPattern.MatchString(key) {
 		return errors.New("that isn't a NetBird setup key: copy it from NetBird's dashboard, Add Peer → Server")
 	}
@@ -993,7 +993,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		return usage
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
@@ -1028,7 +1028,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		config.Owners = append(config.Owners, user)
 		config.Developers, config.VibeDevelopers, config.Contributors = without(config.Developers), without(config.VibeDevelopers), without(config.Contributors)
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 		who := user
@@ -1050,7 +1050,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			}
 		}
 		config.Owners = kept
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 		os.Remove(appDevKeyPath(config.Name, user))
@@ -1078,7 +1078,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return usage
 	}
 	// The box reads the keys as they are now.
-	if err := writeTeamDevSSH(config); err != nil {
+	if err := writeAppDevSSH(config); err != nil {
 		return err
 	}
 	return nil
@@ -1087,7 +1087,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 // appEndLinks ends someone's private links to the team's app, and says
 // how many it ended.
 func appEndLinks(team, user string) int {
-	people := loadTeamPeople(team)
+	people := loadAppPeople(team)
 	now, ended := time.Now().UTC(), 0
 	for i, key := range people.Keys {
 		if key.User == user && now.Before(key.Ends) {
@@ -1096,7 +1096,7 @@ func appEndLinks(team, user string) int {
 		}
 	}
 	if ended > 0 {
-		saveTeamPeople(team, people)
+		saveAppPeople(team, people)
 	}
 	return ended
 }
@@ -1184,9 +1184,9 @@ const appDrawRule = "Drawing in the docs: /docs draws two kinds of fenced block,
 
 const appDevBlockStart, appDevBlockEnd = "<!-- Written by hi on each start of the dev box", "<!-- End of hi's block. -->"
 
-// copyTeamDevHi puts hi in dev/bin, which the box mounts as a folder: a
+// copyAppDevHi puts hi in dev/bin, which the box mounts as a folder: a
 // mounted file would stay the old hi after hi update replaced it.
-func copyTeamDevHi(team, hi string) error {
+func copyAppDevHi(team, hi string) error {
 	data, err := os.ReadFile(hi)
 	if err != nil {
 		return fmt.Errorf("hi for the dev box: %w", err)
@@ -1209,9 +1209,9 @@ func copyTeamDevHi(team, hi string) error {
 	return os.Symlink("hi", filepath.Join(dir, "hi-env"))
 }
 
-// installTeamDevKit writes the skills, herdr's own, and the instructions
+// installAppDevKit writes the skills, herdr's own, and the instructions
 // block into the box's home; what an owner added around them stays.
-func installTeamDevKit(config appConfig, home string) error {
+func installAppDevKit(config appConfig, home string) error {
 	skills, err := fs.Sub(appDevSkills, "skills/hi/app")
 	if err != nil {
 		return err

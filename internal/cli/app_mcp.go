@@ -65,8 +65,8 @@ func appMCPAppStarting(method string, answer *appMCPMessage, err error) bool {
 	return method == "initialize" && bytes.Contains(answer.Result, []byte(starting))
 }
 
-// errTeamNoMCP says the app serves no MCP: no /mcp, or no app running.
-var errTeamNoMCP = errors.New("the app has no MCP server at " + appMCPPath)
+// errAppNoMCP says the app serves no MCP: no /mcp, or no app running.
+var errAppNoMCP = errors.New("the app has no MCP server at " + appMCPPath)
 
 type appMCPMessage struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -109,11 +109,11 @@ func appMCPSlot(slot string) bool { return slot == appSlotProduction || slot == 
 func appMCPURL(team, slot string) (string, error) {
 	data, err := os.ReadFile(appSlotPortFile(team, slot))
 	if err != nil {
-		return "", errTeamNoMCP
+		return "", errAppNoMCP
 	}
 	port, err := parsePort(strings.TrimSpace(string(data)))
 	if err != nil {
-		return "", errTeamNoMCP
+		return "", errAppNoMCP
 	}
 	return "http://" + net.JoinHostPort("127.0.0.1", fmt.Sprint(port)) + appMCPPath, nil
 }
@@ -137,7 +137,7 @@ func appMCPPost(ctx context.Context, address, session string, message appMCPMess
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
-		return nil, "", errTeamNoMCP
+		return nil, "", errAppNoMCP
 	}
 	defer response.Body.Close()
 	session = response.Header.Get("Mcp-Session-Id")
@@ -145,9 +145,9 @@ func appMCPPost(ctx context.Context, address, session string, message appMCPMess
 	case response.StatusCode == http.StatusAccepted:
 		return nil, session, nil
 	case response.StatusCode == http.StatusNotFound && request.Header.Get("Mcp-Session-Id") != "":
-		return nil, "", errTeamMCPSessionGone
+		return nil, "", errAppMCPSessionGone
 	case response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusMethodNotAllowed:
-		return nil, "", errTeamNoMCP
+		return nil, "", errAppNoMCP
 	case response.StatusCode != http.StatusOK:
 		data, _ := io.ReadAll(io.LimitReader(response.Body, 512))
 		return nil, "", fmt.Errorf("the app's %s answered %s: %s", appMCPPath, response.Status, strings.TrimSpace(string(data)))
@@ -164,7 +164,7 @@ func appMCPPost(ctx context.Context, address, session string, message appMCPMess
 	return &answer, session, nil
 }
 
-var errTeamMCPSessionGone = errors.New("the app's MCP session ended")
+var errAppMCPSessionGone = errors.New("the app's MCP session ended")
 
 // appMCPFromStream is the answer to id in an event stream; the app's
 // notifications on the way are dropped.
@@ -209,7 +209,7 @@ func (b *appBroker) appMCP(ctx context.Context, slot string, message appMCPMessa
 			return nil, err
 		}
 		answer, _, err := appMCPPost(ctx, address, session.id, message)
-		if (errors.Is(err, errTeamMCPSessionGone) || errors.Is(err, errTeamNoMCP)) && attempt == 0 {
+		if (errors.Is(err, errAppMCPSessionGone) || errors.Is(err, errAppNoMCP)) && attempt == 0 {
 			// A release or a restart: a new app, which knows no session.
 			b.mcp.forget(slot)
 			continue
@@ -319,7 +319,7 @@ func appMCPInstructions(team, slot, app string, err error) string {
 	if slot == appSlotPreview {
 		where = "the preview, on its own copy of production's data: every tool. It may show a branch being tried rather than dev: hi app versions says which"
 	}
-	if errors.Is(err, errTeamNoMCP) {
+	if errors.Is(err, errAppNoMCP) {
 		return fmt.Sprintf("The %s app on %s. It has no MCP server at %s yet, so it has no tools: the owners add them, and docs/user/mcp.md says what they do.", team, slot, appMCPPath)
 	}
 	if err != nil {
@@ -371,7 +371,7 @@ func (b *appBroker) leadMCP(ctx context.Context, slot string, message appMCPMess
 		// No MCP, or not yet: no tools. The bridge asks every minute and
 		// tells Hermes when they come, so the lead's Hermes connects now
 		// rather than waiting on an app that may take hours.
-		if errors.Is(err, errTeamNoMCP) || appMCPAppStarting("", nil, err) {
+		if errors.Is(err, errAppNoMCP) || appMCPAppStarting("", nil, err) {
 			return answer(map[string]any{"tools": []any{}})
 		}
 		if err != nil {
@@ -442,9 +442,9 @@ func (b *appBroker) leadMCPRoute(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 // the bridge, in the lead's box
 
-// runTeamMCPBridge is hi app mcp <address>: Hermes' MCP server for the
+// runAppMCPBridge is hi app mcp <address>: Hermes' MCP server for the
 // app on that address, over stdio, one JSON-RPC message a line.
-func runTeamMCPBridge(args []string, stdin io.Reader, stdout io.Writer, client *http.Client) error {
+func runAppMCPBridge(args []string, stdin io.Reader, stdout io.Writer, client *http.Client) error {
 	if len(args) != 1 || !appMCPSlot(args[0]) {
 		return usageError{"usage: hi app mcp production|preview  (the app's MCP server, for the lead's Hermes, over stdio)"}
 	}

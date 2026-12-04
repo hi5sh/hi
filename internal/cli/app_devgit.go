@@ -106,7 +106,7 @@ func (b *appBroker) devGitStatus(workspace string) (appDevGitView, error) {
 	if err != nil {
 		return appDevGitView{}, err
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDevGitView{}, err
 	}

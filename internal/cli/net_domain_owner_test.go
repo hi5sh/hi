@@ -63,7 +63,7 @@ func TestDomainCheckSaysWhoHasAName(t *testing.T) {
 // An app whose name another machine on the domain has stays on its
 // NetBird name, says why on the Network view, and doesn't ask the zone
 // again every minute.
-func TestTeamHTTPSRefusesAnotherMachinesName(t *testing.T) {
+func TestAppHTTPSRefusesAnotherMachinesName(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	useTestMachineID(t, "me")
 	dns := &appTestDNS{records: []libdns.Record{
@@ -111,7 +111,7 @@ func TestTeamHTTPSRefusesAnotherMachinesName(t *testing.T) {
 
 // Names hi kept before marks get one, once, and are not refused for
 // having no mark.
-func TestTeamHTTPSMarksNamesFromBefore(t *testing.T) {
+func TestAppHTTPSMarksNamesFromBefore(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	useTestMachineID(t, "me")
 	ip := netip.MustParseAddr("100.100.14.131")

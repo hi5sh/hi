@@ -13,7 +13,7 @@ func TestDevPageSettingFromShared(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
 	handler := b.devPageHandler()
 	vaultSharedSet("market", "mk-secret-1", "ana")
 	if code, _ := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "MARKET_KEY", From: "shared/market"}); code == 200 {
@@ -23,7 +23,7 @@ func TestDevPageSettingFromShared(t *testing.T) {
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "MARKET_KEY", From: "shared/market"}); code != 200 {
 		t.Fatal(code, body)
 	}
-	if config, _ := loadTeam("payments"); config.EnvFrom[""]["MARKET_KEY"] != "shared/market" {
+	if config, _ := loadApp("payments"); config.EnvFrom[""]["MARKET_KEY"] != "shared/market" {
 		t.Fatal(config.EnvFrom)
 	}
 	view := b.devPageView(appPersonKey{User: "U07OWNER1", Name: "Olga"}, "owner")
@@ -33,7 +33,7 @@ func TestDevPageSettingFromShared(t *testing.T) {
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "MARKET_KEY", Unset: true}); code != 200 {
 		t.Fatal(code, body)
 	}
-	if config, _ := loadTeam("payments"); config.EnvFrom[""]["MARKET_KEY"] != "" {
+	if config, _ := loadApp("payments"); config.EnvFrom[""]["MARKET_KEY"] != "" {
 		t.Fatal(config.EnvFrom)
 	}
 }
@@ -42,7 +42,7 @@ func TestDevPageSettingFromShared(t *testing.T) {
 // Vault tab changes a name in an app's settings path through hi app env,
 // and says where every other path is changed.
 func TestAdminSettingsAndVaultNames(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	vaultSharedTestApp(t, "payments")
@@ -68,14 +68,14 @@ func TestAdminSettingsAndVaultNames(t *testing.T) {
 	if _, _, err := adminVaultChange(owner, "Ana", "path-set", "sk_live_1", "STRIPE_KEY", "hi/app/payments/production", 0, "", false, nil); err != nil {
 		t.Fatal(err)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.EnvProduction["STRIPE_KEY"] != "sk_live_1" || secrets.Env["STRIPE_KEY"] != "" {
 		t.Fatalf("%+v", secrets)
 	}
 	if _, _, err := adminVaultChange(owner, "Ana", "path-remove", "", "STRIPE_KEY", "hi/app/payments/production", 0, "", false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.EnvProduction["STRIPE_KEY"] != "" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.EnvProduction["STRIPE_KEY"] != "" {
 		t.Fatal("not removed")
 	}
 	if _, _, err := adminVaultChange(owner, "Ana", "path-set", "x", "SLACK_BOT_TOKEN", "hi/app/payments/hi", 0, "", false, nil); err == nil || !strings.Contains(err.Error(), "Slack") {
@@ -95,12 +95,12 @@ func TestDevPageSettingAll(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
 	handler := b.devPageHandler()
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "API_URL", Value: "https://api.example.com", Slot: "all"}); code != 200 {
 		t.Fatal(code, body)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.Env["API_URL"] != "https://api.example.com" || secrets.EnvDev["API_URL"] != "https://api.example.com" {
 		t.Fatalf("%+v", secrets)
 	}
@@ -121,8 +121,8 @@ func TestDevPageSettingAll(t *testing.T) {
 			t.Fatal(code, body)
 		}
 	}
-	secrets, _ = loadTeamSecrets("payments")
-	config, _ := loadTeam("payments")
+	secrets, _ = loadAppSecrets("payments")
+	config, _ := loadApp("payments")
 	if len(secrets.Env)+len(secrets.EnvDev)+len(config.EnvFrom) != 0 {
 		t.Fatalf("%+v %v", secrets, config.EnvFrom)
 	}
@@ -135,15 +135,15 @@ func TestSharedValueChangesTheRestartStamp(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
 	vaultSharedSet("market", "mk-secret-1", "ana")
 	vaultSharedGive("market", []string{"payments"}, false, "ana")
 	if code, body := appTestDevPageCall(t, b.devPageHandler(), appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "MARKET_KEY", From: "shared/market"}); code != 200 {
 		t.Fatal(code, body)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.OnSettingsChange = "restart"
-	saveTeam(config)
+	saveApp(config)
 	stamp := appSettingsStamp("payments")
 	if appSettingsStamp("payments") != stamp {
 		t.Fatal("the stamp isn't stable")

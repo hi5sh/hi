@@ -11,19 +11,19 @@ import (
 // With an ops channel, incidents, their threads, and the dev box's site
 // asks go there; a work's own thread and the agents' posts stay in the
 // main channel; an incident from before stays where it was posted.
-func TestTeamOpsChannelRouting(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	config, _ := loadTeam("payments")
+func TestAppOpsChannelRouting(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	config, _ := loadApp("payments")
 	config.OpsChannel = "C07PAYOPS"
-	saveTeam(config)
-	channel := &fakeTeamChannel{}
+	saveApp(config)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	woken := appTestWakes(b.appBroker)
 
 	// An incident from before the ops channel, posted in main.
 	old := appIncident{ID: "i-1", Kind: "job", Title: "old", Thread: "1690000000.000001", Status: "open"}
-	saveTeamIncident("payments", old)
+	saveAppIncident("payments", old)
 
 	incident, err := b.openIncident(appIncident{Kind: "job", Slot: appSlotProduction, Job: "backfill", Title: "backfill stopped"}, "backfill stopped.", "", appIncidentPrompt)
 	if err != nil {
@@ -60,7 +60,7 @@ func TestTeamOpsChannelRouting(t *testing.T) {
 
 	// Without one, everything goes to main, as before.
 	config.OpsChannel = ""
-	saveTeam(config)
+	saveApp(config)
 	channel.calls = nil
 	b.openIncident(appIncident{Kind: "job", Slot: appSlotProduction, Job: "import", Title: "import stopped"}, "import stopped.", "", nil)
 	b.devSiteTell("api.example.com", "the quotes", "", "k1")
@@ -72,15 +72,15 @@ func TestTeamOpsChannelRouting(t *testing.T) {
 }
 
 // The lead talks in both channels, and its skill says which is which.
-func TestTeamOpsLead(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
+func TestAppOpsLead(t *testing.T) {
+	setupAppTest(t)
+	config := testAppConfig()
 	if strings.Contains(appSkill(config), "## Two channels") {
 		t.Fatal("a team with one channel hears of two")
 	}
 	config.OpsChannel = "C07PAYOPS"
 	os.MkdirAll(filepath.Join(appDir("payments"), "lead"), 0o700)
-	if err := writeTeamLead(config, appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"}, "10.234.7.2", ""); err != nil {
+	if err := writeAppLead(config, appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"}, "10.234.7.2", ""); err != nil {
 		t.Fatal(err)
 	}
 	env, _ := os.ReadFile(filepath.Join(appDir("payments"), "lead", ".env"))
@@ -99,10 +99,10 @@ func TestTeamOpsLead(t *testing.T) {
 }
 
 // hi app ops sets the channel, checked in Slack, and takes it off.
-func TestTeamOpsCommand(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"})
+func TestAppOpsCommand(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"})
 	var out bytes.Buffer
 	if err := appOpsCommand([]string{"payments"}, &out); err != nil || !strings.Contains(out.String(), "everything in its channel") {
 		t.Fatal(err, out.String())
@@ -116,25 +116,25 @@ func TestTeamOpsCommand(t *testing.T) {
 	if err := appOpsCommand([]string{"payments", "C07PAYOPS"}, &out); err != nil || !strings.Contains(out.String(), "next start") {
 		t.Fatal(err, out.String())
 	}
-	if config, _ := loadTeam("payments"); config.OpsChannel != "C07PAYOPS" {
+	if config, _ := loadApp("payments"); config.OpsChannel != "C07PAYOPS" {
 		t.Fatal(config.OpsChannel)
 	}
 	out.Reset()
 	if err := appOpsCommand([]string{"payments", "off"}, &out); err != nil || !strings.Contains(out.String(), "everything in C07PAYMENTS again") {
 		t.Fatal(err, out.String())
 	}
-	if config, _ := loadTeam("payments"); config.OpsChannel != "" {
+	if config, _ := loadApp("payments"); config.OpsChannel != "" {
 		t.Fatal(config.OpsChannel)
 	}
 }
 
 // Permissions and the snapshots' warnings are said only in ops.
-func TestTeamOpsPermissions(t *testing.T) {
+func TestAppOpsPermissions(t *testing.T) {
 	b, _ := appTestDevPage(t)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.OpsChannel = "C07PAYOPS"
-	saveTeam(config)
-	channel := &fakeTeamChannel{}
+	saveApp(config)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	handler := b.devPageHandler()
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/people", map[string]string{"user": "U07ASKER1", "level": "contributor"}); code != 200 {

@@ -35,11 +35,11 @@ func appOwnAddress(team, raw string) bool {
 		return false
 	}
 	var own []string
-	if page, ok := loadTeamDevPage(team); ok {
+	if page, ok := loadAppDevPage(team); ok {
 		own = append(own, page.URL)
 	}
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		if state, ok := loadTeamSlot(team, slot); ok {
+		if state, ok := loadAppSlot(team, slot); ok {
 			own = append(own, state.URL)
 		}
 	}

@@ -18,7 +18,7 @@ type testWatchRig struct {
 
 func newTestWatch(t *testing.T) *testWatchRig {
 	t.Helper()
-	return &testWatchRig{watch: openTeamWatcher(t.TempDir())}
+	return &testWatchRig{watch: openAppWatcher(t.TempDir())}
 }
 
 // beat runs the rules on a heartbeat of team payments.
@@ -28,7 +28,7 @@ func (r *testWatchRig) beat(beat apiHeartbeat, at time.Time) apiHeartbeatReply {
 	defer w.mu.Unlock()
 	team := w.state.Teams[beat.Team]
 	if team == nil {
-		team = &watchTeam{Team: beat.Team, First: at}
+		team = &watchApp{Team: beat.Team, First: at}
 		w.state.Teams[beat.Team] = team
 	}
 	reply, events, _, weekly := w.beatLocked(team, beat, at)
@@ -45,7 +45,7 @@ func (r *testWatchRig) beat(beat apiHeartbeat, at time.Time) apiHeartbeatReply {
 }
 
 // team is the watcher's view of team payments.
-func (r *testWatchRig) team() watchTeam {
+func (r *testWatchRig) team() watchApp {
 	r.watch.mu.Lock()
 	defer r.watch.mu.Unlock()
 	return *r.watch.state.Teams["payments"]

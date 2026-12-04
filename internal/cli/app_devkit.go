@@ -48,7 +48,7 @@ func appDevResultsInBox(kind, id string) string { return "~/hi/" + kind + "/" + 
 // devDeepReview starts a deep review an owner asked their agent for, up
 // to appDevDeepReviewMaxUSD; the report goes into the box's home.
 func (b *appBroker) devDeepReview(request appDeepReviewRequest) (appDeepReview, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDeepReview{}, err
 	}
@@ -68,7 +68,7 @@ func (b *appBroker) devDeepReview(request appDeepReviewRequest) (appDeepReview, 
 // devBrainstorm starts a brainstorm an owner asked their agent for; the
 // ideas go into the box's home, and the agent there writes the proposal.
 func (b *appBroker) devBrainstorm(request appBrainstormRequest) (appBrainstorm, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appBrainstorm{}, err
 	}
@@ -91,12 +91,12 @@ func (b *appBroker) devShow(kind, id string) (string, error) {
 	dev := false
 	if kind == "reviews" {
 		text, err = b.showDeepReviews(id)
-		for _, r := range loadTeamDeepReviews(b.team) {
+		for _, r := range loadAppDeepReviews(b.team) {
 			dev = dev || (r.ID == id && r.Dev)
 		}
 	} else {
 		text, err = b.showBrainstorms(id)
-		for _, r := range loadTeamBrainstorms(b.team) {
+		for _, r := range loadAppBrainstorms(b.team) {
 			dev = dev || (r.ID == id && r.Dev)
 		}
 	}
@@ -133,7 +133,7 @@ func (b *appBroker) devSetting(request appDevSettingRequest) (string, error) {
 	case strings.ContainsAny(request.Value, "\r\n"):
 		return "", fmt.Errorf("%s's value has a line break; a setting is one line", key)
 	}
-	secrets, err := loadTeamSecrets(b.team)
+	secrets, err := loadAppSecrets(b.team)
 	if err != nil {
 		return "", err
 	}
@@ -149,7 +149,7 @@ func (b *appBroker) devSetting(request appDevSettingRequest) (string, error) {
 	} else {
 		appEnvSet(&secrets, appSlotPreview, key, request.Value)
 	}
-	if err := saveTeamSecrets(b.team, secrets); err != nil {
+	if err := saveAppSecrets(b.team, secrets); err != nil {
 		return "", err
 	}
 	return text + " Within a minute the preview has it in " + appBoxSettingsDir + "; its environment from its next start: hi dev preview again for that now.", nil
@@ -243,7 +243,7 @@ func (b *appBroker) devKitRoutes(mux *http.ServeMux, reply func(http.ResponseWri
 		reply(w, result, err)
 	})
 	mux.HandleFunc("GET /env", func(w http.ResponseWriter, r *http.Request) {
-		secrets, err := loadTeamSecrets(b.team)
+		secrets, err := loadAppSecrets(b.team)
 		reply(w, appEnvNames(secrets), err)
 	})
 	mux.HandleFunc("POST /env", func(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +271,7 @@ func (b *appBroker) devKitRoutes(mux *http.ServeMux, reply func(http.ResponseWri
 	})
 	mux.HandleFunc("GET /incidents", func(w http.ResponseWriter, r *http.Request) {
 		if id := r.URL.Query().Get("id"); id != "" {
-			incident, err := loadTeamIncident(b.team, id)
+			incident, err := loadAppIncident(b.team, id)
 			reply(w, []appIncident{incident}, err)
 			return
 		}
@@ -386,14 +386,14 @@ func appDevKitClient(command string, args []string, stdin io.Reader, stdout io.W
 			if err := call("GET", "/data", nil, &folders); err != nil {
 				return true, err
 			}
-			printTeamDataFolders(stdout, folders)
+			printAppDataFolders(stdout, folders)
 			return true, nil
 		case len(args) == 1 && args[0] == "fork":
 			var result appDataCopy
 			if err := call("POST", "/data/fork", nil, &result); err != nil {
 				return true, err
 			}
-			printTeamDataCopy(stdout, result)
+			printAppDataCopy(stdout, result)
 			return true, nil
 		}
 		return true, usageError{"usage: hi dev data [fork]"}
@@ -434,7 +434,7 @@ func appDevKitClient(command string, args []string, stdin io.Reader, stdout io.W
 		if err := call("GET", "/upstream", nil, &view); err != nil {
 			return true, err
 		}
-		printTeamUpstream(view, stdout)
+		printAppUpstream(view, stdout)
 		// Upstream's branches and tags, from the team's repository into
 		// this clone, for the agent to merge.
 		if repo := boxGit(".", "rev-parse", "--show-toplevel"); repo != "" {
@@ -473,9 +473,9 @@ func appDevKitClient(command string, args []string, stdin io.Reader, stdout io.W
 			return true, err
 		}
 		if len(args) == 1 && len(incidents) == 1 {
-			printTeamIncident(incidents[0], stdout)
+			printAppIncident(incidents[0], stdout)
 		} else {
-			printTeamIncidents(incidents, stdout)
+			printAppIncidents(incidents, stdout)
 		}
 		return true, nil
 	}

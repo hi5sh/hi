@@ -602,22 +602,22 @@ var appChatGPTSignIn = func(stdout io.Writer) (appChatGPTGrant, error) {
 // appChatGPTGrantFor is the sign-in a team's ChatGPT roles use: its own,
 // or this machine's (Codex's) when it has none.
 func appChatGPTGrantFor(name string) (grant appChatGPTGrant, own bool, err error) {
-	if secrets, err := loadTeamSecrets(name); err == nil && secrets.ChatGPT != nil {
+	if secrets, err := loadAppSecrets(name); err == nil && secrets.ChatGPT != nil {
 		return *secrets.ChatGPT, true, nil
 	}
 	grant, err = readCodexChatGPT()
 	return grant, false, err
 }
 
-// updateTeamSecrets changes secrets.json under a lock, so the server's
+// updateAppSecrets changes secrets.json under a lock, so the server's
 // refresh and a command on the machine don't write over each other.
-func updateTeamSecrets(name string, change func(*appSecrets) error) error {
-	return updateTeamSecretsFile(name, change, false)
+func updateAppSecrets(name string, change func(*appSecrets) error) error {
+	return updateAppSecretsFile(name, change, false)
 }
 
-// updateTeamSecretsFile is updateTeamSecrets; fresh starts from nothing,
+// updateAppSecretsFile is updateAppSecrets; fresh starts from nothing,
 // for a file that may not be there yet.
-func updateTeamSecretsFile(name string, change func(*appSecrets) error, fresh bool) error {
+func updateAppSecretsFile(name string, change func(*appSecrets) error, fresh bool) error {
 	unlock, err := lockFile(filepath.Join(appDir(name), ".secrets.lock"))
 	if err != nil {
 		return err
@@ -626,7 +626,7 @@ func updateTeamSecretsFile(name string, change func(*appSecrets) error, fresh bo
 	var secrets appSecrets
 	if !fresh {
 		// As the file is: never the server's Slack token in its place.
-		if secrets, err = loadTeamSecretsFile(name); err != nil {
+		if secrets, err = loadAppSecretsFile(name); err != nil {
 			return fmt.Errorf("the app's secrets: %w", err)
 		}
 	}
@@ -640,15 +640,15 @@ func updateTeamSecretsFile(name string, change func(*appSecrets) error, fresh bo
 	return writeSecretFile(appSecretsSecret(name), append(data, '\n'), 0o600)
 }
 
-// prepareTeamChatGPT refreshes the team's own sign-in when its access
+// prepareAppChatGPT refreshes the team's own sign-in when its access
 // token runs out within chatGPTRefreshAhead, and writes the token where
 // the team's proxy reads it; with no sign-in that works, it removes it,
 // so the proxy's calls are refused and the roles fall back. It is the
 // only place a team's refresh token is used.
-func prepareTeamChatGPT(name string, now time.Time) error {
+func prepareAppChatGPT(name string, now time.Time) error {
 	file := filepath.Join(appKeysDir(name), appChatGPTKeyFile)
 	var grant appChatGPTGrant
-	err := updateTeamSecrets(name, func(secrets *appSecrets) error {
+	err := updateAppSecrets(name, func(secrets *appSecrets) error {
 		if secrets.ChatGPT == nil {
 			renewErr := renewMachineChatGPT(now)
 			machine, err := readCodexChatGPT()
@@ -709,7 +709,7 @@ func appSubscriptionsPath(name string) string {
 // they cost, a file per box.
 func appEventsDir(name string) string { return filepath.Join(appDir(name), "run", "events") }
 
-func loadTeamSubscriptions(name string) appSubscriptionsState {
+func loadAppSubscriptions(name string) appSubscriptionsState {
 	var state appSubscriptionsState
 	if data, err := os.ReadFile(appSubscriptionsPath(name)); err == nil {
 		json.Unmarshal(data, &state)
@@ -717,7 +717,7 @@ func loadTeamSubscriptions(name string) appSubscriptionsState {
 	return state
 }
 
-func saveTeamSubscriptions(name string, state appSubscriptionsState) error {
+func saveAppSubscriptions(name string, state appSubscriptionsState) error {
 	return writeJSONFile(appSubscriptionsPath(name), state, 0o600)
 }
 
@@ -776,9 +776,9 @@ func (b *appBroker) keepSubscriptions(done <-chan struct{}, stderr io.Writer) {
 	defer ticker.Stop()
 	lastPrepare := time.Time{}
 	for {
-		if config, err := loadTeam(b.team); err == nil {
+		if config, err := loadApp(b.team); err == nil {
 			if appUsesChatGPT(config) && time.Since(lastPrepare) >= 15*time.Minute {
-				if err := prepareTeamChatGPT(b.team, time.Now()); err != nil {
+				if err := prepareAppChatGPT(b.team, time.Now()); err != nil {
 					fmt.Fprintf(stderr, "hi: the app's ChatGPT sign-in: %v\n", err)
 				}
 				lastPrepare = time.Now()
@@ -809,7 +809,7 @@ func appClaudeRoles(config appConfig) []string {
 // subscriptions: a role that fell back, once, and a sign-in that works
 // again, after which a later failure is told once more.
 func (b *appBroker) tellSubscriptions(config appConfig, now time.Time) {
-	state := loadTeamSubscriptions(b.team)
+	state := loadAppSubscriptions(b.team)
 	if state.Warned == nil {
 		state.Warned = map[string]time.Time{}
 	}
@@ -817,7 +817,7 @@ func (b *appBroker) tellSubscriptions(config appConfig, now time.Time) {
 		state.EventOffsets = map[string]int64{}
 	}
 	changed := false
-	secrets, _ := loadTeamSecrets(b.team)
+	secrets, _ := loadAppSecrets(b.team)
 	// In the server's ops channel the admin page says it once for every
 	// app on the sign-in, and again when it works (admin_signin_health.go):
 	// the app keeps count, and stays quiet (hi_slack_one_ops_channel.md).
@@ -893,7 +893,7 @@ func (b *appBroker) tellSubscriptions(config appConfig, now time.Time) {
 		}
 	}
 	if changed {
-		saveTeamSubscriptions(b.team, state)
+		saveAppSubscriptions(b.team, state)
 	}
 }
 
@@ -940,7 +940,7 @@ func appFallbackMessage(config appConfig, secrets appSecrets, role string, refus
 
 // appFallbackLine is hi app status's line on roles on their fallback.
 func appFallbackLine(name string) string {
-	state := loadTeamSubscriptions(name)
+	state := loadAppSubscriptions(name)
 	if len(state.Warned) == 0 {
 		return ""
 	}
@@ -963,7 +963,7 @@ const appClaudeKeyFile = "claude-token"
 // the team's server keeps fresh, and the rest to OpenRouter.
 func appMemberProxyArgs(meta boxMeta, args []string, secret string) ([]string, string, error) {
 	team, role, _ := strings.Cut(meta.Team, ":")
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return args, secret, err
 	}
@@ -989,7 +989,7 @@ func appMemberProxyArgs(meta boxMeta, args []string, secret string) ([]string, s
 	if meta.Agent == "codex" {
 		// Written by the team's server before the box starts; read again
 		// for each call.
-		if err := prepareTeamChatGPT(team, time.Now()); err != nil && !fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
+		if err := prepareAppChatGPT(team, time.Now()); err != nil && !fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
 			return args, secret, fmt.Errorf("the app's ChatGPT sign-in: %w", err)
 		}
 		args = append(args, "-e", boxChatGPTEnv+"=/secrets/team/"+appChatGPTKeyFile)
@@ -1005,7 +1005,7 @@ func appMemberProxyArgs(meta boxMeta, args []string, secret string) ([]string, s
 // Codex on an API key keeps its auth.json in the box, as before.
 func appCodexViaProxy(team string) bool {
 	name, _, _ := strings.Cut(team, ":")
-	if secrets, err := loadTeamSecrets(name); err == nil && secrets.ChatGPT != nil {
+	if secrets, err := loadAppSecrets(name); err == nil && secrets.ChatGPT != nil {
 		return true
 	}
 	_, err := readCodexChatGPT()
@@ -1030,12 +1030,12 @@ func appMemberSignedIn(team, kind string) bool {
 	if !ok {
 		return false
 	}
-	secrets, err := loadTeamSecrets(name)
+	secrets, err := loadAppSecrets(name)
 	if err != nil {
 		return false
 	}
 	if kind == "claude" {
-		config, _ := loadTeam(name)
+		config, _ := loadApp(name)
 		token, _, _ := appOwnClaude(config, secrets)
 		return token != ""
 	}
@@ -1059,12 +1059,12 @@ func appSigninClaudeFrom(config appConfig, from string, stdout io.Writer) error 
 		return err
 	}
 	config.ClaudeFrom = "shared/" + name
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
-	if err := updateTeamSecrets(config.Name, func(secrets *appSecrets) error {
+	if err := updateAppSecrets(config.Name, func(secrets *appSecrets) error {
 		secrets.ClaudeToken, secrets.ClaudeSignedIn = "", time.Time{}
-		return writeTeamKeys(config.Name, *secrets)
+		return writeAppKeys(config.Name, *secrets)
 	}); err != nil {
 		return err
 	}
@@ -1135,7 +1135,7 @@ func versionNewer(a, b string) bool {
 func appSignin(args []string, stdin io.Reader, stdout io.Writer) error {
 	usage := usageError{"usage: hi app signin <name> chatgpt|claude [--machine]\n       hi app signin <name> claude --from shared/<name>\n       hi app signin <name> agy --file <antigravity-oauth-token> | --machine | --unset"}
 	if len(args) >= 2 && args[1] == "agy" {
-		config, err := loadTeam(args[0])
+		config, err := loadApp(args[0])
 		if err != nil {
 			return err
 		}
@@ -1160,7 +1160,7 @@ func appSignin(args []string, stdin io.Reader, stdout io.Writer) error {
 		return usage
 	}
 	name := words[0]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -1184,7 +1184,7 @@ func appSignin(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		grant = &signedIn
 	}
-	if err := updateTeamSecrets(name, func(secrets *appSecrets) error {
+	if err := updateAppSecrets(name, func(secrets *appSecrets) error {
 		secrets.ChatGPT = grant
 		return nil
 	}); err != nil {
@@ -1197,7 +1197,7 @@ func appSignin(args []string, stdin io.Reader, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "No role is on ChatGPT yet: hi app member %s lead --provider chatgpt puts the lead on it.\n", name)
 		return nil
 	}
-	if err := prepareTeamChatGPT(name, time.Now()); err != nil {
+	if err := prepareAppChatGPT(name, time.Now()); err != nil {
 		return err
 	}
 	if appState(name) == "up" {
@@ -1225,16 +1225,16 @@ func appSigninClaude(config appConfig, machine bool, stdin io.Reader, stdout io.
 	}
 	if config.ClaudeFrom != "" {
 		config.ClaudeFrom = ""
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}
-	if err := updateTeamSecrets(config.Name, func(secrets *appSecrets) error {
+	if err := updateAppSecrets(config.Name, func(secrets *appSecrets) error {
 		secrets.ClaudeToken, secrets.ClaudeSignedIn = token, time.Time{}
 		if token != "" {
 			secrets.ClaudeSignedIn = time.Now().UTC()
 		}
-		return writeTeamKeys(config.Name, *secrets)
+		return writeAppKeys(config.Name, *secrets)
 	}); err != nil {
 		return err
 	}
@@ -1269,7 +1269,7 @@ func appMemberCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return usage
 	}
 	name, role := words[0], words[1]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -1337,10 +1337,10 @@ func appMemberCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 	}
 	config.Members[role] = member
-	if err := validateTeam(config); err != nil {
+	if err := validateApp(config); err != nil {
 		return err
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s: %s\n", role, appMemberLabel(member))

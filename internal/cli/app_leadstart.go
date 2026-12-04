@@ -32,7 +32,7 @@ func appDevTaskInProgress(space appDevSpace) int {
 // for the channel: without the address's key, which a public dev page's
 // URL has. Owners open it signed in, from the link in their DM.
 func appDevTaskLink(team string, number int) string {
-	page, ok := loadTeamDevPage(team)
+	page, ok := loadAppDevPage(team)
 	if !ok {
 		return ""
 	}
@@ -46,7 +46,7 @@ func appDevTaskLink(team string, number int) string {
 
 // leadStart is hi app task start <n> from the lead, for user, who asked.
 func (b *appBroker) leadStart(number int, user string) (string, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}

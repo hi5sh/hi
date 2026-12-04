@@ -243,7 +243,7 @@ var appLabelPattern = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 func appTakeSnapshot(team, kind, label string, pause func(team string) (func(), string)) (snapshot appSnapshot, err error) {
 	defer func() {
 		if err != nil {
-			updateTeamSnapshotStatus(team, func(s *appSnapshotStatus) { s.Failed, s.FailedAt = err.Error(), time.Now().UTC() })
+			updateAppSnapshotStatus(team, func(s *appSnapshotStatus) { s.Failed, s.FailedAt = err.Error(), time.Now().UTC() })
 		}
 	}()
 	if err := appSnapshotRepo(team); err != nil {
@@ -301,7 +301,7 @@ func appTakeSnapshot(team, kind, label string, pause func(team string) (func(), 
 	}
 	snapshot = appSnapshot{ID: summary.SnapshotID[:min(8, len(summary.SnapshotID))], Time: time.Now().UTC(), Kind: kind, Label: label,
 		Added: summary.DataAdded, Size: summary.Total, Warning: warning}
-	updateTeamSnapshotStatus(team, func(s *appSnapshotStatus) { s.Last, s.Failed, s.FailedAt = &snapshot, "", time.Time{} })
+	updateAppSnapshotStatus(team, func(s *appSnapshotStatus) { s.Last, s.Failed, s.FailedAt = &snapshot, "", time.Time{} })
 	return snapshot, nil
 }
 
@@ -329,7 +329,7 @@ var appAfterSnapshots sync.WaitGroup
 
 func appAfterSnapshot(team, kind string) error {
 	if kind == appSnapshotDaily {
-		config, _ := loadTeam(team)
+		config, _ := loadApp(team)
 		appCopyMu.Lock()
 		_, err := appResticExclusive(appResticEnv(team), appDir(team), appResticLockWait, appForgetArgs(config.backups())...)
 		appCopyMu.Unlock()
@@ -343,7 +343,7 @@ func appAfterSnapshot(team, kind string) error {
 // appSnapshotHost is what a team's snapshots are filed under: the name
 // it was made with, so a renamed team keeps the ones it took before.
 func appSnapshotHost(team string) string {
-	if config, err := loadTeam(team); err == nil {
+	if config, err := loadApp(team); err == nil {
 		team = config.madeAs()
 	}
 	return "hi-team-" + team
@@ -366,7 +366,7 @@ var appPause = func(team string) (func(), string) {
 		return func() {}, ""
 	}
 	containers := []string{"hi-box-app-" + team, appMemoryContainer(team), appDevContainer(team)}
-	if slot, ok := loadTeamSlot(team, appSlotProduction); ok && slot.Container != "" {
+	if slot, ok := loadAppSlot(team, appSlotProduction); ok && slot.Container != "" {
 		containers = append(containers, slot.Container)
 	}
 	// A restart now would leave them paused: hi update waits for the note
@@ -403,7 +403,7 @@ func appNoPause(string) (func(), string) { return func() {}, "" }
 var appCopyMu sync.Mutex
 
 func appCopyOffsite(team string, forget bool) (err error) {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}
@@ -415,7 +415,7 @@ func appCopyOffsite(team string, forget bool) (err error) {
 	defer appCopyMu.Unlock()
 	defer func() {
 		now := time.Now().UTC()
-		updateTeamSnapshotStatus(team, func(s *appSnapshotStatus) {
+		updateAppSnapshotStatus(team, func(s *appSnapshotStatus) {
 			if err != nil {
 				s.CopyFailed, s.CopyFailedAt = err.Error(), now
 			} else {

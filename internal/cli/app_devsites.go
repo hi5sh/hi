@@ -31,7 +31,7 @@ type appsSites struct {
 // appDevOrgHosts are the organisation's domains, as the dev boxes reach
 // them: each with its subdomains.
 func appDevOrgHosts() []string {
-	if loadTeamsSettings().Sites.OrgOff {
+	if loadAppsSettings().Sites.OrgOff {
 		return nil
 	}
 	return loadMachinePeople().Domains
@@ -40,7 +40,7 @@ func appDevOrgHosts() []string {
 // appDevMachineHosts are the sites an admin allowed for every app.
 func appDevMachineHosts() []string {
 	var hosts []string
-	for _, site := range loadTeamsSettings().Sites.Allowed {
+	for _, site := range loadAppsSettings().Sites.Allowed {
 		hosts = append(hosts, site.Host)
 	}
 	return hosts
@@ -84,14 +84,14 @@ func appDevOwn(team string) appDevOwnEntry {
 		return ""
 	}
 	production := []string{hostOf(appInternalURL(team, appSlotProduction)), appDevSiteHost(appSlotDomain(team, appSlotProduction))}
-	if state, ok := loadTeamSlot(team, appSlotProduction); ok {
+	if state, ok := loadAppSlot(team, appSlotProduction); ok {
 		production = append(production, hostOf(state.URL))
 	}
 	candidates := []string{hostOf(appInternalURL(team, appSlotPreview)), hostOf(appInternalURL(team, appAddressDev)), appDevSiteHost(appSlotDomain(team, appSlotPreview))}
-	if state, ok := loadTeamSlot(team, appSlotPreview); ok {
+	if state, ok := loadAppSlot(team, appSlotPreview); ok {
 		candidates = append(candidates, hostOf(state.URL))
 	}
-	if page, ok := loadTeamDevPage(team); ok {
+	if page, ok := loadAppDevPage(team); ok {
 		candidates = append(candidates, hostOf(page.URL))
 	}
 	entry := appDevOwnEntry{at: time.Now()}
@@ -119,7 +119,7 @@ func appDevSitesRefresh(drop ...string) {
 		if !fileExists(appDevDir(team)) {
 			continue
 		}
-		if err := writeTeamDevAllow(team, drop...); err != nil {
+		if err := writeAppDevAllow(team, drop...); err != nil {
 			fmt.Fprintf(os.Stderr, "hi: the dev box's list for %s: %v\n", team, err)
 		}
 	}
@@ -138,7 +138,7 @@ func appDevSharedSites() []appDevSharedSite {
 	machine := appDevMachineHosts()
 	by := map[string][]string{}
 	for _, team := range adminAppNames() {
-		for _, site := range loadTeamDevAccess(team).Allowed {
+		for _, site := range loadAppDevAccess(team).Allowed {
 			if !slices.Contains(by[site.Host], team) {
 				by[site.Host] = append(by[site.Host], team)
 			}
@@ -169,7 +169,7 @@ type appDevSitesView struct {
 }
 
 func appDevSitesNow() appDevSitesView {
-	sites := loadTeamsSettings().Sites
+	sites := loadAppsSettings().Sites
 	view := appDevSitesView{Allowed: sites.Allowed, Org: loadMachinePeople().Domains, OrgOn: !sites.OrgOff, Shared: appDevSharedSites()}
 	if view.Allowed == nil {
 		view.Allowed = []appDevSite{}
@@ -266,13 +266,13 @@ func adminSitesAllow(text, why string, stdout io.Writer) error {
 	if len(why) > appDevWhyMax {
 		why = why[:appDevWhyMax]
 	}
-	settings := loadTeamsSettings()
+	settings := loadAppsSettings()
 	if slices.ContainsFunc(settings.Sites.Allowed, func(site appDevSite) bool { return site.Host == host }) {
 		fmt.Fprintf(stdout, "Every app's dev box reaches %s already.\n", host)
 		return nil
 	}
 	settings.Sites.Allowed = append(settings.Sites.Allowed, appDevSite{Host: host, Why: why, By: appActor(), At: time.Now().UTC()})
-	if err := saveTeamsSettings(settings); err != nil {
+	if err := saveAppsSettings(settings); err != nil {
 		return err
 	}
 	appDevSitesRefresh()
@@ -282,13 +282,13 @@ func adminSitesAllow(text, why string, stdout io.Writer) error {
 
 func adminSitesRemove(text string, stdout io.Writer) error {
 	host := appDevSiteHost(text)
-	settings := loadTeamsSettings()
+	settings := loadAppsSettings()
 	before := len(settings.Sites.Allowed)
 	settings.Sites.Allowed = slices.DeleteFunc(settings.Sites.Allowed, func(site appDevSite) bool { return site.Host == host })
 	if len(settings.Sites.Allowed) == before {
 		return fmt.Errorf("%s isn't one of every app's sites: hi server sites lists them", host)
 	}
-	if err := saveTeamsSettings(settings); err != nil {
+	if err := saveAppsSettings(settings); err != nil {
 		return err
 	}
 	appDevSitesRefresh(host)
@@ -297,9 +297,9 @@ func adminSitesRemove(text string, stdout io.Writer) error {
 }
 
 func adminSitesOrg(on bool, stdout io.Writer) error {
-	settings := loadTeamsSettings()
+	settings := loadAppsSettings()
 	settings.Sites.OrgOff = !on
-	if err := saveTeamsSettings(settings); err != nil {
+	if err := saveAppsSettings(settings); err != nil {
 		return err
 	}
 	domains := loadMachinePeople().Domains

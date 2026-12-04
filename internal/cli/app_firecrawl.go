@@ -112,7 +112,7 @@ func (c appConfig) robotsSkip(host string) *appWebRobotsSkip {
 func appWebSetRobotsSkip(team, host, why, by string) (appConfig, error) {
 	host = appDevSiteHost(host)
 	why = strings.TrimSpace(why)
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return config, err
 	}
@@ -126,7 +126,7 @@ func appWebSetRobotsSkip(team, host, why, by string) (appConfig, error) {
 		}
 		config.Web.IgnoreRobots = append(config.Web.IgnoreRobots, appWebRobotsSkip{Host: host, Why: why, By: by, At: time.Now().UTC()})
 	}
-	return config, saveTeam(config)
+	return config, saveApp(config)
 }
 
 // webCountry is the app's country, or the machine's (hi server firecrawl).
@@ -360,7 +360,7 @@ func newAppFirecrawlRelay(team, slot string) http.Handler {
 		case "/v2/team/credit-usage":
 			// The app's own month, as Firecrawl's answer has it: the key's
 			// team is the organisation's, not the app's to see.
-			config, err := loadTeam(team)
+			config, err := loadApp(team)
 			if err != nil {
 				refuse(http.StatusInternalServerError, err.Error())
 				return
@@ -384,7 +384,7 @@ func newAppFirecrawlRelay(team, slot string) http.Handler {
 			refuse(http.StatusMethodNotAllowed, path+" takes a POST")
 			return
 		}
-		config, err := loadTeam(team)
+		config, err := loadApp(team)
 		if err != nil {
 			refuse(http.StatusInternalServerError, err.Error())
 			return
@@ -773,7 +773,7 @@ func appWebRobotsMatch(pattern, path string) bool {
 func appKeyFirecrawl(config appConfig, from, country string, unset bool, stdout io.Writer) error {
 	if unset {
 		config.FirecrawlFrom = ""
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "App %s reads no web pages through hi now; FIRECRAWL_API_URL answers that it has no key.\n", config.Name)
@@ -808,7 +808,7 @@ func appKeyFirecrawl(config appConfig, from, country string, unset bool, stdout 
 		}
 		config.Web.Country = country
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	vaultAudit(webActor(), "vault.shared-use", vaultSharedPath(name), config.Name+"'s Firecrawl key")
@@ -823,7 +823,7 @@ func appWebCommand(args []string, stdout io.Writer) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
@@ -878,7 +878,7 @@ func appWebCommand(args []string, stdout io.Writer) error {
 		changed = true
 	}
 	if changed {
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}
@@ -1030,7 +1030,7 @@ func (b *appBroker) devWebSet(person appPersonKey, country, host, why string, ob
 		if !appWebCountryPattern.MatchString(country) {
 			return fmt.Errorf("the country is a two-letter code, such as GB, not %q", country)
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			return err
 		}
@@ -1038,7 +1038,7 @@ func (b *appBroker) devWebSet(person appPersonKey, country, host, why string, ob
 			config.Web = &appWebConfig{}
 		}
 		config.Web.Country = country
-		return saveTeam(config)
+		return saveApp(config)
 	}
 	if host == "" {
 		return errors.New("say which site")

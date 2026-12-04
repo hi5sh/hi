@@ -106,7 +106,7 @@ type appForge struct {
 var appRemotePattern = regexp.MustCompile(`^(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+@)?|[^@/:]+@)([^/:]+)(?::\d+)?[/:](.+?)(?:\.git)?/?$`)
 
 func appTicketForge(team string) appForge {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return appForge{Kind: "hi"}
 	}
@@ -613,7 +613,7 @@ func (f appForge) gitlab(request appTicketRequest, result *appTicketResult) erro
 
 func appTicketsDir(team string) string { return filepath.Join(appDir(team), "tickets") }
 
-func loadTeamLocalTickets(team string) []appTicket {
+func loadAppLocalTickets(team string) []appTicket {
 	entries, _ := os.ReadDir(appTicketsDir(team))
 	var tickets []appTicket
 	for _, entry := range entries {
@@ -626,7 +626,7 @@ func loadTeamLocalTickets(team string) []appTicket {
 	return tickets
 }
 
-func saveTeamLocalTicket(team string, ticket appTicket) error {
+func saveAppLocalTicket(team string, ticket appTicket) error {
 	if err := os.MkdirAll(appTicketsDir(team), 0o700); err != nil {
 		return err
 	}
@@ -645,7 +645,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 		return err
 	}
 	defer unlock()
-	tickets := loadTeamLocalTickets(team)
+	tickets := loadAppLocalTickets(team)
 	find := func() (appTicket, error) {
 		for _, ticket := range tickets {
 			if ticket.Number == request.Number {
@@ -687,7 +687,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 			ticket.Title = request.Title
 		}
 		ticket.Body, ticket.Edited = request.Body, now
-		if err := saveTeamLocalTicket(team, ticket); err != nil {
+		if err := saveAppLocalTicket(team, ticket); err != nil {
 			return err
 		}
 		result.Ticket = &ticket
@@ -705,7 +705,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 		if !found {
 			return fmt.Errorf("task #%d has no such comment", request.Number)
 		}
-		if err := saveTeamLocalTicket(team, ticket); err != nil {
+		if err := saveAppLocalTicket(team, ticket); err != nil {
 			return err
 		}
 		result.Ticket = &ticket
@@ -724,7 +724,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 			return fmt.Errorf("task #%d has no such comment", request.Number)
 		}
 		ticket.Comments = kept
-		if err := saveTeamLocalTicket(team, ticket); err != nil {
+		if err := saveAppLocalTicket(team, ticket); err != nil {
 			return err
 		}
 		result.Ticket = &ticket
@@ -734,7 +734,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 			n = tickets[len(tickets)-1].Number + 1
 		}
 		ticket := appTicket{Number: n, Title: request.Title, State: "open", Body: request.Body, Author: request.Author, Created: now}
-		if err := saveTeamLocalTicket(team, ticket); err != nil {
+		if err := saveAppLocalTicket(team, ticket); err != nil {
 			return err
 		}
 		result.Ticket = &ticket
@@ -752,7 +752,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 		case "reopen":
 			ticket.State = "open"
 		}
-		if err := saveTeamLocalTicket(team, ticket); err != nil {
+		if err := saveAppLocalTicket(team, ticket); err != nil {
 			return err
 		}
 		result.Ticket = &ticket
@@ -767,7 +767,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 
 const appTicketUsage = "usage: task list [--closed] | show <n> | add <title> [<body|->] [--attach <file>]... | comment <n> <text|-> [--attach <file>]... | edit <n> [--title <title>] <body|-> | close <n> [<comment>] | files <n> | start <n> (the lead, when an owner asks)"
 
-func parseTeamTicketArgs(args []string, stdin io.Reader) (appTicketRequest, error) {
+func parseAppTicketArgs(args []string, stdin io.Reader) (appTicketRequest, error) {
 	usage := usageError{appTicketUsage}
 	if len(args) == 0 {
 		return appTicketRequest{Action: "list"}, nil
@@ -873,7 +873,7 @@ func parseTeamTicketArgs(args []string, stdin io.Reader) (appTicketRequest, erro
 	return request, nil
 }
 
-func printTeamTicketResult(request appTicketRequest, result appTicketResult, w io.Writer) {
+func printAppTicketResult(request appTicketRequest, result appTicketResult, w io.Writer) {
 	switch request.Action {
 	case "list":
 		if len(result.Tickets) == 0 {
@@ -944,10 +944,10 @@ func appTicketCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		return usageError{"usage: hi app task <name> [list [--closed] | show <n> | add <title> [<body|->] [--attach <file>]... | comment <n> <text|-> [--attach <file>]... | edit <n> [--title <title>] <body|-> | close <n> [<comment>] | files <n>]"}
 	}
-	if _, err := loadTeam(args[0]); err != nil {
+	if _, err := loadApp(args[0]); err != nil {
 		return err
 	}
-	request, err := parseTeamTicketArgs(args[1:], stdin)
+	request, err := parseAppTicketArgs(args[1:], stdin)
 	if err != nil {
 		return err
 	}
@@ -964,7 +964,7 @@ func appTicketCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		return nil
 	}
-	printTeamTicketResult(request, result, stdout)
+	printAppTicketResult(request, result, stdout)
 	return nil
 }
 
@@ -992,14 +992,14 @@ func appSaveFetchedTicketFiles(number int, result appTicketResult, stdout io.Wri
 // so nobody has to ask. The thread's first message may be newer than the
 // channel's log, which hi then reads first.
 func (b *appBroker) threadFiles(request appTicketRequest) []appAttachment {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil || request.Thread == "" || !slices.Contains(config.appChannels(), request.Chat) {
 		return nil
 	}
 	dir := appChannelLogDir(b.team, config, request.Chat)
 	shared := func() ([]appChannelMessage, bool) {
-		// The day before the thread's first message, as readTeamChannel reads.
-		messages, _ := readTeamChannel(dir, appSlackTS(appTSTime(request.Thread).Add(-time.Second)))
+		// The day before the thread's first message, as readAppChannel reads.
+		messages, _ := readAppChannel(dir, appSlackTS(appTSTime(request.Thread).Add(-time.Second)))
 		var in []appChannelMessage
 		found := false
 		for _, message := range messages {

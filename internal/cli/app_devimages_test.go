@@ -24,7 +24,7 @@ func TestAppDevImages(t *testing.T) {
 }
 
 // api/chat/image serves a picture of the box's, and nothing else.
-func TestTeamDevChatImage(t *testing.T) {
+func TestAppDevChatImage(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
 	shots := filepath.Join(appDevHome(b.team), "shots")

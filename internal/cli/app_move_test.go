@@ -56,7 +56,7 @@ func TestAppMachinesAddAndRemove(t *testing.T) {
 }
 
 func TestAppReceiveTakesOnlyWhatAMoveSends(t *testing.T) {
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	folder := filepath.Join(dir, "incoming", "app-payments")
 	var out bytes.Buffer
 	if err := appReceive("ws1", []string{"prepare", "payments", folder}, nil, &out, io.Discard); err != nil {
@@ -107,7 +107,7 @@ func (m *moveTestMachines) on(apps, config string, action func()) {
 }
 
 func setupMoveTest(t *testing.T) (*moveTestMachines, string) {
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	if _, err := exec.LookPath("rsync"); err != nil {
 		t.Skip("rsync isn't installed")
 	}
@@ -162,8 +162,8 @@ func setupMoveTest(t *testing.T) (*moveTestMachines, string) {
 	if err := appRegister("payments", folder); err != nil {
 		t.Fatal(err)
 	}
-	saveTeam(testTeamConfig())
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1", OpenRouterAPIKey: "sk-or-app"})
+	saveApp(testAppConfig())
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1", OpenRouterAPIKey: "sk-or-app"})
 	os.WriteFile(filepath.Join(folder, "dev", "netbird", "default.json"), []byte(`{"PrivateKey":"peer"}`), 0o600)
 	os.MkdirAll(filepath.Join(folder, "app"), 0o700)
 	os.WriteFile(filepath.Join(folder, "app", "data.db"), []byte("the people's work"), 0o600)
@@ -202,7 +202,7 @@ func TestAppMove(t *testing.T) {
 		t.Error("the folder there still says it is being received")
 	}
 	m.on(m.ws2Apps, m.ws2Config, func() {
-		if secrets, _ := loadTeamSecrets("payments"); secrets.SlackBotToken != "xoxb-1" {
+		if secrets, _ := loadAppSecrets("payments"); secrets.SlackBotToken != "xoxb-1" {
 			t.Error("its secrets didn't move")
 		}
 		if appDir("payments") != there || !fileExists(appUnitPath("payments")) || !secretFileExists(appSnapshotKeySecret("payments")) {

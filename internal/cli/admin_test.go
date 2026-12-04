@@ -29,10 +29,10 @@ type adminTest struct {
 
 func setupAdminTest(t *testing.T) adminTest {
 	t.Helper()
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(dir, "admin"))
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
+	config := testAppConfig()
+	writeAppForAdmin(t, config)
 	if err := saveAdminConfig(adminConfig{Reach: adminReachLocal, Admins: []adminPerson{{Name: "Olga", Slack: "U07OWNER1", Added: time.Now()}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -100,9 +100,9 @@ func setupAdminTest(t *testing.T) adminTest {
 	return adminTest{server: server, s: s, jobs: &jobs, posts: &posts, dms: &dms, mu: &mu}
 }
 
-// writeTeamForAdmin writes an app's folder as hi app new leaves it,
+// writeAppForAdmin writes an app's folder as hi app new leaves it,
 // with a bot token, and links it by name.
-func writeTeamForAdmin(t *testing.T, config appConfig) {
+func writeAppForAdmin(t *testing.T, config appConfig) {
 	t.Helper()
 	folder := filepath.Join(t.TempDir(), "app-"+config.Name)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
@@ -111,10 +111,10 @@ func writeTeamForAdmin(t *testing.T, config appConfig) {
 	if err := appRegister(config.Name, folder); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveTeamSecrets(config.Name, appSecrets{SlackBotToken: "xoxb-" + config.Name}); err != nil {
+	if err := saveAppSecrets(config.Name, appSecrets{SlackBotToken: "xoxb-" + config.Name}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -529,7 +529,7 @@ func TestAdminBrokerMakesADevPageLink(t *testing.T) {
 		t.Fatal(link, err)
 	}
 	key := strings.TrimPrefix(link, "https://payments-dev.corp.example/__hi/dev/?hi_user=")
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if person, ok, _ := b.webUser(config, key); !ok || person.User != "U07OWNER1" {
 		t.Fatalf("%+v %v", person, ok)
 	}
@@ -541,8 +541,8 @@ func TestAdminBrokerMakesADevPageLink(t *testing.T) {
 func TestAdminAppViews(t *testing.T) {
 	a := setupAdminTest(t)
 	cookie := a.signIn(t, "Olga")
-	saveTeamWatchStop("payments", appWatchStopState{Frozen: true, By: "Olga on the admin page", Because: "odd traffic", At: time.Now()})
-	saveTeamIncident("payments", appIncident{ID: "i-1", Kind: "alert", Title: "Invoices fail", Status: "open", Opened: time.Now(),
+	saveAppWatchStop("payments", appWatchStopState{Frozen: true, By: "Olga on the admin page", Because: "odd traffic", At: time.Now()})
+	saveAppIncident("payments", appIncident{ID: "i-1", Kind: "alert", Title: "Invoices fail", Status: "open", Opened: time.Now(),
 		Events: []appIncidentEvent{{At: time.Now(), Who: "lead", Action: "note", Result: "looking"}}})
 	var detail adminAppDetail
 	if code := a.get(t, cookie, "/api/app?name=payments", &detail); code != http.StatusOK {
@@ -603,7 +603,7 @@ func TestAdminLogs(t *testing.T) {
 }
 
 func TestAdminStartMakesTheFirstAdmin(t *testing.T) {
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(dir, "admin"))
 	orgDir := adminOrgDir
 	adminOrgDir = func() string { return "" }

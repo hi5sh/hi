@@ -424,7 +424,7 @@ func (s *orgServer) setOpsChannel(channel string) (string, error) {
 		return "The ops channel stays as it is.", nil
 	}
 	for _, name := range adminAppNames() {
-		if app, err := loadTeam(name); err == nil && appUsesServerSlack(app) && app.Channel == channel {
+		if app, err := loadApp(name); err == nil && appUsesServerSlack(app) && app.Channel == channel {
 			return "", fmt.Errorf("that is the app channel of %s; the ops channel is a channel of its own", name)
 		}
 	}
@@ -483,7 +483,7 @@ func (s *orgServer) alignAppsOps(config slackConfig) []string {
 	}
 	var moved []string
 	for _, name := range adminAppNames() {
-		app, err := loadTeam(name)
+		app, err := loadApp(name)
 		if err != nil || !appUsesServerSlack(app) || app.OpsChannel == config.Channel {
 			continue
 		}
@@ -492,7 +492,7 @@ func (s *orgServer) alignAppsOps(config slackConfig) []string {
 			continue
 		}
 		app.OpsChannel = config.Channel
-		if err := saveTeam(app); err != nil {
+		if err := saveApp(app); err != nil {
 			fmt.Fprintf(s.log, "slack: moving %s to the ops channel: %v\n", name, err)
 			continue
 		}

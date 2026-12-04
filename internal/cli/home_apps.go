@@ -35,7 +35,7 @@ type homeApp struct {
 func homeAppsOf(slackUser, email string) []homeApp {
 	var apps []homeApp
 	for _, name := range adminAppNames() {
-		config, err := loadTeam(name)
+		config, err := loadApp(name)
 		if err != nil {
 			continue
 		}
@@ -59,7 +59,7 @@ func homeAppsOf(slackUser, email string) []homeApp {
 			}
 		}
 		for _, slot := range []string{appSlotPreview, appSlotProduction} {
-			if state, ok := loadTeamSlot(name, slot); ok && state.URL != "" && !appPeerNameGuessed(name, state.URL) {
+			if state, ok := loadAppSlot(name, slot); ok && state.URL != "" && !appPeerNameGuessed(name, state.URL) {
 				if slot == appSlotPreview {
 					app.Stage = state.URL
 				} else {

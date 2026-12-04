@@ -100,7 +100,7 @@ func (f *fakeIngestSource) postsSoFar() []string {
 
 func setupIngestTest(t *testing.T) {
 	t.Helper()
-	setupTeamTest(t)
+	setupAppTest(t)
 	root := t.TempDir()
 	savedRoot := slackIngestRoot
 	slackIngestRoot = func() string { return root }
@@ -195,21 +195,21 @@ func TestSlackIngestPutEditDeleteRead(t *testing.T) {
 func slackIngestTestApps(t *testing.T, from string) {
 	t.Helper()
 	rms := appConfig{Name: "mech-rms", Channel: "C0MECHRMS1", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U1"}, Developers: []string{"U2"},
-		Members: defaultTeamMembers(), Branch: "main"}
+		Members: defaultAppMembers(), Branch: "main"}
 	if from != "" {
 		rms.SlackIngest = []appSlackIngest{{Channel: "C0PRODLAMP", Name: "prod-lamp", Label: "lamp", From: from, AddedBy: "U1", Added: time.Now().UTC()}}
 	}
-	writeTeamForAdmin(t, rms)
-	writeTeamForAdmin(t, appConfig{Name: "patman", Channel: "C0PATMAN01", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U2"},
-		Members: defaultTeamMembers(), Branch: "main"})
+	writeAppForAdmin(t, rms)
+	writeAppForAdmin(t, appConfig{Name: "patman", Channel: "C0PATMAN01", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U2"},
+		Members: defaultAppMembers(), Branch: "main"})
 }
 
 func TestSlackIngestSubsSkipAppChannels(t *testing.T) {
 	setupIngestTest(t)
 	slackIngestTestApps(t, "now")
-	config, _ := loadTeam("mech-rms")
+	config, _ := loadApp("mech-rms")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PATMAN01", From: "now"}, appSlackIngest{Channel: "C0OPSFEED1", From: "now"})
-	saveTeam(config)
+	saveApp(config)
 	subs := slackIngestSubs("C0OPSFEED1")
 	if len(subs) != 1 || len(subs["C0PRODLAMP"]) != 1 || subs["C0PRODLAMP"][0].App != "mech-rms" || subs["C0PRODLAMP"][0].AppChannel != "C0MECHRMS1" {
 		t.Fatalf("subs %+v", subs)
@@ -327,9 +327,9 @@ func TestSlackIngestWelcomeRecordsAndGoodbye(t *testing.T) {
 	}
 
 	// The owner removes it: a goodbye, and the log stays.
-	config, _ := loadTeam("mech-rms")
+	config, _ := loadApp("mech-rms")
 	config.SlackIngest = nil
-	saveTeam(config)
+	saveApp(config)
 	g.sync(slackIngestSubs(""))
 	posts = source.postsSoFar()
 	if len(posts) != 3 || !strings.Contains(posts[2], "The *mech-rms* app doesn't listen here any more") {
@@ -392,7 +392,7 @@ func TestSlackIngestCatchUpAndBackfill(t *testing.T) {
 	if !state.Backfill.Done || state.Messages != 6 || state.Backfill.Calls < 3 {
 		t.Fatalf("the backfill's state: %+v", state)
 	}
-	views := appSlackIngestViews(mustLoadTeam(t, "mech-rms"))
+	views := appSlackIngestViews(mustLoadApp(t, "mech-rms"))
 	if len(views) != 1 || views[0].Messages != 6 || views[0].Backfill != "History read" || !views[0].Recording || views[0].Name != "prod-lamp" {
 		t.Fatalf("views %+v", views)
 	}
@@ -409,9 +409,9 @@ func TestSlackIngestGoneWhenHiWasRemoved(t *testing.T) {
 	}
 }
 
-func mustLoadTeam(t *testing.T, name string) appConfig {
+func mustLoadApp(t *testing.T, name string) appConfig {
 	t.Helper()
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +454,7 @@ func TestSlackIngestAddChecks(t *testing.T) {
 	if err != nil || added.Name != "prod-lamp" || added.From != "90d" || added.AddedBy != "U1" {
 		t.Fatalf("add: %+v, %v", added, err)
 	}
-	if config := mustLoadTeam(t, "mech-rms"); len(config.SlackIngest) != 1 || config.SlackIngest[0].Label != "lamp" {
+	if config := mustLoadApp(t, "mech-rms"); len(config.SlackIngest) != 1 || config.SlackIngest[0].Label != "lamp" {
 		t.Fatalf("app.json %+v", config.SlackIngest)
 	}
 	if _, err := appSlackIngestAdd("mech-rms", "C0PRODLAMP", "U1", "", "now", now); err == nil || !strings.Contains(err.Error(), "already") {
@@ -468,7 +468,7 @@ func TestSlackIngestAddChecks(t *testing.T) {
 	if err := appSlackIngestCommand([]string{"mech-rms", "remove", "prod-lamp"}, &out); err != nil || !strings.Contains(out.String(), "Its log stays") {
 		t.Fatalf("remove: %v\n%s", err, out.String())
 	}
-	if config := mustLoadTeam(t, "mech-rms"); len(config.SlackIngest) != 0 {
+	if config := mustLoadApp(t, "mech-rms"); len(config.SlackIngest) != 0 {
 		t.Fatal("still listed")
 	}
 	out.Reset()
@@ -516,18 +516,18 @@ func TestSlackIngestReadAPI(t *testing.T) {
 	}
 	// No further back than this app's owners asked for, though the log,
 	// which is one for every app that records the channel, has more.
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	for i := range config.SlackIngest {
 		config.SlackIngest[i].From = "7d"
 	}
-	saveTeam(config)
+	saveApp(config)
 	if code, _, body := get("/hi/slack/messages?channel=C0PRODLAMP&since=all"); code != 200 || !strings.Contains(body, `"text":"new"`) || strings.Contains(body, `"old"`) {
 		t.Fatalf("further back than the app asked for: %d %s", code, body)
 	}
 	for i := range config.SlackIngest {
 		config.SlackIngest[i].From = "all"
 	}
-	saveTeam(config)
+	saveApp(config)
 	if code, _, body := get("/hi/slack/files/F0SPEC01"); code != 200 || body != "%PDF" {
 		t.Errorf("a file: %d %q", code, body)
 	}
@@ -550,7 +550,7 @@ func TestSlackIngestReadAPI(t *testing.T) {
 // A channel's record that can't be read is a private channel's, not a
 // public one's: who may read it isn't known.
 func TestSlackIngestBrokenRecordIsPrivate(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	dir := slackIngestDir("C0BROKEN")
 	os.MkdirAll(dir, 0o700)
 	writeTestFile(t, filepath.Join(dir, slackIngestChannelFile), `{"name": "plans", "private": tr`, 0o600)

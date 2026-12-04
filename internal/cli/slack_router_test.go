@@ -62,16 +62,16 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	ts.server.slack.mu.Lock()
 	ts.server.slack.config.Channel = "C0OPS"
 	ts.server.slack.mu.Unlock()
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Name, config.Channel, config.OpsChannel, config.Slack = "patman", "C1", "C2", appSlackServer
 	os.MkdirAll(appDir("patman"), 0o700)
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	other := testTeamConfig()
+	other := testAppConfig()
 	other.Name, other.Channel = "ledger", "C7" // its own Slack app: not routed
 	os.MkdirAll(appDir("ledger"), 0o700)
-	saveTeam(other)
+	saveApp(other)
 	router := newSlackRouter(ts.server.slack)
 	ts.server.slack.router = router
 	router.refresh()
@@ -161,7 +161,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 
 	// The app leaves the server's bot: its socket goes.
 	config.Slack = ""
-	saveTeam(config)
+	saveApp(config)
 	router.refresh()
 	if _, err := os.Stat(appSlackSocketPath("patman")); !os.IsNotExist(err) {
 		t.Fatal("the socket stayed", err)
@@ -228,10 +228,10 @@ func TestSlackOffKeepsTheTokens(t *testing.T) {
 		t.Fatal("still off")
 	}
 
-	app := testTeamConfig()
+	app := testAppConfig()
 	app.Name, app.Channel, app.Slack = "patman", "C1", appSlackServer
 	os.MkdirAll(appDir("patman"), 0o700)
-	if err := saveTeam(app); err != nil {
+	if err := saveApp(app); err != nil {
 		t.Fatal(err)
 	}
 	if err := orgSlackOnOff(ts.dir, false, &out); err == nil || !strings.Contains(err.Error(), "patman") {
@@ -248,10 +248,10 @@ func TestSlackRouterTwoAppsOnOneChannel(t *testing.T) {
 	ts.server.slack.config.Channel = "C0OPS"
 	ts.server.slack.mu.Unlock()
 	for _, each := range []struct{ name, channel, ops string }{{"patman", "C1", "C2"}, {"zeta", "C1", "C8"}} {
-		config := testTeamConfig()
+		config := testAppConfig()
 		config.Name, config.Channel, config.OpsChannel, config.Slack = each.name, each.channel, each.ops, appSlackServer
 		os.MkdirAll(appDir(each.name), 0o700)
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			t.Fatal(err)
 		}
 	}

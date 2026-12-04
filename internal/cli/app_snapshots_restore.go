@@ -18,7 +18,7 @@ var (
 	// appStopProduction removes production's box, which runs outside the
 	// team's service; the team starts it again on its link.
 	appStopProduction = func(team string) {
-		state, ok := loadTeamSlot(team, appSlotProduction)
+		state, ok := loadAppSlot(team, appSlotProduction)
 		if !ok || state.Container == "" {
 			return
 		}
@@ -27,7 +27,7 @@ var (
 		}
 	}
 	appRestorePost = func(config appConfig, text string) error {
-		secrets, err := loadTeamSecrets(config.Name)
+		secrets, err := loadAppSecrets(config.Name)
 		if err != nil {
 			return err
 		}
@@ -84,7 +84,7 @@ func appRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return usageError{"usage: hi app restore <name> <snapshot ID | latest | v3 | 2026-10-12> [--code] [--yes]"}
 	}
 	team := words[0]
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}

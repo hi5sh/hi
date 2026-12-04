@@ -128,7 +128,7 @@ func appHelpQuestions(team string) string {
 // user docs, docs/user/ (app_docs.go); HELP.md in a project from before
 // them; or README.md without either. It says which it is.
 func appHelpGuideText(team, slot string) (string, string) {
-	state, ok := loadTeamSlot(team, slot)
+	state, ok := loadAppSlot(team, slot)
 	if !ok || state.Commit == "" {
 		return "", ""
 	}
@@ -198,7 +198,7 @@ func (b *appBroker) webHelp(w http.ResponseWriter, r *http.Request, slot string,
 		w.WriteHeader(status)
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		fail(http.StatusInternalServerError, err)
 		return
@@ -320,7 +320,7 @@ var appHelpModelTimeout = 3 * time.Minute
 // appHelpModel asks the lead's model through OpenRouter, on the team's
 // key, with no tools: it can only answer.
 func appHelpModel(ctx context.Context, team string, messages []appHelpTurn, delta func(string)) (string, error) {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return "", err
 	}
@@ -340,7 +340,7 @@ func appHelpModel(ctx context.Context, team string, messages []appHelpTurn, delt
 	reader, writer := io.Pipe()
 	answer := &appStreamWriter{header: http.Header{}, started: make(chan struct{}), body: writer}
 	go func() {
-		newTeamModelsProxy(team, appOpenRouterUpstream, "help").ServeHTTP(answer, request)
+		newAppModelsProxy(team, appOpenRouterUpstream, "help").ServeHTTP(answer, request)
 		answer.WriteHeader(http.StatusOK) // nothing was written: let the reader go on to the end
 		writer.Close()
 	}()
@@ -505,7 +505,7 @@ func appVisitorFeedback(team, key string, limit int) ([]appFeedbackSent, int) {
 	if hash == "" {
 		return nil, 0
 	}
-	all := loadTeamFeedbacks(team)
+	all := loadAppFeedbacks(team)
 	var sent []appFeedbackSent
 	answers := 0
 	for i := len(all) - 1; i >= 0; i-- {
@@ -552,7 +552,7 @@ func appTakeFeedbackAnswers(team string, logged []appChannelMessage) error {
 	appFeedbackMu.Lock()
 	defer appFeedbackMu.Unlock()
 	threads := map[string]appFeedback{}
-	for _, feedback := range loadTeamFeedbacks(team) {
+	for _, feedback := range loadAppFeedbacks(team) {
 		if feedback.SlackTS != "" {
 			threads[feedback.SlackTS] = feedback
 		}
@@ -570,7 +570,7 @@ func appTakeFeedbackAnswers(team string, logged []appChannelMessage) error {
 	}
 	var failed error
 	for thread := range changed {
-		if err := saveTeamFeedback(team, threads[thread]); err != nil {
+		if err := saveAppFeedback(team, threads[thread]); err != nil {
 			failed = err
 		}
 	}
@@ -586,7 +586,7 @@ type appFeedbackSend struct {
 	Files []appWebUpload `json:"files,omitempty"`
 }
 
-func loadTeamFeedback(team, id string) (appFeedback, error) {
+func loadAppFeedback(team, id string) (appFeedback, error) {
 	var feedback appFeedback
 	if !appFeedbackID.MatchString(id) {
 		return feedback, fmt.Errorf("feedback is named like f-3, not %q", id)
@@ -601,20 +601,20 @@ func loadTeamFeedback(team, id string) (appFeedback, error) {
 	return feedback, json.Unmarshal(data, &feedback)
 }
 
-func saveTeamFeedback(team string, feedback appFeedback) error {
+func saveAppFeedback(team string, feedback appFeedback) error {
 	if err := os.MkdirAll(appWebStore(team), 0o700); err != nil {
 		return err
 	}
 	return writeJSONFile(filepath.Join(appWebStore(team), feedback.ID+".json"), feedback, 0o600)
 }
 
-// loadTeamFeedbacks lists a team's feedback, oldest first.
-func loadTeamFeedbacks(team string) []appFeedback {
+// loadAppFeedbacks lists a team's feedback, oldest first.
+func loadAppFeedbacks(team string) []appFeedback {
 	entries, _ := os.ReadDir(appWebStore(team))
 	var all []appFeedback
 	for _, entry := range entries {
 		if id, ok := strings.CutSuffix(entry.Name(), ".json"); ok && appFeedbackID.MatchString(id) {
-			if feedback, err := loadTeamFeedback(team, id); err == nil {
+			if feedback, err := loadAppFeedback(team, id); err == nil {
 				all = append(all, feedback)
 			}
 		}
@@ -632,7 +632,7 @@ func appFeedbackNumber(id string) int {
 // as a message of its own, with the files in its thread. The lead isn't
 // asked; its watch of the channel reads it.
 func (b *appBroker) webFeedback(r *http.Request, slot, visitor string, send appFeedbackSend) (appFeedback, int, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appFeedback{}, http.StatusInternalServerError, err
 	}
@@ -665,7 +665,7 @@ func (b *appBroker) webFeedback(r *http.Request, slot, visitor string, send appF
 
 	b.webMu.Lock()
 	next := 1
-	if all := loadTeamFeedbacks(b.team); len(all) > 0 {
+	if all := loadAppFeedbacks(b.team); len(all) > 0 {
 		next = appFeedbackNumber(all[len(all)-1].ID) + 1
 	}
 	feedback := appFeedback{ID: fmt.Sprintf("f-%d", next), Slot: slot, Name: send.Name, Text: send.Text, Page: send.Page, Refs: send.Refs, At: time.Now().UTC(),
@@ -676,7 +676,7 @@ func (b *appBroker) webFeedback(r *http.Request, slot, visitor string, send appF
 	files, err := appSaveWebFiles(b.team, feedback.ID, 1, send.Files, len(send.Refs))
 	if err == nil {
 		feedback.Files = files
-		err = saveTeamFeedback(b.team, feedback)
+		err = saveAppFeedback(b.team, feedback)
 	}
 	b.webMu.Unlock()
 	if err != nil {
@@ -715,9 +715,9 @@ func (b *appBroker) postFeedback(config appConfig, feedback appFeedback) {
 	}
 	b.webMu.Lock()
 	appFeedbackMu.Lock()
-	if saved, err := loadTeamFeedback(b.team, feedback.ID); err == nil {
+	if saved, err := loadAppFeedback(b.team, feedback.ID); err == nil {
 		saved.SlackTS = ts
-		saveTeamFeedback(b.team, saved)
+		saveAppFeedback(b.team, saved)
 	}
 	appFeedbackMu.Unlock()
 	b.webMu.Unlock()
@@ -751,7 +751,7 @@ func appSlackQuote(text string) string {
 
 // appFeedbackShow is hi app web show f-<n>.
 func appFeedbackShow(team, id string) (string, error) {
-	feedback, err := loadTeamFeedback(team, id)
+	feedback, err := loadAppFeedback(team, id)
 	if err != nil {
 		return "", err
 	}

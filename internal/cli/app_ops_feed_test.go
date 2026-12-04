@@ -33,7 +33,7 @@ func TestAppOpsSplit(t *testing.T) {
 // In the server's ops feed, a notice names its app, its line's thread is
 // the app's, and the detail goes in that thread.
 func TestAppPostOpsInTheFeed(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	ts1, ts2 := appFeedTestTS(100), appFeedTestTS(200)
 	var calls []string
 	poster := appOpsPoster{
@@ -73,7 +73,7 @@ func TestAppPostOpsInTheFeed(t *testing.T) {
 // In the ops feed, events go by thread: to the app whose thread it is, or
 // whose name a new message to @hi starts with; the rest is the server's.
 func TestSlackRouterOpsFeed(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	ts1, ts2 := appFeedTestTS(100), appFeedTestTS(200)
 	appNoteOpsThread("patman", ts1)
 	appNoteOpsThread("mech", ts2)
@@ -180,14 +180,14 @@ func TestSetOpsChannel(t *testing.T) {
 	withSlack(t, ts)
 	previousSlack, previousInvite := appSlack, appSlackInvite
 	t.Cleanup(func() { appSlack, appSlackInvite = previousSlack, previousInvite })
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	appSlackInvite = func(token, channel string, people []string) error { return nil }
 	for _, app := range []struct{ name, channel, ops string }{{"patman", "C0PAT", "C0FEED"}, {"mech", "C0MECH", "C0MECHOPS"}} {
-		config := testTeamConfig()
+		config := testAppConfig()
 		config.Name, config.Channel, config.OpsChannel, config.Slack = app.name, app.channel, app.ops, appSlackServer
 		os.MkdirAll(appKeysDir(app.name), 0o700)
 		os.WriteFile(filepath.Join(appKeysDir(app.name), boxSlackEnv), []byte("SLACK_BOT_TOKEN=x\n"+boxSlackSharedKey+"=1\n"+boxSlackSharedChannels([]string{app.channel, app.ops}, "")), 0o600)
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -216,8 +216,8 @@ func TestSetOpsChannel(t *testing.T) {
 	if err != nil || !strings.Contains(text, "mech, patman moved") {
 		t.Fatal(text, err)
 	}
-	patman, _ := loadTeam("patman")
-	mech, _ := loadTeam("mech")
+	patman, _ := loadApp("patman")
+	mech, _ := loadApp("mech")
 	if patman.OpsChannel != "C0NEWOPS" || mech.OpsChannel != "C0NEWOPS" || router.feed != "C0NEWOPS" {
 		t.Fatal(patman.OpsChannel, mech.OpsChannel, router.feed)
 	}

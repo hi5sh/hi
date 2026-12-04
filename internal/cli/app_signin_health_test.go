@@ -182,13 +182,13 @@ func (f *signinFakes) serve(t *testing.T) *httptest.Server {
 // and agy sign-in, and a dev box whose agy answers.
 func setupSigninApp(t *testing.T, name string) *signinFakes {
 	t.Helper()
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Name = name
-	writeTeamForAdmin(t, config)
+	writeAppForAdmin(t, config)
 	now := time.Now().UTC()
 	grant := &appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(240*time.Hour), "acct-1", "prolite"), RefreshToken: "rt-1", AccountID: "acct-1", SignedIn: now}
 	agyToken := `{"token":{"access_token":"ya29.box","refresh_token":"1//r","expiry":"2026-11-22T11:00:00Z"},"auth_method":"consumer","id_token_email":"someone@example.com"}`
-	if err := saveTeamSecrets(name, appSecrets{SlackBotToken: "xoxb-" + name, ClaudeToken: "sk-ant-oat01-good", ClaudeSignedIn: now, ChatGPT: grant,
+	if err := saveAppSecrets(name, appSecrets{SlackBotToken: "xoxb-" + name, ClaudeToken: "sk-ant-oat01-good", ClaudeSignedIn: now, ChatGPT: grant,
 		Agy: &appAgySignIn{Token: agyToken, Email: "someone@example.com", At: now}}); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func setupSigninApp(t *testing.T, name string) *signinFakes {
 }
 
 func TestUpdateAppSigninHealth(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	fakes := setupSigninApp(t, "orders")
 	fakes.serve(t)
 	// What the proxies wrote before hi first looked is history.
@@ -297,12 +297,12 @@ func TestUpdateAppSigninHealth(t *testing.T) {
 // TestMachineSigninCheckedOnChange: a new sign-in on the machine (codex
 // login) is checked at once, not when the old one's next check is due.
 func TestMachineSigninCheckedOnChange(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	fakes := setupSigninApp(t, "orders")
 	fakes.serve(t)
-	secrets, _ := loadTeamSecrets("orders")
+	secrets, _ := loadAppSecrets("orders")
 	secrets.ChatGPT = nil
-	if err := saveTeamSecrets("orders", secrets); err != nil {
+	if err := saveAppSecrets("orders", secrets); err != nil {
 		t.Fatal(err)
 	}
 	codex := t.TempDir()
@@ -350,9 +350,9 @@ func (*exitError) Error() string { return "exit status 1" }
 func TestTellSignins(t *testing.T) {
 	a := setupAdminTest(t)
 	for _, name := range []string{"billing", "orders"} {
-		config := testTeamConfig()
+		config := testAppConfig()
 		config.Name = name
-		writeTeamForAdmin(t, config)
+		writeAppForAdmin(t, config)
 	}
 	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
 	write := func(name string, h appSigninHealth) {
@@ -472,12 +472,12 @@ func TestAdminShowsSignins(t *testing.T) {
 // folder; its incidents name the machine the app runs on now, not the one
 // it came from.
 func TestWatcherTakesTheMachinesName(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
+	setupAppTest(t)
+	config := testAppConfig()
+	writeAppForAdmin(t, config)
 	w := appLocalWatcher(config.Name)
 	w.mu.Lock()
-	w.state.Teams[config.Name] = &watchTeam{Team: config.Name, Device: "local", Hostname: "the-old-machine", First: time.Now()}
+	w.state.Teams[config.Name] = &watchApp{Team: config.Name, Device: "local", Hostname: "the-old-machine", First: time.Now()}
 	w.mu.Unlock()
 	b := &appBroker{team: config.Name}
 	b.localBeat(apiHeartbeat{}, "", time.Now())

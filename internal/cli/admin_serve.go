@@ -461,7 +461,7 @@ func (s *adminServer) routes() http.Handler {
 		if !decode(w, r, &request) {
 			return
 		}
-		if _, err := loadTeam(request.App); err != nil || !appNamePattern.MatchString(request.App) {
+		if _, err := loadApp(request.App); err != nil || !appNamePattern.MatchString(request.App) {
 			failure(w, http.StatusNotFound, fmt.Errorf("no app %q on this machine", request.App))
 			return
 		}
@@ -636,7 +636,7 @@ func (s *adminServer) routes() http.Handler {
 			reply(w, http.StatusNotFound, map[string]string{"error": "no such app"})
 			return
 		}
-		if _, err := loadTeam(name); err != nil {
+		if _, err := loadApp(name); err != nil {
 			reply(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
@@ -647,7 +647,7 @@ func (s *adminServer) routes() http.Handler {
 		}
 		appSumModelCalls(name)
 		spend := appModelSpend(name, month)
-		config, _ := loadTeam(name)
+		config, _ := loadApp(name)
 		answer := map[string]any{"name": name, "spend": spend, "budget": appBudgetStateOf(config, time.Now()), "may_change": admin.Machine}
 		reply(w, http.StatusOK, answer)
 	}))
@@ -915,7 +915,7 @@ type adminAddress struct {
 // over up.
 func adminAppState(name string) string {
 	state := appState(name)
-	stop := loadTeamWatchStop(name)
+	stop := loadAppWatchStop(name)
 	switch {
 	case stop.Frozen:
 		return "frozen"
@@ -927,23 +927,23 @@ func adminAppState(name string) string {
 
 func adminAppOf(name string) adminAppView {
 	view := adminAppView{Name: name, Addresses: []adminAddress{}, Signins: []adminSignin{}}
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		view.State, view.Error = "broken", err.Error()
 		return view
 	}
 	view.State, view.Purpose, view.Joined = adminAppState(name), config.Purpose, appPeerJoined(name)
-	if versions, err := loadTeamVersions(name); err == nil {
+	if versions, err := loadAppVersions(name); err == nil {
 		view.Production = versions.Production
 	}
-	for _, incident := range loadTeamIncidents(name) {
+	for _, incident := range loadAppIncidents(name) {
 		if incident.Status != "closed" {
 			view.Incidents++
 			view.IncidentsOpened = append(view.IncidentsOpened, incident.Opened)
 		}
 	}
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		if state, ok := loadTeamSlot(name, slot); ok && state.URL != "" {
+		if state, ok := loadAppSlot(name, slot); ok && state.URL != "" {
 			address := adminAddress{What: appAddressLabel(slot), URL: state.URL}
 			if appPeerNameGuessed(name, state.URL) {
 				address.URL, address.Waits = "", true
@@ -1066,14 +1066,14 @@ func adminAppDetailOf(name string, admin adminPerson) (adminAppDetail, error) {
 	if !appNamePattern.MatchString(name) {
 		return adminAppDetail{}, fmt.Errorf("no app %q on this machine", name)
 	}
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return adminAppDetail{}, fmt.Errorf("no app %q on this machine", name)
 	}
 	detail := adminAppDetail{adminAppView: adminAppOf(name), Channel: config.Channel, OpsChannel: config.OpsChannel,
 		Members: []adminMember{}, Releases: []adminRelease{}, Snapshot: appSnapshotLine(name), Heartbeat: appHeartbeatLine(config), Level: appLevelNone,
 		Boxes: adminAppBoxes(name)}
-	if stop := loadTeamWatchStop(name); stop.Frozen || stop.Paused {
+	if stop := loadAppWatchStop(name); stop.Frozen || stop.Paused {
 		detail.Stopped = &appWatchStopState{Frozen: stop.Frozen, Paused: stop.Paused, By: stop.By, Because: stop.Because, At: stop.At}
 	}
 	for _, role := range appRoles(config) {
@@ -1086,7 +1086,7 @@ func adminAppDetailOf(name string, admin adminPerson) (adminAppDetail, error) {
 			detail.Releases = append(detail.Releases, adminRelease{Version: release.Version, Notes: release.Notes, Released: release.Released})
 		}
 	}
-	if page, ok := loadTeamDevPage(name); ok && page.URL != "" {
+	if page, ok := loadAppDevPage(name); ok && page.URL != "" {
 		if appPeerNameGuessed(name, page.URL) {
 			detail.DevWaits = true
 		} else if parsed, err := url.Parse(page.URL); err == nil {
@@ -1109,7 +1109,7 @@ func adminActionJob(app, action, why, text string, admin adminPerson) (adminJob,
 	if !appNamePattern.MatchString(app) {
 		return adminJob{}, fmt.Errorf("no app %q on this machine", app)
 	}
-	if _, err := loadTeam(app); err != nil {
+	if _, err := loadApp(app); err != nil {
 		return adminJob{}, fmt.Errorf("no app %q on this machine", app)
 	}
 	job := adminJob{App: app, By: admin.Name}
@@ -1159,7 +1159,7 @@ func adminOpenDevPage(app string, admin adminPerson) (map[string]any, error) {
 	if !appNamePattern.MatchString(app) {
 		return nil, fmt.Errorf("no app %q on this machine", app)
 	}
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return nil, fmt.Errorf("no app %q on this machine", app)
 	}
@@ -1215,7 +1215,7 @@ func adminLogs(app, cursor string) ([]adminLogLine, string, error) {
 		if !appNamePattern.MatchString(app) {
 			return nil, cursor, fmt.Errorf("no app %q on this machine", app)
 		}
-		if _, err := loadTeam(app); err != nil {
+		if _, err := loadApp(app); err != nil {
 			return nil, cursor, fmt.Errorf("no app %q on this machine", app)
 		}
 		args = []string{"--user", "-u", appUnitName(app), "-t", "hi"}

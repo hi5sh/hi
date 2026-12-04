@@ -69,11 +69,11 @@ func TestAppDevGitPath(t *testing.T) {
 // The scripts, on a real worktree: what the view lists, a file's diff,
 // staging, discarding, and a commit.
 func TestAppDevGitInAWorktree(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	config, _ := loadTeam("payments")
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	config, _ := loadApp("payments")
 	config.Branch = "main"
-	saveTeam(config)
+	saveApp(config)
 	dir := t.TempDir()
 	origin, work := filepath.Join(dir, "origin.git"), filepath.Join(dir, "work")
 	git := func(where string, args ...string) {

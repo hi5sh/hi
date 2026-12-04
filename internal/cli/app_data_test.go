@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func writeTeamTestData(t *testing.T, slot string, files map[string]string) {
+func writeAppTestData(t *testing.T, slot string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
 		path := filepath.Join(appSlotDataDir("payments", slot), name)
@@ -30,15 +30,15 @@ func appTestRunnable(b *appTestBroker) {
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "app").Run()
 }
 
-func readTeamTestData(slot, name string) string {
+func readAppTestData(slot, name string) string {
 	data, _ := os.ReadFile(filepath.Join(appSlotDataDir("payments", slot), name))
 	return string(data)
 }
 
-func TestTeamDataCopy(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppDataCopy(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	taken := 0
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
@@ -48,7 +48,7 @@ func TestTeamDataCopy(t *testing.T) {
 	posted := func() string { return channel.calls[len(channel.calls)-1] }
 
 	// Nothing to copy to before the first release.
-	writeTeamTestData(t, appSlotPreview, map[string]string{"app.db": "533k releases", "attachments/a.pdf": "pdf"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"app.db": "533k releases", "attachments/a.pdf": "pdf"})
 	if _, err := b.copyData(appDataCopyRequest{From: "preview", To: "production", owner: "Olga"}); err == nil || !strings.Contains(err.Error(), "--data preview") {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestTeamDataCopy(t *testing.T) {
 	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "News."}); err != nil {
 		t.Fatal(err)
 	}
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "started over"})
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "started over"})
 
 	// Only an owner copies to production; a slot copies to the other.
 	if _, err := b.copyData(appDataCopyRequest{From: "preview", To: "production"}); err == nil || !strings.Contains(err.Error(), "owners") {
@@ -70,8 +70,8 @@ func TestTeamDataCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if readTeamTestData(appSlotProduction, "app.db") != "533k releases" || readTeamTestData(appSlotProduction, "attachments/a.pdf") != "pdf" ||
-		readTeamTestData(appSlotPreview, "app.db") != "533k releases" {
+	if readAppTestData(appSlotProduction, "app.db") != "533k releases" || readAppTestData(appSlotProduction, "attachments/a.pdf") != "pdf" ||
+		readAppTestData(appSlotPreview, "app.db") != "533k releases" {
 		t.Fatal("production doesn't have the preview's data")
 	}
 	if result.Files != 2 || result.Snapshot == "" || !strings.Contains(posted(), "Production now has a copy of the preview's data") ||
@@ -79,13 +79,13 @@ func TestTeamDataCopy(t *testing.T) {
 		t.Fatal(result, posted())
 	}
 	// Production runs on it again, and the copy left nothing beside it.
-	if state, ok := loadTeamSlot("payments", appSlotProduction); !ok || !b.running(state.Container) {
+	if state, ok := loadAppSlot("payments", appSlotProduction); !ok || !b.running(state.Container) {
 		t.Fatal("production didn't start again", result.Warning, ok)
 	}
 	if matches, _ := filepath.Glob(filepath.Join(appDir("payments"), ".restore-*")); len(matches) != 0 {
 		t.Fatal(matches)
 	}
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	if last := versions.History[len(versions.History)-1]; last.What != "production's data from the preview" || last.Snapshot != result.Snapshot || last.From != 0 {
 		t.Fatal(last)
 	}
@@ -94,20 +94,20 @@ func TestTeamDataCopy(t *testing.T) {
 	if _, err := b.preview(appPreviewRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := loadTeamSlot("payments", appSlotPreview)
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "entered in production"})
-	writeTeamTestData(t, appSlotPreview, map[string]string{"test.txt": "tried in the preview"})
+	before, _ := loadAppSlot("payments", appSlotPreview)
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "entered in production"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"test.txt": "tried in the preview"})
 	result, err = b.copyData(appDataCopyRequest{From: "production", To: "preview"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if readTeamTestData(appSlotPreview, "app.db") != "entered in production" || readTeamTestData(appSlotPreview, "test.txt") != "" {
+	if readAppTestData(appSlotPreview, "app.db") != "entered in production" || readAppTestData(appSlotPreview, "test.txt") != "" {
 		t.Fatal("the preview doesn't have production's data")
 	}
 	if kept, _ := os.ReadFile(filepath.Join(result.Kept, "test.txt")); string(kept) != "tried in the preview" {
 		t.Fatal(result.Kept, string(kept))
 	}
-	after, _ := loadTeamSlot("payments", appSlotPreview)
+	after, _ := loadAppSlot("payments", appSlotPreview)
 	if after.Container == before.Container || !b.running(after.Container) || after.URL != before.URL || after.Commit != before.Commit {
 		t.Fatal("the preview didn't start again on the same address", before, after)
 	}
@@ -120,25 +120,25 @@ func TestTeamDataCopy(t *testing.T) {
 	if _, err := b.copyData(appDataCopyRequest{From: "preview", To: "production", owner: "Olga"}); err == nil || !strings.Contains(err.Error(), "no data") {
 		t.Fatal(err)
 	}
-	if readTeamTestData(appSlotProduction, "app.db") != "entered in production" {
+	if readAppTestData(appSlotProduction, "app.db") != "entered in production" {
 		t.Fatal("production's data changed")
 	}
 }
 
-func TestTeamDataCopyNeedsTheSnapshot(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDataCopyNeedsTheSnapshot(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestMerge(t, b, "Add a news feed")
 	b.release(appReleaseRequest{host: "Olga", Notes: "News."})
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{}, errors.New("restic isn't installed")
 	}
-	writeTeamTestData(t, appSlotPreview, map[string]string{"app.db": "preview"})
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"app.db": "preview"})
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "production"})
 	if _, err := b.copyData(appDataCopyRequest{From: "preview", To: "production", owner: "Olga"}); err == nil || !strings.Contains(err.Error(), "nothing was copied") {
 		t.Fatal(err)
 	}
-	if readTeamTestData(appSlotProduction, "app.db") != "production" {
+	if readAppTestData(appSlotProduction, "app.db") != "production" {
 		t.Fatal("production's data was replaced without a snapshot")
 	}
 	// The disk must have room for the copy.
@@ -149,16 +149,16 @@ func TestTeamDataCopyNeedsTheSnapshot(t *testing.T) {
 	}
 }
 
-func TestTeamReleaseWithPreviewData(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppReleaseWithPreviewData(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{ID: "snap0001", Kind: kind, Label: label}, nil
 	}
 	appTestMerge(t, b, "Add a news feed")
-	writeTeamTestData(t, appSlotPreview, map[string]string{"app.db": strings.Repeat("x", 3<<20)})
+	writeAppTestData(t, appSlotPreview, map[string]string{"app.db": strings.Repeat("x", 3<<20)})
 	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "News.", DataFrom: "production"}); err == nil {
 		t.Fatal("released with --data production")
 	}
@@ -166,13 +166,13 @@ func TestTeamReleaseWithPreviewData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.PreviewData != 3<<20 || len(readTeamTestData(appSlotProduction, "app.db")) != 3<<20 {
+	if result.PreviewData != 3<<20 || len(readAppTestData(appSlotProduction, "app.db")) != 3<<20 {
 		t.Fatal(result)
 	}
 	if !strings.Contains(strings.Join(channel.calls, "\n"), "Production starts with a copy of the preview's data (3 MB)") {
 		t.Fatal(channel.calls)
 	}
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	if last := versions.History[len(versions.History)-1]; !strings.Contains(last.What, "with a copy of the preview's data") {
 		t.Fatal(last)
 	}
@@ -181,9 +181,9 @@ func TestTeamReleaseWithPreviewData(t *testing.T) {
 // A release with the preview's data whose copy fails releases nothing:
 // production's branch is where it was, there is no tag of the release,
 // and versions.json knows no new version.
-func TestTeamReleaseWhoseDataCopyFailsReleasesNothing(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppReleaseWhoseDataCopyFailsReleasesNothing(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{ID: "snap0001", Kind: kind, Label: label}, nil
 	}
@@ -193,8 +193,8 @@ func TestTeamReleaseWhoseDataCopyFailsReleasesNothing(t *testing.T) {
 	}
 	was := boxGit(b.repo, "rev-parse", appProductionBranch)
 	appTestMerge(t, b, "Add a search")
-	writeTeamTestData(t, appSlotPreview, map[string]string{"app.db": "tried in the preview"})
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"app.db": "tried in the preview"})
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "production"})
 	defer func(free func(string) int64) { appFreeBytes = free }(appFreeBytes)
 	appFreeBytes = func(string) int64 { return 1 << 20 }
 	_, err := b.release(appReleaseRequest{host: "Olga", Notes: "Search.", DataFrom: "preview"})
@@ -207,24 +207,24 @@ func TestTeamReleaseWhoseDataCopyFailsReleasesNothing(t *testing.T) {
 	if boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/tags/"+appReleaseTag(2)) != "" {
 		t.Fatal("the release that didn't happen has a tag")
 	}
-	if versions, _ := loadTeamVersions("payments"); versions.Production != 1 || len(versions.Releases) != 1 {
+	if versions, _ := loadAppVersions("payments"); versions.Production != 1 || len(versions.Releases) != 1 {
 		t.Fatalf("%+v", versions)
 	}
-	if readTeamTestData(appSlotProduction, "app.db") != "production" {
+	if readAppTestData(appSlotProduction, "app.db") != "production" {
 		t.Fatal("production's data changed")
 	}
 }
 
-func TestTeamDataCommands(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDataCommands(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{ID: "snap0001", Kind: kind, Label: label}, nil
 	}
 	appTestRunnable(b)
 	appTestMerge(t, b, "Add a news feed")
 	b.release(appReleaseRequest{host: "Olga", Notes: "News."})
-	writeTeamTestData(t, appSlotPreview, map[string]string{"app.db": "preview"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"app.db": "preview"})
 
 	var out bytes.Buffer
 	if err := appDataCommand([]string{"payments"}, strings.NewReader(""), &out); err != nil {
@@ -252,10 +252,10 @@ func TestTeamDataCommands(t *testing.T) {
 	if err := appDataCommand([]string{"payments", "copy", "preview", "production", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
-	if readTeamTestData(appSlotProduction, "app.db") != "preview" || !strings.Contains(out.String(), "Production has a copy of preview's data now") {
+	if readAppTestData(appSlotProduction, "app.db") != "preview" || !strings.Contains(out.String(), "Production has a copy of preview's data now") {
 		t.Fatal(out.String())
 	}
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	if last := versions.History[len(versions.History)-1]; !strings.HasSuffix(last.Approval.Name, "on the machine") {
 		t.Fatal(last.Approval)
 	}
@@ -266,11 +266,11 @@ func TestTeamDataCommands(t *testing.T) {
 	go serveLead()
 	t.Setenv(appSocketEnv, leadSocket)
 	out.Reset()
-	if code := runTeam([]string{"data"}, strings.NewReader(""), &out, &out); code != 0 || !strings.Contains(out.String(), "$HI_SLOT") {
+	if code := runApp([]string{"data"}, strings.NewReader(""), &out, &out); code != 0 || !strings.Contains(out.String(), "$HI_SLOT") {
 		t.Fatal(code, out.String())
 	}
 	out.Reset()
-	if code := runTeam([]string{"data", "copy", "preview", "production"}, strings.NewReader(""), &out, &out); code == 0 || !strings.Contains(out.String(), "dev page") {
+	if code := runApp([]string{"data", "copy", "preview", "production"}, strings.NewReader(""), &out, &out); code == 0 || !strings.Contains(out.String(), "dev page") {
 		t.Fatal(code, out.String())
 	}
 }

@@ -27,7 +27,7 @@ func TestServerSlackSetupFromThePage(t *testing.T) {
 		return []adminSlackChannel{{ID: "C1", Name: "approvals", Private: true}}, nil
 	}
 	savedSlack := appSlack
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	t.Cleanup(func() { appSlack = savedSlack })
 	handler := ts.server.adminHandler()
 	post := func(path string, body slackSetupInput) (int, map[string]any) {
@@ -51,7 +51,7 @@ func TestServerSlackSetupFromThePage(t *testing.T) {
 	// An app from the old manifest can't list its channels: the check says
 	// so, and still answers who the app is.
 	adminSlackChannels = func(bot string) ([]adminSlackChannel, error) { return nil, errors.New("missing_scope") }
-	appSlack = fakeTeamSlack{fewScopes: true}
+	appSlack = fakeAppSlack{fewScopes: true}
 	code, answer = post("/admin/slack/check", slackSetupInput{AppToken: "xapp-1", BotToken: "xoxb-1"})
 	if code != http.StatusOK || answer["user"] != "hi-server" || answer["channels"] != nil ||
 		!strings.Contains(answer["channels_problem"].(string), "lacks app_mentions:read, channels:manage, channels:read, commands, files:read") ||
@@ -96,13 +96,13 @@ func TestServerSlackSetupFromThePage(t *testing.T) {
 func TestServerSlackSaysItNeedsTheNewManifest(t *testing.T) {
 	previous := appSlack
 	t.Cleanup(func() { appSlack = previous })
-	appSlack = fakeTeamSlack{fewScopes: true}
+	appSlack = fakeAppSlack{fewScopes: true}
 	adminSlackMissingCache.token = ""
 	missing := adminServerSlackMissing("xoxb-old")
 	if slices.Contains(missing, "channels:history") || !slices.Contains(missing, "channels:manage") {
 		t.Fatalf("missing: %v", missing)
 	}
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	if again := adminServerSlackMissing("xoxb-old"); len(again) != len(missing) {
 		t.Fatal("asked Slack again at once")
 	}

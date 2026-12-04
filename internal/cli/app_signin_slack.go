@@ -46,7 +46,7 @@ func (b *appBroker) webSignin(user, provider string) (string, error) {
 	if provider != appProviderChatGPT && provider != "claude" {
 		return "", fmt.Errorf("sign in to chatgpt or claude: %s signin chatgpt", appSlashCommand(b.team))
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}
@@ -97,13 +97,13 @@ func (b *appBroker) signinChatGPT(user string) (string, error) {
 		defer done()
 		grant, err := chatGPTDeviceWaitFor(device, time.Now)
 		if err == nil {
-			err = updateTeamSecrets(b.team, func(secrets *appSecrets) error {
+			err = updateAppSecrets(b.team, func(secrets *appSecrets) error {
 				secrets.ChatGPT = &grant
 				return nil
 			})
 		}
 		if err == nil {
-			err = prepareTeamChatGPT(b.team, time.Now())
+			err = prepareAppChatGPT(b.team, time.Now())
 		}
 		if err != nil {
 			b.channel.update(dm, ts, fmt.Sprintf(":x: The ChatGPT sign-in didn't finish: %s. %s signin chatgpt gives you a new code.", appSlackEscape(err.Error()), appSlashCommand(b.team)))
@@ -118,14 +118,14 @@ func (b *appBroker) signinChatGPT(user string) (string, error) {
 // paste a token from claude setup-token.
 func (b *appBroker) signinClaude(user string) (string, error) {
 	base := ""
-	config, _ := loadTeam(b.team)
+	config, _ := loadApp(b.team)
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
 		// The page is the helper's: on an address whose helper is off,
 		// the link would land on the app itself.
 		if !appHelperOn(config, slot) {
 			continue
 		}
-		if state, ok := loadTeamSlot(b.team, slot); ok && state.URL != "" {
+		if state, ok := loadAppSlot(b.team, slot); ok && state.URL != "" {
 			if _, exposed := b.exposed(state.Expose); exposed {
 				base, _, _ = strings.Cut(state.URL, "?")
 				break
@@ -199,9 +199,9 @@ func (b *appBroker) claudeSigninPage(w http.ResponseWriter, r *http.Request) {
 		page(http.StatusNotFound, "<h1>This page has ended</h1>")
 		return
 	}
-	if err := updateTeamSecrets(b.team, func(secrets *appSecrets) error {
+	if err := updateAppSecrets(b.team, func(secrets *appSecrets) error {
 		secrets.ClaudeToken, secrets.ClaudeSignedIn = token, time.Now().UTC()
-		return writeTeamKeys(b.team, *secrets)
+		return writeAppKeys(b.team, *secrets)
 	}); err != nil {
 		page(http.StatusInternalServerError, "<h1>It wasn't saved</h1><p>"+html.EscapeString(err.Error())+"</p>")
 		return

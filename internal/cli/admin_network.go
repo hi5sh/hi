@@ -89,13 +89,13 @@ func (s *adminServer) adminHiText(by string, args ...string) string {
 }
 
 func (s *adminServer) appNetwork(name string, admin adminPerson) (adminAppNetwork, error) {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil || !appNamePattern.MatchString(name) {
 		return adminAppNetwork{}, fmt.Errorf("no app %q on this machine", name)
 	}
 	view := adminAppNetwork{Name: name, Peer: appPeerKnownName(name), Joined: appPeerJoined(name), Addresses: appAddressesWords(config),
 		DomainOn: config.Domain, Taken: hiDomainTakenSaid(appHTTPSTakenFile(name)), ServerNetBird: serverHasNetBirdKey(), AllowIPs: config.AllowIPs, Providers: []string{}, URLs: adminAppOf(name).Addresses,
-		SitesCheck: appDevSitesCheckMode(config), SitesPaused: loadTeamDevAccess(name).CheckPaused}
+		SitesCheck: appDevSitesCheckMode(config), SitesPaused: loadAppDevAccess(name).CheckPaused}
 	if view.AllowIPs == nil {
 		view.AllowIPs = []string{}
 	}
@@ -109,7 +109,7 @@ func (s *adminServer) appNetwork(name string, admin adminPerson) (adminAppNetwor
 	default:
 		view.Mode = "domain"
 	}
-	if settings := loadTeamsSettings(); settings.Domain != "" {
+	if settings := loadAppsSettings(); settings.Domain != "" {
 		view.Domain = settings.Domain
 	}
 	view.Providers = adminSSOProviders()
@@ -121,7 +121,7 @@ func (s *adminServer) appNetwork(name string, admin adminPerson) (adminAppNetwor
 
 // adminSSOProviders are the sign-in providers set up on this machine.
 func adminSSOProviders() []string {
-	names := sortedKeys(loadTeamSSOProviders())
+	names := sortedKeys(loadAppSSOProviders())
 	if names == nil {
 		names = []string{}
 	}
@@ -176,7 +176,7 @@ type adminAppData struct {
 }
 
 func (s *adminServer) appData(name string, admin adminPerson) (adminAppData, error) {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil || !appNamePattern.MatchString(name) {
 		return adminAppData{}, fmt.Errorf("no app %q on this machine", name)
 	}
@@ -222,7 +222,7 @@ type adminMachineNetwork struct {
 
 func (s *adminServer) machineNetwork(admin adminPerson) adminMachineNetwork {
 	view := adminMachineNetwork{Providers: adminSSOProviders(), Apps: []adminAppNetwork{}, Sites: appDevSitesNow()}
-	view.Domain = loadTeamsSettings().Domain
+	view.Domain = loadAppsSettings().Domain
 	if domain, ok := loadHiDomain(); ok {
 		view.NetDomain = domain.addressName("<app>", appSlotProduction)
 	}
@@ -245,7 +245,7 @@ func (s *adminServer) machineNetwork(admin adminPerson) adminMachineNetwork {
 		ask.WriteString(".\n")
 	}
 	for _, name := range adminAppNames() {
-		app, err := loadTeam(name)
+		app, err := loadApp(name)
 		if err != nil {
 			continue
 		}
@@ -322,7 +322,7 @@ func adminAdvisoryCheckOf(name, bom string) adminAdvisoryCheck {
 func adminCheckAdvisories(admin adminPerson, app string) (map[string]any, error) {
 	names := adminAppNames()
 	if app != "" {
-		if _, err := loadTeam(app); err != nil || !appNamePattern.MatchString(app) {
+		if _, err := loadApp(app); err != nil || !appNamePattern.MatchString(app) {
 			return nil, fmt.Errorf("no app %q on this machine", app)
 		}
 		names = []string{app}
@@ -331,7 +331,7 @@ func adminCheckAdvisories(admin adminPerson, app string) (map[string]any, error)
 	skipped := map[string]string{}
 	now := time.Now().UTC()
 	for _, name := range names {
-		switch versions, err := loadTeamVersions(name); {
+		switch versions, err := loadAppVersions(name); {
 		case err != nil || versions.Production == 0:
 			skipped[name] = "nothing is released"
 			continue
@@ -669,7 +669,7 @@ func (s *adminServer) networkRoutes(mux *http.ServeMux, reply func(http.Response
 	}))
 	mux.HandleFunc("GET /api/app/bom", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		name := r.URL.Query().Get("name")
-		if _, err := loadTeam(name); err != nil || !appNamePattern.MatchString(name) {
+		if _, err := loadApp(name); err != nil || !appNamePattern.MatchString(name) {
 			failure(w, http.StatusNotFound, fmt.Errorf("no app %q", name))
 			return
 		}

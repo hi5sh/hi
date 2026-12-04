@@ -13,11 +13,11 @@ import (
 // running kernel as part machine, and an image's kernel headers aren't
 // matched. A bill made before hi listed the kernel, or naming another
 // one, is made again.
-func TestTeamBomListsTheMachinesKernel(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppBomListsTheMachinesKernel(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	exec.Command("git", "-C", b.repo, "commit", "-q", "--allow-empty", "-m", "x").Run()
-	saveTeamVersions("payments", appVersions{Production: 4, Releases: []appRelease{{Version: 4, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
+	saveAppVersions("payments", appVersions{Production: 4, Releases: []appRelease{{Version: 4, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
 	tools := appTestBomTools()
 	image := tools.image
 	tools.image = func(name string) (appImageList, error) {
@@ -95,8 +95,8 @@ func TestKernelSourceNames(t *testing.T) {
 func TestWatchTellsTheMachineNeedsAnUpdate(t *testing.T) {
 	kernel := apiAdvisory{ID: "UBUNTU-CVE-2026-98725", Package: "linux", Version: "7.0.0-42.42", Part: "machine", Kernel: "7.0.0-42-generic",
 		Fixed: []string{"7.0.0-43.43"}, Severity: "critical"}
-	w := &appWatcher{state: watchState{Teams: map[string]*watchTeam{}, Incidents: map[string]*watchIncident{}}}
-	team := &watchTeam{Team: "payments", Hostname: "gpu1.corp.example", Advisories: []apiAdvisory{kernel},
+	w := &appWatcher{state: watchState{Teams: map[string]*watchApp{}, Incidents: map[string]*watchIncident{}}}
+	team := &watchApp{Team: "payments", Hostname: "gpu1.corp.example", Advisories: []apiAdvisory{kernel},
 		Open: map[string]string{"advisory:UBUNTU-CVE-2026-98725:linux": "w-1"}}
 	w.state.Teams["payments"] = team
 	w.state.Incidents["w-1"] = &watchIncident{ID: "w-1", Team: "payments", Rule: "advisory:UBUNTU-CVE-2026-98725:linux"}
@@ -160,8 +160,8 @@ func TestWatchCountsTheKernelsAdvisories(t *testing.T) {
 	if len(listed) != 0 || len(counts) != 1 || counts[0].Part != "machine" || counts[0].Total != 500 {
 		t.Fatalf("%d listed, %+v", len(listed), counts)
 	}
-	w := &appWatcher{state: watchState{Teams: map[string]*watchTeam{}, Incidents: map[string]*watchIncident{}}}
-	report := w.reportLocked(&watchTeam{Team: "payments", BomVersion: "v4", Advisories: advisories}, time.Now())
+	w := &appWatcher{state: watchState{Teams: map[string]*watchApp{}, Incidents: map[string]*watchIncident{}}}
+	report := w.reportLocked(&watchApp{Team: "payments", BomVersion: "v4", Advisories: advisories}, time.Now())
 	if !strings.Contains(report, "the machine's Linux kernel: 500 advisories, 500 of them fixed in a newer kernel: the machine itself needs updating") {
 		t.Fatal(report)
 	}

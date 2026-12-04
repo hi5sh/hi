@@ -47,7 +47,7 @@ func (b *appBroker) webReporter(config appConfig, r *http.Request) (appPersonKey
 
 // webReport files a report as a task.
 func (b *appBroker) webReport(r *http.Request, slot string, send appFeedbackSend) (appReportSent, int, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appReportSent{}, http.StatusInternalServerError, err
 	}
@@ -99,7 +99,7 @@ func (b *appBroker) webReport(r *http.Request, slot string, send appFeedbackSend
 	}
 
 	where := slot
-	if state, ok := loadTeamSlot(b.team, slot); ok && state.Label != "" {
+	if state, ok := loadAppSlot(b.team, slot); ok && state.Label != "" {
 		where += " (" + state.Label + ")"
 	}
 	if send.Page != nil && send.Page.Path != "" {

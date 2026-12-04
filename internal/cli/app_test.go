@@ -21,31 +21,31 @@ import (
 	"time"
 )
 
-// fakeTeamSlack answers the wizard's checks.
-type fakeTeamSlack struct {
+// fakeAppSlack answers the wizard's checks.
+type fakeAppSlack struct {
 	badBot, notMember, fewScopes bool
 }
 
-func (f fakeTeamSlack) botIdentity(string) (string, string, error) {
+func (f fakeAppSlack) botIdentity(string) (string, string, error) {
 	if f.badBot {
 		return "", "", errors.New("invalid_auth")
 	}
 	return "Acme", "UBOT", nil
 }
-func (fakeTeamSlack) checkAppToken(string) error { return nil }
-func (f fakeTeamSlack) scopes(string) ([]string, error) {
+func (fakeAppSlack) checkAppToken(string) error { return nil }
+func (f fakeAppSlack) scopes(string) ([]string, error) {
 	if f.fewScopes {
 		return []string{"chat:write", "channels:history"}, nil
 	}
 	return appSlackScopes, nil
 }
-func (f fakeTeamSlack) channel(_, channel string) (string, bool, error) {
+func (f fakeAppSlack) channel(_, channel string) (string, bool, error) {
 	return "payments", !f.notMember, nil
 }
 
-// setupTeamTest gives a test its own teams folder, a Hermes install with
+// setupAppTest gives a test its own teams folder, a Hermes install with
 // an OpenRouter key, and a git identity.
-func setupTeamTest(t *testing.T) string {
+func setupAppTest(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	// A broker's background work that ends after its test (a fix round, a
@@ -94,7 +94,7 @@ func setupTeamTest(t *testing.T) string {
 	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
 	t.Chdir(dir)
 	saved := appSlack
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	t.Cleanup(func() { appSlack = saved })
 	// Previews fork production's data with an overlay, as with Podman,
 	// whatever engine this machine has.
@@ -132,14 +132,14 @@ func setupTeamTest(t *testing.T) string {
 	return dir
 }
 
-func testTeamConfig() appConfig {
+func testAppConfig() appConfig {
 	return appConfig{Name: "payments", Purpose: "Track supplier payments", Channel: "C07PAYMENTS", Owners: []string{"U07OWNER1"},
-		Members: defaultTeamMembers(), Branch: "main"}
+		Members: defaultAppMembers(), Branch: "main"}
 }
 
-func TestValidateTeam(t *testing.T) {
-	setupTeamTest(t)
-	if err := validateTeam(testTeamConfig()); err != nil {
+func TestValidateApp(t *testing.T) {
+	setupAppTest(t)
+	if err := validateApp(testAppConfig()); err != nil {
 		t.Fatal(err)
 	}
 	cases := map[string]func(*appConfig){
@@ -154,15 +154,15 @@ func TestValidateTeam(t *testing.T) {
 		"short lowercase name":     func(c *appConfig) { c.Members["Big Role"] = appMember{Agent: "codex"} },
 	}
 	for want, change := range cases {
-		config := testTeamConfig()
+		config := testAppConfig()
 		change(&config)
-		if err := validateTeam(config); err == nil || !strings.Contains(err.Error(), want) {
+		if err := validateApp(config); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
 		}
 	}
 }
 
-func TestTeamManifest(t *testing.T) {
+func TestAppManifest(t *testing.T) {
 	var manifest struct {
 		Display struct {
 			Name string `json:"name"`
@@ -179,7 +179,7 @@ func TestTeamManifest(t *testing.T) {
 			} `json:"event_subscriptions"`
 		} `json:"settings"`
 	}
-	if err := json.Unmarshal([]byte(appManifest(testTeamConfig())), &manifest); err != nil {
+	if err := json.Unmarshal([]byte(appManifest(testAppConfig())), &manifest); err != nil {
 		t.Fatal(err)
 	}
 	if manifest.Display.Name != "payments" || !manifest.Settings.Socket {
@@ -193,15 +193,15 @@ func TestTeamManifest(t *testing.T) {
 		strings.Contains(all, "assistant:write") || !strings.Contains(all, "app_home_opened") {
 		t.Fatal(all)
 	}
-	manifestText := appManifest(testTeamConfig())
-	if skill := appSkill(testTeamConfig()); !strings.Contains(skill, "what /hi-payments does") || strings.Contains(skill, "%!") {
+	manifestText := appManifest(testAppConfig())
+	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "what /hi-payments does") || strings.Contains(skill, "%!") {
 		t.Fatal("the skill doesn't name the team's command")
 	}
 	// What's asked for may be filed already: the lead looks first.
-	if skill := appSkill(testTeamConfig()); !strings.Contains(skill, "## Shaping a task") || !strings.Contains(skill, "web_extract reads them") {
+	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "## Shaping a task") || !strings.Contains(skill, "web_extract reads them") {
 		t.Error("the skill doesn't say how to shape a task")
 	}
-	if skill := appSkill(testTeamConfig()); !strings.Contains(skill, "**Before you file**, run hi app task list") {
+	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "**Before you file**, run hi app task list") {
 		t.Fatal("the skill doesn't send the lead to the tasks before it files one")
 	}
 	if appSlashCommand("Team Ab.C") != "/hi-team-ab-c" {
@@ -213,8 +213,8 @@ func TestTeamManifest(t *testing.T) {
 	}
 }
 
-func TestTeamWizard(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppWizard(t *testing.T) {
+	dir := setupAppTest(t)
 	saved := appCheckOpenRouterKey
 	appCheckOpenRouterKey = func(string) error { return nil }
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
@@ -242,7 +242,7 @@ func TestTeamWizard(t *testing.T) {
 		!strings.Contains(out.String(), "/invite @asa-berg") || !strings.Contains(out.String(), "hi app up payments") {
 		t.Fatal(out.String())
 	}
-	config, err := loadTeam("payments")
+	config, err := loadApp("payments")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestTeamWizard(t *testing.T) {
 			t.Fatalf("secrets: %v %v", info, err)
 		}
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.SlackBotToken != "xoxb-bot" || secrets.SlackAppToken != "xapp-app" || secrets.OpenRouterAPIKey != "sk-or-wizard" {
 		t.Fatalf("%+v", secrets)
 	}
@@ -305,8 +305,8 @@ func TestTeamWizard(t *testing.T) {
 	}
 }
 
-func TestTeamNewChecksSlack(t *testing.T) {
-	setupTeamTest(t)
+func TestAppNewChecksSlack(t *testing.T) {
+	setupAppTest(t)
 	file := filepath.Join(t.TempDir(), "app.json")
 	writeSkillTestFile(t, file, `{"purpose": "x", "channel": "C07PAYMENTS", "owners": ["U07OWNER1"]}`, 0o600)
 	var out bytes.Buffer
@@ -315,7 +315,7 @@ func TestTeamNewChecksSlack(t *testing.T) {
 	}
 	t.Setenv("HI_APP_SLACK_BOT_TOKEN", "xoxb-bot")
 	t.Setenv("HI_APP_SLACK_APP_TOKEN", "xapp-app")
-	appSlack = fakeTeamSlack{notMember: true}
+	appSlack = fakeAppSlack{notMember: true}
 	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "/invite @payments") {
 		t.Fatal(err)
 	}
@@ -323,22 +323,22 @@ func TestTeamNewChecksSlack(t *testing.T) {
 		t.Fatal("a failed setup leaves no folder")
 	}
 	// An app made from another manifest lacks scopes the lead needs.
-	appSlack = fakeTeamSlack{fewScopes: true}
+	appSlack = fakeAppSlack{fewScopes: true}
 	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "lacks app_mentions:read, channels:read, commands, files:read") {
 		t.Fatal(err)
 	}
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestWriteTeamLead(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
+func TestWriteAppLead(t *testing.T) {
+	setupAppTest(t)
+	config := testAppConfig()
 	os.MkdirAll(filepath.Join(appDir("payments"), "lead"), 0o700)
 	writeSkillTestFile(t, filepath.Join(appDir("payments"), "lead", "SOUL.md"), "edited by an owner", 0o600)
-	if err := writeTeamLead(config, appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"}, "10.234.7.2", ""); err != nil {
+	if err := writeAppLead(config, appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"}, "10.234.7.2", ""); err != nil {
 		t.Fatal(err)
 	}
 	lead := filepath.Join(appDir("payments"), "lead")
@@ -369,7 +369,7 @@ func TestWriteTeamLead(t *testing.T) {
 	// A SOUL.md from before hi 2.4, with the lead building, gets the new
 	// one; the old one is kept beside it.
 	writeSkillTestFile(t, filepath.Join(lead, "SOUL.md"), "edited by an owner\n\nYou hand tasks to the members:\n", 0o600)
-	writeTeamLead(config, appSecrets{}, "10.234.7.2", "")
+	writeAppLead(config, appSecrets{}, "10.234.7.2", "")
 	if soul, _ := os.ReadFile(filepath.Join(lead, "SOUL.md")); string(soul) != appSoul(config) {
 		t.Fatalf("SOUL.md is:\n%s", soul)
 	}
@@ -385,7 +385,7 @@ func TestWriteTeamLead(t *testing.T) {
 		t.Fatal(string(got))
 	}
 	os.WriteFile(notes, []byte("mine"), 0o600)
-	writeTeamLead(config, appSecrets{}, "10.234.7.2", "")
+	writeAppLead(config, appSecrets{}, "10.234.7.2", "")
 	if got, _ := os.ReadFile(notes); string(got) != "mine" {
 		t.Fatal("hi rewrote the lead's notes")
 	}
@@ -394,12 +394,12 @@ func TestWriteTeamLead(t *testing.T) {
 	}
 }
 
-func TestTeamUpWritesUnit(t *testing.T) {
-	setupTeamTest(t)
+func TestAppUpWritesUnit(t *testing.T) {
+	setupAppTest(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	config := testTeamConfig()
+	config := testAppConfig()
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(config)
+	saveApp(config)
 	var calls []string
 	savedSystemctl, savedLinger := appSystemctl, appLingers
 	appSystemctl = func(args ...string) (string, error) { calls = append(calls, strings.Join(args, " ")); return "", nil }
@@ -443,8 +443,8 @@ func TestTeamUpWritesUnit(t *testing.T) {
 	}
 }
 
-func TestTeamRemove(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppRemove(t *testing.T) {
+	dir := setupAppTest(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	var calls []string
 	var removed []string
@@ -458,7 +458,7 @@ func TestTeamRemove(t *testing.T) {
 		if err := appRegister("payments", folder); err != nil {
 			t.Fatal(err)
 		}
-		saveTeam(testTeamConfig())
+		saveApp(testAppConfig())
 		os.MkdirAll(filepath.Dir(appUnitPath("payments")), 0o755)
 		os.WriteFile(appUnitPath("payments"), []byte("[Unit]\n"), 0o644)
 		return folder
@@ -495,10 +495,10 @@ func TestTeamRemove(t *testing.T) {
 	}
 }
 
-func TestTeamLeadCommandsNeedTheBox(t *testing.T) {
+func TestAppLeadCommandsNeedTheBox(t *testing.T) {
 	t.Setenv(appSocketEnv, "")
 	var out, errs bytes.Buffer
-	if code := runTeam([]string{"versions"}, strings.NewReader(""), &out, &errs); code != 1 || !strings.Contains(errs.String(), "for an app's lead, in its box") {
+	if code := runApp([]string{"versions"}, strings.NewReader(""), &out, &errs); code != 1 || !strings.Contains(errs.String(), "for an app's lead, in its box") {
 		t.Fatal(code, errs.String())
 	}
 }
@@ -534,18 +534,18 @@ type appTestBroker struct {
 	apps []string
 }
 
-func newTeamTestBroker(t *testing.T) *appTestBroker {
+func newAppTestBroker(t *testing.T) *appTestBroker {
 	t.Helper()
-	config := testTeamConfig()
+	config := testAppConfig()
 	dir := appDir("payments")
 	for _, sub := range []string{"tasks", "lead"} {
 		os.MkdirAll(filepath.Join(dir, sub), 0o700)
 	}
-	if err := newTeamRepo(config, filepath.Join(dir, "repo"), true); err != nil {
+	if err := newAppRepo(config, filepath.Join(dir, "repo"), true); err != nil {
 		t.Fatal(err)
 	}
-	saveTeam(config)
-	b := &appTestBroker{appBroker: newTeamBroker("payments", "hi"), reports: map[string]string{}, exposures: map[string]netExposeState{}, lasts: 24 * time.Hour}
+	saveApp(config)
+	b := &appTestBroker{appBroker: newAppBroker("payments", "hi"), reports: map[string]string{}, exposures: map[string]netExposeState{}, lasts: 24 * time.Hour}
 	b.app = func(slot, name, src, data, address, command string, port, hostPort int) error {
 		if !fileExists(data) {
 			t.Error("the app's box gets no data folder")
@@ -689,10 +689,10 @@ func newTeamTestBroker(t *testing.T) *appTestBroker {
 	return b
 }
 
-func TestTeamBrokerSocket(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	b.channel = &fakeTeamChannel{}
+func TestAppBrokerSocket(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	b.channel = &fakeAppChannel{}
 	dir, err := os.MkdirTemp("", "hiteam")
 	if err != nil {
 		t.Fatal(err)
@@ -711,17 +711,17 @@ func TestTeamBrokerSocket(t *testing.T) {
 	// The lead files what the people ask for, and reads it back; the
 	// owners close tickets.
 	var out bytes.Buffer
-	if err := runTeamLeadCommand("ticket", []string{"add", "The chart misses the last day", "Asked by Anna in the channel."}, strings.NewReader(""), &out); err != nil {
+	if err := runAppLeadCommand("ticket", []string{"add", "The chart misses the last day", "Asked by Anna in the channel."}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if tickets := loadTeamLocalTickets("payments"); len(tickets) != 1 || tickets[0].Author != "the lead" {
+	if tickets := loadAppLocalTickets("payments"); len(tickets) != 1 || tickets[0].Author != "the lead" {
 		t.Fatalf("%+v", tickets)
 	}
 	out.Reset()
-	if err := runTeamLeadCommand("ticket", []string{"list"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "The chart misses the last day") {
+	if err := runAppLeadCommand("ticket", []string{"list"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "The chart misses the last day") {
 		t.Fatal(out.String(), err)
 	}
-	if err := runTeamLeadCommand("ticket", []string{"close", "1"}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "owners close") {
+	if err := runAppLeadCommand("ticket", []string{"close", "1"}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "owners close") {
 		t.Fatal(err)
 	}
 	// What people shared in the thread goes with the ticket, without the
@@ -740,7 +740,7 @@ func TestTeamBrokerSocket(t *testing.T) {
 	t.Setenv("HERMES_SESSION_THREAD_ID", thread)
 	body := filepath.Join(dir, "ticket_body.txt")
 	os.WriteFile(body, []byte("Waves, not a grid.\n"), 0o600)
-	if err := runTeamLeadCommand("ticket", []string{"add", "Organic waves", body}, strings.NewReader(""), &out); err != nil {
+	if err := runAppLeadCommand("ticket", []string{"add", "Organic waves", body}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if shown, _ := appTicketDo("payments", appTicketRequest{Action: "show", Number: 2}); polled != 1 || shown.Ticket.Body != "Waves, not a grid." || len(shown.Ticket.Files) != 1 {
@@ -749,7 +749,7 @@ func TestTeamBrokerSocket(t *testing.T) {
 	// A comment brings what was shared since, once.
 	share(appSlackTS(time.Now()), thread, "colors.png", "png two")
 	for range 2 {
-		if err := runTeamLeadCommand("ticket", []string{"comment", "2", "More colour."}, strings.NewReader(""), &out); err != nil {
+		if err := runAppLeadCommand("ticket", []string{"comment", "2", "More colour."}, strings.NewReader(""), &out); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -758,24 +758,24 @@ func TestTeamBrokerSocket(t *testing.T) {
 	}
 	// task is the command's name; ticket, from before 2.5.14, still works.
 	out.Reset()
-	if err := runTeamLeadCommand("task", []string{"list"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "Tasks (") {
+	if err := runAppLeadCommand("task", []string{"list"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "Tasks (") {
 		t.Fatal(out.String(), err)
 	}
 	// A SOUL.md that says hi app task isn't taken for one from before 2.4.
 	soul := filepath.Join(dir, "SOUL.md")
-	os.WriteFile(soul, []byte(appSoul(testTeamConfig())+"\nFile it with hi app task add.\n"), 0o600)
-	if err := updateTeamSoul(soul, testTeamConfig()); err != nil || fileExists(filepath.Join(dir, "SOUL.before-2.4.md")) {
+	os.WriteFile(soul, []byte(appSoul(testAppConfig())+"\nFile it with hi app task add.\n"), 0o600)
+	if err := updateAppSoul(soul, testAppConfig()); err != nil || fileExists(filepath.Join(dir, "SOUL.before-2.4.md")) {
 		t.Fatal("a new SOUL.md was replaced", err)
 	}
 	// A SOUL.md from 2.4 on gets hi's paragraphs as they are now (shaping
 	// tasks, starting one); what the owners wrote in it stays.
-	current := appSoul(testTeamConfig())
+	current := appSoul(testAppConfig())
 	for _, rewrite := range appSoulRewrites {
 		if !strings.Contains(current, rewrite[1]) {
 			t.Fatalf("SOUL.md hasn't %q", rewrite[1])
 		}
 		os.WriteFile(soul, []byte(strings.Replace(current, rewrite[1], rewrite[0], 1)+"\nThe owners' own words.\n"), 0o600)
-		if err := updateTeamSoul(soul, testTeamConfig()); err != nil {
+		if err := updateAppSoul(soul, testAppConfig()); err != nil {
 			t.Fatal(err)
 		}
 		if data, _ := os.ReadFile(soul); string(data) != current+"\nThe owners' own words.\n" {
@@ -786,31 +786,31 @@ func TestTeamBrokerSocket(t *testing.T) {
 		t.Fatal(usage)
 	}
 	// What they asked for changed: the lead gives the ticket its new text.
-	if err := runTeamLeadCommand("ticket", []string{"edit", "2", "--title", "Organic waves, in colour", "-"}, strings.NewReader("Waves, in colour.\n"), &out); err != nil {
+	if err := runAppLeadCommand("ticket", []string{"edit", "2", "--title", "Organic waves, in colour", "-"}, strings.NewReader("Waves, in colour.\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if shown, _ := appTicketDo("payments", appTicketRequest{Action: "show", Number: 2}); shown.Ticket.Title != "Organic waves, in colour" || shown.Ticket.Body != "Waves, in colour." {
 		t.Fatalf("%+v", shown.Ticket)
 	}
-	if err := runTeamLeadCommand("ticket", []string{"edit", "2", "Only the text."}, strings.NewReader(""), &out); err != nil {
+	if err := runAppLeadCommand("ticket", []string{"edit", "2", "Only the text."}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if shown, _ := appTicketDo("payments", appTicketRequest{Action: "show", Number: 2}); shown.Ticket.Title != "Organic waves, in colour" || shown.Ticket.Body != "Only the text." {
 		t.Fatalf("%+v", shown.Ticket)
 	}
-	if err := runTeamLeadCommand("ticket", []string{"add", "Elsewhere", "/box/home/nothing.txt"}, strings.NewReader(""), &out); err == nil {
+	if err := runAppLeadCommand("ticket", []string{"add", "Elsewhere", "/box/home/nothing.txt"}, strings.NewReader(""), &out); err == nil {
 		t.Fatal("a body that's a missing file's path")
 	}
 	// In someone's DM, the channel's threads aren't the conversation.
 	t.Setenv("HERMES_SESSION_CHAT_ID", "D07ANNA")
-	if err := runTeamLeadCommand("ticket", []string{"add", "From a DM", "Text."}, strings.NewReader(""), &out); err != nil {
+	if err := runAppLeadCommand("ticket", []string{"add", "From a DM", "Text."}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if files := appTicketFileNames("payments", 3); len(files) != 0 {
 		t.Fatal(files)
 	}
 	out.Reset()
-	if err := runTeamLeadCommand("versions", nil, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "nothing released yet") {
+	if err := runAppLeadCommand("versions", nil, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "nothing released yet") {
 		t.Fatal(out.String(), err)
 	}
 	// The lead hands out no work.
@@ -819,8 +819,8 @@ func TestTeamBrokerSocket(t *testing.T) {
 	}
 }
 
-func TestTeamMovedFolder(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppMovedFolder(t *testing.T) {
+	dir := setupAppTest(t)
 	t.Setenv("HI_APP_SLACK_BOT_TOKEN", "xoxb-bot")
 	t.Setenv("HI_APP_SLACK_APP_TOKEN", "xapp-app")
 	file := filepath.Join(dir, "answers.json")
@@ -837,20 +837,20 @@ func TestTeamMovedFolder(t *testing.T) {
 		t.Fatal(appDir("payments"))
 	}
 	os.Rename(filepath.Join(dir, "elsewhere", "pay"), filepath.Join(dir, "moved"))
-	if _, err := loadTeam("payments"); err == nil || !strings.Contains(err.Error(), "if you moved it, run hi app up <its new folder>") {
+	if _, err := loadApp("payments"); err == nil || !strings.Contains(err.Error(), "if you moved it, run hi app up <its new folder>") {
 		t.Fatal(err)
 	}
 	name, err := appAdopt("moved", &out)
 	if err != nil || name != "payments" || appDir("payments") != filepath.Join(dir, "moved") {
 		t.Fatal(name, err, appDir("payments"))
 	}
-	if _, err := loadTeam("payments"); err != nil {
+	if _, err := loadApp("payments"); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestTeamWizardRefusesAWrongAnswer(t *testing.T) {
-	setupTeamTest(t)
+func TestAppWizardRefusesAWrongAnswer(t *testing.T) {
+	setupAppTest(t)
 	answers := "\nxapp-app\nxoxb-bot\n#payments\n"
 	var out bytes.Buffer
 	err := appNew([]string{"payments"}, strings.NewReader(answers), &out)
@@ -865,7 +865,7 @@ func TestTeamWizardRefusesAWrongAnswer(t *testing.T) {
 	}
 }
 
-func TestTeamRunCommand(t *testing.T) {
+func TestAppRunCommand(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := appRunCommand(dir); err == nil || !strings.Contains(err.Error(), "run target") {
 		t.Fatal(err)
@@ -888,22 +888,22 @@ func TestTeamRunCommand(t *testing.T) {
 	}
 }
 
-func TestWriteTeamSkillKeepsTheLeadsEdits(t *testing.T) {
+func TestWriteAppSkillKeepsTheLeadsEdits(t *testing.T) {
 	dir := t.TempDir()
 	path, notes := filepath.Join(dir, "SKILL.md"), filepath.Join(dir, "notes.md")
 	read := func(path string) string { data, _ := os.ReadFile(path); return string(data) }
-	writeTeamSkill(dir, "# hi\n\nUse hi app task.", notes)
+	writeAppSkill(dir, "# hi\n\nUse hi app task.", notes)
 	if read(path) != "# hi\n\nUse hi app task." {
 		t.Fatal(read(path))
 	}
 	edited := "# hi\n\nUse hi app task.\n\nPreviews can't reach the model proxy."
 	os.WriteFile(path, []byte(edited), 0o600)
-	writeTeamSkill(dir, "# hi\n\nUse hi app task.", notes)
+	writeAppSkill(dir, "# hi\n\nUse hi app task.", notes)
 	if read(path) != edited {
 		t.Fatal("the lead's edit was lost on a restart")
 	}
 	// A new text replaces it; what the lead added moves to its notes.
-	writeTeamSkill(dir, "# hi v2\n\nUse hi app task and wait.", notes)
+	writeAppSkill(dir, "# hi v2\n\nUse hi app task and wait.", notes)
 	if read(path) != "# hi v2\n\nUse hi app task and wait." || read(path+".lead") != edited {
 		t.Fatal(read(path), read(path+".lead"))
 	}
@@ -913,7 +913,7 @@ func TestWriteTeamSkillKeepsTheLeadsEdits(t *testing.T) {
 	// Unedited, a new text replaces it without a copy.
 	os.Remove(path + ".lead")
 	before := read(notes)
-	writeTeamSkill(dir, "hi v3", notes)
+	writeAppSkill(dir, "hi v3", notes)
 	if read(path) != "hi v3" || fileExists(path+".lead") || read(notes) != before {
 		t.Fatal(read(path))
 	}
@@ -921,7 +921,7 @@ func TestWriteTeamSkillKeepsTheLeadsEdits(t *testing.T) {
 	// lead's version is only kept aside.
 	os.Remove(filepath.Join(dir, ".hi-text"))
 	os.WriteFile(path, []byte("hi v3\n\nA note."), 0o600)
-	writeTeamSkill(dir, "hi v4", notes)
+	writeAppSkill(dir, "hi v4", notes)
 	if read(path) != "hi v4" || read(path+".lead") != "hi v3\n\nA note." || read(notes) != before {
 		t.Fatal(read(notes))
 	}
@@ -929,9 +929,9 @@ func TestWriteTeamSkillKeepsTheLeadsEdits(t *testing.T) {
 
 // A preview whose box is gone, as after hi app move brought the app here,
 // starts again in a new box, at the same address.
-func TestTeamPreviewWithoutItsBoxStartsAgain(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppPreviewWithoutItsBoxStartsAgain(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.WriteFile(filepath.Join(b.repo, "Makefile"), []byte("run:\n\t./serve\n"), 0o644)
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "Makefile").Run()
@@ -943,15 +943,15 @@ func TestTeamPreviewWithoutItsBoxStartsAgain(t *testing.T) {
 	done := make(chan struct{})
 	close(done)
 	b.keepLinks(done, io.Discard)
-	second, ok := loadTeamSlot("payments", appSlotPreview)
+	second, ok := loadAppSlot("payments", appSlotPreview)
 	if !ok || second.Container == first.Container || !b.running(second.Container) || second.URL != first.URL {
 		t.Fatalf("%+v, after %+v", second, first)
 	}
 }
 
-func TestTeamPreview(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppPreview(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	if _, err := b.preview(appPreviewRequest{}); err == nil || !strings.Contains(err.Error(), "no way to start") {
 		t.Fatal(err)
 	}
@@ -1008,9 +1008,9 @@ func TestTeamPreview(t *testing.T) {
 	state.Expires = time.Now().Add(2 * time.Hour)
 	b.exposures[second.Expose] = state
 	b.mu.Unlock()
-	saved, _ := loadTeamSlot("payments", appSlotPreview)
+	saved, _ := loadAppSlot("payments", appSlotPreview)
 	saved.Expires = state.Expires
-	saveTeamSlot("payments", saved)
+	saveAppSlot("payments", saved)
 	commit("again")
 	third, err := b.preview(appPreviewRequest{})
 	if err != nil {
@@ -1025,7 +1025,7 @@ func TestTeamPreview(t *testing.T) {
 	delete(b.exposures, third.Expose)
 	b.mu.Unlock()
 	third.Expires = time.Now()
-	saveTeamSlot("payments", third)
+	saveAppSlot("payments", third)
 	done := make(chan struct{})
 	close(done)
 	b.keepLinks(done, io.Discard)
@@ -1040,9 +1040,9 @@ func TestTeamPreview(t *testing.T) {
 	}
 }
 
-func TestTeamStartPreviewOnlyForTheFreshApp(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppStartPreviewOnlyForTheFreshApp(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	var stderr bytes.Buffer
 	apps := func() int {
 		b.mu.Lock()
@@ -1056,15 +1056,15 @@ func TestTeamStartPreviewOnlyForTheFreshApp(t *testing.T) {
 	}
 	// The blank app hi app new writes goes on the preview, once.
 	os.RemoveAll(b.repo)
-	config, _ := loadTeam("payments")
-	if err := newTeamRepo(config, b.repo, false); err != nil {
+	config, _ := loadApp("payments")
+	if err := newAppRepo(config, b.repo, false); err != nil {
 		t.Fatal(err)
 	}
 	b.startPreview(&stderr)
 	if apps() != 1 || !strings.HasSuffix(b.apps[0], " make run 8080") {
 		t.Fatal(b.apps, stderr.String())
 	}
-	if state, ok := loadTeamSlot("payments", appSlotPreview); !ok || state.URL == "" {
+	if state, ok := loadAppSlot("payments", appSlotPreview); !ok || state.URL == "" {
 		t.Fatalf("%+v", state)
 	}
 	b.startPreview(&stderr)
@@ -1093,10 +1093,10 @@ func TestTeamStartPreviewOnlyForTheFreshApp(t *testing.T) {
 	}
 }
 
-func TestTeamProductionLink(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppProductionLink(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	if _, err := b.preview(appPreviewRequest{Production: true}); err == nil || !strings.Contains(err.Error(), "nothing is released") {
 		t.Fatal(err)
@@ -1111,7 +1111,7 @@ func TestTeamProductionLink(t *testing.T) {
 	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "Suppliers"}); err != nil {
 		t.Fatal(err)
 	}
-	first, ok := loadTeamSlot("payments", appSlotProduction)
+	first, ok := loadAppSlot("payments", appSlotProduction)
 	if !ok || first.Label != "production v1" || first.Message == "" || !strings.Contains(first.Expose, "app-payments-live") {
 		t.Fatalf("%+v", first)
 	}
@@ -1141,11 +1141,11 @@ func TestTeamProductionLink(t *testing.T) {
 	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "Search"}); err != nil {
 		t.Fatal(err)
 	}
-	second, _ := loadTeamSlot("payments", appSlotProduction)
+	second, _ := loadAppSlot("payments", appSlotProduction)
 	if second.URL != first.URL || second.Message != first.Message || second.Label != "production v2" {
 		t.Fatalf("%+v", second)
 	}
-	if !strings.Contains(strings.Join(channel.calls, "\n"), "update "+testTeamConfig().Channel+" "+first.Message+" :globe_with_meridians: *Production v2*") {
+	if !strings.Contains(strings.Join(channel.calls, "\n"), "update "+testAppConfig().Channel+" "+first.Message+" :globe_with_meridians: *Production v2*") {
 		t.Fatal(channel.calls)
 	}
 	if b.productionNeedsWork() {
@@ -1160,14 +1160,14 @@ func TestTeamProductionLink(t *testing.T) {
 	b.exposures[second.Expose] = state
 	b.mu.Unlock()
 	second.Expires = state.Expires
-	saveTeamSlot("payments", second)
+	saveAppSlot("payments", second)
 	if !b.productionNeedsWork() {
 		t.Fatal("production's address is about to end")
 	}
 	done := make(chan struct{})
 	close(done)
 	b.keepLinks(done, io.Discard)
-	third, _ := loadTeamSlot("payments", appSlotProduction)
+	third, _ := loadAppSlot("payments", appSlotProduction)
 	// The box that runs keeps running; only the address is new.
 	if third.URL == second.URL || third.Container != second.Container || third.Message != first.Message || !strings.Contains(channel.calls[len(channel.calls)-1], "<"+third.URL+"|this link>") {
 		t.Fatalf("%+v %q", third, channel.calls)
@@ -1177,12 +1177,12 @@ func TestTeamProductionLink(t *testing.T) {
 	}
 
 	// A new setting reaches production's settings files, with no restart.
-	saveTeamSecrets("payments", appSecrets{Env: map[string]string{"WEATHER_API_KEY": "w-1"}})
+	saveAppSecrets("payments", appSecrets{Env: map[string]string{"WEATHER_API_KEY": "w-1"}})
 	if b.productionNeedsWork() {
 		t.Fatal("a new setting restarts production, which didn't ask for it")
 	}
 	b.keepLinks(done, io.Discard)
-	if live, _ := loadTeamSlot("payments", appSlotProduction); live.Container != third.Container {
+	if live, _ := loadAppSlot("payments", appSlotProduction); live.Container != third.Container {
 		t.Fatal("a new setting started a new box")
 	}
 	if data, _ := os.ReadFile(filepath.Join(appSlotSettingsDir("payments", appSlotProduction), "settings", "WEATHER_API_KEY")); string(data) != "w-1" {
@@ -1190,14 +1190,14 @@ func TestTeamProductionLink(t *testing.T) {
 	}
 	// An app that asked for a restart on a change gets one, on the same
 	// link.
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.OnSettingsChange = "restart"
-	saveTeam(config)
+	saveApp(config)
 	if !b.productionNeedsWork() {
 		t.Fatal("production doesn't have the new setting")
 	}
 	b.keepLinks(done, io.Discard)
-	fourth, _ := loadTeamSlot("payments", appSlotProduction)
+	fourth, _ := loadAppSlot("payments", appSlotProduction)
 	if fourth.URL != third.URL || fourth.Container == third.Container || fourth.Settings != appSettingsStamp("payments") || b.productionNeedsWork() {
 		t.Fatalf("%+v", fourth)
 	}
@@ -1211,7 +1211,7 @@ func TestTeamProductionLink(t *testing.T) {
 		t.Fatal("production stays on the old image")
 	}
 	b.keepLinks(done, io.Discard)
-	fifth, _ := loadTeamSlot("payments", appSlotProduction)
+	fifth, _ := loadAppSlot("payments", appSlotProduction)
 	if fifth.URL != fourth.URL || fifth.Container == fourth.Container || b.productionNeedsWork() {
 		t.Fatalf("%+v", fifth)
 	}
@@ -1219,15 +1219,15 @@ func TestTeamProductionLink(t *testing.T) {
 
 // hi app rebuild builds the image again and restarts the team on it,
 // and names the machine's other teams still on the old one.
-func TestTeamRebuild(t *testing.T) {
-	setupTeamTest(t)
+func TestAppRebuild(t *testing.T) {
+	setupAppTest(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
-	other := testTeamConfig()
+	saveApp(testAppConfig())
+	other := testAppConfig()
 	other.Name = "billing"
 	os.MkdirAll(appDir("billing"), 0o700)
-	saveTeam(other)
+	saveApp(other)
 	var calls []string
 	savedSystemctl, savedLinger, savedImage := appSystemctl, appLingers, appRebuildImage
 	appSystemctl = func(args ...string) (string, error) {
@@ -1261,10 +1261,10 @@ func TestTeamRebuild(t *testing.T) {
 	}
 }
 
-func TestTeamSpecsInTheProject(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	config, _ := loadTeam("payments")
+func TestAppSpecsInTheProject(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	config, _ := loadApp("payments")
 	// A team made before: its specs move into the project.
 	writeSkillTestFile(t, filepath.Join(appDir("payments"), "specs", "clocks.md"), "# Clocks\n", 0o600)
 	writeSkillTestFile(t, filepath.Join(appDir("payments"), "specs", "briefs", "t-1.md"), "# A brief\n", 0o600)
@@ -1299,10 +1299,10 @@ func TestTeamSpecsInTheProject(t *testing.T) {
 	}
 }
 
-func TestTeamConnectGitHub(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	config, _ := loadTeam("payments")
+func TestAppConnectGitHub(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	config, _ := loadApp("payments")
 	bare := filepath.Join(t.TempDir(), "github.git")
 	exec.Command("git", "init", "-q", "--bare", bare).Run()
 	var calls []string
@@ -1337,7 +1337,7 @@ func TestTeamConnectGitHub(t *testing.T) {
 	if !strings.Contains(calls[len(calls)-1], "repo create octocat/world-clock --private --source . --remote origin --push") {
 		t.Fatal(calls)
 	}
-	if saved, _ := loadTeam("payments"); saved.Remote != "https://github.com/octocat/world-clock.git" {
+	if saved, _ := loadApp("payments"); saved.Remote != "https://github.com/octocat/world-clock.git" {
 		t.Fatal(saved.Remote)
 	}
 	if boxGit(bare, "rev-parse", "main") != boxGit(b.repo, "rev-parse", "main") {
@@ -1349,12 +1349,12 @@ func TestTeamConnectGitHub(t *testing.T) {
 	}
 }
 
-func TestRefreshTeamLeadPrompts(t *testing.T) {
+func TestRefreshAppLeadPrompts(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
 	lead := t.TempDir()
-	if n, err := refreshTeamLeadPrompts(lead); n != 0 || err != nil {
+	if n, err := refreshAppLeadPrompts(lead); n != 0 || err != nil {
 		t.Fatalf("no state.db: %d %v", n, err)
 	}
 	os.WriteFile(filepath.Join(lead, "SOUL.md"), []byte("# The lead\n\n## Brainstorms\n"), 0o600)
@@ -1377,7 +1377,7 @@ db.commit()
 	if out, err := exec.Command("python3", "-c", script, db).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	n, err := refreshTeamLeadPrompts(lead)
+	n, err := refreshAppLeadPrompts(lead)
 	if err != nil || n != 2 {
 		t.Fatalf("refreshed %d: %v", n, err)
 	}
@@ -1390,21 +1390,21 @@ print(",".join(r[0] for r in db.execute("select hash from system_prompts order b
 	if got := strings.TrimSpace(string(out)); got != "dm=-,legacy=-,thread=new,unbuilt=-\nnew" {
 		t.Fatalf("after:\n%s", got)
 	}
-	if n, err := refreshTeamLeadPrompts(lead); n != 0 || err != nil {
+	if n, err := refreshAppLeadPrompts(lead); n != 0 || err != nil {
 		t.Fatalf("again: %d %v", n, err)
 	}
 }
 
-func TestTeamWaitApp(t *testing.T) {
+func TestAppWaitApp(t *testing.T) {
 	// Nothing listens here.
 	listener, _ := net.Listen("tcp", "127.0.0.1:0")
 	url := "http://" + listener.Addr().String() + "/"
 	listener.Close()
 	start := time.Now()
-	if err := appWaitApp(url, func() bool { return false }, time.Hour); !errors.Is(err, errTeamAppStopped) || time.Since(start) > 30*time.Second {
+	if err := appWaitApp(url, func() bool { return false }, time.Hour); !errors.Is(err, errAppStopped) || time.Since(start) > 30*time.Second {
 		t.Fatalf("a stopped app: %v after %s", err, time.Since(start))
 	}
-	if err := appWaitApp(url, func() bool { return true }, time.Millisecond); err == nil || errors.Is(err, errTeamAppStopped) {
+	if err := appWaitApp(url, func() bool { return true }, time.Millisecond); err == nil || errors.Is(err, errAppStopped) {
 		t.Fatalf("a running app past the limit: %v", err)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
@@ -1416,7 +1416,7 @@ func TestTeamWaitApp(t *testing.T) {
 
 // Past a dozen reads of the code in a turn, the lead's plugin says to hand
 // them on; other tools, and another turn, are left alone.
-func TestTeamLeadPluginNotesReads(t *testing.T) {
+func TestAppLeadPluginNotesReads(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -1447,7 +1447,7 @@ print(note(tool_name="read_file", result="r", turn_id="t2") is None)
 
 // Hermes 0.23's Slack adapter passes thread_id to its DM check; hi's
 // guard in front of it passes on what it doesn't read.
-func TestTeamLeadPluginGuardsDMsWithThreads(t *testing.T) {
+func TestAppLeadPluginGuardsDMsWithThreads(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -1477,8 +1477,8 @@ print(SlackAdapter()._early_reject_unauthorized("U1", "C1", False), seen)
 	}
 }
 
-func TestTeamManifestYAML(t *testing.T) {
-	config := testTeamConfig()
+func TestAppManifestYAML(t *testing.T) {
+	config := testAppConfig()
 	lead := config.Members["lead"]
 	lead.Name = "Maja Ström"
 	config.Members["lead"] = lead
@@ -1513,8 +1513,8 @@ func TestTeamManifestYAML(t *testing.T) {
 // now, with its vault settings and snapshots when purged; never an app's
 // that is, nor a folder that isn't an app's.
 func TestAppRemoveLeftFolder(t *testing.T) {
-	dir := setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
+	dir := setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
 	left := filepath.Join(dir, "elsewhere", "app-ledger")
 	os.MkdirAll(left, 0o700)
 	os.WriteFile(filepath.Join(left, appConfigFile), []byte(`{"name": "ledger"}`), 0o600)
@@ -1534,7 +1534,7 @@ func TestAppRemoveLeftFolder(t *testing.T) {
 	if fileExists(left) || fileExists(snapshots) || !strings.Contains(out.String(), "is deleted") {
 		t.Fatalf("left %v, snapshots %v: %s", fileExists(left), fileExists(snapshots), out.String())
 	}
-	if _, err := loadTeam("payments"); err != nil {
+	if _, err := loadApp("payments"); err != nil {
 		t.Fatal("the app here went too:", err)
 	}
 }

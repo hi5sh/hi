@@ -78,7 +78,7 @@ type appVersions struct {
 
 func appVersionsPath(team string) string { return filepath.Join(appDir(team), "versions.json") }
 
-func loadTeamVersions(team string) (appVersions, error) {
+func loadAppVersions(team string) (appVersions, error) {
 	var versions appVersions
 	data, err := os.ReadFile(appVersionsPath(team))
 	if errors.Is(err, os.ErrNotExist) {
@@ -90,7 +90,7 @@ func loadTeamVersions(team string) (appVersions, error) {
 	return versions, json.Unmarshal(data, &versions)
 }
 
-func saveTeamVersions(team string, versions appVersions) error {
+func saveAppVersions(team string, versions appVersions) error {
 	data, _ := json.MarshalIndent(versions, "", "  ")
 	path := appVersionsPath(team)
 	return writeFileAtomic(path, append(data, '\n'), 0o600)
@@ -177,11 +177,11 @@ type appVersionsView struct {
 }
 
 func appVersionsReport(team string) (appVersionsView, error) {
-	versions, err := loadTeamVersions(team)
+	versions, err := loadAppVersions(team)
 	if err != nil {
 		return appVersionsView{}, err
 	}
-	tasks := loadTeamTasks(team)
+	tasks := loadAppTasks(team)
 	view := appVersionsView{Production: versions.Production, Releases: versions.Releases}
 	view.Changes = appDevChanges(filepath.Join(appDir(team), "repo"), tasks)
 	if release, ok := versions.release(versions.Production); ok {
@@ -209,7 +209,7 @@ func appPlural(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-func printTeamVersions(view appVersionsView, w io.Writer) {
+func printAppVersions(view appVersionsView, w io.Writer) {
 	if view.Release == nil {
 		fmt.Fprintln(w, "Production: nothing released yet.")
 	} else {
@@ -296,7 +296,7 @@ func (b *appBroker) release(request appReleaseRequest) (appReleaseResult, error)
 	if err != nil {
 		return result, err
 	}
-	config, configErr := loadTeam(b.team)
+	config, configErr := loadApp(b.team)
 	if configErr == nil {
 		announcement += appReleaseHelperNote(config)
 	}
@@ -399,7 +399,7 @@ func (b *appBroker) moveProduction(request appReleaseRequest) (appReleaseResult,
 }
 
 func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseResult, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appReleaseResult{}, err
 	}
@@ -424,7 +424,7 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	versions, err := loadTeamVersions(b.team)
+	versions, err := loadAppVersions(b.team)
 	if err != nil {
 		return appReleaseResult{}, err
 	}
@@ -496,7 +496,7 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 			return result, fmt.Errorf("dev has nothing new since production v%d", versions.Production)
 		}
 		var changes []string
-		all := loadTeamTasks(b.team)
+		all := loadAppTasks(b.team)
 		tasks := appDevChanges(b.repo, all)
 		for _, task := range tasks {
 			changes = append(changes, task.ID+" "+task.Title)
@@ -541,7 +541,7 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 	}
 	event.Snapshot = result.Snapshot
 	versions.History = append(versions.History, event)
-	if err := saveTeamVersions(b.team, versions); err != nil {
+	if err := saveAppVersions(b.team, versions); err != nil {
 		return result, err
 	}
 	if config.Remote != "" {
@@ -670,14 +670,14 @@ func (b *appBroker) announceInThread(config appConfig, headline, details string)
 // was merged since stays in the history. The lead's specs stay as they are.
 // owner is who did it, an owner on the dev page.
 func (b *appBroker) resetDev(owner string) ([]appTask, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return nil, err
 	}
 	approval := appApproval{Name: owner}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	versions, err := loadTeamVersions(b.team)
+	versions, err := loadAppVersions(b.team)
 	if err != nil {
 		return nil, err
 	}
@@ -693,13 +693,13 @@ func (b *appBroker) resetDev(owner string) ([]appTask, error) {
 	if err := b.commitSpecsLocked(config); err != nil {
 		return nil, fmt.Errorf("committing the specs: %w", err)
 	}
-	if err := b.onTeamBranch(config); err != nil {
+	if err := b.onAppBranch(config); err != nil {
 		return nil, err
 	}
 	if appSameCode(b.repo, target, "HEAD") {
 		return nil, fmt.Errorf("dev is the same as %s already", label)
 	}
-	changes := appDevChanges(b.repo, loadTeamTasks(b.team))
+	changes := appDevChanges(b.repo, loadAppTasks(b.team))
 	var lines []string
 	for _, task := range changes {
 		lines = append(lines, "- "+task.ID+" "+task.Title)
@@ -717,10 +717,10 @@ func (b *appBroker) resetDev(owner string) ([]appTask, error) {
 	}
 	for i := range changes {
 		changes[i].Status = "discarded"
-		saveTeamTask(b.team, changes[i])
+		saveAppTask(b.team, changes[i])
 	}
 	versions.History = append(versions.History, appVersionEvent{What: "dev back to " + strings.TrimPrefix(label, "production "), Approval: &approval, At: time.Now().UTC()})
-	if err := saveTeamVersions(b.team, versions); err != nil {
+	if err := saveAppVersions(b.team, versions); err != nil {
 		return changes, err
 	}
 	if config.Remote != "" {
@@ -740,8 +740,8 @@ func (b *appBroker) resetDev(owner string) ([]appTask, error) {
 	return changes, nil
 }
 
-// onTeamBranch checks repo/ is clean and on the team's branch.
-func (b *appBroker) onTeamBranch(config appConfig) error {
+// onAppBranch checks repo/ is clean and on the team's branch.
+func (b *appBroker) onAppBranch(config appConfig) error {
 	if dirty := boxGit(b.repo, "status", "--porcelain", "--untracked-files=no"); dirty != "" {
 		return errors.New("repo/ has changes that aren't committed; the lead's branch must be clean")
 	}

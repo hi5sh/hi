@@ -58,10 +58,10 @@ type appWebTestUpstream struct {
 
 func appWebTest(t *testing.T) (*appWebTestUpstream, http.Handler) {
 	t.Helper()
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
-	newTeamTestBroker(t)
+	newAppTestBroker(t)
 	upstream := &appWebTestUpstream{answer: func(map[string]any) (int, string) {
 		return 200, `{"success":true,"data":{"markdown":"# Serum","metadata":{"statusCode":200,"creditsUsed":1,"cacheState":"miss"}}}`
 	}}
@@ -94,7 +94,7 @@ func appWebTest(t *testing.T) (*appWebTestUpstream, http.Handler) {
 		return 200, "User-agent: *\nDisallow: /search\n", nil
 	}
 	os.MkdirAll(appDevDir("payments"), 0o700)
-	saveTeamDevAccess("payments", appDevAccess{Allowed: []appDevSite{
+	saveAppDevAccess("payments", appDevAccess{Allowed: []appDevSite{
 		{Host: "shop.example.com", At: time.Now()}, {Host: "down.example.com", At: time.Now()}, {Host: "api.firecrawl.dev", At: time.Now()},
 	}})
 	vaultSharedSet("firecrawl", "fc-shared-1", "ana")
@@ -127,7 +127,7 @@ func TestAppKeyFirecrawl(t *testing.T) {
 	if err := appKey([]string{"payments", "firecrawl", "--from", "shared/firecrawl", "--country", "gb"}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if config.FirecrawlFrom != "shared/firecrawl" || config.webCountry() != "GB" {
 		t.Fatal(config.FirecrawlFrom, config.Web)
 	}
@@ -289,14 +289,14 @@ func TestAppWebPacer(t *testing.T) {
 // Firecrawl is reached through hi: hi dev allow refuses it, and one
 // allowed before isn't in the dev box's list.
 func TestAppDevAllowRefusesFirecrawl(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	for _, host := range []string{"firecrawl.dev", "api.firecrawl.dev", "www.firecrawl.dev"} {
 		if err := appDevSiteRefusal(host); err == nil || !strings.Contains(err.Error(), "FIRECRAWL_API_URL") {
 			t.Errorf("%s: %v", host, err)
 		}
 	}
 	os.MkdirAll(appDevDir("payments"), 0o700)
-	saveTeamDevAccess("payments", appDevAccess{Allowed: []appDevSite{{Host: "api.firecrawl.dev", At: time.Now()}, {Host: "shop.example.com", At: time.Now()}}})
+	saveAppDevAccess("payments", appDevAccess{Allowed: []appDevSite{{Host: "api.firecrawl.dev", At: time.Now()}, {Host: "shop.example.com", At: time.Now()}}})
 	hosts := appDevAllowHosts("payments")
 	if boxHostAllowed(hosts, "api.firecrawl.dev") || !boxHostAllowed(hosts, "shop.example.com") {
 		t.Fatal(hosts)
@@ -317,11 +317,11 @@ func TestAppFirecrawlIgnoreRobots(t *testing.T) {
 	if code, _ := appWebCall(t, relay, "/v2/scrape", search); code != http.StatusForbidden {
 		t.Fatal(code)
 	}
-	view := appDevFirecrawl(mustLoadTeam(t, "payments"), time.Now())
+	view := appDevFirecrawl(mustLoadApp(t, "payments"), time.Now())
 	if len(view.Refused) != 1 || !strings.Contains(view.Refused[0].Why, "robots.txt says no") || view.Key != "shared/firecrawl" || view.Country != "GB" {
 		t.Fatalf("%+v", view)
 	}
-	b := newTeamBroker("payments", "hi") // appWebTest made the app
+	b := newAppBroker("payments", "hi") // appWebTest made the app
 	owner := appPersonKey{User: "U1", Name: "Ana"}
 	if err := b.devWebSet(owner, "", "shop.example.com", " ", false); err == nil {
 		t.Fatal("an exception without a reason")
@@ -343,7 +343,7 @@ func TestAppFirecrawlIgnoreRobots(t *testing.T) {
 	if last := reads[len(reads)-2]; !last.RobotsIgnored || last.Result != "ok" {
 		t.Fatalf("%+v", last)
 	}
-	view = appDevFirecrawl(mustLoadTeam(t, "payments"), time.Now())
+	view = appDevFirecrawl(mustLoadApp(t, "payments"), time.Now())
 	if len(view.Sites) != 1 || view.Sites[0].Robots == nil || view.Sites[0].Robots.By != "Ana" || view.Sites[0].Today != 1 {
 		t.Fatalf("%+v", view.Sites)
 	}
@@ -358,7 +358,7 @@ func TestAppFirecrawlIgnoreRobots(t *testing.T) {
 	if code, _ := appWebCall(t, relay, "/v2/scrape", search); code != http.StatusForbidden {
 		t.Fatal("following robots.txt again didn't refuse:", code)
 	}
-	if err := b.devWebSet(owner, "se", "", "", false); err != nil || mustLoadTeam(t, "payments").webCountry() != "SE" {
+	if err := b.devWebSet(owner, "se", "", "", false); err != nil || mustLoadApp(t, "payments").webCountry() != "SE" {
 		t.Fatal(err)
 	}
 	if err := appWebCommand([]string{"payments", "--ignore-robots", "shop.example.com"}, &out); err == nil {
@@ -370,7 +370,7 @@ func TestAppFirecrawlIgnoreRobots(t *testing.T) {
 // each read through the relay reads it whole. A question that reaches
 // into last month still gets its lines, in order.
 func TestWebLogIsSetAsideByMonth(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	path := appWebLogPath("payments")
 	november := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
 	december := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)

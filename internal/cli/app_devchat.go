@@ -873,7 +873,7 @@ func (b *appBroker) devChatLog(workspace, known, turns string, offset int64) (ap
 // devChatPicker puts the picker in the view, when the app's admin lets
 // its developers pick, and the session's agent is the one running.
 func (b *appBroker) devChatPicker(view *appDevChatView, model, label, effort string) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil || config.LockModels || !view.Agent.Running || view.Agent.Agent != view.SessionAgent {
 		return
 	}
@@ -951,7 +951,7 @@ func appDevChatModel(host string) (model, effort string, at time.Time) {
 // Codex's /model with --reasoning, agy's /model and /effort. Only what
 // the admins let the app's developers pick.
 func (b *appBroker) devChatChoose(agent appDevChatAgent, session, model, effort string) error {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}

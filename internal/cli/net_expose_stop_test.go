@@ -17,8 +17,8 @@ import (
 // down.
 func TestNetExposeStopAllLeavesAnAppsOwn(t *testing.T) {
 	requireLinux(t)
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
 	// The app's production is exposed under a name its state keeps.
 	process := exec.Command("sleep", "60")
 	if err := process.Start(); err != nil {
@@ -30,7 +30,7 @@ func TestNetExposeStopAllLeavesAnAppsOwn(t *testing.T) {
 	processArguments = func(int) []string { return []string{"hi", "net", "expose", "4100"} }
 	t.Cleanup(func() { processArguments = savedArguments })
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	if err := saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Expose: "hi-payments-4100"}); err != nil {
+	if err := saveAppSlot("payments", appPreview{Slot: appSlotProduction, Expose: "hi-payments-4100"}); err != nil {
 		t.Fatal(err)
 	}
 	os.MkdirAll(netExposeDir(), 0o700)
@@ -54,7 +54,7 @@ func TestNetExposeStopAllLeavesAnAppsOwn(t *testing.T) {
 // and hi net expose stop sends that program no signal.
 func TestNetExposeRecordOfAnotherProgramsProcess(t *testing.T) {
 	requireLinux(t)
-	setupTeamTest(t)
+	setupAppTest(t)
 	process := exec.Command("sleep", "60")
 	if err := process.Start(); err != nil {
 		t.Skip("no sleep to stand in for the other program:", err)

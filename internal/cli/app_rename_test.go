@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-func TestTeamRename(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppRename(t *testing.T) {
+	dir := setupAppTest(t)
 	var calls, removed []string
 	savedSystemctl, savedContainers := appSystemctl, appRemoveContainers
 	appSystemctl = func(args ...string) (string, error) { calls = append(calls, strings.Join(args, " ")); return "", nil }
@@ -21,18 +21,18 @@ func TestTeamRename(t *testing.T) {
 	if err := appRegister("payments", folder); err != nil {
 		t.Fatal(err)
 	}
-	saveTeam(testTeamConfig())
+	saveApp(testAppConfig())
 	os.MkdirAll(filepath.Dir(appUnitPath("payments")), 0o755)
 	os.WriteFile(appUnitPath("payments"), []byte("[Unit]\n"), 0o644)
 	os.MkdirAll(appSnapshotsDir("payments"), 0o700)
 	os.WriteFile(appSnapshotKey("payments"), []byte("key\n"), 0o600)
-	if err := writeTeamHindsightConfig(filepath.Join(folder, "lead"), "payments", "payments", "10.0.0.2"); err != nil {
+	if err := writeAppHindsightConfig(filepath.Join(folder, "lead"), "payments", "payments", "10.0.0.2"); err != nil {
 		t.Fatal(err)
 	}
 	os.MkdirAll(filepath.Join(folder, "lead", "skills", appNotesSkill), 0o700)
-	os.WriteFile(filepath.Join(folder, "lead", "skills", appNotesSkill, "SKILL.md"), []byte(appNotes(testTeamConfig())), 0o600)
-	os.WriteFile(filepath.Join(folder, "slack-manifest.json"), []byte(appManifest(testTeamConfig())+"\n"), 0o600)
-	os.WriteFile(filepath.Join(folder, "lead", "SOUL.md"), []byte(appSoul(testTeamConfig())+"\nThe payments team's people like short answers.\n"), 0o600)
+	os.WriteFile(filepath.Join(folder, "lead", "skills", appNotesSkill, "SKILL.md"), []byte(appNotes(testAppConfig())), 0o600)
+	os.WriteFile(filepath.Join(folder, "slack-manifest.json"), []byte(appManifest(testAppConfig())+"\n"), 0o600)
+	os.WriteFile(filepath.Join(folder, "lead", "SOUL.md"), []byte(appSoul(testAppConfig())+"\nThe payments team's people like short answers.\n"), 0o600)
 
 	var out bytes.Buffer
 	if err := appRename([]string{"payments", "Billing", "--yes"}, strings.NewReader(""), &out); err == nil {
@@ -45,7 +45,7 @@ func TestTeamRename(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	config, err := loadTeam("billing")
+	config, err := loadApp("billing")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestTeamRename(t *testing.T) {
 	// The memory bank stays the one it was made with; the context hi wrote
 	// says the new name on the next start.
 	lead := filepath.Join(moved, "lead")
-	if err := writeTeamHindsightConfig(lead, config.Name, config.madeAs(), "10.0.0.2"); err != nil {
+	if err := writeAppHindsightConfig(lead, config.Name, config.madeAs(), "10.0.0.2"); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(lead, "hindsight", "config.json"))
@@ -92,29 +92,29 @@ func TestTeamRename(t *testing.T) {
 	if err := appRename([]string{"billing", "payments", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.MadeAs != "" {
+	if config, _ := loadApp("payments"); config.MadeAs != "" {
 		t.Fatal(config.MadeAs)
 	}
 }
 
-func TestTeamRenameKeepsOthers(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppRenameKeepsOthers(t *testing.T) {
+	dir := setupAppTest(t)
 	savedSystemctl, savedContainers := appSystemctl, appRemoveContainers
 	appSystemctl = func(args ...string) (string, error) { return "", nil }
 	appRemoveContainers = func(name string, boxes []string) {}
 	t.Cleanup(func() { appSystemctl, appRemoveContainers = savedSystemctl, savedContainers })
 	for _, name := range []string{"payments", "billing"} {
-		config := testTeamConfig()
+		config := testAppConfig()
 		config.Name = name
 		os.MkdirAll(filepath.Join(dir, "team-"+name), 0o700)
 		appRegister(name, filepath.Join(dir, "team-"+name))
-		saveTeam(config)
+		saveApp(config)
 	}
 	if err := appRename([]string{"payments", "billing", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "already an app") {
 		t.Fatal(err)
 	}
 	os.MkdirAll(appTaskDir("payments"), 0o700)
-	if err := saveTeamTask("payments", appTask{ID: "t-1", Status: "running"}); err != nil {
+	if err := saveAppTask("payments", appTask{ID: "t-1", Status: "running"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := appRename([]string{"payments", "invoices", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "t-1") {
@@ -122,8 +122,8 @@ func TestTeamRenameKeepsOthers(t *testing.T) {
 	}
 }
 
-func TestTeamFreeMadeAsAfterRename(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppFreeMadeAsAfterRename(t *testing.T) {
+	dir := setupAppTest(t)
 	savedSystemctl, savedContainers := appSystemctl, appRemoveContainers
 	appSystemctl = func(args ...string) (string, error) { return "", nil }
 	appRemoveContainers = func(name string, boxes []string) {}
@@ -131,11 +131,11 @@ func TestTeamFreeMadeAsAfterRename(t *testing.T) {
 	if made := appFreeMadeAs("helpdesk"); made != "helpdesk" {
 		t.Fatal(made)
 	}
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Name = "helpdesk"
 	os.MkdirAll(filepath.Join(dir, "team-helpdesk"), 0o700)
 	appRegister("helpdesk", filepath.Join(dir, "team-helpdesk"))
-	saveTeam(config)
+	saveApp(config)
 	if err := appRename([]string{"helpdesk", "helpdesk-old", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -144,11 +144,11 @@ func TestTeamFreeMadeAsAfterRename(t *testing.T) {
 	if made := appFreeMadeAs("helpdesk"); made != "helpdesk-2" {
 		t.Fatal(made)
 	}
-	config = testTeamConfig()
+	config = testAppConfig()
 	config.Name, config.MadeAs = "helpdesk", "helpdesk-2"
 	os.MkdirAll(filepath.Join(dir, "team-helpdesk"), 0o700)
 	appRegister("helpdesk", filepath.Join(dir, "team-helpdesk"))
-	saveTeam(config)
+	saveApp(config)
 	if err := appRename([]string{"helpdesk", "helpdesk-new", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -159,8 +159,8 @@ func TestTeamFreeMadeAsAfterRename(t *testing.T) {
 
 // A rename that the vault refuses (it is sealed) leaves the app whole
 // under its old name: its service's unit, its snapshots, its folder.
-func TestTeamRenameThatTheVaultRefusesChangesNothing(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppRenameThatTheVaultRefusesChangesNothing(t *testing.T) {
+	dir := setupAppTest(t)
 	vaultTest(t)
 	var calls []string
 	savedSystemctl, savedContainers := appSystemctl, appRemoveContainers
@@ -172,7 +172,7 @@ func TestTeamRenameThatTheVaultRefusesChangesNothing(t *testing.T) {
 	if err := appRegister("payments", folder); err != nil {
 		t.Fatal(err)
 	}
-	saveTeam(testTeamConfig())
+	saveApp(testAppConfig())
 	os.MkdirAll(filepath.Dir(appUnitPath("payments")), 0o755)
 	os.WriteFile(appUnitPath("payments"), []byte("[Unit]\n"), 0o644)
 	os.MkdirAll(appSnapshotsDir("payments"), 0o700)
@@ -193,10 +193,10 @@ func TestTeamRenameThatTheVaultRefusesChangesNothing(t *testing.T) {
 	if !fileExists(appUnitPath("payments")) || !fileExists(appSnapshotsDir("payments")) || fileExists(appSnapshotsDir("billing")) || !fileExists(folder) {
 		t.Fatal("the app isn't whole under its old name")
 	}
-	if config, err := loadTeam("payments"); err != nil || config.Name != "payments" {
+	if config, err := loadApp("payments"); err != nil || config.Name != "payments" {
 		t.Fatal(err, config.Name)
 	}
-	if _, err := loadTeam("billing"); err == nil {
+	if _, err := loadApp("billing"); err == nil {
 		t.Fatal("there is an app named billing")
 	}
 }
@@ -204,7 +204,7 @@ func TestTeamRenameThatTheVaultRefusesChangesNothing(t *testing.T) {
 // A new app can't take a name hi gives to a part of another app, or to a
 // folder of its own in the apps' folder.
 func TestAppNamesHiUsesItselfAreRefused(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	for _, name := range []string{"payments-dev", "payments-memory", "payments-host", "payments-resolver", "payments-app", "payments-t-12", "web"} {
 		if err := appCheckNotPageName(name); err == nil {
 			t.Errorf("%s was taken as an app's name", name)
@@ -236,8 +236,8 @@ func TestAppUsersNextStaysOnTheSite(t *testing.T) {
 
 // hi app ls lists apps: not hi's own folder beside them.
 func TestAppListLeavesOutHisOwnFolder(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
 	os.MkdirAll(filepath.Join(appsDir(), "web"), 0o700)
 	var out bytes.Buffer
 	if err := appList(&out); err != nil {

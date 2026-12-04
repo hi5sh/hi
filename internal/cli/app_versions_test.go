@@ -12,17 +12,17 @@ import (
 // a commit on a branch of its clone, shipped.
 func appTestMerge(t *testing.T, b *appTestBroker, title string) appTask {
 	t.Helper()
-	n := len(loadTeamTasks("payments")) + 1
+	n := len(loadAppTasks("payments")) + 1
 	return appTestShip(t, b, title, map[string]string{fmt.Sprintf("work/%d.txt", n): title + "\n"})
 }
 
 // appTestShip ships files, on a branch of the dev box's clone from dev.
 func appTestShip(t *testing.T, b *appTestBroker, title string, files map[string]string) appTask {
 	t.Helper()
-	branch := fmt.Sprintf("work-%d", len(loadTeamTasks("payments"))+1)
+	branch := fmt.Sprintf("work-%d", len(loadAppTasks("payments"))+1)
 	clone := filepath.Join(appDevDir("payments"), "repo")
 	if !fileExists(filepath.Join(clone, ".git")) {
-		if err := prepareTeamDevRepo("payments"); err != nil {
+		if err := prepareAppDevRepo("payments"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -51,10 +51,10 @@ func appTestShip(t *testing.T, b *appTestBroker, title string, files map[string]
 	return task
 }
 
-func TestTeamVersions(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppVersions(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	posted := func() string { return channel.calls[len(channel.calls)-1] }
 

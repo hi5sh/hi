@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestTeamReadNetworkFromAnOffset(t *testing.T) {
+func TestAppReadNetworkFromAnOffset(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "network.log")
 	os.WriteFile(path, []byte("a 1\nb 22\nc 333\nunfinished"), 0o600)
 	network, more := appReadNetwork(path, 0, 2)
@@ -45,14 +45,14 @@ func (p *appTestProbe) probe() appWatchProbe {
 	}
 }
 
-func TestTeamHeartbeatSays(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppHeartbeatSays(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	now := time.Now()
 	run := filepath.Join(appDir("payments"), "run")
 	os.MkdirAll(filepath.Join(run, "proxy"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Container: "box-prod", Label: "production v3"})
-	saveTeamVersions("payments", appVersions{Production: 3})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, Container: "box-prod", Label: "production v3"})
+	saveAppVersions("payments", appVersions{Production: 3})
 	os.WriteFile(filepath.Join(appDir("payments"), "lead", "gateway_state.json"),
 		[]byte(`{"gateway_state":"running","updated_at":"`+now.UTC().Format(time.RFC3339)+`","platforms":{"slack":{"state":"connected"}}}`), 0o600)
 	os.WriteFile(appServeStartsPath("payments"), []byte("unplanned "+now.Add(-2*time.Hour).UTC().Format(time.RFC3339)+"\nplanned "+now.Add(-time.Minute).UTC().Format(time.RFC3339)+"\n"), 0o600)
@@ -85,7 +85,7 @@ func TestTeamHeartbeatSays(t *testing.T) {
 	// A gateway whose Slack is gone, and production that doesn't answer.
 	os.WriteFile(filepath.Join(appDir("payments"), "lead", "gateway_state.json"),
 		[]byte(`{"gateway_state":"running","updated_at":"`+now.UTC().Format(time.RFC3339)+`","platforms":{"slack":{"state":"retrying","error_message":"socket closed"}}}`), 0o600)
-	saveTeamJobsState("payments", appJobsState{Silent: now.Add(-10 * time.Minute)})
+	saveAppJobsState("payments", appJobsState{Silent: now.Add(-10 * time.Minute)})
 	beat = b.heartbeat(&state, probe.probe(), now)
 	if beat.Parts["gateway"].Detail != "Slack is retrying: socket closed" || beat.Parts["production"].State != "down" {
 		t.Fatalf("%+v", beat.Parts)
@@ -94,11 +94,11 @@ func TestTeamHeartbeatSays(t *testing.T) {
 
 // A team watches itself: the rules run on its heartbeat in its own
 // broker, and what they open is an incident in the team, closed with it.
-func TestTeamWatchesItself(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppWatchesItself(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestWakes(b.appBroker)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	savedMachine := appWatchMachine
 	t.Cleanup(func() { appWatchMachine = savedMachine })
@@ -110,7 +110,7 @@ func TestTeamWatchesItself(t *testing.T) {
 	if _, err := b.sendHeartbeat(""); err != nil {
 		t.Fatal(err)
 	}
-	state := loadTeamWatchState("payments")
+	state := loadAppWatchState("payments")
 	if state.Kept != 44 || state.Sent.IsZero() {
 		t.Fatalf("%+v", state)
 	}
@@ -125,17 +125,17 @@ func TestTeamWatchesItself(t *testing.T) {
 	// room again.
 	probe.disk = 0.95
 	b.sendHeartbeat("")
-	incidents := loadTeamIncidents("payments")
+	incidents := loadAppIncidents("payments")
 	if len(incidents) != 1 || incidents[0].Kind != "watch" || !strings.Contains(incidents[0].Title, "disk is 95% full") {
 		t.Fatalf("%+v", incidents)
 	}
 	b.sendHeartbeat("")
-	if len(loadTeamIncidents("payments")) != 1 {
-		t.Fatalf("told twice: %+v", loadTeamIncidents("payments"))
+	if len(loadAppIncidents("payments")) != 1 {
+		t.Fatalf("told twice: %+v", loadAppIncidents("payments"))
 	}
 	probe.disk = 0.5
 	b.sendHeartbeat("")
-	if incident, _ := loadTeamIncident("payments", incidents[0].ID); incident.Status != "closed" {
+	if incident, _ := loadAppIncident("payments", incidents[0].ID); incident.Status != "closed" {
 		t.Fatalf("%+v", incident)
 	}
 	// hi app down sends nothing anywhere.
@@ -146,36 +146,36 @@ func TestTeamWatchesItself(t *testing.T) {
 
 // What the org server told a team before it watched itself is closed at
 // the team's first check, and opens again here if it still holds.
-func TestTeamWatchTakesOverFromTheServer(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppWatchTakesOverFromTheServer(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestWakes(b.appBroker)
-	b.channel = &fakeTeamChannel{}
+	b.channel = &fakeAppChannel{}
 	savedMachine := appWatchMachine
 	t.Cleanup(func() { appWatchMachine = savedMachine })
 	appWatchMachine = (&appTestProbe{states: map[string]string{"hi-box-app-payments": "running"}, disk: 0.95}).probe()
 	told, _ := b.openIncident(appIncident{Kind: "watch", Slot: appSlotProduction, Title: "payments's disk is 95% full"}, "x", "", nil)
-	saveTeamWatchState("payments", appWatchState{Server: "https://hi.example", Told: map[string]string{"w-1": told.ID}})
+	saveAppWatchState("payments", appWatchState{Server: "https://hi.example", Told: map[string]string{"w-1": told.ID}})
 	b.sendHeartbeat("")
-	if incident, _ := loadTeamIncident("payments", told.ID); incident.Status != "closed" {
+	if incident, _ := loadAppIncident("payments", told.ID); incident.Status != "closed" {
 		t.Fatalf("%+v", incident)
 	}
 	open := 0
-	for _, incident := range loadTeamIncidents("payments") {
+	for _, incident := range loadAppIncidents("payments") {
 		if incident.Status != "closed" && strings.Contains(incident.Title, "disk is 95% full") {
 			open++
 		}
 	}
-	if state := loadTeamWatchState("payments"); open != 1 || state.Server != "" || len(state.Told) != 1 {
+	if state := loadAppWatchState("payments"); open != 1 || state.Server != "" || len(state.Told) != 1 {
 		t.Fatal(open, state)
 	}
 }
 
 // Only the starts nobody asked for count: a stop systemd asked for (an
 // update, hi app up, hi app down) leaves a mark the next start reads.
-func TestTeamUnplannedRestarts(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppUnplannedRestarts(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
 	// The days before: lines that say neither don't count.
 	os.WriteFile(appServeStartsPath("payments"), []byte(time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)+"\n"), 0o600)

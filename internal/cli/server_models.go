@@ -162,7 +162,7 @@ func adminDevPickers() []adminDevPicker {
 			}
 		}
 		for _, name := range adminAppNames() {
-			if config, err := loadTeam(name); err == nil {
+			if config, err := loadApp(name); err == nil {
 				if _, ownModels, ownEfforts := appDevAllowed(config, agent); ownModels || ownEfforts {
 					picker.Apps = append(picker.Apps, name)
 				}
@@ -201,7 +201,7 @@ func adminHiModelsView() adminHiModels {
 			Model: models.SlackFiles.Model, Thinking: models.SlackFiles.Thinking, Default: defaultSlackFilesModel, DefaultThinking: defaultSlackFilesThinking},
 	}}
 	for _, name := range adminAppNames() {
-		config, err := loadTeam(name)
+		config, err := loadApp(name)
 		if err != nil {
 			continue
 		}
@@ -240,7 +240,7 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 		}
 		return fmt.Sprintf("Slack files are written out with %s, thinking %s, from the next one.", choice.Model, serverThinkingWords(choice.Thinking)), nil
 	case "app", "default":
-		config, err := loadTeam(change.Name)
+		config, err := loadApp(change.Name)
 		if err != nil {
 			return "", err
 		}
@@ -252,10 +252,10 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 			}
 			config.MemoryModel, config.MemoryThinking = choice.Model, choice.Thinking
 		}
-		if err := validateTeam(config); err != nil {
+		if err := validateApp(config); err != nil {
 			return "", err
 		}
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return "", err
 		}
 		adminRecord(by, change.Name, "set the memory model to "+firstNonEmpty(config.MemoryModel, "the server's"))

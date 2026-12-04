@@ -313,7 +313,7 @@ func adminNewNameProblem(name string) error {
 	if name == "app" {
 		return errors.New("app is a word of /hi's own (/hi app create); pick another for the app")
 	}
-	if _, err := loadTeam(name); err == nil {
+	if _, err := loadApp(name); err == nil {
 		return fmt.Errorf("app %s already exists, in %s", name, appDir(name))
 	}
 	if _, err := os.Lstat(filepath.Join(appsDir(), name)); err == nil {
@@ -330,7 +330,7 @@ func appChannelApp(channel, except string) string {
 		if name == except {
 			continue
 		}
-		if config, err := loadTeam(name); err == nil && config.Channel == channel {
+		if config, err := loadApp(name); err == nil && config.Channel == channel {
 			return name
 		}
 	}
@@ -377,7 +377,7 @@ func adminStartDraft(name, folder, by string, from json.RawMessage) (adminDraft,
 		draft.Answers.NetBirdKey = ""
 	}
 	if draft.Answers.Members == nil {
-		draft.Answers.Members = defaultTeamMembers()
+		draft.Answers.Members = defaultAppMembers()
 	}
 	draft.Answers.Name = name
 	// The server's NetBird key, when it keeps one, is how the dev box
@@ -1143,7 +1143,7 @@ func (s *adminServer) adminCreate(name string, admin adminPerson) (adminJob, err
 			return adminJob{}, fmt.Errorf("the step %s isn't done yet", step)
 		}
 	}
-	if _, err := loadTeam(name); err == nil {
+	if _, err := loadApp(name); err == nil {
 		return adminJob{}, fmt.Errorf("app %s already exists", name)
 	}
 	if fileExists(draft.Folder) {
@@ -1151,7 +1151,7 @@ func (s *adminServer) adminCreate(name string, admin adminPerson) (adminJob, err
 	}
 	answers := draft.Answers
 	answers.Name = name
-	if err := validateTeam(answers.appConfig); err != nil {
+	if err := validateApp(answers.appConfig); err != nil {
 		return adminJob{}, err
 	}
 	if err := os.MkdirAll(adminJobsDir(), 0o700); err != nil {
@@ -1309,7 +1309,7 @@ func (s *adminServer) adminAppChange(admin adminPerson, action, app, to, folder 
 		return s.startJob(adminJob{Title: "Delete " + back.Name + " for good", App: back.Name, By: admin.Name, Args: []string{"app", "rm", folder, "--purge", "--yes"},
 			Said: "deleted the folder of the app, its settings, and its snapshots, for good", Tried: "delete the app's folder"})
 	case "rename":
-		if _, err := loadTeam(app); err != nil {
+		if _, err := loadApp(app); err != nil {
 			return adminJob{}, err
 		}
 		to = strings.TrimSpace(to)
@@ -1325,7 +1325,7 @@ func (s *adminServer) adminAppChange(admin adminPerson, action, app, to, folder 
 		return s.startJob(adminJob{Title: "Rename " + app + " to " + to, App: to, By: admin.Name, Args: []string{"app", "rename", app, to, "--yes"},
 			Said: "renamed the app from " + app, Tried: "rename the app from " + app})
 	case "remove":
-		if _, err := loadTeam(app); err != nil {
+		if _, err := loadApp(app); err != nil {
 			return adminJob{}, err
 		}
 		args := []string{"app", "rm", app, "--yes"}
@@ -1534,7 +1534,7 @@ func adminModelListsOf(draftName, app string) (modelLists, error) {
 		}
 		claudeFrom, claudeToken = draft.Answers.ClaudeFrom, draft.ClaudeToken
 	case app != "":
-		config, err := loadTeam(app)
+		config, err := loadApp(app)
 		if err != nil {
 			return modelLists{}, err
 		}
@@ -1542,7 +1542,7 @@ func adminModelListsOf(draftName, app string) (modelLists, error) {
 			grant = &found
 		}
 		claudeFrom = config.ClaudeFrom
-		if secrets, err := loadTeamSecrets(app); err == nil {
+		if secrets, err := loadAppSecrets(app); err == nil {
 			claudeToken = secrets.ClaudeToken
 		}
 	default:

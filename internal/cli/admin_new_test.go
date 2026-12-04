@@ -306,7 +306,7 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 	previousFeed := appServerOpsFeed
 	t.Cleanup(func() { appServerOpsFeed = previousFeed })
 	appServerOpsFeed = func() string { return "C0FEED" }
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	var made, invited []string
 	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
 		made = append(made, fmt.Sprintf("%s %s %v %s", token, name, private, strings.Join(invite, ",")))
@@ -421,7 +421,7 @@ func TestAdminNewAppTakesTheOpsFeed(t *testing.T) {
 	})
 	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
 	appServerOpsFeed = func() string { return "C0FEED" }
-	appSlack = fakeTeamSlack{}
+	appSlack = fakeAppSlack{}
 	var made, invited []string
 	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
 		made = append(made, name)

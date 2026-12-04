@@ -141,8 +141,8 @@ func TestAdminLookAtGitLab(t *testing.T) {
 	}
 }
 
-func TestTeamAdoptAsksGitLab(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAdoptAsksGitLab(t *testing.T) {
+	setupAppTest(t)
 	upstream := makeTestUpstream(t)
 	fetched := fakeAdoptGitHub(t, upstream, appRepoInfo{}, false)
 	fakeGitLabSource(t, appGitLabProject{Info: appRepoInfo{DefaultBranch: "main", Private: true}, Access: 40})
@@ -176,8 +176,8 @@ func TestTeamAdoptAsksGitLab(t *testing.T) {
 
 // The app works on the GitLab project itself: cloned and pushed to with
 // glab's sign-in, set in the app's repository only.
-func TestTeamAdoptPushesToGitLab(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAdoptPushesToGitLab(t *testing.T) {
+	setupAppTest(t)
 	upstream := makeTestUpstream(t)
 	fakeAdoptGitHub(t, upstream, appRepoInfo{}, false)
 	fakeGitLabSource(t, appGitLabProject{Info: appRepoInfo{DefaultBranch: "main"}, Access: 40})
@@ -191,7 +191,7 @@ func TestTeamAdoptPushesToGitLab(t *testing.T) {
 	if err := appAdoptCommand([]string{"portal", "https://gitlab.com/acme/web/portal", "--from", answers}, strings.NewReader(""), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	config, err := loadTeam("portal")
+	config, err := loadApp("portal")
 	if err != nil {
 		t.Fatal(err)
 	}

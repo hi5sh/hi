@@ -104,7 +104,7 @@ func TestHelpAndReferenceNameEveryCommandOfAGroup(t *testing.T) {
 		// also are names that are commands by another way than the table.
 		also []string
 	}{
-		{"app", appCommands(), printTeamUsage, lead},
+		{"app", appCommands(), printAppUsage, lead},
 		{"server", orgCommands(), printOrgUsage, nil},
 		{"compute", computeCommands(), printComputeUsage, nil},
 	} {

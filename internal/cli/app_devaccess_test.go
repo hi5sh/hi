@@ -35,10 +35,10 @@ func appTestLookup(t *testing.T) {
 
 // An agent asks for a site; the owners hear once, allow it on the page,
 // and the box's allowlist has it at once and on its next start.
-func TestTeamDevSiteAsk(t *testing.T) {
+func TestAppDevSiteAsk(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	os.WriteFile(appDevAllowFile("payments"), []byte(strings.Join(appDevHosts(), "\n")+"\nfiles.example.net\n"), 0o600) // an admin's hi box allow
@@ -115,7 +115,7 @@ func TestTeamDevSiteAsk(t *testing.T) {
 	if err := appDevAllowClient([]string{"query1.finance.yahoo.com", "--wait"}, &out, call, branch); err != nil || !strings.Contains(out.String(), "may reach query1.finance.yahoo.com now") {
 		t.Fatal(err, out.String())
 	}
-	access := loadTeamDevAccess("payments")
+	access := loadAppDevAccess("payments")
 	if len(access.Allowed) != 1 || access.Allowed[0].By != "Olga" || access.Allowed[0].Why != "again" {
 		t.Fatalf("%+v", access)
 	}
@@ -145,7 +145,7 @@ func TestTeamDevSiteAsk(t *testing.T) {
 // --wait waits for the owners, and hears their answer.
 // An admin on the machine allows a site as the owners do on the page,
 // with what for, and takes it off again; the box's list has it at once.
-func TestTeamDevAllowAdmin(t *testing.T) {
+func TestAppDevAllowAdmin(t *testing.T) {
 	appTestDevPage(t)
 	appTestLookup(t)
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
@@ -178,10 +178,10 @@ func TestTeamDevAllowAdmin(t *testing.T) {
 	}
 }
 
-func TestTeamDevSiteWait(t *testing.T) {
+func TestAppDevSiteWait(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
-	b.channel = &fakeTeamChannel{}
+	b.channel = &fakeAppChannel{}
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	previous, every := appDevAllowWait, appDevAllowEvery
 	appDevAllowWait, appDevAllowEvery = 2*time.Second, 20*time.Millisecond
@@ -207,11 +207,11 @@ func TestTeamDevSiteWait(t *testing.T) {
 
 // An agent that stopped waiting for a site hears the owners' answer in
 // its workspace; one whose hi dev allow --wait still waits hears it there.
-func TestTeamDevSiteTellsAgent(t *testing.T) {
+func TestAppDevSiteTellsAgent(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	appTestLookup(t)
 	appDevSiteWaits.Clear() // other tests' waits
-	b.channel = &fakeTeamChannel{}
+	b.channel = &fakeAppChannel{}
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	previous := appDevBoxExec
 	appDevBoxExec = func(team string, command ...string) (string, error) {
@@ -246,10 +246,10 @@ func TestTeamDevSiteTellsAgent(t *testing.T) {
 
 // An owner answers an ask in the channel with its buttons, which bring the
 // ask's key: someone else's click, or a made-up one, answers nothing.
-func TestTeamDevSiteFromSlack(t *testing.T) {
+func TestAppDevSiteFromSlack(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	b.devSiteAsk("api.example.com", "the API", "")
@@ -259,7 +259,7 @@ func TestTeamDevSiteFromSlack(t *testing.T) {
 			post = call
 		}
 	}
-	key := loadTeamDevAccess("payments").Requests[0].Key
+	key := loadAppDevAccess("payments").Requests[0].Key
 	if key == "" || !strings.Contains(post, "[Allow hi_site_allow=api.example.com "+key+"]") || !strings.Contains(post, "[Say no hi_site_deny=api.example.com "+key+"]") {
 		t.Fatal(key, post)
 	}
@@ -328,12 +328,12 @@ func TestBoxPublicDialer(t *testing.T) {
 }
 
 // Security says whose each key is, never what it is.
-func TestTeamDevKeys(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	secrets, _ := loadTeamSecrets("payments")
+func TestAppDevKeys(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	secrets, _ := loadAppSecrets("payments")
 	secrets.OpenRouterAPIKey, secrets.ClaudeToken = "sk-or-secret", "sk-ant-secret"
-	saveTeamSecrets("payments", secrets)
+	saveAppSecrets("payments", secrets)
 	keys := appDevKeys("payments")
 	data, _ := json.Marshal(keys)
 	if len(keys) != 5 || keys[0].State != "The app's own" || keys[1].State != "The app's own token" || keys[2].State != "This machine's sign-in (Codex's)" || keys[3].State != "None: no agy in the dev box" || keys[0].Command != "hi app key payments openrouter" || strings.Contains(string(data), "secret") {

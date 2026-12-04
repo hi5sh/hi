@@ -15,10 +15,10 @@ import (
 
 func budgetTestApp(t *testing.T, usd float64) {
 	t.Helper()
-	setupTeamTest(t)
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-app"})
+	saveApp(testAppConfig())
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-app"})
 	now := time.Now().UTC()
 	path := appCallsLogPath("payments", now)
 	os.MkdirAll(filepath.Dir(path), 0o700)
@@ -78,7 +78,7 @@ func TestModelBudget(t *testing.T) {
 	if err := appBudgetCommand([]string{"payments", "--monthly", "off"}, &out); err != nil || !strings.Contains(out.String(), "model budget: none") {
 		t.Fatal(out.String(), err)
 	}
-	if config, _ := loadTeam("payments"); config.ModelBudget != nil {
+	if config, _ := loadApp("payments"); config.ModelBudget != nil {
 		t.Fatal(config.ModelBudget)
 	}
 }
@@ -107,10 +107,10 @@ func TestModelBudgetRefused(t *testing.T) {
 		return response.StatusCode, string(data)
 	}
 	// The models socket.
-	if status, body := post(newTeamModelsProxy("payments", upstream.URL, appSlotProduction), "/api/v1/chat/completions"); status != http.StatusPaymentRequired || !strings.Contains(body, `"insufficient_quota"`) || !strings.Contains(body, "spent its $10.00") {
+	if status, body := post(newAppModelsProxy("payments", upstream.URL, appSlotProduction), "/api/v1/chat/completions"); status != http.StatusPaymentRequired || !strings.Contains(body, `"insufficient_quota"`) || !strings.Contains(body, "spent its $10.00") {
 		t.Fatal(status, body)
 	}
-	if status, _ := post(newTeamModelsProxy("payments", upstream.URL, appSlotProduction), "/api/v1/models"); status == http.StatusPaymentRequired {
+	if status, _ := post(newAppModelsProxy("payments", upstream.URL, appSlotProduction), "/api/v1/models"); status == http.StatusPaymentRequired {
 		t.Fatal("a model list refused")
 	}
 	// A box's proxy: its OpenRouter injector, with the app's keys folder

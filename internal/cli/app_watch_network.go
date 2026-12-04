@@ -173,7 +173,7 @@ func watchWho(log string) string {
 
 // keepLogLocked appends a log's new lines, as keepNetworkLocked does for
 // the lead's, and runs the network rules on them.
-func (w *appWatcher) keepLogLocked(team *watchTeam, network apiWatchNetwork, exempt []string, now time.Time) []watchEvent {
+func (w *appWatcher) keepLogLocked(team *watchApp, network apiWatchNetwork, exempt []string, now time.Time) []watchEvent {
 	if network.Log != "" && !watchLogName.MatchString(network.Log) {
 		return nil
 	}
@@ -218,7 +218,7 @@ func (w *appWatcher) keepLogLocked(team *watchTeam, network apiWatchNetwork, exe
 }
 
 // networkRulesLocked runs the network rules on a log's new lines.
-func (w *appWatcher) networkRulesLocked(team *watchTeam, log string, lines []string, exempt []string, now time.Time) []watchEvent {
+func (w *appWatcher) networkRulesLocked(team *watchApp, log string, lines []string, exempt []string, now time.Time) []watchEvent {
 	state := w.netState(team.Team)
 	hosts := w.watchHosts()
 	who := watchWho(log)
@@ -347,7 +347,7 @@ func (w *appWatcher) networkRulesLocked(team *watchTeam, log string, lines []str
 
 // noteAppHostLocked keeps when production last looked each host up; one
 // it hasn't in 30 days goes in the next weekly note.
-func (w *appWatcher) noteAppHostLocked(team *watchTeam, host string, at time.Time) []watchEvent {
+func (w *appWatcher) noteAppHostLocked(team *watchApp, host string, at time.Time) []watchEvent {
 	if team.AppHosts == nil {
 		team.AppHosts = map[string]time.Time{}
 		team.AppHostsSince, team.NetReported = at, at
@@ -364,7 +364,7 @@ func (w *appWatcher) noteAppHostLocked(team *watchTeam, host string, at time.Tim
 // notes the week's new hosts in Activity. Apps call new services all the
 // time, and the hosts that matter (watch-hosts.txt, big uploads) are
 // incidents of their own, so the ops channel doesn't hear of these.
-func (w *appWatcher) networkQuietLocked(team *watchTeam, now time.Time) ([]watchEvent, string) {
+func (w *appWatcher) networkQuietLocked(team *watchApp, now time.Time) ([]watchEvent, string) {
 	var events []watchEvent
 	for rule, seen := range team.NetSeen {
 		if now.Sub(seen) > watchNetworkQuiet {
@@ -390,7 +390,7 @@ func (w *appWatcher) networkQuietLocked(team *watchTeam, now time.Time) ([]watch
 
 // wantLocked asks the team to freeze, unfreeze, pause, or unpause, in the
 // answer to its next heartbeat, until it says it has.
-func (w *appWatcher) wantLocked(team *watchTeam, action, by, because string, now time.Time) apiWatchDo {
+func (w *appWatcher) wantLocked(team *watchApp, action, by, because string, now time.Time) apiWatchDo {
 	if team.Want != nil && team.Want.Action == action && !team.WantDone {
 		return *team.Want
 	}
@@ -401,7 +401,7 @@ func (w *appWatcher) wantLocked(team *watchTeam, action, by, because string, now
 }
 
 // stopConfirmedLocked notes a team that carried out what was asked.
-func (w *appWatcher) stopConfirmedLocked(team *watchTeam, stop apiWatchStop) string {
+func (w *appWatcher) stopConfirmedLocked(team *watchApp, stop apiWatchStop) string {
 	if team.Want == nil || team.WantDone || stop.Done != team.Want.ID {
 		return ""
 	}

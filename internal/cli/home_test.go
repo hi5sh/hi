@@ -149,23 +149,23 @@ func TestHomeSaysStartingForApprovedRequests(t *testing.T) {
 func TestHomeShowsYourApps(t *testing.T) {
 	ts := liveFixture(t)
 	fake := withSlack(t, ts)
-	payments := testTeamConfig()
+	payments := testAppConfig()
 	payments.Owners, payments.Developers, payments.Contributors = []string{"UBOB"}, []string{"cleo@corp.example"}, []string{"UDANA"}
 	os.MkdirAll(appDevDir("payments"), 0o700)
 	os.MkdirAll(filepath.Dir(appSlotPath("payments", appSlotProduction)), 0o700)
 	os.MkdirAll(appDir("ledger"), 0o700)
-	if err := saveTeam(payments); err != nil {
+	if err := saveApp(payments); err != nil {
 		t.Fatal(err)
 	}
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		if err := saveTeamSlot("payments", appPreview{Slot: slot, URL: "https://payments-" + slot + ".corp.example/"}); err != nil {
+		if err := saveAppSlot("payments", appPreview{Slot: slot, URL: "https://payments-" + slot + ".corp.example/"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	os.WriteFile(filepath.Join(appDevDir("payments"), "netbird-fqdn"), []byte("payments.netbird.cloud\n"), 0o600)
-	other := testTeamConfig()
+	other := testAppConfig()
 	other.Name, other.Owners = "ledger", []string{"UOTHER"}
-	saveTeam(other)
+	saveApp(other)
 	saveAdminConfig(adminConfig{Reach: adminReachNetBird})
 	previous := homeSlackEmail
 	homeSlackEmail = func(_ *slackBridge, user string) string { return map[string]string{"UCLEO": "Cleo@corp.example"}[user] }

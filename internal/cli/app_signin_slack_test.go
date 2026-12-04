@@ -13,10 +13,10 @@ import (
 	"time"
 )
 
-func TestTeamSigninFromSlackIsForOwners(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	b.channel = &fakeTeamChannel{}
+func TestAppSigninFromSlackIsForOwners(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	b.channel = &fakeAppChannel{}
 	if _, err := b.webSignin("not-an-id", "chatgpt"); err == nil {
 		t.Fatal("took a bad ID")
 	}
@@ -28,12 +28,12 @@ func TestTeamSigninFromSlackIsForOwners(t *testing.T) {
 	}
 }
 
-func TestTeamSigninChatGPTFromSlack(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppSigninChatGPTFromSlack(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
 	issuer := &fakeChatGPTIssuer{}
 	issuer.start(t)
 	signedIn := make(chan struct{})
@@ -63,7 +63,7 @@ func TestTeamSigninChatGPTFromSlack(t *testing.T) {
 	if calls := channel.callsNow(); !strings.HasPrefix(calls[len(calls)-1], "update DU07OWNER1 ") || !strings.Contains(calls[len(calls)-1], "ChatGPT Pro plan") {
 		t.Fatal(calls)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.ChatGPT == nil || secrets.ChatGPT.RefreshToken != "rt-authorization_code-0" || secrets.SlackBotToken != "xoxb" {
 		t.Fatalf("%+v", secrets)
 	}
@@ -76,19 +76,19 @@ func TestTeamSigninChatGPTFromSlack(t *testing.T) {
 	}
 }
 
-func TestTeamSigninClaudeFromSlack(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppSigninClaudeFromSlack(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
 	b.exposed = func(name string) (netExposeState, bool) { return netExposeState{}, name == "team-payments" }
 	// No address yet: the machine, then.
 	if _, err := b.webSignin("U07OWNER1", "claude"); err == nil || !strings.Contains(err.Error(), "hi app signin payments claude") {
 		t.Fatal(err)
 	}
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, URL: "https://payments.example.net/?hi_key=K1", Expose: "team-payments"})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, URL: "https://payments.example.net/?hi_key=K1", Expose: "team-payments"})
 	if _, err := b.webSignin("U07OWNER1", "claude"); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestTeamSigninClaudeFromSlack(t *testing.T) {
 	if status, body := post("sk-ant-oat01-from-the-page"); status != 200 || !strings.Contains(body, "Saved") {
 		t.Fatal(status, body)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.ClaudeToken != "sk-ant-oat01-from-the-page" || secrets.ClaudeSignedIn.IsZero() || secrets.SlackBotToken != "xoxb" ||
 		readTestFile(t, filepath.Join(appKeysDir("payments"), appClaudeKeyFile)) != "sk-ant-oat01-from-the-page\n" {
 		t.Fatalf("%+v", secrets)

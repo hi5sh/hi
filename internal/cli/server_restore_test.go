@@ -31,9 +31,9 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	words := vaultTestWords(t)
 	os.MkdirAll(adminDir(), 0o700)
 	writeTestFile(t, filepath.Join(adminDir(), "admin.json"), `{"admins":[]}`, 0o600)
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	secrets.SlackBotToken = "xoxb-kept-in-the-vault"
-	if err := saveTeamSecrets("payments", secrets); err != nil {
+	if err := saveAppSecrets("payments", secrets); err != nil {
 		t.Fatal(err)
 	}
 	bucket := filepath.Join(t.TempDir(), "bucket")
@@ -76,7 +76,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if !strings.Contains(out.String(), "App payments: snapshot") || !strings.Contains(out.String(), "The server's state: snapshot") {
 		t.Fatal(out.String())
 	}
-	if status := loadTeamSnapshotStatus("payments"); status.RestoreTested.IsZero() || status.RestoreTestFailed != "" {
+	if status := loadAppSnapshotStatus("payments"); status.RestoreTested.IsZero() || status.RestoreTestFailed != "" {
 		t.Fatalf("%+v", status)
 	}
 	if loadServerStateStatus().RestoreTested.IsZero() {
@@ -141,10 +141,10 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if _, err := openVault(); err != nil {
 		t.Fatal("the vault doesn't open by itself on this machine:", err)
 	}
-	if _, err := loadTeam("payments"); err != nil {
+	if _, err := loadApp("payments"); err != nil {
 		t.Fatal("the app isn't back:", err)
 	}
-	if secrets, err := loadTeamSecrets("payments"); err != nil || secrets.SlackBotToken != "xoxb-kept-in-the-vault" {
+	if secrets, err := loadAppSecrets("payments"); err != nil || secrets.SlackBotToken != "xoxb-kept-in-the-vault" {
 		t.Fatal("the app's settings aren't back from the vault:", secrets.SlackBotToken, err)
 	}
 	if !fileExists(filepath.Join(apps, "app-payments", appConfigFile)) {
@@ -158,7 +158,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if b.Claim == "" || b.Claim == "old" || claim.Claim != b.Claim || b.Bucket != bucket {
 		t.Fatalf("%+v %+v", b, claim)
 	}
-	if config, _ := loadTeam("payments"); config.backups().Offsite != filepath.Join(bucket, "aiw11", "apps", "payments") {
+	if config, _ := loadApp("payments"); config.backups().Offsite != filepath.Join(bucket, "aiw11", "apps", "payments") {
 		t.Fatal(config.backups())
 	}
 	// A drill on another "new machine": all comes back, nothing claims the
@@ -181,7 +181,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if _, err := loadServerBucket(loadServerBackups()); err == nil {
 		t.Fatal("the drill's copy kept the bucket's keys")
 	}
-	if config, _ := loadTeam("payments"); config.backups().Offsite != "" {
+	if config, _ := loadApp("payments"); config.backups().Offsite != "" {
 		t.Fatal("a drilled app copies offsite:", config.backups())
 	}
 	if !strings.Contains(out.String(), "The drill is done") {

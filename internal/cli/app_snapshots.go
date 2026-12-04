@@ -131,7 +131,7 @@ func appOffsiteBucket(team string, backups appBackups) (appBucket, error) {
 	if backups.Server {
 		return loadServerBucket(loadServerBackups())
 	}
-	secrets, err := loadTeamSecrets(team)
+	secrets, err := loadAppSecrets(team)
 	if err != nil {
 		return appBucket{}, err
 	}
@@ -208,7 +208,7 @@ func appSnapshotsDir(team string) string {
 
 func appSnapshotKey(team string) string { return filepath.Join(appSnapshotsDir(team), "key") }
 
-func loadTeamSnapshotStatus(team string) appSnapshotStatus {
+func loadAppSnapshotStatus(team string) appSnapshotStatus {
 	var status appSnapshotStatus
 	if data, err := os.ReadFile(filepath.Join(appSnapshotsDir(team), "status.json")); err == nil {
 		json.Unmarshal(data, &status)
@@ -216,7 +216,7 @@ func loadTeamSnapshotStatus(team string) appSnapshotStatus {
 	return status
 }
 
-func updateTeamSnapshotStatus(team string, change func(*appSnapshotStatus)) {
+func updateAppSnapshotStatus(team string, change func(*appSnapshotStatus)) {
 	appSnapshotStatusMu.Lock()
 	defer appSnapshotStatusMu.Unlock()
 	// And for the other processes that write it: the app's service, a
@@ -224,7 +224,7 @@ func updateTeamSnapshotStatus(team string, change func(*appSnapshotStatus)) {
 	if unlock, err := lockFile(filepath.Join(appSnapshotsDir(team), "status.json.lock")); err == nil {
 		defer unlock()
 	}
-	status := loadTeamSnapshotStatus(team)
+	status := loadAppSnapshotStatus(team)
 	change(&status)
 	if err := writeJSONFile(filepath.Join(appSnapshotsDir(team), "status.json"), status, 0o600); err != nil {
 		// Said, not kept quiet: with the old file, hi says the last
@@ -254,7 +254,7 @@ func (b *appBroker) snapshotLocked(kind, label string) (appSnapshot, error) {
 	b.previewMu.Lock()
 	snapshot, err := b.takeSnapshot(kind, label)
 	b.previewMu.Unlock()
-	config, _ := loadTeam(b.team)
+	config, _ := loadApp(b.team)
 	if err != nil {
 		b.announceOps(config, fmt.Sprintf(":warning: %s hi couldn't take the app's snapshot (%s): %s", appPeople(config.Owners), appSnapshot{Kind: kind, Label: label}.why(), err))
 		return snapshot, err
@@ -287,7 +287,7 @@ func (b *appBroker) snapshotBefore(version int, result *appReleaseResult) {
 // with production's box stopped; the caller holds b.mu and starts
 // production again. Nothing changes if it fails.
 func (b *appBroker) putBackData(id string) error {
-	if state, ok := loadTeamSlot(b.team, appSlotProduction); ok && state.Container != "" {
+	if state, ok := loadAppSlot(b.team, appSlotProduction); ok && state.Container != "" {
 		b.engineOutput("rm", "-f", state.Container)
 	}
 	return b.restoreData(id)

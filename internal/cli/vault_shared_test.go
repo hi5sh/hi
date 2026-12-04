@@ -13,19 +13,19 @@ import (
 func vaultSharedTestApp(t *testing.T, name string) {
 	t.Helper()
 	os.MkdirAll(appDir(name), 0o700)
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Name = name
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	saveTeamSecrets(name, appSecrets{SlackBotToken: "xoxb-1"})
+	saveAppSecrets(name, appSecrets{SlackBotToken: "xoxb-1"})
 }
 
 // A shared key: admins set it and give it; an app given it uses it by
 // reference, which app.json keeps, not the value; a change reaches the
 // apps; it can't be removed while used; taking it back stops it.
 func TestVaultShared(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	vaultSharedTestApp(t, "payments")
@@ -48,7 +48,7 @@ func TestVaultShared(t *testing.T) {
 	if !strings.Contains(string(data), `"MARKET_API_KEY": "shared/market"`) || strings.Contains(string(data), "mk-1") {
 		t.Fatal(string(data))
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.Env["MARKET_API_KEY"] != "" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.Env["MARKET_API_KEY"] != "" {
 		t.Fatal("its own value stays beside the reference")
 	}
 	out.Reset()
@@ -125,7 +125,7 @@ func TestVaultShared(t *testing.T) {
 // The page gives a shared key to exactly the apps ticked: several at
 // once, the others taken back, but not one that uses it.
 func TestVaultSharedSetApps(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	for _, app := range []string{"payments", "orders", "billing"} {
@@ -154,11 +154,11 @@ func TestVaultSharedSetApps(t *testing.T) {
 // the app's own goes, the proxy gets the shared value and each new one,
 // and taking it back falls back to this machine's.
 func TestAppOpenRouterFromShared(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
-	b := newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-own"})
+	b := newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-own"})
 	saved := appCheckOpenRouterKey
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
 	appCheckOpenRouterKey = func(string) error { return nil }
@@ -174,8 +174,8 @@ func TestAppOpenRouterFromShared(t *testing.T) {
 	if !strings.Contains(out.String(), "use shared/openrouter now") || !strings.Contains(out.String(), "revoke it there") {
 		t.Fatal(out.String())
 	}
-	config, _ := loadTeam("payments")
-	secrets, _ := loadTeamSecrets("payments")
+	config, _ := loadApp("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if config.OpenRouterFrom != "shared/openrouter" || secrets.OpenRouterAPIKey != "" {
 		t.Fatal(config.OpenRouterFrom, secrets.OpenRouterAPIKey)
 	}
@@ -206,7 +206,7 @@ func TestAppOpenRouterFromShared(t *testing.T) {
 	if err := appKey([]string{"payments", "openrouter", "--unset"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if config.OpenRouterFrom != "" || fileExists(file) {
 		t.Fatal(config.OpenRouterFrom)
 	}
@@ -218,7 +218,7 @@ func TestAppOpenRouterFromShared(t *testing.T) {
 // A new app made with a shared OpenRouter key: the key must exist; the
 // app gets it shared, and its agents use it, with no key of its own.
 func TestAppNewWithSharedOpenRouter(t *testing.T) {
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	t.Setenv("HI_APP_SLACK_BOT_TOKEN", "xoxb-bot")
@@ -234,8 +234,8 @@ func TestAppNewWithSharedOpenRouter(t *testing.T) {
 	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
-	config, _ := loadTeam("payments")
-	secrets, _ := loadTeamSecrets("payments")
+	config, _ := loadApp("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if config.OpenRouterFrom != "shared/openrouter" || secrets.OpenRouterAPIKey != "" {
 		t.Fatal(config.OpenRouterFrom, secrets.OpenRouterAPIKey)
 	}
@@ -256,11 +256,11 @@ func TestAppNewWithSharedOpenRouter(t *testing.T) {
 // proxies' file gets the shared value and each new one; and a token of
 // its own again ends the reference.
 func TestAppClaudeFromShared(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
-	b := newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", ClaudeToken: "sk-ant-own"})
+	b := newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", ClaudeToken: "sk-ant-own"})
 	vaultSharedSet("claude", "sk-ant-oat-shared-1", "ana")
 	vaultSharedSet("openrouter", "sk-or-shared", "ana")
 	var out bytes.Buffer
@@ -275,8 +275,8 @@ func TestAppClaudeFromShared(t *testing.T) {
 	if err := appSignin([]string{"payments", "claude", "--from", "shared/claude"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
-	secrets, _ := loadTeamSecrets("payments")
+	config, _ := loadApp("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if config.ClaudeFrom != "shared/claude" || secrets.ClaudeToken != "" {
 		t.Fatal(config.ClaudeFrom, secrets.ClaudeToken)
 	}
@@ -302,7 +302,7 @@ func TestAppClaudeFromShared(t *testing.T) {
 	if err := appSignin([]string{"payments", "claude"}, strings.NewReader("sk-ant-oat-own-2\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.ClaudeFrom != "" {
+	if config, _ := loadApp("payments"); config.ClaudeFrom != "" {
 		t.Fatal(config.ClaudeFrom)
 	}
 	if data, _ := os.ReadFile(file); string(data) != "sk-ant-oat-own-2\n" {
@@ -315,7 +315,7 @@ func TestAppClaudeFromShared(t *testing.T) {
 
 // A new app made with a shared Claude token gets it shared.
 func TestAppNewWithSharedClaude(t *testing.T) {
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	t.Setenv("HI_APP_SLACK_BOT_TOKEN", "xoxb-bot")
@@ -328,7 +328,7 @@ func TestAppNewWithSharedClaude(t *testing.T) {
 	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
-	if config, _ := loadTeam("payments"); config.ClaudeFrom != "shared/claude" {
+	if config, _ := loadApp("payments"); config.ClaudeFrom != "shared/claude" {
 		t.Fatal(config.ClaudeFrom)
 	}
 	if grant := loadVaultShared()["claude"]; grant == nil || strings.Join(grant.Apps, ",") != "payments" {
@@ -386,7 +386,7 @@ func TestAdminNewWithSharedKeys(t *testing.T) {
 // the move's check stops with the command that gives it, which takes an
 // app that isn't here yet with --coming; given, the check passes.
 func TestVaultSharedGiveComing(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	vaultSharedTestApp(t, "payments")
@@ -412,7 +412,7 @@ func TestVaultSharedGiveComing(t *testing.T) {
 		}
 	}
 	// What the sending machine says the app uses.
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.OpenRouterFrom, config.ClaudeFrom = "shared/openrouter", "shared/claude"
 	config.EnvFrom = map[string]map[string]string{"": {"MARKET_API_KEY": "shared/market", "OTHER": "shared/openrouter"}}
 	if got := strings.Join(appSharedNamesOf(config), " "); got != "openrouter claude market" {
@@ -423,7 +423,7 @@ func TestVaultSharedGiveComing(t *testing.T) {
 // An app on the machine's Claude sign-in, moving to a machine with none
 // it can use: the check warns, with the shared key there when it has one.
 func TestAppMoveWarnsOfNoClaudeThere(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	saved := appMoveClaudeHere

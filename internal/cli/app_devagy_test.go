@@ -23,14 +23,14 @@ func TestAppDevAgy(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "agy"), []byte("#!/bin/sh\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	home := appDevHome("payments")
 	state := filepath.Join(home, ".gemini", "antigravity-cli")
 
-	if has, err := prepareTeamDevAgy("payments"); err != nil || has || appDevHasAgy("payments") {
+	if has, err := prepareAppDevAgy("payments"); err != nil || has || appDevHasAgy("payments") {
 		t.Fatal("agy without a sign-in:", has, err)
 	}
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
 	if err := appDevAgentOK("payments", "agy", false); err == nil || !strings.Contains(err.Error(), "hi app signin payments agy") {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestAppDevAgy(t *testing.T) {
 	}
 	os.MkdirAll(state, 0o700)
 	os.WriteFile(filepath.Join(state, "settings.json"), []byte(`{"theme":"dark"}`), 0o600)
-	if has, err := prepareTeamDevAgy("payments"); err != nil || !has || !appDevHasAgy("payments") {
+	if has, err := prepareAppDevAgy("payments"); err != nil || !has || !appDevHasAgy("payments") {
 		t.Fatal(has, err)
 	}
 	// hi's hook, for the agent's state, beside one the owners keep.
@@ -65,7 +65,7 @@ func TestAppDevAgy(t *testing.T) {
 		t.Fatal("hooks:", string(data))
 	}
 	os.WriteFile(hooksFile, []byte(`{"lint":{"Stop":[{"command":"./lint.sh"}]}}`), 0o600)
-	prepareTeamDevAgy("payments")
+	prepareAppDevAgy("payments")
 	if data, _ := os.ReadFile(hooksFile); !strings.Contains(string(data), `"lint"`) || !strings.Contains(string(data), `"hi-status"`) {
 		t.Fatal("hooks:", string(data))
 	}
@@ -78,7 +78,7 @@ func TestAppDevAgy(t *testing.T) {
 	// agy refreshed its access token in the box: that stays.
 	refreshed := strings.Replace(appTestAgyToken, "ya29.a", "ya29.b", 1)
 	os.WriteFile(filepath.Join(state, "antigravity-oauth-token"), []byte(refreshed), 0o600)
-	prepareTeamDevAgy("payments")
+	prepareAppDevAgy("payments")
 	if data, _ := os.ReadFile(filepath.Join(state, "antigravity-oauth-token")); string(data) != refreshed {
 		t.Fatal("agy's refresh was undone")
 	}
@@ -110,7 +110,7 @@ func TestAppDevAgy(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(state, "settings.json")); !strings.Contains(string(data), "/box/home/.herdr/worktrees/repo/1-chart") {
 		t.Fatal("the worktree isn't trusted:", string(data))
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if state := appAgyState(secrets); !strings.Contains(state, "The app's own (payments-agy@corp.example)") {
 		t.Fatal(state)
 	}
@@ -120,12 +120,12 @@ func TestAppDevAgy(t *testing.T) {
 	if err := appSignin([]string{"payments", "agy", "--unset"}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	if has, _ := prepareTeamDevAgy("payments"); has || appDevHasAgy("payments") || fileExists(filepath.Join(state, "antigravity-oauth-token")) {
+	if has, _ := prepareAppDevAgy("payments"); has || appDevHasAgy("payments") || fileExists(filepath.Join(state, "antigravity-oauth-token")) {
 		t.Fatal("agy stayed")
 	}
 	// A sign-in an owner made in the box themselves isn't hi's to take.
 	os.WriteFile(filepath.Join(state, "antigravity-oauth-token"), []byte(appTestAgyToken), 0o600)
-	prepareTeamDevAgy("payments")
+	prepareAppDevAgy("payments")
 	if !fileExists(filepath.Join(state, "antigravity-oauth-token")) {
 		t.Fatal("an owner's own sign-in went")
 	}

@@ -339,7 +339,7 @@ type slackIngestSource interface {
 	canvases(channel string) ([]slackCanvasFile, error)
 }
 
-func (l *liveTeamChannel) page(channel, oldest, latest string) ([]slack.Message, bool, error) {
+func (l *liveAppChannel) page(channel, oldest, latest string) ([]slack.Message, bool, error) {
 	response, err := l.api.GetConversationHistory(&slack.GetConversationHistoryParameters{ChannelID: channel, Oldest: oldest, Latest: latest, Limit: 200})
 	if err != nil {
 		return nil, false, err
@@ -347,7 +347,7 @@ func (l *liveTeamChannel) page(channel, oldest, latest string) ([]slack.Message,
 	return response.Messages, response.HasMore, nil
 }
 
-func (l *liveTeamChannel) info(channel string) (string, bool, error) {
+func (l *liveAppChannel) info(channel string) (string, bool, error) {
 	info, err := l.api.GetConversationInfo(&slack.GetConversationInfoInput{ChannelID: channel})
 	if err != nil {
 		return "", false, err
@@ -423,7 +423,7 @@ var (
 
 // slackAPICall is one Slack Web API call with the bot's token, for what
 // slack-go doesn't read: a channel's tabs.
-func (l *liveTeamChannel) slackAPICall(method string, args url.Values, out any) error {
+func (l *liveAppChannel) slackAPICall(method string, args url.Values, out any) error {
 	// With an end: the one worker that records every channel waits here.
 	ctx, cancel := context.WithTimeout(context.Background(), slackAPITimeout)
 	defer cancel()
@@ -453,7 +453,7 @@ func (l *liveTeamChannel) slackAPICall(method string, args url.Values, out any) 
 	return json.Unmarshal(data, out)
 }
 
-func (l *liveTeamChannel) canvases(channel string) ([]slackCanvasFile, error) {
+func (l *liveAppChannel) canvases(channel string) ([]slackCanvasFile, error) {
 	var info struct {
 		Channel struct {
 			Properties struct {
@@ -555,7 +555,7 @@ func slackIngestSubs(feed string) map[string][]slackIngestSub {
 	own := map[string]bool{feed: true}
 	configs := map[string]appConfig{}
 	for _, name := range adminAppNames() {
-		if config, err := loadTeam(name); err == nil && appUsesServerSlack(config) {
+		if config, err := loadApp(name); err == nil && appUsesServerSlack(config) {
 			configs[name] = config
 			for _, channel := range config.appChannels() {
 				own[channel] = true

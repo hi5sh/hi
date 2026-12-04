@@ -71,7 +71,7 @@ var (
 func appReviewsDir(team string) string  { return filepath.Join(appDir(team), "reviews") }
 func appReviewsPath(team string) string { return filepath.Join(appDir(team), "reviews.json") }
 
-func loadTeamDeepReviews(team string) []appDeepReview {
+func loadAppDeepReviews(team string) []appDeepReview {
 	var reviews []appDeepReview
 	if data, err := os.ReadFile(appReviewsPath(team)); err == nil {
 		json.Unmarshal(data, &reviews)
@@ -79,11 +79,11 @@ func loadTeamDeepReviews(team string) []appDeepReview {
 	return reviews
 }
 
-// saveTeamDeepReview adds or replaces one review in reviews.json.
-func saveTeamDeepReview(team string, review appDeepReview) error {
+// saveAppDeepReview adds or replaces one review in reviews.json.
+func saveAppDeepReview(team string, review appDeepReview) error {
 	appDeepReviewMu.Lock()
 	defer appDeepReviewMu.Unlock()
-	reviews := loadTeamDeepReviews(team)
+	reviews := loadAppDeepReviews(team)
 	replaced := false
 	for i := range reviews {
 		if reviews[i].ID == review.ID {
@@ -98,7 +98,7 @@ func saveTeamDeepReview(team string, review appDeepReview) error {
 
 // appDeepReviewRunning refuses a second review while one runs.
 func appDeepReviewRunning(team string) error {
-	for _, earlier := range loadTeamDeepReviews(team) {
+	for _, earlier := range loadAppDeepReviews(team) {
 		if earlier.Status == "running" {
 			return fmt.Errorf("deep review %s is still running; wait for it, or stop it with hi app review stop %s", earlier.ID, earlier.ID)
 		}
@@ -110,7 +110,7 @@ func appDeepReviewRunning(team string) error {
 // what to review, what the team knows for the reviewers, and the agents.
 func (b *appBroker) launchDeepReview(config appConfig, request appDeepReviewRequest, record appDeepReview) (appDeepReview, error) {
 	var err error
-	versions, _ := loadTeamVersions(b.team)
+	versions, _ := loadAppVersions(b.team)
 	release := func(version string) (string, error) {
 		number, _ := strconv.Atoi(strings.TrimPrefix(version, "v"))
 		for _, r := range versions.Releases {
@@ -173,7 +173,7 @@ func (b *appBroker) launchDeepReview(config appConfig, request appDeepReviewRequ
 	}
 	// Compared with the last review that ended, saying which findings a
 	// merged task set out to fix.
-	reviews := loadTeamDeepReviews(b.team)
+	reviews := loadAppDeepReviews(b.team)
 	for i := len(reviews) - 1; i >= 0; i-- {
 		if reviews[i].Status == "done" && fileExists(reviewStateFile(reviews[i].ID, "report.json")) {
 			record.Compare = reviews[i].ID
@@ -182,7 +182,7 @@ func (b *appBroker) launchDeepReview(config appConfig, request appDeepReviewRequ
 		}
 	}
 	fixes := map[string]string{}
-	for _, task := range loadTeamTasks(b.team) {
+	for _, task := range loadAppTasks(b.team) {
 		if task.Status == "merged" {
 			for _, finding := range task.Findings {
 				fixes[finding.Fingerprint] = task.ID
@@ -206,7 +206,7 @@ func (b *appBroker) launchDeepReview(config appConfig, request appDeepReviewRequ
 		return appDeepReview{}, fmt.Errorf("hi agent review: %s", qFirstLine(string(out), "no review started"))
 	}
 	record.ID, record.Areas, record.Started = started.ID, started.Areas, time.Now().UTC()
-	if err := saveTeamDeepReview(b.team, record); err != nil {
+	if err := saveAppDeepReview(b.team, record); err != nil {
 		return record, err
 	}
 	if approval := record.Approval; b.channel != nil && !record.Dev {
@@ -292,7 +292,7 @@ func (b *appBroker) watchDeepReview(id string) {
 
 func (b *appBroker) endDeepReview(id, state string, rv *review) {
 	var record *appDeepReview
-	for _, r := range loadTeamDeepReviews(b.team) {
+	for _, r := range loadAppDeepReviews(b.team) {
 		if r.ID == id {
 			record = &r
 		}
@@ -303,8 +303,8 @@ func (b *appBroker) endDeepReview(id, state string, rv *review) {
 	record.Status, record.Ended = state, time.Now().UTC()
 	// A review whose record is gone has nothing to tell.
 	record.Told = rv == nil
-	saveTeamDeepReview(b.team, *record)
-	config, err := loadTeam(b.team)
+	saveAppDeepReview(b.team, *record)
+	config, err := loadApp(b.team)
 	if err != nil || rv == nil {
 		return
 	}
@@ -322,7 +322,7 @@ func (b *appBroker) endDeepReview(id, state string, rv *review) {
 	if record.Dev {
 		appCopyTreeIn(appDevHome(b.team), folder, appDevResultsDir(b.team, "reviews", id))
 		record.Told = true
-		saveTeamDeepReview(b.team, *record)
+		saveAppDeepReview(b.team, *record)
 		return
 	}
 	// The whole report goes to the owner who said yes; the channel gets
@@ -342,7 +342,7 @@ func (b *appBroker) endDeepReview(id, state string, rv *review) {
 		}
 	}
 	record.Told = true
-	saveTeamDeepReview(b.team, *record)
+	saveAppDeepReview(b.team, *record)
 }
 
 // appDeepReviewPrompt wakes the lead when a review ends.
@@ -376,7 +376,7 @@ Don't offer to fix everything; the people choose. Remember what they decide, so 
 // resumeDeepReviews watches the reviews that were running, or ended
 // without the lead hearing, when the broker stopped.
 func (b *appBroker) resumeDeepReviews() {
-	for _, review := range loadTeamDeepReviews(b.team) {
+	for _, review := range loadAppDeepReviews(b.team) {
 		if review.Status == "running" || !review.Told {
 			go b.watchDeepReview(review.ID)
 		}
@@ -384,7 +384,7 @@ func (b *appBroker) resumeDeepReviews() {
 }
 
 func (b *appBroker) stopDeepReview(id string) (string, error) {
-	for _, review := range loadTeamDeepReviews(b.team) {
+	for _, review := range loadAppDeepReviews(b.team) {
 		if review.ID == id {
 			out, err := b.run("agent", "review", "stop", id)
 			return strings.TrimSpace(string(out)), err
@@ -396,7 +396,7 @@ func (b *appBroker) stopDeepReview(id string) (string, error) {
 // showDeepReviews is the team's deep reviews, or one review's findings.
 func (b *appBroker) showDeepReviews(id string) (string, error) {
 	var out bytes.Buffer
-	reviews := loadTeamDeepReviews(b.team)
+	reviews := loadAppDeepReviews(b.team)
 	if id == "" {
 		if len(reviews) == 0 {
 			return "No deep reviews yet.", nil

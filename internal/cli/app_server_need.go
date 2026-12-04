@@ -38,7 +38,7 @@ func appNeedsServer(what string) error {
 // machineHasApps says whether any app's folder is on this machine.
 func machineHasApps() bool {
 	for _, name := range adminAppNames() {
-		if _, err := loadTeam(name); err == nil || !errors.Is(err, os.ErrNotExist) {
+		if _, err := loadApp(name); err == nil || !errors.Is(err, os.ErrNotExist) {
 			return true
 		}
 	}

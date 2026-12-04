@@ -153,7 +153,7 @@ func serverBackupsRunAll(daily bool, apps []string, withApps, withServer bool, s
 		names := machineAppNames()
 		sort.Strings(names)
 		for _, name := range names {
-			config, err := loadTeam(name)
+			config, err := loadApp(name)
 			if err != nil {
 				continue
 			}
@@ -168,12 +168,12 @@ func serverBackupsRunAll(daily bool, apps []string, withApps, withServer bool, s
 	what := map[bool]string{true: "daily", false: "now"}[daily]
 	var failed []string
 	for _, name := range apps {
-		if _, err := loadTeam(name); err != nil {
+		if _, err := loadApp(name); err != nil {
 			return err
 		}
 	}
 	for _, name := range apps {
-		config, _ := loadTeam(name)
+		config, _ := loadApp(name)
 		offsite := config.backupsWith(server).Offsite
 		if !daily && offsite == "" {
 			fmt.Fprintf(stdout, "App %s isn't copied offsite; skipped.\n", name)
@@ -182,7 +182,7 @@ func serverBackupsRunAll(daily bool, apps []string, withApps, withServer bool, s
 		started := time.Now()
 		err := serverBackupsOneApp(name, daily, offsite != "", stdout)
 		run := serverBackupsRun{At: started.UTC(), What: what, App: name, Took: time.Since(started).Seconds()}
-		if last := loadTeamSnapshotStatus(name).Last; last != nil && !last.Time.Before(started.Add(-time.Second)) {
+		if last := loadAppSnapshotStatus(name).Last; last != nil && !last.Time.Before(started.Add(-time.Second)) {
 			run.Size, run.Added = last.Size, last.Added
 		}
 		if offsite == "" {
@@ -230,7 +230,7 @@ func serverBackupsOneApp(name string, daily, offsite bool, stdout io.Writer) err
 	if err := appSnapshotCommand(args, stdout); err != nil {
 		return err
 	}
-	status := loadTeamSnapshotStatus(name)
+	status := loadAppSnapshotStatus(name)
 	if status.Last == nil {
 		return errors.New("the snapshot isn't in its status")
 	}
@@ -240,7 +240,7 @@ func serverBackupsOneApp(name string, daily, offsite bool, stdout io.Writer) err
 	taken := status.Last.Time
 	deadline := time.Now().Add(serverBackupsWait)
 	for {
-		status = loadTeamSnapshotStatus(name)
+		status = loadAppSnapshotStatus(name)
 		if !status.Copied.Before(taken) {
 			fmt.Fprintf(stdout, "App %s is in the bucket, %s.\n", name, status.CopiedOffsite)
 			return nil
@@ -270,12 +270,12 @@ func serverCheckArgs(dataChecked time.Time) ([]string, bool) {
 // serverBackupsCheckApp reads the app's repository in the bucket through,
 // when a week has passed (or always, with force).
 func serverBackupsCheckApp(name string, force bool, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
 	backups := config.backups()
-	status := loadTeamSnapshotStatus(name)
+	status := loadAppSnapshotStatus(name)
 	if backups.Offsite == "" || !force && time.Since(status.Checked) < serverCheckEvery {
 		return nil
 	}
@@ -291,7 +291,7 @@ func serverBackupsCheckApp(name string, force bool, stdout io.Writer) error {
 		run.Note = "with 1% of the data read"
 	}
 	now := time.Now().UTC()
-	updateTeamSnapshotStatus(name, func(s *appSnapshotStatus) {
+	updateAppSnapshotStatus(name, func(s *appSnapshotStatus) {
 		if err != nil {
 			s.CheckFailed, s.CheckFailedAt = err.Error(), now
 			return

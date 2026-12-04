@@ -374,11 +374,11 @@ func appAgyCred(secrets appSecrets) appSigninCred {
 // says they can't be known now (the app's secrets can't be read).
 func appSigninCreds(name string) (map[string]appSigninCred, error) {
 	creds := map[string]appSigninCred{}
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return nil, err
 	}
-	secrets, err := loadTeamSecrets(name)
+	secrets, err := loadAppSecrets(name)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("the app's secrets: %w", err)
 	}

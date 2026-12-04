@@ -11,7 +11,7 @@ import (
 // Owners and developers get the dev box over SSH for their own editor: the
 // peer's NetBird name once NetBird gave it, the account, and the host
 // key's fingerprint.
-func TestTeamDevEditorSSH(t *testing.T) {
+func TestAppDevEditorSSH(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	view := b.devPageView(appPersonKey{User: "U07OWNER1", Name: "Olga"}, appLevelOwner)
 	if view.SSH == nil || view.SSH.Host != "" || view.SSH.User != "box" || view.SSH.Alias != "hi-payments" || view.SSH.Project != "/box/repo" || view.SSH.HostKey != "" {

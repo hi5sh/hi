@@ -92,7 +92,7 @@ type appDevPageState struct {
 	Expires time.Time `json:"expires"`
 }
 
-func loadTeamDevPage(team string) (appDevPageState, bool) {
+func loadAppDevPage(team string) (appDevPageState, bool) {
 	var state appDevPageState
 	data, err := os.ReadFile(appDevPageStatePath(team))
 	if err != nil || json.Unmarshal(data, &state) != nil || state.URL == "" {
@@ -169,9 +169,9 @@ func (b *appBroker) keepDevPage(done <-chan struct{}, stderr io.Writer) {
 func (b *appBroker) applyDevPage(now bool, stderr io.Writer) error {
 	b.devPageMu.Lock()
 	defer b.devPageMu.Unlock()
-	state, had := loadTeamDevPage(b.team)
+	state, had := loadAppDevPage(b.team)
 	_, exposed := b.exposed(state.Expose)
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return nil // settings that can't be read move nothing
 	}
@@ -199,7 +199,7 @@ func (b *appBroker) applyDevPage(now bool, stderr io.Writer) error {
 
 func (b *appBroker) exposeDevPage(current appDevPageState) (appDevPageState, error) {
 	// Not public: the dev page's internal address, on the dev box's peer.
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return current, fmt.Errorf("the app's settings can't be read, so the dev page's address stays as it is: %w", err)
 	}
@@ -323,10 +323,10 @@ func (b *appBroker) devPageAddresses(config appConfig) []appDevAddress {
 			var expose, link string
 			var until time.Time
 			if address == appAddressDev {
-				if state, ok := loadTeamDevPage(b.team); ok {
+				if state, ok := loadAppDevPage(b.team); ok {
 					expose, link, until = state.Expose, state.URL, state.Expires
 				}
-			} else if state, ok := loadTeamSlot(b.team, address); ok {
+			} else if state, ok := loadAppSlot(b.team, address); ok {
 				expose, link, until = state.Expose, state.URL, state.Expires
 			}
 			if _, exposed := b.exposed(expose); exposed && !appIsInternal(expose) {
@@ -342,12 +342,12 @@ func (b *appBroker) devPageAddresses(config appConfig) []appDevAddress {
 // it on its addresses now.
 func (b *appBroker) devPagePublic(address string, on bool, by string) error {
 	b.mu.Lock()
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err == nil {
 		err = appSetPublic(&config, address, on)
 	}
 	if err == nil {
-		err = saveTeam(config)
+		err = saveApp(config)
 	}
 	b.mu.Unlock()
 	if err != nil {
@@ -363,12 +363,12 @@ func (b *appBroker) devPagePublic(address string, on bool, by string) error {
 	case appAddressDev:
 		return b.applyDevPage(true, io.Discard)
 	case appSlotProduction:
-		if versions, err := loadTeamVersions(b.team); err == nil && versions.Production > 0 {
+		if versions, err := loadAppVersions(b.team); err == nil && versions.Production > 0 {
 			_, err := b.production(0)
 			return err
 		}
 	case appSlotPreview:
-		if current, ok := loadTeamSlot(b.team, appSlotPreview); ok {
+		if current, ok := loadAppSlot(b.team, appSlotPreview); ok {
 			_, err := b.refreshPreview(current)
 			return err
 		}
@@ -599,7 +599,7 @@ func appDevStarted(team, branch, by string) {
 // hasn't: its commits not in dev, and changes not committed. One command
 // in the box for all of them, after fetching dev.
 func appDevWorktreeStates(team string, spaces []appDevSpace) {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return
 	}
@@ -643,7 +643,7 @@ done`
 			}
 		}
 	}
-	tasks := loadTeamTasks(team)
+	tasks := loadAppTasks(team)
 	for i := range spaces {
 		if spaces[i].Checked && spaces[i].Ahead == 0 && spaces[i].Branch != "" {
 			spaces[i].Out = appDevTakenOut(tasks, spaces[i].Branch) != nil
@@ -714,7 +714,7 @@ func appDevFinish(config appConfig, workspace, by string, discard bool) (string,
 	// The ticket it was started for, once its work is in dev.
 	if number, err := strconv.Atoi(strings.SplitN(space.Branch, "-", 2)[0]); err == nil && number > 0 {
 		shipped := ""
-		for _, task := range loadTeamTasks(config.Name) {
+		for _, task := range loadAppTasks(config.Name) {
 			if task.Branch == appDevBranchRef(space.Branch) && task.Status == "merged" {
 				shipped = task.ID
 			}
@@ -747,11 +747,11 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 			view.Changes = append(view.Changes, appDevChangeOf(task, starters))
 		}
 	}
-	secrets, _ := loadTeamSecrets(b.team)
-	devConfig, _ := loadTeam(b.team)
+	secrets, _ := loadAppSecrets(b.team)
+	devConfig, _ := loadApp(b.team)
 	view.Settings = append(append([]string{}, appEnvNames(secrets)...), appEnvRefNames(devConfig)...)
 	view.Shared = appSharedTo(b.team)
-	if versions, err := loadTeamVersions(b.team); err == nil {
+	if versions, err := loadAppVersions(b.team); err == nil {
 		for i := len(versions.Releases) - 1; i >= 0; i-- {
 			release := versions.Releases[i]
 			_, data := versions.leftSnapshot(release.Version)
@@ -763,26 +763,26 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 		}
 	}
 	view.Helper = map[string]bool{}
-	if config, err := loadTeam(b.team); err == nil {
+	if config, err := loadApp(b.team); err == nil {
 		for _, slot := range []string{appSlotPreview, appSlotProduction} {
 			view.Helper[slot] = appHelperOn(config, slot)
 		}
 	}
-	for _, incident := range loadTeamIncidents(b.team) {
+	for _, incident := range loadAppIncidents(b.team) {
 		if incident.Status != "closed" {
 			incident.Detail = appClipText(incident.Detail, 2000)
 			view.Incidents = append(view.Incidents, incident)
 		}
 	}
-	view.Rules = loadTeamRules(b.team)
+	view.Rules = loadAppRules(b.team)
 	view.Access = b.devAccessView()
-	if config, err := loadTeam(b.team); err == nil {
+	if config, err := loadApp(b.team); err == nil {
 		view.Firecrawl = appDevFirecrawl(config, time.Now())
 	}
 	if level == appLevelOwner {
 		view.Keys = appDevKeys(b.team) // the team's keys and sign-ins are the owners'
 	}
-	if config, err := loadTeam(b.team); err == nil {
+	if config, err := loadApp(b.team); err == nil {
 		view.Addresses = b.devPageAddresses(config)
 		if config.Remote != "" {
 			pushed := appPushedBranches(config)
@@ -1169,11 +1169,11 @@ func (b *appBroker) devPageSetting(request appDevPageSetting) error {
 	case strings.ContainsAny(request.Value, "\r\n"):
 		return fmt.Errorf("%s's value has a line break; a setting is one line, or a file", request.Key)
 	}
-	secrets, err := loadTeamSecrets(b.team)
+	secrets, err := loadAppSecrets(b.team)
 	if err != nil {
 		return err
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}
@@ -1182,10 +1182,10 @@ func (b *appBroker) devPageSetting(request appDevPageSetting) error {
 		if err := appEnvFrom(&config, &secrets, request.Slot, request.Key, request.From); err != nil {
 			return err
 		}
-		if err := saveTeamSecrets(b.team, secrets); err != nil {
+		if err := saveAppSecrets(b.team, secrets); err != nil {
 			return err
 		}
-		return saveTeam(config)
+		return saveApp(config)
 	case request.Unset:
 		// A value, a file, or a shared key's reference: in the slot asked,
 		// or, for "", in every slot.
@@ -1196,7 +1196,7 @@ func (b *appBroker) devPageSetting(request appDevPageSetting) error {
 			}
 		}
 		if reference {
-			if err := saveTeam(config); err != nil {
+			if err := saveApp(config); err != nil {
 				return err
 			}
 		}
@@ -1221,13 +1221,13 @@ func (b *appBroker) devPageSetting(request appDevPageSetting) error {
 		}
 		appEnvSet(&secrets, request.Slot, request.Key, request.Value)
 	}
-	return saveTeamSecrets(b.team, secrets)
+	return saveAppSecrets(b.team, secrets)
 }
 
 // devPagePerson is the owner or developer whose key the relay found, and
 // which of the two, or why not.
 func (b *appBroker) devPagePerson(r *http.Request) (appPersonKey, string, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appPersonKey{}, "", err
 	}
@@ -1614,7 +1614,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		if !decode(w, r, &request) {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -1645,7 +1645,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -1782,7 +1782,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		if space.Ahead == 0 && (request.Preview || appDevTakenOut(loadTeamTasks(b.team), space.Branch) == nil) {
+		if space.Ahead == 0 && (request.Preview || appDevTakenOut(loadAppTasks(b.team), space.Branch) == nil) {
 			why := "it has no commits that dev hasn't"
 			if space.Dirty {
 				why += "; its changes aren't committed yet: commit them in the terminal, or ask its agent to"
@@ -1851,13 +1851,13 @@ func (b *appBroker) devPageHandler() http.Handler {
 		if !decode(w, r, &request) {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
 		}
 		if request.Fetch {
-			if _, _, err := fetchTeamPushed(config, true); err != nil {
+			if _, _, err := fetchAppPushed(config, true); err != nil {
 				failure(w, http.StatusBadGateway, err)
 				return
 			}
@@ -1931,7 +1931,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		if !decode(w, r, &request) {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -1974,7 +1974,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		if !decode(w, r, &request) {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -2360,7 +2360,7 @@ func appDevSameOrigin(team string, r *http.Request) bool {
 		return false
 	}
 	hosts := []string{r.Header.Get("X-Forwarded-Host"), r.Host}
-	if state, ok := loadTeamDevPage(team); ok {
+	if state, ok := loadAppDevPage(team); ok {
 		if page, err := url.Parse(state.URL); err == nil {
 			hosts = append(hosts, page.Host)
 		}
@@ -2515,7 +2515,7 @@ func (b *appBroker) devConflictAnswer(err error) (map[string]any, bool) {
 		return nil, false
 	}
 	answer := map[string]any{"error": err.Error(), "conflict": map[string]any{"files": conflict.Files, "dev": conflict.Dev}}
-	changes := appDevChanges(b.repo, loadTeamTasks(b.team))
+	changes := appDevChanges(b.repo, loadAppTasks(b.team))
 	var with []map[string]string
 	for i, change := range changes {
 		touches := false

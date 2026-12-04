@@ -207,7 +207,7 @@ func TestDataTokensFollowPolicy(t *testing.T) {
 	}
 }
 
-func TestDataProxyPassesReadsWithTheTeamToken(t *testing.T) {
+func TestDataProxyPassesReadsWithTheAppToken(t *testing.T) {
 	ts, hub := newDataServer(t)
 	device := ts.aliceDevice(t)
 	token := ts.server.issueDataToken(dataClaims{Device: device.Fingerprint, User: "alice", Scope: "model:acme/ranker",

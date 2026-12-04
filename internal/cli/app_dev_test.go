@@ -15,17 +15,17 @@ import (
 
 const appDevTestKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGv0b7kq0Y1oXz6Yq3m4R9f2cW8u5t1pE3hJ7nL2aB9c ann@laptop"
 
-func setupTeamDevTest(t *testing.T) appConfig {
+func setupAppDevTest(t *testing.T) appConfig {
 	t.Helper()
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	t.Setenv("HOME", t.TempDir()) // no sign-ins of this machine's
 	folder := filepath.Join(dir, "team-payments")
 	os.MkdirAll(folder, 0o700)
 	if err := appRegister("payments", folder); err != nil {
 		t.Fatal(err)
 	}
-	config := testTeamConfig()
-	if err := saveTeam(config); err != nil {
+	config := testAppConfig()
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
 	return config
@@ -33,8 +33,8 @@ func setupTeamDevTest(t *testing.T) appConfig {
 
 // IT admins change the owners on the machine; an owner's key is what gets
 // them into the dev box, and only owners' keys do.
-func TestTeamOwners(t *testing.T) {
-	setupTeamDevTest(t)
+func TestAppOwners(t *testing.T) {
+	setupAppDevTest(t)
 	run := func(args ...string) (string, error) {
 		var out bytes.Buffer
 		err := appOwnersCommand(append([]string{"payments"}, args...), strings.NewReader(""), &out)
@@ -50,7 +50,7 @@ func TestTeamOwners(t *testing.T) {
 	if out, err := run("add", "<@U07OWNER2>"); err != nil || !strings.Contains(out, "is an owner") {
 		t.Fatal(out, err)
 	}
-	if config, _ := loadTeam("payments"); strings.Join(config.Owners, ",") != "U07OWNER1,U07OWNER2" {
+	if config, _ := loadApp("payments"); strings.Join(config.Owners, ",") != "U07OWNER1,U07OWNER2" {
 		t.Fatal(config.Owners)
 	}
 	for _, bad := range []string{"-----BEGIN OPENSSH PRIVATE KEY-----", "hunter2"} {
@@ -76,14 +76,14 @@ func TestTeamOwners(t *testing.T) {
 
 	// Removing an owner takes their key out and ends their links.
 	people := appPeopleFile{Keys: []appPersonKey{{Key: "k", User: "U07OWNER2", Ends: farFuture()}}}
-	saveTeamPeople("payments", people)
+	saveAppPeople("payments", people)
 	if out, err := run("remove", "U07OWNER2"); err != nil || !strings.Contains(out, "links have ended") {
 		t.Fatal(out, err)
 	}
 	if strings.Contains(authorized(), "ann@") || fileExists(appDevKeyPath("payments", "U07OWNER2")) {
 		t.Fatal("the key stayed")
 	}
-	if key := loadTeamPeople("payments").Keys[0]; key.Ends.After(time.Now()) {
+	if key := loadAppPeople("payments").Keys[0]; key.Ends.After(time.Now()) {
 		t.Fatal("the link still works")
 	}
 	if _, err := run("remove", "U07OWNER1"); err == nil || !strings.Contains(err.Error(), "only owner") {
@@ -98,8 +98,8 @@ func TestTeamOwners(t *testing.T) {
 
 // The service starts the dev box with its proxy, sshd and herdr, and its
 // NetBird peer: with the setup key the first time, as the same peer after.
-func TestTeamDevStart(t *testing.T) {
-	config := setupTeamDevTest(t)
+func TestAppDevStart(t *testing.T) {
+	config := setupAppDevTest(t)
 	repo := filepath.Join(appDir("payments"), "repo")
 	os.MkdirAll(repo, 0o700)
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "start"}} {
@@ -113,7 +113,7 @@ func TestTeamDevStart(t *testing.T) {
 	for _, name := range []string{"herdr", "claude", "netbird", "podman"} {
 		os.WriteFile(filepath.Join(bin, name), nil, 0o755)
 	}
-	if err := setTeamDevNetBird("payments", "6F1A2B3C-4D5E-6F70-8192-A3B4C5D6E7F8"); err != nil {
+	if err := setAppDevNetBird("payments", "6F1A2B3C-4D5E-6F70-8192-A3B4C5D6E7F8"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -148,10 +148,10 @@ func TestTeamDevStart(t *testing.T) {
 
 	hi := filepath.Join(t.TempDir(), "hi")
 	os.WriteFile(hi, []byte("hi one"), 0o755)
-	if err := startTeamDev(config, hi, io.Discard, io.Discard); err != nil {
+	if err := startAppDev(config, hi, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	state, ok := loadTeamDevState("payments")
+	state, ok := loadAppDevState("payments")
 	if !ok {
 		t.Fatal("no state")
 	}
@@ -216,7 +216,7 @@ func TestTeamDevStart(t *testing.T) {
 	peerStamp = appPeerStamp(appPeerScript("payments", fmt.Sprintf("%s:%d", ip, appDevSSHPort), true))
 	calls = nil
 	os.WriteFile(hi, []byte("hi two"), 0o755)
-	if err := startTeamDev(config, hi, io.Discard, io.Discard); err != nil {
+	if err := startAppDev(config, hi, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	// A new hi reaches the running box.
@@ -234,7 +234,7 @@ func TestTeamDevStart(t *testing.T) {
 	// A new box joins as the same peer, without a key.
 	running["hi-box-app-payments-dev-net"] = false
 	calls = nil
-	startTeamDevNet(engineForTest(), "payments", "/usr/local/bin/hi", io.Discard)
+	startAppDevNet(engineForTest(), "payments", "/usr/local/bin/hi", io.Discard)
 	if peer := find("create --init --name hi-box-app-payments-dev-net "); strings.Contains(peer, "setup-key") {
 		t.Fatal("joined again with a key:", peer)
 	}
@@ -245,14 +245,14 @@ func farFuture() time.Time { return time.Now().AddDate(1, 0, 0) }
 func engineForTest() boxEngine { return boxEngine{name: "podman", bin: "podman"} }
 
 // What an owner set in the box's home stays when it starts again.
-func TestTeamDevHomeKeepsOwnersSettings(t *testing.T) {
-	setupTeamDevTest(t)
+func TestAppDevHomeKeepsOwnersSettings(t *testing.T) {
+	setupAppDevTest(t)
 	home := filepath.Join(appDevDir("payments"), "home")
 	os.MkdirAll(filepath.Join(home, ".claude"), 0o700)
 	os.WriteFile(filepath.Join(home, ".claude", "settings.json"), []byte(`{"permissions":{"defaultMode":"acceptEdits","additionalDirectories":["/data"]},"model":"opus"}`), 0o600)
 	os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"theme":"dark"}`), 0o600)
 	for i := 0; i < 2; i++ {
-		if err := prepareTeamDevHome("payments", "10.234.9.2", appDevEnv("payments", "10.234.9.2")); err != nil {
+		if err := prepareAppDevHome("payments", "10.234.9.2", appDevEnv("payments", "10.234.9.2")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -286,7 +286,7 @@ func TestTeamDevHomeKeepsOwnersSettings(t *testing.T) {
 	}
 	// An owner's own name stays.
 	os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[user]\n\tname = An Owner\n"), 0o600)
-	if err := prepareTeamDevHome("payments", "10.234.9.2", appDevEnv("payments", "10.234.9.2")); err != nil {
+	if err := prepareAppDevHome("payments", "10.234.9.2", appDevEnv("payments", "10.234.9.2")); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(home, ".gitconfig")); string(data) != "[user]\n\tname = An Owner\n" {
@@ -298,7 +298,7 @@ func TestTeamDevHomeKeepsOwnersSettings(t *testing.T) {
 		t.Fatalf("%q", data)
 	}
 	os.WriteFile(herdr, []byte("theme = \"light\"\n"), 0o644)
-	if err := prepareTeamDevHome("payments", "10.234.9.2", appDevEnv("payments", "10.234.9.2")); err != nil {
+	if err := prepareAppDevHome("payments", "10.234.9.2", appDevEnv("payments", "10.234.9.2")); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(herdr); string(data) != "theme = \"light\"\n" {
@@ -308,7 +308,7 @@ func TestTeamDevHomeKeepsOwnersSettings(t *testing.T) {
 
 // Requests to the box's own addresses skip the proxy, including 0.0.0.0,
 // the URL of a server that listens on every address.
-func TestTeamDevEnvSkipsProxyForLocalAddresses(t *testing.T) {
+func TestAppDevEnvSkipsProxyForLocalAddresses(t *testing.T) {
 	env := appDevEnv("payments", "10.234.9.2")
 	for _, key := range []string{"NO_PROXY", "no_proxy"} {
 		hosts := strings.Split(env[key], ",")
@@ -321,7 +321,7 @@ func TestTeamDevEnvSkipsProxyForLocalAddresses(t *testing.T) {
 }
 
 // The dev box's NetBird identity and setup key stay out of snapshots.
-func TestTeamSnapshotPathsLeaveDevSecrets(t *testing.T) {
+func TestAppSnapshotPathsLeaveDevSecrets(t *testing.T) {
 	dir := t.TempDir()
 	for _, path := range []string{"dev/home/x", "dev/repo/x", "dev/netbird/default.json", "dev/" + appDevSetupKey, "app.json"} {
 		os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o700)
@@ -337,7 +337,7 @@ func TestTeamSnapshotPathsLeaveDevSecrets(t *testing.T) {
 	}
 }
 
-func TestTeamForward(t *testing.T) {
+func TestAppForward(t *testing.T) {
 	target, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

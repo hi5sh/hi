@@ -115,7 +115,7 @@ func TestUpdateAsksBeforeRestarting(t *testing.T) {
 	}
 }
 
-func TestUpdateRestartsStaleTeams(t *testing.T) {
+func TestUpdateRestartsStaleApps(t *testing.T) {
 	requireLinux(t)
 	installedBinary(t, "v0.9.0")
 	fakeReleases(t, "v0.9.0", false)

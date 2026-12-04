@@ -525,7 +525,7 @@ func (b *appBroker) mailLimit(command string) func() string {
 }
 
 func (b *appBroker) mailLimitText(command string) string {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil || !adminLacksEmailScope(config) {
 		return ""
 	}
@@ -539,14 +539,14 @@ func (b *appBroker) devMailFlow() mailSigninFlow {
 		store: b.mailStore(),
 		what:  func() string { return "the " + appBotName(b.team) + " app's dev page" },
 		link: func(token string) string {
-			page, ok := loadTeamDevPage(b.team)
+			page, ok := loadAppDevPage(b.team)
 			if !ok {
 				return ""
 			}
 			return appAddressLink(page.URL, appDevPagePrefix+"email", url.Values{"t": {token}})
 		},
 		who: func(email string) (string, string) {
-			config, err := loadTeam(b.team)
+			config, err := loadApp(b.team)
 			if err != nil {
 				return "", ""
 			}
@@ -557,7 +557,7 @@ func (b *appBroker) devMailFlow() mailSigninFlow {
 			return who, name
 		},
 		done: func(w http.ResponseWriter, r *http.Request, entry mailSignin) (string, error) {
-			config, err := loadTeam(b.team)
+			config, err := loadApp(b.team)
 			if err != nil || !appBuilds(config, entry.Who) {
 				return "", errors.New("the dev page is for the app's owners and developers")
 			}
@@ -565,7 +565,7 @@ func (b *appBroker) devMailFlow() mailSigninFlow {
 			if err != nil {
 				return "", err
 			}
-			page, _ := loadTeamDevPage(b.team)
+			page, _ := loadAppDevPage(b.team)
 			return firstNonEmpty(appAddressLink(page.URL, appDevPagePrefix, url.Values{netExposeUserParam: {key.Key}}), appDevPagePrefix+"?"+netExposeUserParam+"="+key.Key), nil
 		},
 		slack: b.mailSlack(),
@@ -578,7 +578,7 @@ func (b *appBroker) devMailFlow() mailSigninFlow {
 // for anyone with a level: Report, and the chat with the lead.
 func (b *appBroker) slotMailFlow(slot string) mailSigninFlow {
 	slotURL := func() string {
-		state, ok := loadTeamSlot(b.team, slot)
+		state, ok := loadAppSlot(b.team, slot)
 		if !ok {
 			return ""
 		}
@@ -591,14 +591,14 @@ func (b *appBroker) slotMailFlow(slot string) mailSigninFlow {
 			return appAddressLink(slotURL(), appHelperPrefix+"email", url.Values{"t": {token}})
 		},
 		who: func(email string) (string, string) {
-			config, err := loadTeam(b.team)
+			config, err := loadApp(b.team)
 			if err != nil {
 				return "", ""
 			}
 			return b.usersWhoByEmail(config, slot, email)
 		},
 		done: func(w http.ResponseWriter, r *http.Request, entry mailSignin) (string, error) {
-			config, err := loadTeam(b.team)
+			config, err := loadApp(b.team)
 			if err != nil || !b.usersMay(config, slot, entry.Who) {
 				return "", errors.New("you may not sign in to this app any more; ask its owners")
 			}
@@ -633,10 +633,10 @@ func (b *appBroker) mailSignedIn(config appConfig, entry mailSignin, where strin
 	now := time.Now().UTC()
 	key := appPersonKey{Key: mailRandom() + mailRandom()[:8], User: entry.Who, Name: firstNonEmpty(entry.Name, entry.Email), Made: now, Ends: now.Add(appKeyLasts)}
 	b.peopleMu.Lock()
-	people := loadTeamPeople(b.team)
+	people := loadAppPeople(b.team)
 	people.Keys = slices.DeleteFunc(people.Keys, func(old appPersonKey) bool { return now.After(old.Ends.Add(30 * 24 * time.Hour)) })
 	people.Keys = append(people.Keys, key)
-	err := saveTeamPeople(b.team, people)
+	err := saveAppPeople(b.team, people)
 	b.peopleMu.Unlock()
 	if err != nil {
 		return key, err
@@ -681,7 +681,7 @@ type appMailInvite struct {
 }
 
 func (b *appBroker) mailInvite(email string) (appMailInvite, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appMailInvite{}, err
 	}
@@ -842,7 +842,7 @@ var adminSlackTokens = func() []string {
 		}
 	}
 	for _, name := range adminAppNames() {
-		if secrets, err := loadTeamSecrets(name); err == nil && secrets.SlackBotToken != "" && !seen[secrets.SlackBotToken] {
+		if secrets, err := loadAppSecrets(name); err == nil && secrets.SlackBotToken != "" && !seen[secrets.SlackBotToken] {
 			tokens, seen[secrets.SlackBotToken] = append(tokens, secrets.SlackBotToken), true
 		}
 	}

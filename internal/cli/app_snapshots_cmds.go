@@ -27,7 +27,7 @@ func appSnapshotCommand(args []string, stdout io.Writer) error {
 		return usageError{"usage: hi app snapshot <name>"}
 	}
 	team := words[0]
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
 	var snapshot appSnapshot
@@ -49,7 +49,7 @@ func appSnapshotCommand(args []string, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "Note: "+snapshot.Warning)
 	}
 	if asked {
-		if config, err := loadTeam(team); err == nil && config.backups().Offsite != "" {
+		if config, err := loadApp(team); err == nil && config.backups().Offsite != "" {
 			fmt.Fprintln(stdout, "The app copies it offsite now; hi app snapshots shows when it's there.")
 		}
 	}
@@ -58,7 +58,7 @@ func appSnapshotCommand(args []string, stdout io.Writer) error {
 
 // appSnapshotsCommand is hi app snapshots <name>.
 func appSnapshotsCommand(name string, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func appSnapshotsCommand(name string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	status := loadTeamSnapshotStatus(name)
+	status := loadAppSnapshotStatus(name)
 	backups := config.backups()
 	fmt.Fprintf(stdout, "Snapshots of app %s, in %s.\n", name, appSnapshotsDir(name))
 	if backups.Offsite != "" {
@@ -112,11 +112,11 @@ func appSnapshotsCommand(name string, stdout io.Writer) error {
 
 // appSnapshotLine is hi app status's line about snapshots.
 func appSnapshotLine(name string) string {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return ""
 	}
-	status := loadTeamSnapshotStatus(name)
+	status := loadAppSnapshotStatus(name)
 	var line string
 	switch {
 	case status.Failed != "":

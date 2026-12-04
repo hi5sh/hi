@@ -34,7 +34,7 @@ type appSSOProvider struct {
 
 func appSSOProvidersPath() string { return filepath.Join(appsDir(), "sso-providers.json") }
 
-func loadTeamSSOProviders() map[string]appSSOProvider {
+func loadAppSSOProviders() map[string]appSSOProvider {
 	providers := map[string]appSSOProvider{}
 	if data, err := os.ReadFile(appSSOProvidersPath()); err == nil {
 		json.Unmarshal(data, &providers)
@@ -42,7 +42,7 @@ func loadTeamSSOProviders() map[string]appSSOProvider {
 	return providers
 }
 
-func saveTeamSSOProviders(providers map[string]appSSOProvider) error {
+func saveAppSSOProviders(providers map[string]appSSOProvider) error {
 	if err := os.MkdirAll(appsDir(), 0o700); err != nil {
 		return err
 	}
@@ -55,13 +55,13 @@ func appSSOFile(team string) string { return filepath.Join(appDir(team), "sso.js
 // appSSOLog is the team's sign-ins and refusals, a JSON line each.
 func appSSOLog(team string) string { return filepath.Join(appDir(team), "sso.log") }
 
-func loadTeamSSO(team string) (netExposeSSOConfig, bool) {
+func loadAppSSO(team string) (netExposeSSOConfig, bool) {
 	var config netExposeSSOConfig
 	data, err := os.ReadFile(appSSOFile(team))
 	return config, err == nil && json.Unmarshal(data, &config) == nil
 }
 
-func saveTeamSSO(team string, config netExposeSSOConfig) error {
+func saveAppSSO(team string, config netExposeSSOConfig) error {
 	return writeJSONFile(appSSOFile(team), config, 0o600)
 }
 
@@ -210,19 +210,19 @@ func appSSOProviderAdd(args []string, stdin io.Reader, stdout io.Writer) error {
 	if provider.ClientSecret = strings.TrimSpace(string(secret)); provider.ClientSecret == "" {
 		return errors.New("no client secret")
 	}
-	providers := loadTeamSSOProviders()
+	providers := loadAppSSOProviders()
 	_, had := providers[name]
 	providers[name] = provider
-	if err := saveTeamSSOProviders(providers); err != nil {
+	if err := saveAppSSOProviders(providers); err != nil {
 		return err
 	}
 	var teams []string
-	for _, team := range appSSOTeams() {
-		config, _ := loadTeamSSO(team)
+	for _, team := range appSSOApps() {
+		config, _ := loadAppSSO(team)
 		if config.Provider != name {
 			continue
 		}
-		if err := saveTeamSSO(team, appSSOConfigFor(name, provider, config)); err != nil {
+		if err := saveAppSSO(team, appSSOConfigFor(name, provider, config)); err != nil {
 			return err
 		}
 		teams = append(teams, team)
@@ -252,13 +252,13 @@ func appSSOConfigFor(name string, provider appSSOProvider, config netExposeSSOCo
 
 // appSSOProviderRemove is hi app sso provider rm.
 func appSSOProviderRemove(name string, stdout io.Writer) error {
-	providers := loadTeamSSOProviders()
+	providers := loadAppSSOProviders()
 	if _, ok := providers[name]; !ok {
 		return fmt.Errorf("no provider named %s on this machine", name)
 	}
 	var using []string
-	for _, team := range appSSOTeams() {
-		if config, _ := loadTeamSSO(team); config.Provider == name {
+	for _, team := range appSSOApps() {
+		if config, _ := loadAppSSO(team); config.Provider == name {
 			using = append(using, team)
 		}
 	}
@@ -266,15 +266,15 @@ func appSSOProviderRemove(name string, stdout io.Writer) error {
 		return fmt.Errorf("apps %s sign in with %s: hi app sso <app> off first", strings.Join(using, ", "), name)
 	}
 	delete(providers, name)
-	if err := saveTeamSSOProviders(providers); err != nil {
+	if err := saveAppSSOProviders(providers); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Provider %s is gone from this machine. Its client stays registered with the provider until someone there removes it.\n", name)
 	return nil
 }
 
-// appSSOTeams are the teams that have sign-in on.
-func appSSOTeams() []string {
+// appSSOApps are the teams that have sign-in on.
+func appSSOApps() []string {
 	var teams []string
 	for _, name := range adminAppNames() {
 		if fileExists(appSSOFile(name)) {
@@ -299,10 +299,10 @@ func appSSOOn(team string, args []string, stdout io.Writer) error {
 		return usageError{"usage: hi app sso <app> on <provider> [--domain <d>[,<d>]] [--group <g>[,<g>]] [--anyone]"}
 	}
 	name := positional[0]
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
-	provider, ok := loadTeamSSOProviders()[name]
+	provider, ok := loadAppSSOProviders()[name]
 	if !ok {
 		return fmt.Errorf("no provider named %s on this machine: hi app sso provider add %s <issuer> first", name, name)
 	}
@@ -318,7 +318,7 @@ func appSSOOn(team string, args []string, stdout io.Writer) error {
 		}
 		return values
 	}
-	config, _ := loadTeamSSO(team)
+	config, _ := loadAppSSO(team)
 	config.Domains, config.Groups, config.Anyone = split(strings.ToLower(*domains)), split(*groups), *anyone
 	for _, domain := range config.Domains {
 		if !netExposeDomainName.MatchString(domain) {
@@ -343,7 +343,7 @@ func appSSOOn(team string, args []string, stdout io.Writer) error {
 		// New rules end the sessions made under the old ones.
 		config.Key = netExposeSSORandom() + netExposeSSORandom()
 	}
-	if err := saveTeamSSO(team, config); err != nil {
+	if err := saveAppSSO(team, config); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s lets in %s, signed in with %s, as well as whoever has its link. Register these return addresses with the provider, if they aren't yet:\n", team, netExposeSSORules(&config), name)
@@ -357,7 +357,7 @@ func appSSOOn(team string, args []string, stdout io.Writer) error {
 // appSSOOff is hi app sso <team> off: the key only, and every session
 // ends with the file.
 func appSSOOff(team string, stdout io.Writer) error {
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
 	if err := os.Remove(appSSOFile(team)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -369,14 +369,14 @@ func appSSOOff(team string, stdout io.Writer) error {
 
 // appSSOList is hi app sso: the providers, and the teams using them.
 func appSSOList(stdout io.Writer) error {
-	providers := loadTeamSSOProviders()
+	providers := loadAppSSOProviders()
 	if len(providers) == 0 {
 		fmt.Fprintln(stdout, "No sign-in provider on this machine yet. hi app sso provider add <name> <issuer> adds one, such as an organisation's Google Workspace, Entra ID, Keycloak, Auth0, or Okta.")
 		return nil
 	}
 	using := map[string][]string{}
-	for _, team := range appSSOTeams() {
-		config, _ := loadTeamSSO(team)
+	for _, team := range appSSOApps() {
+		config, _ := loadAppSSO(team)
 		using[config.Provider] = append(using[config.Provider], fmt.Sprintf("%s (%s)", team, netExposeSSORules(&config)))
 	}
 	names := make([]string, 0, len(providers))
@@ -401,10 +401,10 @@ const appSSOShown = 10
 // appSSOShow is hi app sso <team>: its provider, rules, and last
 // sign-ins.
 func appSSOShow(team string, stdout io.Writer) error {
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
-	config, ok := loadTeamSSO(team)
+	config, ok := loadAppSSO(team)
 	if !ok {
 		fmt.Fprintf(stdout, "%s lets in whoever has its link. hi app sso %s on <provider> lets people sign in as well.\n", team, team)
 		return nil

@@ -149,7 +149,7 @@ func appBucketGetObject(offsite, name string, bucket appBucket) (data []byte, fo
 // appSealOffsiteKey puts hi-key.sealed beside the app's offsite
 // repository, when it isn't there for this key, recovery key, and bucket.
 func appSealOffsiteKey(team string) error {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func appSealOffsiteKey(team string) error {
 	}
 	mark := sha256.Sum256(slicesConcat(keys.RecoveryPublic, []byte(backups.Offsite), key))
 	marker := hex.EncodeToString(mark[:])
-	if loadTeamSnapshotStatus(team).KeySealed == marker {
+	if loadAppSnapshotStatus(team).KeySealed == marker {
 		return nil
 	}
 	sealed, err := appSealKey(team, key, keys)
@@ -182,7 +182,7 @@ func appSealOffsiteKey(team string) error {
 		return err
 	}
 	err = appBucketPut(backups.Offsite, bucket, sealed)
-	updateTeamSnapshotStatus(team, func(s *appSnapshotStatus) {
+	updateAppSnapshotStatus(team, func(s *appSnapshotStatus) {
 		if err != nil {
 			s.KeySealFailed = err.Error()
 			return
@@ -290,7 +290,7 @@ func appRestoreFromCheck(name, folder string) (string, error) {
 	if !appNamePattern.MatchString(name) {
 		return "", fmt.Errorf("%q isn't an app's name", name)
 	}
-	if _, err := loadTeam(name); err == nil {
+	if _, err := loadApp(name); err == nil {
 		return "", fmt.Errorf("app %s is on this machine: hi app restore %s <snapshot> restores it from its own snapshots", name, name)
 	}
 	if err := appNeedsServer("hi app restore --from"); err != nil {
@@ -383,7 +383,7 @@ func appRestoreFromWith(name, offsite string, bucket appBucket, words, folder, w
 	}
 	// Its copies offsite go on, to the same bucket (or the server's).
 	if strings.HasPrefix(offsite, "s3:") && !fromServer {
-		if err := updateTeamSecretsFile(name, func(s *appSecrets) error {
+		if err := updateAppSecretsFile(name, func(s *appSecrets) error {
 			s.BackupKeyID, s.BackupSecret = bucket.KeyID, bucket.Secret
 			return nil
 		}, false); err != nil {

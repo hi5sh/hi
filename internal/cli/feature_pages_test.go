@@ -19,7 +19,7 @@ import (
 var featurePageUsage = map[string]func(io.Writer){
 	"box":          printBoxUsage,
 	"agent":        printAgentUsage,
-	"app":          printTeamUsage,
+	"app":          printAppUsage,
 	"compute":      printComputeUsage,
 	"q":            printQUsage,
 	"init":         printInitUsage,

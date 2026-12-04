@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestTeamInstallHindsightPluginInANewLead(t *testing.T) {
+func TestAppInstallHindsightPluginInANewLead(t *testing.T) {
 	hermes, share := t.TempDir(), t.TempDir()
 	t.Setenv("HERMES_INSTALL_DIR", hermes)
 	t.Setenv("XDG_DATA_HOME", share)

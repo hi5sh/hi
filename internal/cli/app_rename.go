@@ -28,7 +28,7 @@ func (config appConfig) madeAs() string { return firstNonEmpty(config.MadeAs, co
 func appFreeMadeAs(name string) string {
 	taken := map[string]bool{}
 	for _, app := range adminAppNames() {
-		if config, err := loadTeam(app); err == nil {
+		if config, err := loadApp(app); err == nil {
 			taken[config.madeAs()] = true
 		}
 	}
@@ -65,7 +65,7 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err := appCheckNotPageName(name); err != nil {
 		return err
 	}
-	config, err := loadTeam(old)
+	config, err := loadApp(old)
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	if fileExists(appSnapshotsDir(name)) {
 		return fmt.Errorf("%s is in the way: snapshots of an earlier app named %s", appSnapshotsDir(name), name)
 	}
-	for _, task := range loadTeamTasks(old) {
+	for _, task := range loadAppTasks(old) {
 		if task.Status == "starting" || task.Status == "running" {
 			return fmt.Errorf("task %s is %s; rename the app when its members are done, or stop it first", task.ID, task.Status)
 		}
@@ -266,7 +266,7 @@ func appRenameNotes(lead, old, name string) {
 // is kept by name, and a fresh one would open its open incidents again,
 // never close the old ones, and lose the disk, spend, and bill history.
 func appRenameWatch(folder, old, name string) error {
-	w := openTeamWatcher(folder)
+	w := openAppWatcher(folder)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	team := w.state.Teams[old]

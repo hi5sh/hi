@@ -54,7 +54,7 @@ func appUpstreamStatePath(team string) string {
 	return filepath.Join(appDir(team), "run", "upstream.json")
 }
 
-func loadTeamUpstreamState(team string) (appUpstreamState, bool) {
+func loadAppUpstreamState(team string) (appUpstreamState, bool) {
 	var state appUpstreamState
 	data, err := os.ReadFile(appUpstreamStatePath(team))
 	if err != nil {
@@ -64,7 +64,7 @@ func loadTeamUpstreamState(team string) (appUpstreamState, bool) {
 	return state, true
 }
 
-func saveTeamUpstreamState(team string, state appUpstreamState) error {
+func saveAppUpstreamState(team string, state appUpstreamState) error {
 	if err := os.MkdirAll(filepath.Dir(appUpstreamStatePath(team)), 0o700); err != nil {
 		return err
 	}
@@ -98,14 +98,14 @@ var appUpstreamFetch = func(config appConfig, repo string) error {
 }
 
 // fetchUpstream fetches upstream and records when, or why it couldn't.
-func fetchTeamUpstream(config appConfig) (appUpstreamState, error) {
-	state, _ := loadTeamUpstreamState(config.Name)
+func fetchAppUpstream(config appConfig) (appUpstreamState, error) {
+	state, _ := loadAppUpstreamState(config.Name)
 	err := appUpstreamFetch(config, filepath.Join(appDir(config.Name), "repo"))
 	state.Fetched, state.Error = time.Now().UTC(), ""
 	if err != nil {
 		state.Error = err.Error()
 	}
-	saveTeamUpstreamState(config.Name, state)
+	saveAppUpstreamState(config.Name, state)
 	return state, err
 }
 
@@ -149,7 +149,7 @@ func appUpstreamReport(config appConfig) (appUpstreamView, error) {
 	adopted := config.Adopted
 	repo := filepath.Join(appDir(config.Name), "repo")
 	view := appUpstreamView{Name: adopted.Name, From: adopted.From, Follow: adopted.Follow, Adopted: adopted.Commit, Merges: adopted.Merges, Shallow: adopted.Shallow}
-	if state, ok := loadTeamUpstreamState(config.Name); ok {
+	if state, ok := loadAppUpstreamState(config.Name); ok {
 		view.Fetched, view.Error = state.Fetched, state.Error
 	}
 	follow := "refs/remotes/" + appUpstream + "/" + adopted.Follow
@@ -175,7 +175,7 @@ func appUpstreamReport(config appConfig) (appUpstreamView, error) {
 	return view, nil
 }
 
-func printTeamUpstream(view appUpstreamView, w io.Writer) {
+func printAppUpstream(view appUpstreamView, w io.Writer) {
 	at := shortCommit(view.Base)
 	if view.BaseTag != "" {
 		at = view.BaseTag + " (" + at + ")"
@@ -213,34 +213,34 @@ func appUpstreamCommand(args []string, stdout io.Writer) error {
 	if len(args) != 1 {
 		return usageError{"usage: hi app upstream <name>"}
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
 	if err := appNoUpstream(config); err != nil {
 		return fmt.Errorf("app %s: %w", config.Name, err)
 	}
-	if _, err := fetchTeamUpstream(config); err != nil {
+	if _, err := fetchAppUpstream(config); err != nil {
 		fmt.Fprintf(stdout, "hi couldn't fetch %s: %v\nWhat follows is as of the last fetch.\n", config.Adopted.From, err)
 	}
 	view, err := appUpstreamReport(config)
 	if err != nil {
 		return err
 	}
-	printTeamUpstream(view, stdout)
+	printAppUpstream(view, stdout)
 	return nil
 }
 
 // upstream fetches and reports, for the lead.
 func (b *appBroker) upstream() (appUpstreamView, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appUpstreamView{}, err
 	}
 	if err := appNoUpstream(config); err != nil {
 		return appUpstreamView{}, err
 	}
-	fetchTeamUpstream(config)
+	fetchAppUpstream(config)
 	return appUpstreamReport(config)
 }
 
@@ -264,15 +264,15 @@ func (b *appBroker) keepUpstream(done <-chan struct{}, stderr io.Writer) {
 }
 
 func (b *appBroker) checkUpstream(now time.Time) error {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil || appNoUpstream(config) != nil {
 		return err
 	}
-	state, seen := loadTeamUpstreamState(b.team)
+	state, seen := loadAppUpstreamState(b.team)
 	if seen && now.Sub(state.Fetched) < appUpstreamEvery-time.Minute {
 		return nil // a restart doesn't fetch again
 	}
-	if state, err = fetchTeamUpstream(config); err != nil {
+	if state, err = fetchAppUpstream(config); err != nil {
 		return err
 	}
 	view, err := appUpstreamReport(config)
@@ -314,7 +314,7 @@ func (b *appBroker) checkUpstream(now time.Time) error {
 			markSeen()
 		}
 	}
-	return saveTeamUpstreamState(b.team, state)
+	return saveAppUpstreamState(b.team, state)
 }
 
 func appUpstreamPrompt(config appConfig, view appUpstreamView, tag string) string {

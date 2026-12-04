@@ -31,10 +31,10 @@ func heartbeatTestService(t *testing.T) (*httptest.Server, func(string) int) {
 
 // A team's heartbeat: set with a first ping, sent by the broker at its
 // interval, shown by host only, and off again.
-func TestTeamHeartbeat(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
+func TestAppHeartbeat(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
 	service, hits := heartbeatTestService(t)
 	secret := service.URL + "/ping/secret-uuid"
 	var out bytes.Buffer
@@ -54,8 +54,8 @@ func TestTeamHeartbeat(t *testing.T) {
 	if hits("/ping/secret-uuid") != 1 || strings.Contains(out.String(), "secret-uuid") || !strings.Contains(out.String(), "every 5m") {
 		t.Fatal(hits("/ping/secret-uuid"), out.String())
 	}
-	config, _ := loadTeam("payments")
-	secrets, _ := loadTeamSecrets("payments")
+	config, _ := loadApp("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if config.HeartbeatEvery != "5m" || config.HeartbeatURL != secret || secrets.SlackBotToken != "xoxb-1" {
 		t.Fatal(config, secrets)
 	}
@@ -76,7 +76,7 @@ func TestTeamHeartbeat(t *testing.T) {
 	// An error names the host, not the URL.
 	service.Close()
 	b.beat()
-	if last := loadTeamHeartbeatLast("payments"); last.Error == "" || strings.Contains(last.Error, "secret-uuid") || !strings.Contains(last.Error, heartbeatHost(secret)) {
+	if last := loadAppHeartbeatLast("payments"); last.Error == "" || strings.Contains(last.Error, "secret-uuid") || !strings.Contains(last.Error, heartbeatHost(secret)) {
 		t.Fatalf("%+v", last)
 	}
 
@@ -84,7 +84,7 @@ func TestTeamHeartbeat(t *testing.T) {
 	if err := appHeartbeatCommand([]string{"payments", "off"}, &out); err != nil || !strings.Contains(out.String(), "will alert") {
 		t.Fatal(err, out.String())
 	}
-	if config, _ := loadTeam("payments"); appHeartbeatURL(config) != "" {
+	if config, _ := loadApp("payments"); appHeartbeatURL(config) != "" {
 		t.Fatal("still set")
 	}
 }
@@ -92,7 +92,7 @@ func TestTeamHeartbeat(t *testing.T) {
 // The machine's heartbeat: a systemd user timer that runs hi heartbeat
 // __ping, and the answers file of hi app new sets it once.
 func TestMachineHeartbeat(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	var calls []string
 	saved := appSystemctl
 	appSystemctl = func(args ...string) (string, error) { calls = append(calls, strings.Join(args, " ")); return "", nil }
@@ -133,7 +133,7 @@ func TestMachineHeartbeat(t *testing.T) {
 	}
 
 	// The wizard's answers don't replace a machine's heartbeat.
-	applyTeamHeartbeats("payments", appAnswers{MachineHeartbeatURL: service.URL + "/other"}, &out)
+	applyAppHeartbeats("payments", appAnswers{MachineHeartbeatURL: service.URL + "/other"}, &out)
 	if hits("/other") != 0 {
 		t.Fatal("replaced the machine's heartbeat")
 	}
@@ -141,7 +141,7 @@ func TestMachineHeartbeat(t *testing.T) {
 	if err := heartbeatCommand([]string{"off"}, &out); err != nil || fileExists(filepath.Join(dir, "hi-heartbeat.timer")) || fileExists(machineHeartbeatPath()) {
 		t.Fatal(err, out.String())
 	}
-	applyTeamHeartbeats("payments", appAnswers{MachineHeartbeatURL: service.URL + "/other"}, &out)
+	applyAppHeartbeats("payments", appAnswers{MachineHeartbeatURL: service.URL + "/other"}, &out)
 	if hits("/other") != 1 {
 		t.Fatal("the answers' machine heartbeat wasn't set")
 	}
@@ -150,9 +150,9 @@ func TestMachineHeartbeat(t *testing.T) {
 // hi before v2.6.154 kept the URL in secrets.json: it is read there, and
 // moves to app.json once no process runs that hi.
 func TestAppHeartbeatMovesToAppJSON(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	if err := saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", LegacyHeartbeatURL: "https://hc-ping.example/abc"}); err != nil {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	if err := saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", LegacyHeartbeatURL: "https://hc-ping.example/abc"}); err != nil {
 		t.Fatal(err)
 	}
 	saved := vaultKeepFiles
@@ -161,7 +161,7 @@ func TestAppHeartbeatMovesToAppJSON(t *testing.T) {
 	if err := moveAppHeartbeat("payments"); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if config.HeartbeatURL != "" || appHeartbeatURL(config) != "https://hc-ping.example/abc" {
 		t.Fatalf("while an older hi runs: %+v", config)
 	}
@@ -169,11 +169,11 @@ func TestAppHeartbeatMovesToAppJSON(t *testing.T) {
 	if err := moveAppHeartbeat("payments"); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if config.HeartbeatURL != "https://hc-ping.example/abc" || appLegacyHeartbeat("payments") != "" {
 		t.Fatalf("moved: %+v %q", config, appLegacyHeartbeat("payments"))
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.SlackBotToken != "xoxb-1" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.SlackBotToken != "xoxb-1" {
 		t.Fatalf("the other secrets: %+v", secrets)
 	}
 }

@@ -443,7 +443,7 @@ func TestVaultResolverKeepsNoFiles(t *testing.T) {
 // of since when; after a day its ops channel hears it once, and again
 // when the server is back.
 func TestAppServerGone(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	os.MkdirAll(filepath.Dir(orgUserUnitPath()), 0o755)
 	os.WriteFile(orgUserUnitPath(), []byte("[Service]\n"), 0o644)
 	reachable := true

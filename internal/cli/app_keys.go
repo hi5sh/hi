@@ -79,11 +79,11 @@ func appModelsDir(name string) string { return appBrokerDir(name) + "-models" }
 // proxy, which reads it again for each request.
 func appKeysDir(name string) string { return filepath.Join(appDir(name), "run", "keys") }
 
-// writeTeamKeys puts the team's OpenRouter key where its proxy reads it,
+// writeAppKeys puts the team's OpenRouter key where its proxy reads it,
 // or removes it, so the proxy takes this machine's again; and the same
 // for its Claude token.
-func writeTeamKeys(name string, secrets appSecrets) error {
-	config, _ := loadTeam(name)
+func writeAppKeys(name string, secrets appSecrets) error {
+	config, _ := loadApp(name)
 	own, _, _ := appOwnOpenRouter(config, secrets)
 	dir := appKeysDir(name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -157,8 +157,8 @@ func appOwnOrShared(config appConfig, from, own string) (value, _, problem strin
 // appOpenRouterKey is the team's own key, or else this machine's, from
 // Hermes' .env.
 func appOpenRouterKey(name string) (string, error) {
-	config, _ := loadTeam(name)
-	if secrets, err := loadTeamSecrets(name); err == nil {
+	config, _ := loadApp(name)
+	if secrets, err := loadAppSecrets(name); err == nil {
 		if own, _, _ := appOwnOpenRouter(config, secrets); own != "" {
 			return own, nil
 		}
@@ -220,7 +220,7 @@ func appAskOpenRouterKey(stdin io.Reader, stdout io.Writer, question string) (st
 func appSettingsStamp(name string) string {
 	hash := sha256.New()
 	fmt.Fprintf(hash, "hi=%s\n", appStampVersion)
-	if config, err := loadTeam(name); err != nil || !appSettingsRestart(config) {
+	if config, err := loadApp(name); err != nil || !appSettingsRestart(config) {
 		return "v2:" + hex.EncodeToString(hash.Sum(nil))[:16]
 	}
 	// What each box gets, whole: the app's own values, and the shared
@@ -305,9 +305,9 @@ func appBoxFiles(secrets appSecrets, slot string) map[string]string {
 	return files
 }
 
-// writeTeamAppEnvFile writes env for --env-file, so the settings stay out
+// writeAppEnvFile writes env for --env-file, so the settings stay out
 // of the engine's command line, where anyone on the machine can see them.
-func writeTeamAppEnvFile(name string, env map[string]string) (string, error) {
+func writeAppEnvFile(name string, env map[string]string) (string, error) {
 	keys := make([]string, 0, len(env))
 	for key := range env {
 		keys = append(keys, key)
@@ -364,7 +364,7 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 		mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
 		// Web pages, through Firecrawl (app_firecrawl.go).
 		mux.Handle(appFirecrawlPath+"/", newAppFirecrawlRelay(b.team, slot))
-		mux.Handle("/", newTeamModelsProxy(b.team, appOpenRouterUpstream, slot))
+		mux.Handle("/", newAppModelsProxy(b.team, appOpenRouterUpstream, slot))
 		server := &http.Server{Handler: mux}
 		go func() {
 			<-ctx.Done()
@@ -387,10 +387,10 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 	return first
 }
 
-// newTeamModelsProxy passes OpenRouter API calls on to upstream with the
+// newAppModelsProxy passes OpenRouter API calls on to upstream with the
 // team's key in place of whatever key the app sent. The preview's calls
 // stop for the day once they cost the team's limit.
-func newTeamModelsProxy(team, upstream, slot string) http.Handler {
+func newAppModelsProxy(team, upstream, slot string) http.Handler {
 	target, _ := url.Parse(upstream)
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = -1
@@ -430,7 +430,7 @@ func newTeamModelsProxy(team, upstream, slot string) http.Handler {
 		}
 		if slot == appSlotPreview {
 			if limit := appPreviewModelLimit(team); limit > 0 {
-				if spent := loadTeamPreviewSpend(team); spent.USD >= limit {
+				if spent := loadAppPreviewSpend(team); spent.USD >= limit {
 					appModelsRefuse(w, fmt.Sprintf("hi: the preview's model calls stopped for today: they cost $%.2f, and the app's limit for the preview is $%.2f a day (hi app limit on the machine). Production's calls aren't limited.", spent.USD, limit))
 					return
 				}
@@ -440,11 +440,11 @@ func newTeamModelsProxy(team, upstream, slot string) http.Handler {
 	})
 }
 
-// runTeamApp is hi team __app, an app box's first process: it relays
+// runAppFirst is hi team __app, an app box's first process: it relays
 // 127.0.0.1:<port> to the models socket, holds the slot's workers' lock
 // for the box (--workers, app_workers.go), then runs the app's command
 // and ends as it does.
-func runTeamApp(args []string, stderr io.Writer) int {
+func runAppFirst(args []string, stderr io.Writer) int {
 	workers, box := "", ""
 	for len(args) >= 2 && (args[0] == "--workers" || args[0] == "--box") {
 		if args[0] == "--workers" {
@@ -515,7 +515,7 @@ func runTeamApp(args []string, stderr io.Writer) int {
 
 // runAppRelay is hi app __relay <socket> <port>: the dev box's
 // 127.0.0.1:<port> to the broker's socket, as an app box's first process
-// relays its own (runTeamApp), for FIRECRAWL_API_URL.
+// relays its own (runAppFirst), for FIRECRAWL_API_URL.
 func runAppRelay(args []string, stderr io.Writer) int {
 	if len(args) != 2 {
 		fmt.Fprintln(stderr, "usage: hi app __relay <socket> <port>")
@@ -587,7 +587,7 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 		return errors.New("the server no longer makes apps' keys; give the app its own: hi app key <name> openrouter")
 	}
 	if len(words) == 2 && words[1] == "firecrawl" {
-		config, err := loadTeam(words[0])
+		config, err := loadApp(words[0])
 		if err != nil {
 			return err
 		}
@@ -597,11 +597,11 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 		return usage
 	}
 	name := words[0]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
-	secrets, err := loadTeamSecrets(name)
+	secrets, err := loadAppSecrets(name)
 	if err != nil {
 		return fmt.Errorf("the app's secrets: %w", err)
 	}
@@ -610,7 +610,7 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	if config.OpenRouterFrom != "" {
 		config.OpenRouterFrom = ""
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}
@@ -627,10 +627,10 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		secrets.OpenRouterAPIKey = key
 	}
-	if err := saveTeamSecrets(name, secrets); err != nil {
+	if err := saveAppSecrets(name, secrets); err != nil {
 		return err
 	}
-	if err := writeTeamKeys(name, secrets); err != nil {
+	if err := writeAppKeys(name, secrets); err != nil {
 		return err
 	}
 	if unset {
@@ -645,14 +645,14 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 // after Slack gave new ones. Each is asked for and checked; Enter keeps the
 // one the team has. A running team restarts with them.
 func appKeySlack(name string, stdin io.Reader, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
 	if appUsesServerSlack(config) {
 		return fmt.Errorf("app %s's bot is the server's Slack app, @%s: its tokens are the server's (Server → Slack on the admin page)", name, appServerBotHandle)
 	}
-	secrets, err := loadTeamSecrets(name)
+	secrets, err := loadAppSecrets(name)
 	if err != nil {
 		return fmt.Errorf("the app's secrets: %w", err)
 	}
@@ -689,7 +689,7 @@ func appKeySlack(name string, stdin io.Reader, stdout io.Writer) error {
 	if app != "" {
 		secrets.SlackAppToken = app
 	}
-	if err := saveTeamSecrets(name, secrets); err != nil {
+	if err := saveAppSecrets(name, secrets); err != nil {
 		return err
 	}
 	if appState(name) != "up" {
@@ -730,7 +730,7 @@ func appEnv(args []string, stdin io.Reader, stdout io.Writer) error {
 		return usage
 	}
 	name := args[0]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -740,7 +740,7 @@ func appEnv(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		return appEnvOnChange(config, args[2], stdout)
 	}
-	secrets, err := loadTeamSecrets(name)
+	secrets, err := loadAppSecrets(name)
 	if err != nil {
 		return fmt.Errorf("the app's secrets: %w", err)
 	}
@@ -925,11 +925,11 @@ func appEnv(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		set = append(set, key)
 	}
-	if err := saveTeamSecrets(name, secrets); err != nil {
+	if err := saveAppSecrets(name, secrets); err != nil {
 		return err
 	}
 	if configChanged {
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}
@@ -988,7 +988,7 @@ func appEnvOnChange(config appConfig, value string, stdout io.Writer) error {
 	default:
 		config.OnSettingsChange = ""
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	switch kind {
@@ -1226,12 +1226,12 @@ func appKeyOpenRouterFrom(config appConfig, secrets appSecrets, from string, std
 	if err := appCheckOpenRouterKey(key); err != nil {
 		return fmt.Errorf("shared/%s: %w", name, err)
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	had := secrets.OpenRouterAPIKey != ""
 	if had {
-		if err := updateTeamSecretsFile(config.Name, func(s *appSecrets) error {
+		if err := updateAppSecretsFile(config.Name, func(s *appSecrets) error {
 			s.OpenRouterAPIKey = ""
 			return nil
 		}, false); err != nil {
@@ -1239,7 +1239,7 @@ func appKeyOpenRouterFrom(config appConfig, secrets appSecrets, from string, std
 		}
 		secrets.OpenRouterAPIKey = ""
 	}
-	if err := writeTeamKeys(config.Name, secrets); err != nil {
+	if err := writeAppKeys(config.Name, secrets); err != nil {
 		return err
 	}
 	vaultAudit(vaultActor(), "vault.shared-use", vaultSharedPath(name), config.Name+"'s OpenRouter key")

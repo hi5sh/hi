@@ -99,7 +99,7 @@ Ready to submit your answers?
   tab to add notes | enter to submit answer | ←/→ to navigate questions | esc to interrupt`
 )
 
-func TestTeamDevParseAsk(t *testing.T) {
+func TestAppDevParseAsk(t *testing.T) {
 	brief := func(ask *appDevAsk) string {
 		if ask == nil {
 			return "nil"
@@ -143,7 +143,7 @@ distance. | >1.ATR-based stop; 2.Fixed % | [{"label":"Stop"},{"label":"Submit"}]
 	}
 }
 
-func TestTeamDevAskKeys(t *testing.T) {
+func TestAppDevAskKeys(t *testing.T) {
 	for _, c := range []struct {
 		name, screen, agent string
 		option              int
@@ -173,7 +173,7 @@ func TestTeamDevAskKeys(t *testing.T) {
 
 // The chat answers through herdr: the option's keys, and the person's
 // words typed after them; not when the question changed.
-func TestTeamDevChatAnswer(t *testing.T) {
+func TestAppDevChatAnswer(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	appDevAskPause = 0
@@ -233,7 +233,7 @@ Enter to select · Tab/Arrow keys to navigate · Esc to cancel`
 
 // Claude Code's review of its answers has no "Esc to cancel" under it, so
 // herdr doesn't call it blocked; the chat asks it all the same.
-func TestTeamDevChatReview(t *testing.T) {
+func TestAppDevChatReview(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	status, screen := "working", "● I've read the task.\n\n"+appTestAskClaudeReview
@@ -269,7 +269,7 @@ func TestTeamDevChatReview(t *testing.T) {
 }
 
 // The tab Claude Code is on has a background; the screen's text doesn't say.
-func TestTeamDevReadAskTab(t *testing.T) {
+func TestAppDevReadAskTab(t *testing.T) {
 	ansi := "←  \x1b[38;2;0;0;0m☒ MA type \x1b[0m\x1b[38;2;0;0;0m\x1b[48;2;177;185;249m ☐ Sizing  \x1b[0m☐ Round  ✔ Submit  →\r\n\nSize?\n\n❯ 1. A\n  2. B"
 	text := appDevANSI.ReplaceAllString(strings.ReplaceAll(ansi, "\r", ""), "")
 	ask := appDevReadAsk(text, ansi)
@@ -286,7 +286,7 @@ func TestTeamDevReadAskTab(t *testing.T) {
 
 // agy asks while herdr says it's idle: an answer still goes in, with the
 // arrows and Enter.
-func TestTeamDevChatAnswerAgy(t *testing.T) {
+func TestAppDevChatAnswerAgy(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	screen := strings.Join([]string{
@@ -345,7 +345,7 @@ const appTestAskClaudeAutoOffer = `● Thanks. Three of the four are settled.
 
 // One of Claude Code's own dialogs while herdr says idle: the chat asks it,
 // and a message isn't sent into it, where it would be lost.
-func TestTeamDevChatIdleDialog(t *testing.T) {
+func TestAppDevChatIdleDialog(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	screen := appTestAskClaudeAutoOffer

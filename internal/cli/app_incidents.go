@@ -111,7 +111,7 @@ func appIncidentNumber(id string) int {
 	return n
 }
 
-func loadTeamIncident(team, id string) (appIncident, error) {
+func loadAppIncident(team, id string) (appIncident, error) {
 	id = strings.TrimSpace(id)
 	if !strings.HasPrefix(id, "i-") || appIncidentNumber(id) <= 0 {
 		return appIncident{}, fmt.Errorf("%q isn't an incident; they are named like i-3", id)
@@ -130,15 +130,15 @@ func loadTeamIncident(team, id string) (appIncident, error) {
 	return incident, nil
 }
 
-func saveTeamIncident(team string, incident appIncident) error {
+func saveAppIncident(team string, incident appIncident) error {
 	if err := os.MkdirAll(appIncidentsDir(team), 0o700); err != nil {
 		return err
 	}
 	return writeJSONFile(appIncidentPath(team, incident.ID), incident, 0o600)
 }
 
-// loadTeamIncidents is every incident, oldest first.
-func loadTeamIncidents(team string) []appIncident {
+// loadAppIncidents is every incident, oldest first.
+func loadAppIncidents(team string) []appIncident {
 	entries, _ := os.ReadDir(appIncidentsDir(team))
 	var incidents []appIncident
 	for _, entry := range entries {
@@ -146,7 +146,7 @@ func loadTeamIncidents(team string) []appIncident {
 		if !ok || !strings.HasPrefix(id, "i-") {
 			continue
 		}
-		if incident, err := loadTeamIncident(team, id); err == nil {
+		if incident, err := loadAppIncident(team, id); err == nil {
 			incidents = append(incidents, incident)
 		}
 	}
@@ -156,7 +156,7 @@ func loadTeamIncidents(team string) []appIncident {
 
 func appRulesPath(team string) string { return filepath.Join(appIncidentsDir(team), "rules.json") }
 
-func loadTeamRules(team string) []appJobRule {
+func loadAppRules(team string) []appJobRule {
 	var rules []appJobRule
 	if data, err := os.ReadFile(appRulesPath(team)); err == nil {
 		json.Unmarshal(data, &rules)
@@ -181,13 +181,13 @@ func appRulesFor(rules []appJobRule, job string) []appJobRule {
 // new message in the channel when thread is empty), saves it, and wakes
 // the lead with prompt when there is one.
 func (b *appBroker) openIncident(incident appIncident, alert, thread string, prompt func(appConfig, appIncident) string) (appIncident, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appIncident{}, err
 	}
 	b.incidentMu.Lock()
 	last := 0
-	for _, old := range loadTeamIncidents(b.team) {
+	for _, old := range loadAppIncidents(b.team) {
 		last = max(last, appIncidentNumber(old.ID))
 	}
 	incident.ID = fmt.Sprintf("i-%d", last+1)
@@ -196,7 +196,7 @@ func (b *appBroker) openIncident(incident appIncident, alert, thread string, pro
 		incident.Opened = time.Now().UTC()
 	}
 	incident.Events = append(incident.Events, appIncidentEvent{At: incident.Opened, Who: "hi", Action: "opened", Result: incident.Title})
-	err = saveTeamIncident(b.team, incident)
+	err = saveAppIncident(b.team, incident)
 	b.incidentMu.Unlock()
 	if err != nil {
 		return appIncident{}, err
@@ -371,12 +371,12 @@ func appAlertType(text string) string {
 func (b *appBroker) updateIncident(id string, change func(*appIncident)) (appIncident, error) {
 	b.incidentMu.Lock()
 	defer b.incidentMu.Unlock()
-	incident, err := loadTeamIncident(b.team, id)
+	incident, err := loadAppIncident(b.team, id)
 	if err != nil {
 		return incident, err
 	}
 	change(&incident)
-	return incident, saveTeamIncident(b.team, incident)
+	return incident, saveAppIncident(b.team, incident)
 }
 
 func (b *appBroker) addIncidentEvent(id string, event appIncidentEvent) {
@@ -387,7 +387,7 @@ func (b *appBroker) addIncidentEvent(id string, event appIncidentEvent) {
 }
 
 func (b *appBroker) incidentOpen(id string) bool {
-	incident, err := loadTeamIncident(b.team, id)
+	incident, err := loadAppIncident(b.team, id)
 	return err == nil && incident.Status != "closed"
 }
 
@@ -398,7 +398,7 @@ func (b *appBroker) logIncidentAction(incident appIncident, event appIncidentEve
 	if b.channel == nil || incident.Thread == "" {
 		return
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return
 	}
@@ -446,7 +446,7 @@ func (b *appBroker) recovered(id, text string) {
 	if err != nil || b.channel == nil || incident.Thread == "" {
 		return
 	}
-	if config, err := loadTeam(b.team); err == nil {
+	if config, err := loadApp(b.team); err == nil {
 		b.channel.postIn(incident.channelIn(config), incident.Thread, fmt.Sprintf(":white_check_mark: %s Incident %s is closed.", appSlackEscape(text), incident.ID))
 	}
 }
@@ -459,7 +459,7 @@ func (b *appBroker) leadIncident(id, because string) (appIncident, error) {
 	if strings.TrimSpace(because) == "" {
 		return appIncident{}, errors.New("say why, in a sentence the people can read: --because \"<why>\"")
 	}
-	incident, err := loadTeamIncident(b.team, id)
+	incident, err := loadAppIncident(b.team, id)
 	if err != nil {
 		return incident, err
 	}
@@ -476,7 +476,7 @@ func (b *appBroker) openJobIncident(slot string, job appJob, condition string, n
 	title := appJobConditionText(job, condition)
 	data, _ := json.MarshalIndent(job, "", "  ")
 	detail := "The job's file:\n" + string(data)
-	if state, ok := loadTeamSlot(b.team, slot); ok && b.slotLogs != nil {
+	if state, ok := loadAppSlot(b.team, slot); ok && b.slotLogs != nil {
 		if logs := strings.TrimSpace(b.slotLogs(state.Container)); logs != "" {
 			detail += "\n\nThe app's last lines:\n" + logs
 		}
@@ -508,11 +508,11 @@ func (b *appBroker) appStopped(state appPreview) {
 		return
 	}
 	b.jobsLock()
-	jobs := loadTeamJobsState(b.team)
+	jobs := loadAppJobsState(b.team)
 	key := state.Container + "@" + finished.UTC().Format(time.RFC3339Nano)
 	seen := jobs.AppStopped == key
 	jobs.AppStopped = key
-	saveTeamJobsState(b.team, jobs)
+	saveAppJobsState(b.team, jobs)
 	b.jobsUnlock()
 	if seen {
 		return
@@ -522,7 +522,7 @@ func (b *appBroker) appStopped(state appPreview) {
 		title += " (killed, often for memory)"
 	}
 	var running []string
-	for _, job := range readTeamJobs(b.team, appSlotProduction) {
+	for _, job := range readAppJobs(b.team, appSlotProduction) {
 		if job.State == "running" {
 			running = append(running, job.Job)
 		}
@@ -553,7 +553,7 @@ func (b *appBroker) alert(text, kind, who string) (appIncident, error) {
 	text = clipRunes(text, 2000) // its start: appClipText keeps a conversation's end
 	now := time.Now()
 	today, last := 0, time.Time{}
-	for _, incident := range loadTeamIncidents(b.team) {
+	for _, incident := range loadAppIncidents(b.team) {
 		if incident.Kind != "alert" {
 			continue
 		}
@@ -581,7 +581,7 @@ func (b *appBroker) remindIncidents(now time.Time) error {
 	if b.channel == nil {
 		return nil
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}
@@ -589,7 +589,7 @@ func (b *appBroker) remindIncidents(now time.Time) error {
 	for _, owner := range config.Owners {
 		owners = append(owners, appMention(owner))
 	}
-	for _, incident := range loadTeamIncidents(b.team) {
+	for _, incident := range loadAppIncidents(b.team) {
 		if appIncidentStands(incident, now) {
 			b.updateIncident(incident.ID, func(i *appIncident) {
 				i.Reminded = now.UTC()
@@ -602,7 +602,7 @@ func (b *appBroker) remindIncidents(now time.Time) error {
 		if incident.Status != "waiting" || !incident.Reminded.IsZero() || incident.Thread == "" || now.Sub(incident.Asked) < appIncidentRemindAfter {
 			continue
 		}
-		messages, _ := readTeamChannel(appChannelLogDir(b.team, config, incident.channelIn(config)), appSlackTS(incident.Asked))
+		messages, _ := readAppChannel(appChannelLogDir(b.team, config, incident.channelIn(config)), appSlackTS(incident.Asked))
 		answered := false
 		for _, message := range messages {
 			if message.Thread == incident.Thread && !appChannelFromBot(config, message) {
@@ -684,7 +684,7 @@ func (b *appBroker) incidentAction(action string, request appIncidentRequest) (a
 	default:
 		return appIncident{}, fmt.Errorf("no incident action %q", action)
 	}
-	return loadTeamIncident(b.team, request.ID)
+	return loadAppIncident(b.team, request.ID)
 }
 
 // addRule keeps a decision the people made about a job, with the message
@@ -706,12 +706,12 @@ func (b *appBroker) addRule(request appIncidentRequest) (appIncident, error) {
 	var err error
 	var incident appIncident
 	if request.ID != "" {
-		if incident, err = loadTeamIncident(b.team, request.ID); err != nil {
+		if incident, err = loadAppIncident(b.team, request.ID); err != nil {
 			return incident, err
 		}
 	}
 	b.incidentMu.Lock()
-	rules := append(loadTeamRules(b.team), appJobRule{Job: request.Job, Rule: appClipText(text, 1000), Approval: approval, Incident: incident.ID, At: time.Now().UTC()})
+	rules := append(loadAppRules(b.team), appJobRule{Job: request.Job, Rule: appClipText(text, 1000), Approval: approval, Incident: incident.ID, At: time.Now().UTC()})
 	if err := os.MkdirAll(appIncidentsDir(b.team), 0o700); err != nil {
 		b.incidentMu.Unlock()
 		return incident, err
@@ -723,7 +723,7 @@ func (b *appBroker) addRule(request appIncidentRequest) (appIncident, error) {
 	}
 	if incident.ID != "" {
 		b.logIncidentAction(incident, appIncidentEvent{Who: firstNonEmpty(request.owner, "lead"), Action: "rule", Result: fmt.Sprintf("a rule for %s: %s", request.Job, text), Approval: &approval})
-		return loadTeamIncident(b.team, incident.ID)
+		return loadAppIncident(b.team, incident.ID)
 	}
 	return incident, nil
 }
@@ -735,7 +735,7 @@ func (b *appBroker) removeRule(job, rule string) error {
 	defer b.incidentMu.Unlock()
 	var kept []appJobRule
 	found := false
-	for _, r := range loadTeamRules(b.team) {
+	for _, r := range loadAppRules(b.team) {
 		if !found && r.Job == job && r.Rule == rule {
 			found = true
 			continue
@@ -775,7 +775,7 @@ func appIncidentPrompt(config appConfig, incident appIncident) string {
 		fmt.Fprintf(&text, "%s\n\n", appClipText(incident.Detail, 6000))
 	}
 	if incident.Job != "" {
-		rules := appRulesFor(loadTeamRules(config.Name), incident.Job)
+		rules := appRulesFor(loadAppRules(config.Name), incident.Job)
 		if len(rules) == 0 {
 			fmt.Fprintf(&text, "The people have given no rules for %s yet.\n\n", incident.Job)
 		} else {
@@ -799,7 +799,7 @@ func appIncidentPrompt(config appConfig, incident appIncident) string {
 // appIncidentsReport is the open incidents, then the last month's.
 func appIncidentsReport(team string, now time.Time) []appIncident {
 	var open, recent []appIncident
-	for _, incident := range loadTeamIncidents(team) {
+	for _, incident := range loadAppIncidents(team) {
 		if incident.Status != "closed" {
 			open = append(open, incident)
 		} else if now.Sub(incident.Opened) < appJobKeep {
@@ -810,7 +810,7 @@ func appIncidentsReport(team string, now time.Time) []appIncident {
 	return append(open, recent...)
 }
 
-func printTeamIncidents(incidents []appIncident, w io.Writer) {
+func printAppIncidents(incidents []appIncident, w io.Writer) {
 	if len(incidents) == 0 {
 		fmt.Fprintln(w, "No incidents in the last month.")
 		return
@@ -820,7 +820,7 @@ func printTeamIncidents(incidents []appIncident, w io.Writer) {
 	}
 }
 
-func printTeamIncident(incident appIncident, w io.Writer) {
+func printAppIncident(incident appIncident, w io.Writer) {
 	fmt.Fprintf(w, "%s · %s · %s\n%s\n", incident.ID, incident.Status, appIncidentWhere(incident), incident.Title)
 	if incident.Detail != "" {
 		fmt.Fprintf(w, "\n%s\n", incident.Detail)
@@ -835,7 +835,7 @@ func printTeamIncident(incident appIncident, w io.Writer) {
 	}
 }
 
-func printTeamRules(rules []appJobRule, w io.Writer) {
+func printAppRules(rules []appJobRule, w io.Writer) {
 	if len(rules) == 0 {
 		fmt.Fprintln(w, "The people have given no rules for the app's jobs yet.")
 		return
@@ -877,15 +877,15 @@ func appIncidentsCommand(args []string, stdout io.Writer) error {
 		return usageError{"usage: hi app incidents <name> [<id>] [--rules] [--json]"}
 	}
 	team := words[0]
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
 	var value any
 	switch {
 	case rules:
-		value = loadTeamRules(team)
+		value = loadAppRules(team)
 	case len(words) == 2:
-		incident, err := loadTeamIncident(team, words[1])
+		incident, err := loadAppIncident(team, words[1])
 		if err != nil {
 			return err
 		}
@@ -900,11 +900,11 @@ func appIncidentsCommand(args []string, stdout io.Writer) error {
 	}
 	switch v := value.(type) {
 	case []appJobRule:
-		printTeamRules(v, stdout)
+		printAppRules(v, stdout)
 	case appIncident:
-		printTeamIncident(v, stdout)
+		printAppIncident(v, stdout)
 	case []appIncident:
-		printTeamIncidents(v, stdout)
+		printAppIncidents(v, stdout)
 	}
 	return nil
 }
@@ -952,9 +952,9 @@ func (b *appBroker) incidentRoutes(mux *http.ServeMux, reply func(http.ResponseW
 	mux.HandleFunc("GET /incidents", func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Query().Get("rules") != "":
-			reply(w, loadTeamRules(b.team), nil)
+			reply(w, loadAppRules(b.team), nil)
 		case r.URL.Query().Get("id") != "":
-			incident, err := loadTeamIncident(b.team, r.URL.Query().Get("id"))
+			incident, err := loadAppIncident(b.team, r.URL.Query().Get("id"))
 			reply(w, incident, err)
 		default:
 			reply(w, appIncidentsReport(b.team, time.Now()), nil)
@@ -980,9 +980,9 @@ func (b *appBroker) incidentRoutes(mux *http.ServeMux, reply func(http.ResponseW
 	})
 }
 
-// runTeamIncidentLeadCommand is hi app jobs, incidents, and alert in the
+// runAppIncidentLeadCommand is hi app jobs, incidents, and alert in the
 // lead's box.
-func runTeamIncidentLeadCommand(command string, args []string, stdout io.Writer, call func(method, path string, body, out any) error) error {
+func runAppIncidentLeadCommand(command string, args []string, stdout io.Writer, call func(method, path string, body, out any) error) error {
 	flags := map[string]string{}
 	var words []string
 	bools := map[string]bool{}
@@ -1035,8 +1035,8 @@ func runTeamIncidentLeadCommand(command string, args []string, stdout io.Writer,
 			}
 			var workers *appWorkersView
 			call("GET", strings.Replace(path, "/jobs", "/workers", 1), nil, &workers)
-			printTeamWorkers(workers, time.Now(), stdout)
-			printTeamJobs(views, slot, time.Now(), stdout)
+			printAppWorkers(workers, time.Now(), stdout)
+			printAppJobs(views, slot, time.Now(), stdout)
 			return nil
 		}
 		request := appJobsRequest{Preview: bools["--preview"], Incident: flags["--incident"], Because: flags["--because"]}
@@ -1113,11 +1113,11 @@ func runTeamIncidentLeadCommand(command string, args []string, stdout io.Writer,
 		}
 		switch v := value.(type) {
 		case []appJobRule:
-			printTeamRules(v, stdout)
+			printAppRules(v, stdout)
 		case appIncident:
-			printTeamIncident(v, stdout)
+			printAppIncident(v, stdout)
 		case []appIncident:
-			printTeamIncidents(v, stdout)
+			printAppIncidents(v, stdout)
 		}
 	}
 	return nil

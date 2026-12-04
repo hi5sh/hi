@@ -45,7 +45,7 @@ type appsFirecrawl struct {
 }
 
 func machineFirecrawl() appsFirecrawl {
-	if settings := loadTeamsSettings(); settings.Firecrawl != nil {
+	if settings := loadAppsSettings(); settings.Firecrawl != nil {
 		return *settings.Firecrawl
 	}
 	return appsFirecrawl{}
@@ -79,7 +79,7 @@ func appWebToldPath(team string) string { return filepath.Join(appDir(team), "ru
 // appWebTell tells the app's ops channel when its month's Firecrawl
 // credits reach the warning and when they run out.
 func appWebTell(team string, now time.Time) {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil || config.FirecrawlFrom == "" {
 		return
 	}
@@ -220,7 +220,7 @@ func firecrawlAccounts(fresh time.Duration) map[string]firecrawlAccount {
 func firecrawlKeyNames() []string {
 	var names []string
 	for _, app := range machineAppNames() {
-		if config, err := loadTeam(app); err == nil {
+		if config, err := loadApp(app); err == nil {
 			if name, ok := appSharedName(config.FirecrawlFrom); ok && !slices.Contains(names, name) {
 				names = append(names, name)
 			}
@@ -369,7 +369,7 @@ func firecrawlViewOf(now time.Time) firecrawlView {
 		view.Keys = append(view.Keys, key)
 	}
 	for _, app := range machineAppNames() {
-		config, err := loadTeam(app)
+		config, err := loadApp(app)
 		if err != nil {
 			continue
 		}
@@ -444,7 +444,7 @@ var appWebLocalHealth = func() (version, problem string) {
 // [--warn-left <n>|off].
 func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 	usage := usageError{"usage: hi server firecrawl [--country <code>|off] [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off] [--warn-left <n>|off]\n       hi server firecrawl [--local on|off] [--local-countries <code>,...]"}
-	settings := loadTeamsSettings()
+	settings := loadAppsSettings()
 	f := appsFirecrawl{}
 	if settings.Firecrawl != nil {
 		f = *settings.Firecrawl
@@ -526,7 +526,7 @@ func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 		} else {
 			settings.Firecrawl = &f
 		}
-		if err := saveTeamsSettings(settings); err != nil {
+		if err := saveAppsSettings(settings); err != nil {
 			return err
 		}
 	}

@@ -51,7 +51,7 @@ type appWatchStopState struct {
 	Boxes   []string          `json:"boxes,omitempty"` // boxes the pause paused
 }
 
-func loadTeamWatchStop(team string) appWatchStopState {
+func loadAppWatchStop(team string) appWatchStopState {
 	var state appWatchStopState
 	if data, err := os.ReadFile(appWatchStopPath(team)); err == nil {
 		json.Unmarshal(data, &state)
@@ -59,14 +59,14 @@ func loadTeamWatchStop(team string) appWatchStopState {
 	return state
 }
 
-func saveTeamWatchStop(team string, state appWatchStopState) error {
+func saveAppWatchStop(team string, state appWatchStopState) error {
 	os.MkdirAll(filepath.Dir(appWatchStopPath(team)), 0o700)
 	return writeJSONFile(appWatchStopPath(team), state, 0o600)
 }
 
 // errStopped says why the broker won't start work or a new version.
 func (b *appBroker) errStopped() error {
-	state := loadTeamWatchStop(b.team)
+	state := loadAppWatchStop(b.team)
 	if !state.Frozen && !state.Paused {
 		return nil
 	}
@@ -80,7 +80,7 @@ func (b *appBroker) errStopped() error {
 // stopped says the team is frozen or paused: hi's own checks then don't
 // take the app's paused box for one that broke.
 func (b *appBroker) stopped() bool {
-	state := loadTeamWatchStop(b.team)
+	state := loadAppWatchStop(b.team)
 	return state.Frozen || state.Paused
 }
 
@@ -88,7 +88,7 @@ func (b *appBroker) stopped() bool {
 func appWatchBoxes(team string) []string {
 	seen := map[string]bool{}
 	var boxes []string
-	for _, task := range loadTeamTasks(team) {
+	for _, task := range loadAppTasks(team) {
 		if task.Box != "" && !seen[task.Box] && fileExists(boxStateFile(task.Box)) {
 			seen[task.Box] = true
 			boxes = append(boxes, task.Box)
@@ -142,7 +142,7 @@ func (b *appBroker) carryOut(do apiWatchDo) error {
 		return err
 	}
 	if b.channel != nil {
-		if config, err := loadTeam(b.team); err == nil {
+		if config, err := loadApp(b.team); err == nil {
 			b.channel.post(config.opsChannel(), text)
 		}
 	}
@@ -153,7 +153,7 @@ func (b *appBroker) carryOut(do apiWatchDo) error {
 func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 	appWatchStopMu.Lock()
 	defer appWatchStopMu.Unlock()
-	state := loadTeamWatchStop(b.team)
+	state := loadAppWatchStop(b.team)
 	if do.ID == "" || do.ID == state.Done {
 		return "", nil
 	}
@@ -182,7 +182,7 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 			}
 			// Kept on disk before the first list changes, so nothing that
 			// fails from here on loses what unfreeze puts back.
-			if err := saveTeamWatchStop(b.team, state); err != nil {
+			if err := saveAppWatchStop(b.team, state); err != nil {
 				return "", err
 			}
 			for _, path := range sortedKeys(files) {
@@ -193,7 +193,7 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 					return "", err
 				}
 			}
-			state.Apps = appTeamContainers(b.team, appRunningContainers(appPreviewContainer(b.team)+"-"), true)
+			state.Apps = appContainers(b.team, appRunningContainers(appPreviewContainer(b.team)+"-"), true)
 			for _, app := range state.Apps {
 				if _, err := appWatchEngine("pause", app); err != nil {
 					notPaused = append(notPaused, app)
@@ -219,7 +219,7 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 		text = ":sunny: *The server unfroze the app*"
 	case "pause":
 		if !state.Paused {
-			running := appTeamContainers(b.team, appRunningContainers("hi-box-app-"+b.team, "hi-box-"+b.team+"-t-"), false)
+			running := appContainers(b.team, appRunningContainers("hi-box-app-"+b.team, "hi-box-"+b.team+"-t-"), false)
 			for _, name := range running {
 				if _, err := appWatchEngine("pause", name); err != nil {
 					notPaused = append(notPaused, name)
@@ -245,7 +245,7 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 		return "", fmt.Errorf("the server asked for %q, which this hi doesn't know", do.Action)
 	}
 	state.Done, state.By, state.Because, state.At = do.ID, do.By, do.Because, time.Now().UTC()
-	if err := saveTeamWatchStop(b.team, state); err != nil {
+	if err := saveAppWatchStop(b.team, state); err != nil {
 		return "", err
 	}
 	text += fmt.Sprintf(" (%s", do.By)
@@ -276,7 +276,7 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 // counted package by package: the bill can't see it (no lockfile hi
 // reads), which is one finding, not hundreds.
 func appUndeclared(team string) (*apiUndeclared, error) {
-	state, ok := loadTeamSlot(team, appSlotProduction)
+	state, ok := loadAppSlot(team, appSlotProduction)
 	if !ok || state.App == "" {
 		return nil, errors.New("production isn't running")
 	}
@@ -425,10 +425,10 @@ func appSlotContainer(team, name string) bool {
 	return match != nil && match[1] == team
 }
 
-// appTeamContainer says a container is team's: its lead, the lead's proxy
+// appContainer says a container is team's: its lead, the lead's proxy
 // and memory, its dev box with its proxy and peer, an app box, or a
 // member's box (hi-box-<team>-t-…).
-func appTeamContainer(team, name string) bool {
+func appContainer(team, name string) bool {
 	if appSlotContainer(team, name) || strings.HasPrefix(name, "hi-box-"+team+"-t-") {
 		return true
 	}
@@ -440,11 +440,11 @@ func appTeamContainer(team, name string) bool {
 	return false
 }
 
-// appTeamContainers keeps those of names that are team's.
-func appTeamContainers(team string, names []string, slotsOnly bool) []string {
+// appContainers keeps those of names that are team's.
+func appContainers(team string, names []string, slotsOnly bool) []string {
 	var kept []string
 	for _, name := range names {
-		if slotsOnly && appSlotContainer(team, name) || !slotsOnly && appTeamContainer(team, name) {
+		if slotsOnly && appSlotContainer(team, name) || !slotsOnly && appContainer(team, name) {
 			kept = append(kept, name)
 		}
 	}
@@ -457,7 +457,7 @@ func appTeamContainers(team string, names []string, slotsOnly bool) []string {
 func (b *appBroker) holdWatchStop(stderr io.Writer) {
 	appWatchStopMu.Lock()
 	defer appWatchStopMu.Unlock()
-	state := loadTeamWatchStop(b.team)
+	state := loadAppWatchStop(b.team)
 	if !state.Frozen && !state.Paused {
 		return
 	}
@@ -475,7 +475,7 @@ func (b *appBroker) holdWatchStop(stderr io.Writer) {
 			}
 			writeFileAtomic(path, nil, 0o600)
 		}
-		for _, app := range appTeamContainers(b.team, appRunningContainers(appPreviewContainer(b.team)+"-"), true) {
+		for _, app := range appContainers(b.team, appRunningContainers(appPreviewContainer(b.team)+"-"), true) {
 			appWatchEngine("pause", app)
 			if !slices.Contains(state.Apps, app) {
 				state.Apps = append(state.Apps, app)
@@ -483,14 +483,14 @@ func (b *appBroker) holdWatchStop(stderr io.Writer) {
 		}
 	}
 	if state.Paused {
-		for _, name := range appTeamContainers(b.team, appRunningContainers("hi-box-app-"+b.team, "hi-box-"+b.team+"-t-"), false) {
+		for _, name := range appContainers(b.team, appRunningContainers("hi-box-app-"+b.team, "hi-box-"+b.team+"-t-"), false) {
 			appWatchEngine("pause", name)
 			if !slices.Contains(state.Boxes, name) {
 				state.Boxes = append(state.Boxes, name)
 			}
 		}
 	}
-	if err := saveTeamWatchStop(b.team, state); err != nil {
+	if err := saveAppWatchStop(b.team, state); err != nil {
 		fmt.Fprintf(stderr, "hi: the server's freeze: %v\n", err)
 	}
 }

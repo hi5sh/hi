@@ -99,14 +99,14 @@ func appSetLevel(config *appConfig, user, level string) (string, error) {
 	case appLevelContributor:
 		config.Contributors = append(config.Contributors, user)
 	}
-	if err := saveTeam(*config); err != nil {
+	if err := saveApp(*config); err != nil {
 		return "", err
 	}
 	text := appLevelSentence(user, level, config.Name, false)
 	var ended []string
 	if was == appLevelDeveloper {
 		os.Remove(appDevKeyPath(config.Name, user))
-		if err := writeTeamDevSSH(*config); err != nil {
+		if err := writeAppDevSSH(*config); err != nil {
 			return "", err
 		}
 		ended = append(ended, "their SSH key is out of the dev box")
@@ -155,7 +155,7 @@ func appLevelWords(level string) string {
 func appSetDevKey(config appConfig, user, key string) error {
 	if key == "" {
 		os.Remove(appDevKeyPath(config.Name, user))
-		return writeTeamDevSSH(config)
+		return writeAppDevSSH(config)
 	}
 	if !appHasShell(config, user) {
 		return fmt.Errorf("%s isn't an owner or a developer of app %s, who get SSH into the dev box; an owner makes them a developer first", user, config.Name)
@@ -173,7 +173,7 @@ func appSetDevKey(config appConfig, user, key string) error {
 	if err := writeFileAtomic(appDevKeyPath(config.Name, user), []byte(key+"\n"), 0o600); err != nil {
 		return err
 	}
-	return writeTeamDevSSH(config)
+	return writeAppDevSSH(config)
 }
 
 // appDevKeyLabel is a builder's SSH key as hi lists it, or what to run.
@@ -190,13 +190,13 @@ func appAccessCommand(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
 		return usage
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
 	switch {
 	case len(args) == 1:
-		printTeamAccess(config, stdout)
+		printAppAccess(config, stdout)
 		return nil
 	case len(args) >= 4 && args[1] == "key":
 		user := appPersonID(args[2])
@@ -244,7 +244,7 @@ func appDeveloperNote(config appConfig) string {
 	return note
 }
 
-func printTeamAccess(config appConfig, stdout io.Writer) {
+func printAppAccess(config appConfig, stdout io.Writer) {
 	names := appPeopleNames(config, slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors))
 	fmt.Fprintf(stdout, "Owners of app %s (an admin changes them: hi app owners):\n", config.Name)
 	for _, owner := range config.Owners {
@@ -269,7 +269,7 @@ func printTeamAccess(config appConfig, stdout io.Writer) {
 
 // appSlackUserName asks Slack for a member's name; tests replace it.
 var appSlackUserName = func(botToken, id string) string {
-	name := newLiveTeamChannel(botToken).userName(id)
+	name := newLiveAppChannel(botToken).userName(id)
 	if name == id {
 		return ""
 	}
@@ -282,7 +282,7 @@ var appSlackUserName = func(botToken, id string) string {
 // is left out, and the ID stands alone.
 func appPeopleNames(config appConfig, ids []string) map[string]string {
 	names := map[string]string{}
-	for _, key := range loadTeamPeople(config.Name).Keys {
+	for _, key := range loadAppPeople(config.Name).Keys {
 		if key.Name != "" && key.Name != key.User {
 			names[key.User] = key.Name
 		}
@@ -295,7 +295,7 @@ func appPeopleNames(config appConfig, ids []string) map[string]string {
 			names[id] = person.Name
 		}
 	}
-	secrets, _ := loadTeamSecrets(config.Name)
+	secrets, _ := loadAppSecrets(config.Name)
 	for _, id := range ids {
 		if names[id] == "" && secrets.SlackBotToken != "" && !appIsEmail(id) {
 			if name := appSlackUserName(secrets.SlackBotToken, id); name != "" {
@@ -380,7 +380,7 @@ func (b *appBroker) devPeopleRoutes(mux *http.ServeMux, builder func(http.Respon
 		if _, ok := builder(w, r); !ok {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -400,7 +400,7 @@ func (b *appBroker) devPeopleRoutes(mux *http.ServeMux, builder func(http.Respon
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -432,7 +432,7 @@ func (b *appBroker) devPeopleRoutes(mux *http.ServeMux, builder func(http.Respon
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return

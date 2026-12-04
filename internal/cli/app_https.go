@@ -282,7 +282,7 @@ func (b *appBroker) restartPeer() {
 		return
 	}
 	if engine, _, err := detectBoxEngine(); err == nil && engine.state(appDevContainer(b.team)) == "running" {
-		if err := startTeamDevNet(engine, b.team, b.hi, os.Stderr); err != nil {
+		if err := startAppDevNet(engine, b.team, b.hi, os.Stderr); err != nil {
 			fmt.Fprintf(os.Stderr, "hi: the app's NetBird peer: %v\n", err)
 		}
 	}
@@ -297,13 +297,13 @@ func (b *appBroker) applyInternalLinks() {
 	b.previewMu.Lock()
 	defer b.previewMu.Unlock()
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		state, ok := loadTeamSlot(b.team, slot)
+		state, ok := loadAppSlot(b.team, slot)
 		if !ok || !appInternalMoved(b.team, slot, state.Expose, state.URL) {
 			continue
 		}
 		state.URL = appInternalURL(b.team, slot)
-		saveTeamSlot(b.team, state)
-		writeTeamSlotAddress(b.team, slot, state.URL)
+		saveAppSlot(b.team, state)
+		writeAppSlotAddress(b.team, slot, state.URL)
 	}
 }
 

@@ -65,7 +65,7 @@ func appConnectGitHub(config *appConfig, name string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "The project is on GitHub in a new private repository: https://github.com/%s\n", name)
 	}
 	config.Remote = url
-	if err := saveTeam(*config); err != nil {
+	if err := saveApp(*config); err != nil {
 		return err
 	}
 	fmt.Fprintln(stdout, "The app pushes every merge there, with this machine's GitHub sign-in.")

@@ -227,7 +227,7 @@ func appWhoByEmail(config appConfig, email string) (who, name string) {
 	}
 	// Someone the machine doesn't know by this email yet: the app's
 	// workspace may.
-	secrets, _ := loadTeamSecrets(config.Name)
+	secrets, _ := loadAppSecrets(config.Name)
 	if secrets.SlackBotToken == "" {
 		return "", name
 	}
@@ -253,7 +253,7 @@ func machineLinkSlack(configs []appConfig) {
 	var links []found
 	people := loadMachinePeople()
 	for _, config := range configs {
-		secrets, _ := loadTeamSecrets(config.Name)
+		secrets, _ := loadAppSecrets(config.Name)
 		if secrets.SlackBotToken == "" {
 			continue
 		}
@@ -346,7 +346,7 @@ func runPeople(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func machineAppConfigs() []appConfig {
 	var configs []appConfig
 	for _, name := range adminAppNames() {
-		if config, err := loadTeam(name); err == nil {
+		if config, err := loadApp(name); err == nil {
 			configs = append(configs, config)
 		}
 	}
@@ -526,7 +526,7 @@ func machineAddPerson(request peopleAddRequest) (machinePerson, error) {
 	// are the same person in every app.
 	if slackID == "" {
 		for _, config := range machineAppConfigs() {
-			secrets, _ := loadTeamSecrets(config.Name)
+			secrets, _ := loadAppSecrets(config.Name)
 			if secrets.SlackBotToken == "" {
 				continue
 			}
@@ -546,7 +546,7 @@ func machineAddPerson(request peopleAddRequest) (machinePerson, error) {
 // Slack member ID of theirs in the app's workspace, so Slack and the lead
 // know them, else their email.
 func machineWhoIn(app string, person machinePerson) string {
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return person.Email
 	}
@@ -555,7 +555,7 @@ func machineWhoIn(app string, person machinePerson) string {
 			return id
 		}
 	}
-	secrets, _ := loadTeamSecrets(app)
+	secrets, _ := loadAppSecrets(app)
 	if secrets.SlackBotToken != "" && len(person.Slack) > 0 {
 		if id, _ := appSlackUserByEmail(secrets.SlackBotToken, person.Email); id != "" {
 			return id

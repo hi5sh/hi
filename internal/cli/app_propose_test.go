@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-func TestTeamPropose(t *testing.T) {
-	setupTeamTest(t)
-	upstream := adoptTestTeam(t)
-	adopted, _ := loadTeam("payments")
-	b := newTeamTestBroker(t)
-	config, _ := loadTeam("payments")
+func TestAppPropose(t *testing.T) {
+	setupAppTest(t)
+	upstream := adoptTestApp(t)
+	adopted, _ := loadApp("payments")
+	b := newAppTestBroker(t)
+	config, _ := loadApp("payments")
 	config.Adopted = adopted.Adopted
-	saveTeam(config)
+	saveApp(config)
 	// Upstream moves on before the team proposes: the change goes on its latest.
 	gitIn(t, upstream, "commit", "-q", "--allow-empty", "-m", "Upstream's latest")
 
@@ -95,18 +95,18 @@ func TestTeamPropose(t *testing.T) {
 	}
 
 	// Only merged work, and only for a project from GitHub.
-	saveTeamTask("payments", appTask{ID: "t-5", Kind: "task", Status: "done", Title: "Not merged"})
+	saveAppTask("payments", appTask{ID: "t-5", Kind: "task", Status: "done", Title: "Not merged"})
 	if _, err := b.propose(appProposeRequest{Task: "t-5", owner: "Olga", Notes: notes}); err == nil || !strings.Contains(err.Error(), "isn't merged") {
 		t.Fatal(err)
 	}
 	config.Adopted.GitHub = ""
-	saveTeam(config)
+	saveApp(config)
 	if _, err := b.propose(appProposeRequest{Task: merged.ID, owner: "Olga", Notes: notes}); err == nil || !strings.Contains(err.Error(), "isn't on GitHub") {
 		t.Fatal(err)
 	}
 }
 
-func TestTeamMergedWork(t *testing.T) {
+func TestAppMergedWork(t *testing.T) {
 	tasks := []appTask{
 		{ID: "t-1", Kind: "task", Status: "merged"},
 		{ID: "t-2", Kind: "review", Review: "t-1", Status: "done"},
@@ -127,7 +127,7 @@ func TestTeamMergedWork(t *testing.T) {
 
 // A change whose last line of context is empty still applies: the patch
 // is git's own bytes.
-func TestTeamProposePatchKeepsItsLastLine(t *testing.T) {
+func TestAppProposePatchKeepsItsLastLine(t *testing.T) {
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q", "-b", "main")
 	writeSkillTestFile(t, filepath.Join(repo, "notes.txt"), "one\ntwo\n\n", 0o644)

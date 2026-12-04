@@ -92,7 +92,7 @@ func appNew(args []string, stdin io.Reader, stdout io.Writer) error {
 			if !appNamePattern.MatchString(answer) {
 				return errors.New("an app's name starts with a letter and has lowercase letters, digits, and dashes, up to 20")
 			}
-			if _, err := loadTeam(answer); err == nil {
+			if _, err := loadApp(answer); err == nil {
 				return fmt.Errorf("app %s already exists in %s", answer, appDir(answer))
 			}
 			return nil
@@ -115,7 +115,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 	if err := appCheckNotPageName(name); err != nil {
 		return err
 	}
-	if _, err := loadTeam(name); err == nil {
+	if _, err := loadApp(name); err == nil {
 		return fmt.Errorf("app %s already exists in %s", name, appDir(name))
 	}
 	dir, err := filepath.Abs(firstNonEmpty(folder, "app-"+name))
@@ -195,7 +195,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 	if config.Purpose == "" && answers.adoption != nil {
 		config.Purpose = answers.adoption.summary.Description
 	}
-	if err := validateTeam(config); err != nil {
+	if err := validateApp(config); err != nil {
 		return err
 	}
 	if config.OpenRouterFrom != "" {
@@ -240,7 +240,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 		os.RemoveAll(dir)
 		return err
 	}
-	if err := createTeamFolder(&config, secrets, answers.Clone, answers.Empty, answers.adoption, stdout); err != nil {
+	if err := createAppFolder(&config, secrets, answers.Clone, answers.Empty, answers.adoption, stdout); err != nil {
 		os.RemoveAll(dir)
 		os.Remove(filepath.Join(appsDir(), name))
 		return err
@@ -256,7 +256,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 		}
 	}
 	if len(given) > 0 {
-		if err := writeTeamKeys(name, secrets); err != nil {
+		if err := writeAppKeys(name, secrets); err != nil {
 			fmt.Fprintf(stdout, "hi: the app's keys: %v\n", err)
 		}
 	}
@@ -270,7 +270,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 			fmt.Fprintf(stdout, "The app is set up, but not on GitLab: %v\nTry again with: hi app gitlab %s %s\n", err, name, answers.GitLab)
 		}
 	}
-	applyTeamHeartbeats(name, answers, stdout)
+	applyAppHeartbeats(name, answers, stdout)
 	if answers.NetBirdKey == "" && answers.NetBirdFrom == appNetBirdFromServer {
 		key, err := serverNetBirdKeyOf()
 		if err != nil {
@@ -279,7 +279,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 		answers.NetBirdKey = key
 	}
 	if answers.NetBirdKey != "" {
-		if err := setTeamDevNetBird(name, answers.NetBirdKey); err != nil {
+		if err := setAppDevNetBird(name, answers.NetBirdKey); err != nil {
 			fmt.Fprintf(stdout, "The dev box isn't on NetBird: %v\nTry again with: hi app dev %s netbird\n", err, name)
 		}
 	}
@@ -524,7 +524,7 @@ func appAnswersFromFile(name, path string) (appAnswers, appSecrets, error) {
 		return answers, appSecrets{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if answers.Members == nil {
-		answers.Members = defaultTeamMembers()
+		answers.Members = defaultAppMembers()
 	}
 	secrets := appSecrets{SlackBotToken: os.Getenv("HI_APP_SLACK_BOT_TOKEN"), SlackAppToken: os.Getenv("HI_APP_SLACK_APP_TOKEN"),
 		OpenRouterAPIKey: os.Getenv("HI_APP_OPENROUTER_API_KEY")}
@@ -560,7 +560,7 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 	var secrets appSecrets
 	config := &answers.appConfig
 	config.Name = name
-	config.Members = defaultTeamMembers()
+	config.Members = defaultAppMembers()
 	styled := appStyled(stdin, stdout)
 	var err error
 
@@ -1320,4 +1320,4 @@ func appCheckSlack(config appConfig, secrets appSecrets, stdout io.Writer) error
 	return nil
 }
 
-// createTeamFolder makes the folder, the repository, and the lead's first
+// createAppFolder makes the folder, the repository, and the lead's first

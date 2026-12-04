@@ -138,7 +138,7 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	if memory.Total != 2 || memory.Waiting != 0 || memory.FilesIn != 2 || memory.Canvases != 1 || memory.Skipped != 1 {
 		t.Fatalf("state %+v", memory)
 	}
-	words, done, _ := appSlackMemoryWords(mustLoadTeam(t, "mech-rms"), memory, appSlackMemoryState{})
+	words, done, _ := appSlackMemoryWords(mustLoadApp(t, "mech-rms"), memory, appSlackMemoryState{})
 	if !done || words != "2 of 2 conversations, 2 files, 1 canvas (1 file it can't read), all in memory" {
 		t.Errorf("words %q %v", words, done)
 	}
@@ -181,9 +181,9 @@ func TestSlackMemoryOffOrDown(t *testing.T) {
 	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil || len(fake.take()) != 0 {
 		t.Fatalf("down: %v", err)
 	}
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	config.Memory = "off"
-	saveTeam(config)
+	saveApp(config)
 	appHindsightRunning = func(string) bool { return true }
 	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil || len(fake.take()) != 0 {
 		t.Fatalf("off: %v", err)
@@ -198,9 +198,9 @@ func TestSlackMemoryOffOrDown(t *testing.T) {
 
 func TestSlackMemorySearch(t *testing.T) {
 	fake := setupIngestMemory(t)
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", Label: "hub", From: "now", AddedBy: "U1", Added: time.Now()})
-	saveTeam(config)
+	saveApp(config)
 	fake.answer["POST /memories/recall"] = `{"results":[{"text":"Dimming goes to 0.5%","mentioned_at":"2026-03-02T10:00:00Z","document_id":"slack:C0PRODLAMP:1.1",
 		"metadata":{"channel":"C0PRODLAMP","channel_name":"prod-lamp","thread":"1790000000.000100"},"scores":{"final":0.9}}]}`
 	fake.answer["POST /reflect"] = `{"text":"To 0.5%, said Anna in #prod-lamp."}`
@@ -265,11 +265,11 @@ func TestSlackIngestCanvases(t *testing.T) {
 	if loadSlackIngestChannel("C0PRODLAMP").Canvases["F0CANVAS1"].Updated != 1790000100 {
 		t.Fatal("not refreshed")
 	}
-	views := appSlackIngestViews(mustLoadTeam(t, "mech-rms"))
+	views := appSlackIngestViews(mustLoadApp(t, "mech-rms"))
 	if len(views[0].Canvases) != 1 || views[0].Canvases[0].Title != "OCR spec" {
 		t.Fatalf("views %+v", views[0].Canvases)
 	}
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	if path, name, ok := appSlackIngestFile(config, "F0CANVAS1", nil); !ok || name != "OCR_spec.html" || !fileExists(path) {
 		t.Errorf("the app reads it: %q %q %v", path, name, ok)
 	}
@@ -296,9 +296,9 @@ func TestSlackIngestEstimate(t *testing.T) {
 		return messages, true, now.Add(-365 * 24 * time.Hour), nil
 	}
 	appSlackModelPrice = func(model string) (float64, float64, bool) { return 0.3e-6, 2.5e-6, true }
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	config.MemoryModel = "google/gemini-3.8-flash"
-	saveTeam(config)
+	saveApp(config)
 	estimate, err := appSlackIngestEstimateFor(config, "C0PRODLAMP", "all", now)
 	if err != nil {
 		t.Fatal(err)
@@ -327,21 +327,21 @@ func TestSlackIngestEstimate(t *testing.T) {
 	// The command line says it first; --yes adds.
 	var out bytes.Buffer
 	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all"}, &out); err != nil ||
-		!strings.Contains(out.String(), "--yes") || len(mustLoadTeam(t, "mech-rms").SlackIngest) != 0 {
+		!strings.Contains(out.String(), "--yes") || len(mustLoadApp(t, "mech-rms").SlackIngest) != 0 {
 		t.Fatalf("without --yes: %v\n%s", err, out.String())
 	}
 	out.Reset()
 	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all", "--yes"}, &out); err != nil ||
-		len(mustLoadTeam(t, "mech-rms").SlackIngest) != 1 {
+		len(mustLoadApp(t, "mech-rms").SlackIngest) != 1 {
 		t.Fatalf("with --yes: %v\n%s", err, out.String())
 	}
 }
 
 func TestSlackIngestPrivateForAPerson(t *testing.T) {
 	fake := setupIngestMemory(t)
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", AddedBy: "U1", Added: time.Now()})
-	saveTeam(config)
+	saveApp(config)
 	for channel, private := range map[string]bool{"C0PRODLAMP": false, "C0PRODHUB1": true} {
 		state := loadSlackIngestChannel(channel)
 		state.Private = private
@@ -485,9 +485,9 @@ func TestSlackMemoryReadsHTMLWithoutExtension(t *testing.T) {
 		t.Fatalf("state %+v queue %d", after.Channels["C0PRODLAMP"], after.Queue)
 	}
 	// One channel by "channel".
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", Added: time.Now()})
-	saveTeam(config)
+	saveApp(config)
 	fake.answer["POST /memories/recall"] = `{"results":[]}`
 	if _, err := appSlackSearch(config, appSlackSearchRequest{Query: "x", Channel: "prod-hub"}, false, nil); err != nil {
 		t.Fatal(err)
@@ -536,9 +536,9 @@ func TestSlackMemoryCostLabelsAndQueue(t *testing.T) {
 
 func TestSlackChannelCosts(t *testing.T) {
 	setupIngestMemory(t)
-	config := mustLoadTeam(t, "mech-rms")
+	config := mustLoadApp(t, "mech-rms")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", Added: time.Now()})
-	saveTeam(config)
+	saveApp(config)
 	now := time.Now().UTC()
 	month, last := now.Format("2006-01"), now.AddDate(0, -1, 0).Format("2006-01")
 	saveAppSlackMemory("mech-rms", appSlackMemoryState{Units: map[string]int{month: 40, last: 10},

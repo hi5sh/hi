@@ -27,9 +27,9 @@ type appProposeRequest struct {
 	owner string
 }
 
-// appTeamOnlyPaths are the team's own files in an adopted project: they
+// appOnlyPaths are the team's own files in an adopted project: they
 // stay out of a proposal unless upstream has them too.
-var appTeamOnlyPaths = []string{appSpecsPath, ".hi5", "AGENTS.md", "docs/map.md", "docs/user", "docs/tech", "docs/decisions"}
+var appOnlyPaths = []string{appSpecsPath, ".hi5", "AGENTS.md", "docs/map.md", "docs/user", "docs/tech", "docs/decisions"}
 
 // appProposePushTries and appProposePushWait give a new fork time to
 // be ready for the push.
@@ -43,7 +43,7 @@ var appForkURL = func(fork string) string { return "https://github.com/" + fork 
 
 // propose opens a draft pull request upstream with a merged task's work.
 func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appTask{}, err
 	}
@@ -60,14 +60,14 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 	case len(request.Notes) > 20000:
 		return appTask{}, errors.New("keep the description under 20,000 characters")
 	}
-	work, err := appMergedWork(loadTeamTasks(b.team), request.Task)
+	work, err := appMergedWork(loadAppTasks(b.team), request.Task)
 	if err != nil {
 		return appTask{}, err
 	}
 	if work.Proposed != "" {
 		return work, fmt.Errorf("%s is proposed already: %s", work.ID, work.Proposed)
 	}
-	if _, brought := appUpstreamWorkOf(loadTeamTasks(b.team), work); brought {
+	if _, brought := appUpstreamWorkOf(loadAppTasks(b.team), work); brought {
 		return appTask{}, fmt.Errorf("%s brought %s's own changes in; there's nothing of the app's in it to offer back", work.ID, adopted.Name)
 	}
 	if request.owner == "" {
@@ -84,12 +84,12 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if _, err := fetchTeamUpstream(config); err != nil {
+	if _, err := fetchAppUpstream(config); err != nil {
 		return appTask{}, fmt.Errorf("couldn't fetch %s's latest: %w", adopted.Name, err)
 	}
 	follow := "refs/remotes/" + appUpstream + "/" + adopted.Follow
 	excluded := []string{"."}
-	for _, path := range appTeamOnlyPaths {
+	for _, path := range appOnlyPaths {
 		if exec.Command("git", "-C", b.repo, "cat-file", "-e", follow+":"+path).Run() != nil {
 			excluded = append(excluded, ":(exclude)"+path)
 		}
@@ -163,7 +163,7 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 		return appTask{}, errors.New("gh pr create gave no link")
 	}
 	work.Proposed, work.ProposedAt, work.ProposeApproval = lines[len(lines)-1], time.Now().UTC(), &approval
-	if err := saveTeamTask(b.team, work); err != nil {
+	if err := saveAppTask(b.team, work); err != nil {
 		return work, err
 	}
 	return work, nil

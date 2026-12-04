@@ -31,12 +31,12 @@ const (
 // the box; it returns the commands the box was asked to run.
 func appTestDevPage(t *testing.T) (*appTestBroker, *[]string) {
 	t.Helper()
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	config, _ := loadTeam("payments")
-	saveTeam(config)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	config, _ := loadApp("payments")
+	saveApp(config)
 	ends := time.Now().Add(time.Hour)
-	saveTeamPeople("payments", appPeopleFile{Keys: []appPersonKey{
+	saveAppPeople("payments", appPeopleFile{Keys: []appPersonKey{
 		{Key: appTestOwnerKey, User: "U07OWNER1", Name: "Olga", Ends: ends},
 		{Key: appTestAskerKey, User: "U07ASKER1", Name: "Ari", Ends: ends},
 	}})
@@ -84,7 +84,7 @@ func appTestDevPageCall(t *testing.T, handler http.Handler, key, method, path st
 
 // A picture pasted into the terminal goes into the box, and the page gets
 // its path to paste.
-func TestTeamDevTermFiles(t *testing.T) {
+func TestAppDevTermFiles(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
 	picture := base64.StdEncoding.EncodeToString([]byte("\x89PNG"))
@@ -109,7 +109,7 @@ func TestTeamDevTermFiles(t *testing.T) {
 
 // Only owners get past the page; the page itself and its scripts load for
 // anyone with the address's key, and say so.
-func TestTeamDevPageOwnersOnly(t *testing.T) {
+func TestAppDevPageOwnersOnly(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	b.running = func(string) bool { return true }
 	handler := b.devPageHandler()
@@ -121,7 +121,7 @@ func TestTeamDevPageOwnersOnly(t *testing.T) {
 			t.Errorf("%q: %d %s", key, code, body)
 		}
 	}
-	saveTeamSecrets("payments", appSecrets{Env: map[string]string{"QUOTES_KEY": "s3cret"}})
+	saveAppSecrets("payments", appSecrets{Env: map[string]string{"QUOTES_KEY": "s3cret"}})
 	code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "GET", "api/state", nil)
 	if code != 200 || strings.Contains(body, "s3cret") {
 		t.Fatalf("%d %s", code, body)
@@ -136,7 +136,7 @@ func TestTeamDevPageOwnersOnly(t *testing.T) {
 
 // An owner files a ticket from the page, with a file; it is in the list
 // at once, and says who filed it.
-func TestTeamDevPageAddTicket(t *testing.T) {
+func TestAppDevPageAddTicket(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
 	appDevPageTickets("payments", true) // the list, cached empty
@@ -240,10 +240,10 @@ func TestTeamDevPageAddTicket(t *testing.T) {
 
 // Start: the ticket's branch from dev, its worktree and workspace, and the
 // agent told to read it.
-func TestTeamDevPageStart(t *testing.T) {
+func TestAppDevPageStart(t *testing.T) {
 	_, ran := appTestDevPage(t)
 	appTicketDo("payments", appTicketRequest{Action: "add", Title: "Chart misses the last day!", Author: "Olga"})
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if _, err := appDevStart(config, 1, "gemini", "Olga"); err == nil {
 		t.Fatal("an unknown agent")
 	}
@@ -268,10 +268,10 @@ func TestTeamDevPageStart(t *testing.T) {
 
 // An owner's settings and release from the page: values never come back,
 // and the click is the release's yes, with the owner's name.
-func TestTeamDevPageSettingsAndRelease(t *testing.T) {
+func TestAppDevPageSettingsAndRelease(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
-	saveTeamSecrets("payments", appSecrets{})
+	saveAppSecrets("payments", appSecrets{})
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "QUOTES_KEY", Value: "live", Slot: appSlotProduction}); code != 200 {
 		t.Fatal(code, body)
 	}
@@ -279,7 +279,7 @@ func TestTeamDevPageSettingsAndRelease(t *testing.T) {
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "DB_CERT", File: base64.StdEncoding.EncodeToString([]byte("-----BEGIN CERTIFICATE-----\n"))}); code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	if secrets, _ := loadTeamSecrets("payments"); !strings.Contains(strings.Join(appEnvNames(secrets), ","), "DB_CERT (a file)") {
+	if secrets, _ := loadAppSecrets("payments"); !strings.Contains(strings.Join(appEnvNames(secrets), ","), "DB_CERT (a file)") {
 		t.Fatal(appEnvNames(secrets))
 	}
 	if code, _ := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "DB_CERT", Value: "x"}); code != http.StatusBadRequest {
@@ -294,7 +294,7 @@ func TestTeamDevPageSettingsAndRelease(t *testing.T) {
 	if code, _ := appTestDevPageCall(t, handler, appTestAskerKey, "POST", "api/settings", appDevPageSetting{Key: "X", Value: "1"}); code != http.StatusUnauthorized {
 		t.Fatal("an asker set a setting")
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.EnvProduction["QUOTES_KEY"] != "live" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.EnvProduction["QUOTES_KEY"] != "live" {
 		t.Fatalf("%+v", secrets)
 	}
 
@@ -309,7 +309,7 @@ func TestTeamDevPageSettingsAndRelease(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	if versions.Production != 1 || versions.Releases[0].Approval == nil || versions.Releases[0].Approval.Name != "Olga on the dev page" {
 		t.Fatalf("%+v", versions)
 	}
@@ -317,7 +317,7 @@ func TestTeamDevPageSettingsAndRelease(t *testing.T) {
 
 // The terminal: the page's keys reach the process and its output comes
 // back; a WebSocket from another site is refused.
-func TestTeamDevPageTerminal(t *testing.T) {
+func TestAppDevPageTerminal(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	previous := appDevTermCommand
 	appDevTermCommand = func(string) []string {
@@ -356,7 +356,7 @@ func TestTeamDevPageTerminal(t *testing.T) {
 }
 
 // Owners' DMs get the dev page's link, with their key; others' don't.
-func TestTeamDevPageLink(t *testing.T) {
+func TestAppDevPageLink(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	state := appDevPageState{URL: "https://app-payments-dev.example.net/?hi_key=k", Expose: "app-payments-dev", Expires: time.Now().Add(time.Hour)}
 	data, _ := json.Marshal(state)
@@ -370,7 +370,7 @@ func TestTeamDevPageLink(t *testing.T) {
 	if asker := b.appLinkText(appPersonKey{Key: appTestAskerKey, User: "U07ASKER1", Name: "Ari", Ends: time.Now().Add(time.Hour)}); strings.Contains(asker, "Dev page") {
 		t.Fatal(asker)
 	}
-	b.channel = &fakeTeamChannel{}
+	b.channel = &fakeAppChannel{}
 	if _, err := b.webLink("U07ASKER1", true); err == nil || !strings.Contains(err.Error(), "owners") {
 		t.Fatal("an asker got the dev page:", err)
 	}
@@ -378,10 +378,10 @@ func TestTeamDevPageLink(t *testing.T) {
 
 // What took an owner's yes in Slack is a click on the page, logged with
 // the owner's name: rollback, the helper, incidents, and job rules.
-func TestTeamDevPageOwnerActions(t *testing.T) {
+func TestAppDevPageOwnerActions(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
-	saveTeamSecrets("payments", appSecrets{})
+	saveAppSecrets("payments", appSecrets{})
 	call := func(key, path string, body any) (int, string) {
 		return appTestDevPageCall(t, handler, key, "POST", path, body)
 	}
@@ -404,7 +404,7 @@ func TestTeamDevPageOwnerActions(t *testing.T) {
 	if code, body := call(appTestOwnerKey, "api/rollback", map[string]int{"version": 1}); code != 200 {
 		t.Fatal(code, body)
 	}
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	last := versions.History[len(versions.History)-1]
 	if versions.Production != 1 || last.Approval == nil || last.Approval.Name != "Olga on the dev page" {
 		t.Fatalf("%+v", versions)
@@ -420,40 +420,40 @@ func TestTeamDevPageOwnerActions(t *testing.T) {
 	if code, body := call(appTestOwnerKey, "api/helper", map[string]any{"slot": "production", "on": true}); code != 200 {
 		t.Fatal(code, body)
 	}
-	if config, _ := loadTeam("payments"); !appHelperOn(config, appSlotProduction) {
+	if config, _ := loadApp("payments"); !appHelperOn(config, appSlotProduction) {
 		t.Fatal("the helper isn't on in production")
 	}
 
 	// An incident closed, and a rule added and removed.
 	os.MkdirAll(appIncidentsDir("payments"), 0o700)
-	saveTeamIncident("payments", appIncident{ID: "i-1", Kind: "job", Job: "import", Title: "The import failed", Status: "open", Opened: time.Now()})
+	saveAppIncident("payments", appIncident{ID: "i-1", Kind: "job", Job: "import", Title: "The import failed", Status: "open", Opened: time.Now()})
 	if code, body := call(appTestOwnerKey, "api/rule", map[string]string{"job": "import", "rule": "Skip a day the market was closed", "incident": "i-1"}); code != 200 {
 		t.Fatal(code, body)
 	}
-	if rules := loadTeamRules("payments"); len(rules) != 1 || rules[0].Approval.Name != "Olga on the dev page" {
+	if rules := loadAppRules("payments"); len(rules) != 1 || rules[0].Approval.Name != "Olga on the dev page" {
 		t.Fatalf("%+v", rules)
 	}
 	if code, body := call(appTestOwnerKey, "api/incident", map[string]string{"id": "i-1", "action": "close", "because": "The rule covers it"}); code != 200 {
 		t.Fatal(code, body)
 	}
-	if incident, _ := loadTeamIncident("payments", "i-1"); incident.Status != "closed" || incident.Events[len(incident.Events)-1].Who != "Olga on the dev page" {
+	if incident, _ := loadAppIncident("payments", "i-1"); incident.Status != "closed" || incident.Events[len(incident.Events)-1].Who != "Olga on the dev page" {
 		t.Fatalf("%+v", incident)
 	}
 	if code, body := call(appTestOwnerKey, "api/rule", map[string]any{"job": "import", "rule": "Skip a day the market was closed", "remove": true}); code != 200 {
 		t.Fatal(code, body)
 	}
-	if rules := loadTeamRules("payments"); len(rules) != 0 {
+	if rules := loadAppRules("payments"); len(rules) != 0 {
 		t.Fatalf("%+v", rules)
 	}
 }
 
 // Finish ends a shipped piece of work: worktree, workspace, branch, and
 // its ticket; work dev hasn't stays unless it's discarded.
-func TestTeamDevFinish(t *testing.T) {
+func TestAppDevFinish(t *testing.T) {
 	b, ran := appTestDevPage(t)
-	saveTeamSecrets("payments", appSecrets{})
+	saveAppSecrets("payments", appSecrets{})
 	appTicketDo("payments", appTicketRequest{Action: "add", Title: "Chart", Author: "Olga"})
-	saveTeamTask("payments", appTask{ID: "t-4", Kind: "task", Role: appDevRole, Status: "merged", Branch: "box/1-chart", Title: "Chart"})
+	saveAppTask("payments", appTask{ID: "t-4", Kind: "task", Role: appDevRole, Status: "merged", Branch: "box/1-chart", Title: "Chart"})
 	state := "0\t0"
 	previous := appDevBoxExec
 	appDevBoxExec = func(team string, command ...string) (string, error) {
@@ -463,7 +463,7 @@ func TestTeamDevFinish(t *testing.T) {
 		}
 		return previous(team, command...)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if _, err := appDevFinish(config, "w1", "Olga", false); err == nil || !strings.Contains(err.Error(), "own clone") {
 		t.Fatal("finished the clone itself:", err)
 	}
@@ -529,7 +529,7 @@ func TestTeamDevFinish(t *testing.T) {
 
 // The File view: the clone's files to list, preview, download, and upload
 // into; nothing outside it, through .. or a link.
-func TestTeamDevFiles(t *testing.T) {
+func TestAppDevFiles(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
 	repo := filepath.Join(appDevDir("payments"), "repo")
@@ -680,7 +680,7 @@ func TestTeamDevFiles(t *testing.T) {
 
 // The chat: a Claude Code session read from its transcript, from where the
 // page is on, and messages and keys to the agent through herdr.
-func TestTeamDevChat(t *testing.T) {
+func TestAppDevChat(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	session := "/box/home/.claude/projects/-box-home--herdr-worktrees-repo-1-chart/0b6f7f4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.jsonl"
@@ -808,16 +808,16 @@ func TestTeamDevChat(t *testing.T) {
 
 // What the preview shows, for Show dev: a branch being tried, or dev as it
 // was before what was shipped since.
-func TestTeamDevPreviewWhat(t *testing.T) {
+func TestAppDevPreviewWhat(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Source: appDevBranchRef("4-top-20"), Label: "4-top-20, not in dev yet", URL: "http://payments.corp.example:8080/"})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Source: appDevBranchRef("4-top-20"), Label: "4-top-20, not in dev yet", URL: "http://payments.corp.example:8080/"})
 	status, err := b.devStatus()
 	if err != nil || status.PreviewBranch != "4-top-20" || status.PreviewOld {
 		t.Fatalf("%+v %v", status, err)
 	}
-	config, _ := loadTeam("payments")
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Source: config.Branch, Label: "dev", Commit: "0123456789abcdef0123456789abcdef01234567"})
+	config, _ := loadApp("payments")
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Source: config.Branch, Label: "dev", Commit: "0123456789abcdef0123456789abcdef01234567"})
 	if status, _ := b.devStatus(); status.PreviewBranch != "" || !status.PreviewOld {
 		t.Fatalf("%+v", status)
 	}
@@ -828,7 +828,7 @@ func TestTeamDevPreviewWhat(t *testing.T) {
 
 // Done closes a task from the page, and Reopen opens it again; both say
 // who, and the lead can't reopen.
-func TestTeamDevTaskState(t *testing.T) {
+func TestAppDevTaskState(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
 	appTicketDo("payments", appTicketRequest{Action: "add", Title: "Black and white", Author: "the lead"})
@@ -856,7 +856,7 @@ func TestTeamDevTaskState(t *testing.T) {
 // Start something new files the words, and their pictures, as a task, and
 // starts it like a task: its branch, worktree, and the agent told to read
 // it; Open takes herdr's new names.
-func TestTeamDevStartNew(t *testing.T) {
+func TestAppDevStartNew(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	text := "20 companies in the card! [image: image-1.png]\nAnd sorted by size."
@@ -891,7 +891,7 @@ func TestTeamDevStartNew(t *testing.T) {
 
 // Who asked: the last "Asked by … in the channel" or "Filed by … on the
 // dev page" in a ticket's text, not the forge's account that filed it.
-func TestTeamTicketAsker(t *testing.T) {
+func TestAppTicketAsker(t *testing.T) {
 	for body, want := range map[string]string{
 		"Bots are too good.\n\nAsked by Mark Villarosa in the channel: https://slack/x": "Mark Villarosa",
 		"Fix it\n\nFiled by Olga on the dev page.":                                      "Olga",
@@ -904,7 +904,7 @@ func TestTeamTicketAsker(t *testing.T) {
 	}
 }
 
-func TestTeamDevNewTitle(t *testing.T) {
+func TestAppDevNewTitle(t *testing.T) {
 	for text, want := range map[string]string{
 		"Fix the chart\nmore":                          "Fix the chart",
 		"[image: a.png]\n\nLook  here [image: b.png] ": "Look here",
@@ -919,7 +919,7 @@ func TestTeamDevNewTitle(t *testing.T) {
 
 // The lead starts a task when an owner asks, one at a time, and says
 // where to follow it.
-func TestTeamLeadStart(t *testing.T) {
+func TestAppLeadStart(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	appTicketDo("payments", appTicketRequest{Action: "add", Title: "Chart misses the last day", Author: "Olga"})
 	appTicketDo("payments", appTicketRequest{Action: "add", Title: "A trading game", Author: "Olga"})
@@ -959,7 +959,7 @@ func TestTeamLeadStart(t *testing.T) {
 
 // Data: both data folders, the snapshots, and whether the preview
 // starts empty, for owners only.
-func TestTeamDevPageData(t *testing.T) {
+func TestAppDevPageData(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
 	os.MkdirAll(appSlotDataDir("payments", appSlotProduction), 0o700)
@@ -978,11 +978,11 @@ func TestTeamDevPageData(t *testing.T) {
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/data/preview", map[string]bool{"empty": true}); code != 200 {
 		t.Fatal(code, body)
 	}
-	if config, _ := loadTeam("payments"); config.PreviewData != appPreviewEmpty {
+	if config, _ := loadApp("payments"); config.PreviewData != appPreviewEmpty {
 		t.Fatal("the preview doesn't start empty")
 	}
 	appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/data/preview", map[string]bool{"empty": false})
-	if config, _ := loadTeam("payments"); config.PreviewData != "" {
+	if config, _ := loadApp("payments"); config.PreviewData != "" {
 		t.Fatal("the preview still starts empty")
 	}
 }

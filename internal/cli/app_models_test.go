@@ -115,7 +115,7 @@ func TestDevChatModels(t *testing.T) {
 	if err := appModelsCommand([]string{"payments", "on"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.LockModels {
+	if config, _ := loadApp("payments"); config.LockModels {
 		t.Fatal("still kept")
 	}
 }

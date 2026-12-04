@@ -114,9 +114,9 @@ func appMCPTestCall(t *testing.T, b *appBroker, slot, method, params string) app
 	return *answer
 }
 
-func TestTeamMCPLead(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t).appBroker
+func TestAppMCPLead(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t).appBroker
 
 	// No app yet: a server without tools, which says so.
 	answer := appMCPTestCall(t, b, appSlotProduction, "initialize", `{"protocolVersion":"2025-11-25"}`)
@@ -192,11 +192,11 @@ func TestTeamMCPLead(t *testing.T) {
 	}
 }
 
-// TestTeamMCPBridge runs hi app mcp as Hermes would: lines in, lines out,
+// TestAppMCPBridge runs hi app mcp as Hermes would: lines in, lines out,
 // and a notice when the app's tools change.
-func TestTeamMCPBridge(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t).appBroker
+func TestAppMCPBridge(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t).appBroker
 	app := &appMCPTestApp{}
 	appMCPTestServe(t, appSlotPreview, app)
 	broker := httptest.NewServer(b.handler())
@@ -204,7 +204,7 @@ func TestTeamMCPBridge(t *testing.T) {
 	target, _ := url.Parse(broker.URL)
 	client := &http.Client{Transport: appMCPTestTransport{target}}
 
-	if err := runTeamMCPBridge([]string{"dev"}, strings.NewReader(""), io.Discard, client); err == nil {
+	if err := runAppMCPBridge([]string{"dev"}, strings.NewReader(""), io.Discard, client); err == nil {
 		t.Fatal("bridged dev")
 	}
 	defer func(poll time.Duration) { appMCPPoll = poll }(appMCPPoll)
@@ -213,7 +213,7 @@ func TestTeamMCPBridge(t *testing.T) {
 	in, feed := io.Pipe()
 	out := &appMCPTestLines{}
 	done := make(chan error, 1)
-	go func() { done <- runTeamMCPBridge([]string{appSlotPreview}, in, out, client) }()
+	go func() { done <- runAppMCPBridge([]string{appSlotPreview}, in, out, client) }()
 	fmt.Fprintln(feed, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
 	fmt.Fprintln(feed, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
 	fmt.Fprintln(feed, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
@@ -236,9 +236,9 @@ func TestTeamMCPBridge(t *testing.T) {
 // A lead that connects while the app starts gets its tools once the app
 // is up, rather than an error that makes Hermes park the server; an app
 // that doesn't come up is reported once the wait is over.
-func TestTeamMCPBridgeWaitsForTheApp(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t).appBroker
+func TestAppMCPBridgeWaitsForTheApp(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t).appBroker
 	app := &appMCPTestApp{starting: 1000}
 	appMCPTestServe(t, appSlotPreview, app)
 	broker := httptest.NewServer(b.handler())
@@ -250,7 +250,7 @@ func TestTeamMCPBridgeWaitsForTheApp(t *testing.T) {
 	bridge := func(input string) string {
 		t.Helper()
 		out := &appMCPTestLines{}
-		if err := runTeamMCPBridge([]string{appSlotPreview}, strings.NewReader(input), out, client); err != nil {
+		if err := runAppMCPBridge([]string{appSlotPreview}, strings.NewReader(input), out, client); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()

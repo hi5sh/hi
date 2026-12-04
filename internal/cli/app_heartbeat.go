@@ -36,7 +36,7 @@ func appHeartbeatEvery(config appConfig) time.Duration {
 	return appHeartbeatDefault
 }
 
-func loadTeamHeartbeatLast(team string) heartbeatLast {
+func loadAppHeartbeatLast(team string) heartbeatLast {
 	var last heartbeatLast
 	if data, err := os.ReadFile(appHeartbeatLastPath(team)); err == nil {
 		json.Unmarshal(data, &last)
@@ -46,7 +46,7 @@ func loadTeamHeartbeatLast(team string) heartbeatLast {
 
 // beat sends the team's heartbeat once, when it has one, and records it.
 func (b *appBroker) beat() time.Duration {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appHeartbeatDefault
 	}
@@ -85,7 +85,7 @@ func appHeartbeatLine(config appConfig) string {
 		return fmt.Sprintf("Heartbeat: none, so nobody would hear that the app stopped (hi app heartbeat %s <url>).", config.Name)
 	}
 	return fmt.Sprintf("Heartbeat: to %s every %s; the last was %s.", heartbeatHost(target),
-		heartbeatDuration(appHeartbeatEvery(config)), loadTeamHeartbeatLast(config.Name))
+		heartbeatDuration(appHeartbeatEvery(config)), loadAppHeartbeatLast(config.Name))
 }
 
 // appHeartbeatCommand is hi app heartbeat <name> [<url> [--every 1m] |
@@ -96,7 +96,7 @@ func appHeartbeatCommand(args []string, stdout io.Writer) error {
 		return usage
 	}
 	name := args[0]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func appHeartbeatCommand(args []string, stdout io.Writer) error {
 			return nil
 		}
 		config.HeartbeatURL = ""
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 		if err := clearLegacyHeartbeat(name); err != nil {
@@ -147,10 +147,10 @@ func appHeartbeatCommand(args []string, stdout io.Writer) error {
 	if target == "" {
 		return usage
 	}
-	if err := setTeamHeartbeat(&config, target, every); err != nil {
+	if err := setAppHeartbeat(&config, target, every); err != nil {
 		return err
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	if err := clearLegacyHeartbeat(name); err != nil {
@@ -161,8 +161,8 @@ func appHeartbeatCommand(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// setTeamHeartbeat checks a heartbeat with a first ping, and sets it.
-func setTeamHeartbeat(config *appConfig, target string, every time.Duration) error {
+// setAppHeartbeat checks a heartbeat with a first ping, and sets it.
+func setAppHeartbeat(config *appConfig, target string, every time.Duration) error {
 	target = strings.TrimSpace(target)
 	if err := checkHeartbeatURL(target); err != nil {
 		return err
@@ -187,7 +187,7 @@ func appHeartbeatDown(config appConfig, stdout io.Writer) {
 	}
 	text := fmt.Sprintf("App %s's heartbeat to %s stops with it, so its check will alert: pause it there until the app is up again.", config.Name, heartbeatHost(target))
 	fmt.Fprintln(stdout, text)
-	if secrets, err := loadTeamSecrets(config.Name); err == nil && secrets.SlackBotToken != "" {
+	if secrets, err := loadAppSecrets(config.Name); err == nil && secrets.SlackBotToken != "" {
 		appLiveChannel(config, secrets.SlackBotToken).post(config.opsChannel(), ":double_vertical_bar: "+text)
 	}
 }
@@ -247,14 +247,14 @@ func appAskHeartbeats(stdin io.Reader, stdout io.Writer, styled bool, answers *a
 	return nil
 }
 
-// applyTeamHeartbeats keeps what the answers gave once the team exists:
+// applyAppHeartbeats keeps what the answers gave once the team exists:
 // the team's heartbeat in app.json, and the machine's timer.
-func applyTeamHeartbeats(name string, answers appAnswers, stdout io.Writer) {
+func applyAppHeartbeats(name string, answers appAnswers, stdout io.Writer) {
 	if answers.HeartbeatURL != "" {
-		config, err := loadTeam(name)
+		config, err := loadApp(name)
 		if err == nil {
 			config.HeartbeatURL = answers.HeartbeatURL
-			err = saveTeam(config)
+			err = saveApp(config)
 		}
 		if err != nil {
 			fmt.Fprintf(stdout, "The app's heartbeat isn't set: %v\nTry again with: hi app heartbeat %s <url>\n", err, name)
@@ -298,7 +298,7 @@ func clearLegacyHeartbeat(name string) error {
 	if appLegacyHeartbeat(name) == "" {
 		return nil
 	}
-	return updateTeamSecretsFile(name, func(secrets *appSecrets) error {
+	return updateAppSecretsFile(name, func(secrets *appSecrets) error {
 		secrets.LegacyHeartbeatURL = ""
 		return nil
 	}, false)
@@ -312,13 +312,13 @@ func moveAppHeartbeat(name string) error {
 	if target == "" || vaultKeepFiles() {
 		return nil
 	}
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
 	if config.HeartbeatURL == "" {
 		config.HeartbeatURL = target
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}
@@ -427,7 +427,7 @@ func appServerGoneCheck(config appConfig) string {
 
 // appOpsSay posts to the app's ops channel with its own Slack token.
 var appOpsSay = func(config appConfig, text string) {
-	if secrets, err := loadTeamSecrets(config.Name); err == nil && secrets.SlackBotToken != "" {
+	if secrets, err := loadAppSecrets(config.Name); err == nil && secrets.SlackBotToken != "" {
 		appLiveChannel(config, secrets.SlackBotToken).post(config.opsChannel(), text)
 	}
 }

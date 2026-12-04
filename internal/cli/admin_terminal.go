@@ -55,10 +55,10 @@ var adminBoxRunning = func(container string) bool {
 // machine's.
 func adminTermBoxes(name string) []adminTermBox {
 	candidates := []adminTermBox{{ID: "lead", Label: "the lead's box", Container: "hi-box-app-" + name}}
-	if state, ok := loadTeamSlot(name, appSlotProduction); ok && state.Container != "" {
+	if state, ok := loadAppSlot(name, appSlotProduction); ok && state.Container != "" {
 		candidates = append(candidates, adminTermBox{ID: "production", Label: "production's box", Container: state.Container})
 	}
-	if state, ok := loadTeamSlot(name, appSlotPreview); ok && state.Container != "" {
+	if state, ok := loadAppSlot(name, appSlotPreview); ok && state.Container != "" {
 		candidates = append(candidates, adminTermBox{ID: "stage", Label: "Stage's box", Container: state.Container})
 	}
 	candidates = append(candidates,
@@ -77,7 +77,7 @@ func adminTermViewOf(name string, admin adminPerson) (adminTermView, error) {
 	if !appNamePattern.MatchString(name) {
 		return adminTermView{}, fmt.Errorf("no app %q on this machine", name)
 	}
-	if _, err := loadTeam(name); err != nil {
+	if _, err := loadApp(name); err != nil {
 		return adminTermView{}, fmt.Errorf("no app %q on this machine", name)
 	}
 	config, _ := loadAdminConfig()

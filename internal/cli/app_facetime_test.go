@@ -61,7 +61,7 @@ func TestPresenceFaceTime(t *testing.T) {
 
 // The totals are kept per app, and never below none.
 func TestAppFaceTimeFile(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	appFaceTimeAdd("payments", "U07ANNA", 90*time.Second)
 	appFaceTimeAdd("payments", "U07ANNA", -30*time.Second)
 	appFaceTimeAdd("payments", "U07SAM", -time.Minute)

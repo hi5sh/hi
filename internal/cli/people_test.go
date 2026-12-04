@@ -166,19 +166,19 @@ func TestMailSigninStore(t *testing.T) {
 }
 
 func TestPeopleEmailInLevels(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	appTestNoSlackLookups(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
+	saveApp(testAppConfig())
 	var out strings.Builder
 	if err := appAccessCommand([]string{"payments", "Bo@Partner.example", "pro"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if !slices.Contains(config.Developers, "bo@partner.example") || appLevel(config, "bo@partner.example") != appLevelDeveloper {
 		t.Fatalf("%+v", config.Developers)
 	}
-	if err := validateTeam(config); err != nil {
+	if err := validateApp(config); err != nil {
 		t.Fatal(err)
 	}
 	if err := appCheckPeople("not-an-id"); err == nil {
@@ -191,21 +191,21 @@ func TestPeopleEmailInLevels(t *testing.T) {
 
 // Someone in two workspaces is one person, by the email Slack has.
 func TestPeopleJoinedByEmail(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
 	os.MkdirAll(appDir("payments"), 0o700)
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Developers = []string{"U07ANNA"}
-	saveTeam(config)
-	second := testTeamConfig()
+	saveApp(config)
+	second := testAppConfig()
 	second.Name = "ledger"
 	second.Owners = []string{"W09ANNA"}
 	os.MkdirAll(appDir("ledger"), 0o700)
-	if err := saveTeam(second); err != nil {
+	if err := saveApp(second); err != nil {
 		t.Fatal(err)
 	}
 	for _, app := range []string{"payments", "ledger"} {
-		saveTeamSecrets(app, appSecrets{SlackBotToken: "xoxb-" + app})
+		saveAppSecrets(app, appSecrets{SlackBotToken: "xoxb-" + app})
 	}
 	byEmail, emailOf := appSlackUserByEmail, appSlackUserEmail
 	t.Cleanup(func() { appSlackUserByEmail, appSlackUserEmail = byEmail, emailOf })
@@ -262,7 +262,7 @@ func TestPeopleJoinedByEmail(t *testing.T) {
 }
 
 func TestPeopleDomains(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	appTestNoSlackLookups(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
 	var out strings.Builder
@@ -290,12 +290,12 @@ func TestDevPageSigninByEmail(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestNoSlackLookups(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
-	fake := &fakeTeamChannel{}
+	fake := &fakeAppChannel{}
 	b.channel = fake
 	mail := appTestMailer(t)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Developers = append(config.Developers, "dana@corp.example")
-	saveTeam(config)
+	saveApp(config)
 	state := appDevPageState{URL: "https://payments-dev.corp.example/?hi_key=addresskey", Expires: time.Now().Add(time.Hour)}
 	data, _ := json.Marshal(state)
 	os.MkdirAll(filepath.Dir(appDevPageStatePath("payments")), 0o700)
@@ -393,7 +393,7 @@ func TestDevPageSigninByEmail(t *testing.T) {
 	// Someone who doesn't build: no email.
 	if !strings.Contains(strings.Join(config.Owners, " "), "U07OWNER1") {
 		config.Contributors = append(config.Contributors, "cleo@corp.example")
-		saveTeam(config)
+		saveApp(config)
 	}
 	ask("cleo@corp.example")
 	time.Sleep(100 * time.Millisecond)
@@ -408,11 +408,11 @@ func TestDevPageSigninBySlack(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestNoSlackLookups(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
-	fake := &fakeTeamChannel{}
+	fake := &fakeAppChannel{}
 	b.channel = fake
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Developers = append(config.Developers, "dana@corp.example")
-	saveTeam(config)
+	saveApp(config)
 	changeMachinePeople(func(m *machinePeople) error {
 		m.link("olga@corp.example", "U07OWNER1", "Olga", "a test")
 		return nil
@@ -514,11 +514,11 @@ func TestHelperSigninByEmail(t *testing.T) {
 	appTestNoSlackLookups(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
 	mail := appTestMailer(t)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Contributors = append(config.Contributors, "cleo@corp.example")
-	saveTeam(config)
+	saveApp(config)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	if err := saveTeamSlot("payments", appPreview{Slot: appSlotProduction, URL: "https://payments.corp.example/"}); err != nil {
+	if err := saveAppSlot("payments", appPreview{Slot: appSlotProduction, URL: "https://payments.corp.example/"}); err != nil {
 		t.Fatal(err)
 	}
 	handler := b.webHandler(appSlotProduction)
@@ -553,7 +553,7 @@ func TestHelperSigninByEmail(t *testing.T) {
 
 // The admin page signs an admin in by email, and only an admin.
 func TestAdminSigninByEmail(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	appTestNoSlackLookups(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
 	mail := appTestMailer(t)
@@ -610,7 +610,7 @@ func TestAdminSigninByEmail(t *testing.T) {
 // goes to the account the workspace has for the email, not the member ID
 // kept for them, which may be another workspace's.
 func TestAdminSigninBySlack(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
 	if err := saveAdminConfig(adminConfig{Reach: adminReachLocal, Admins: []adminPerson{{Name: "Ola", Slack: "U07ELSEWHERE", Email: "ola@corp.example", Added: time.Now()}}}); err != nil {
 		t.Fatal(err)

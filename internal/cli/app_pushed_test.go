@@ -19,9 +19,9 @@ func appTestRemote(t *testing.T, b *appTestBroker) (remote, laptop string) {
 	gitIn(t, b.repo, "remote", "add", "origin", remote)
 	boxGit(b.repo, "branch", "-f", appProductionBranch, "main")
 	gitIn(t, b.repo, "push", "-q", "origin", "main", appProductionBranch)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Remote = "https://gitlab.com/acme/payments.git"
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
 	// The forge is the folder: git reads it plainly, as it would GitLab.
@@ -59,15 +59,15 @@ func appTestPush(t *testing.T, laptop, branch, file, text, subject string) {
 
 // A branch someone pushes from their own machine shows up, goes on the
 // preview, and into dev as their work, with the dev box's checks.
-func TestTeamPushedBranches(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppPushedBranches(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestRunnable(b)
 	_, laptop := appTestRemote(t, b)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 
 	appTestPush(t, laptop, "local-dev", "src/chart.ts", "export const days = 31\n", "Show the last day on the chart")
-	if _, tell, err := fetchTeamPushed(config, false); err != nil || tell != "" {
+	if _, tell, err := fetchAppPushed(config, false); err != nil || tell != "" {
 		t.Fatal(err, tell)
 	}
 	view := appPushedBranches(config)
@@ -91,7 +91,7 @@ func TestTeamPushedBranches(t *testing.T) {
 	if err != nil || state.Source != "pushed/local-dev" || !strings.Contains(state.Label, "pushed by Ada Dev") {
 		t.Fatalf("%+v %v", state, err)
 	}
-	saveTeamSlot("payments", state)
+	saveAppSlot("payments", state)
 	if status, _ := b.devStatus(); status.PreviewBranch != "pushed/local-dev" || status.PreviewCommit != branch.Commit {
 		t.Fatalf("%+v", status)
 	}
@@ -128,7 +128,7 @@ func TestTeamPushedBranches(t *testing.T) {
 	gitIn(t, laptop, "add", "-A")
 	gitIn(t, laptop, "commit", "-q", "-m", "Show a week")
 	gitIn(t, laptop, "push", "-q", "origin", "week")
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	if _, err := b.shipPushedBranch(appDevShipRequest{Branch: "week"}); err == nil || !strings.Contains(err.Error(), "on the machine it was pushed from") {
 		t.Fatal(err)
 	} else if answer, ok := b.devConflictAnswer(err); !ok || answer["conflict"] == nil {
@@ -140,7 +140,7 @@ func TestTeamPushedBranches(t *testing.T) {
 
 	// Deleted on the remote: gone here too.
 	gitIn(t, laptop, "push", "-q", "origin", "--delete", "week")
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	if boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/heads/pushed/week") != "" {
 		t.Fatal("pushed/week stayed")
 	}
@@ -151,12 +151,12 @@ func TestTeamPushedBranches(t *testing.T) {
 
 // Dev's own branch pushed straight to: one more branch to add, and hi's
 // next push is a fast-forward of it. Production pushed: told, not taken.
-func TestTeamPushedMainAndProduction(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppPushedMainAndProduction(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestRunnable(b)
 	_, laptop := appTestRemote(t, b)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 
 	gitIn(t, laptop, "checkout", "-q", "main")
 	os.WriteFile(filepath.Join(laptop, "hotfix.txt"), []byte("fix\n"), 0o600)
@@ -164,20 +164,20 @@ func TestTeamPushedMainAndProduction(t *testing.T) {
 	gitIn(t, laptop, "commit", "-q", "-m", "A hot fix")
 	gitIn(t, laptop, "push", "-q", "origin", "main")
 	gitIn(t, laptop, "push", "-q", "-f", "origin", "main:"+appProductionBranch)
-	_, tell, err := fetchTeamPushed(config, false)
+	_, tell, err := fetchAppPushed(config, false)
 	if err != nil || !strings.Contains(tell, "Someone pushed to *production* on GitLab") {
 		t.Fatal(err, tell)
 	}
 	// A fetch that posts nothing (hi app branches --fetch, the dev page)
 	// doesn't use the warning up: the next one still has it.
-	state, again, _ := fetchTeamPushed(config, true)
+	state, again, _ := fetchAppPushed(config, true)
 	if again != tell {
 		t.Fatalf("the warning was lost before anyone posted it: %q", again)
 	}
 	if err := appPushedTold("payments", state); err != nil {
 		t.Fatal(err)
 	}
-	if _, again, _ := fetchTeamPushed(config, false); again != "" {
+	if _, again, _ := fetchAppPushed(config, false); again != "" {
 		t.Fatal("told twice:", again)
 	}
 	if boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/heads/pushed/production") != "" {
@@ -192,7 +192,7 @@ func TestTeamPushedMainAndProduction(t *testing.T) {
 		t.Fatalf("%+v %v", result.Task, err)
 	}
 	// After hi's push, the remote's main is dev's again: nothing waits.
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	if view := appPushedBranches(config); len(view.Branches) != 0 {
 		t.Fatalf("%+v", view)
 	}
@@ -200,7 +200,7 @@ func TestTeamPushedMainAndProduction(t *testing.T) {
 	// A merge request merged on the forge after its branch was added: only
 	// a merge commit dev hasn't. It still shows, and adding it lets hi push.
 	appTestPush(t, laptop, "chart", "chart.txt", "31\n", "Chart")
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	if _, err := b.shipPushedBranch(appDevShipRequest{Branch: "chart"}); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestTeamPushedMainAndProduction(t *testing.T) {
 	gitIn(t, laptop, "checkout", "-q", "-B", "main", "origin/main~1")
 	gitIn(t, laptop, "merge", "-q", "--no-ff", "-m", "Merge branch 'chart'", "chart")
 	gitIn(t, laptop, "push", "-q", "-f", "origin", "main")
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	view = appPushedBranches(config)
 	var main *appPushedBranch
 	for i := range view.Branches {
@@ -245,12 +245,12 @@ func TestAppForgeGitArgs(t *testing.T) {
 
 // Start something new's Change it: a workspace on a pushed branch, from
 // where it is, with an agent that reads it first; one there already opens.
-func TestTeamPushedStart(t *testing.T) {
+func TestAppPushedStart(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	_, laptop := appTestRemote(t, b)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	appTestPush(t, laptop, "local-dev", "src/chart.ts", "export const days = 31\n", "Show the last day on the chart")
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	handler := b.devPageHandler()
 
 	code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/pushed", map[string]any{"branch": "local-dev", "start": true, "agent": "claude"})
@@ -271,7 +271,7 @@ func TestTeamPushedStart(t *testing.T) {
 
 	// A workspace on that branch already is opened, not made again.
 	appTestPush(t, laptop, "1-chart", "chart.txt", "7\n", "A week")
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	*ran = nil
 	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/pushed", map[string]any{"branch": "1-chart", "start": true, "agent": "claude"})
 	if code != 200 || !strings.Contains(body, `"workspace":"w2"`) || strings.Contains(strings.Join(*ran, "\n"), "worktree create") {
@@ -280,7 +280,7 @@ func TestTeamPushedStart(t *testing.T) {
 
 	// Pushed straight to main: a workspace of its own name, from that push.
 	appTestPush(t, laptop, "main", "src/main.ts", "export const fix = 1\n", "Fix it on main")
-	fetchTeamPushed(config, false)
+	fetchAppPushed(config, false)
 	pushed, err := appPushedFind(config, "main")
 	if err != nil || !pushed.Dev || pushed.Workspace != "main-"+pushed.Commit[:7] {
 		t.Fatalf("%+v %v", pushed, err)

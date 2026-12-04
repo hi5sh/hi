@@ -119,7 +119,7 @@ func appDevWatchPick(spaces []appDevSpace, asked string) string {
 
 // devWatch answers the server's request for a window.
 func (b *appBroker) devWatch(request appDevWatchRequest) (appDevWatchView, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDevWatchView{}, err
 	}
@@ -152,7 +152,7 @@ func (b *appBroker) devWatch(request appDevWatchRequest) (appDevWatchView, error
 		}
 		view.Spaces = append(view.Spaces, appDevWatchSpace{ID: space.ID, Label: label, Agent: space.Agent, Status: space.Status})
 	}
-	if page, ok := loadTeamDevPage(b.team); ok {
+	if page, ok := loadAppDevPage(b.team); ok {
 		view.DevPage = appDevPageAddress(page.URL)
 	}
 	view.Workspace = appDevWatchPick(spaces, request.Workspace)

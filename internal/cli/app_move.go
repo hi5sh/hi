@@ -497,7 +497,7 @@ func appReceiveCheck(needs appMoveNeeds) appMoveReport {
 		problem("the app's lead uses the machine's OpenRouter key, and Hermes on %s has none: hermes setup there, or give the app a key of its own before moving it (hi app key %s)", here, needs.App)
 	}
 	if needs.Domain != "" {
-		if domain := loadTeamsSettings().Domain; domain != needs.Domain {
+		if domain := loadAppsSettings().Domain; domain != needs.Domain {
 			if domain == "" {
 				warn("%s has no domain, so the app's https names under %s stop working there; it keeps its NetBird name, on http. To keep them: hi net domain %s on %s", here, needs.Domain, needs.Domain, here)
 			} else {
@@ -826,7 +826,7 @@ func appStopEverywhere(name string) {
 	appSystemctl("disable", "--now", appUnitName(name))
 	appSystemctl("disable", "--now", appSnapshotUnitName(name)+".timer")
 	var boxes []string
-	for _, task := range loadTeamTasks(name) {
+	for _, task := range loadAppTasks(name) {
 		if task.Box != "" && fileExists(boxStateFile(task.Box)) {
 			boxes = append(boxes, task.Box)
 		}
@@ -985,8 +985,8 @@ func appMoveSize(dir string) int64 {
 
 // appMoveNeedsOf is what the app needs on the other machine.
 func appMoveNeedsOf(name, folder string) appMoveNeeds {
-	config, _ := loadTeam(name)
-	secrets, _ := loadTeamSecrets(name)
+	config, _ := loadApp(name)
+	secrets, _ := loadAppSecrets(name)
 	needs := appMoveNeeds{App: name, Folder: folder, Size: appMoveSize(appDir(name)) + appMoveSize(appSnapshotsDir(name)), Version: version,
 		MachineKey: secrets.OpenRouterAPIKey == "" && config.OpenRouterFrom == "", Domain: appHTTPSDomain(name), GitHub: config.Remote != ""}
 	if needs.Domain == "" {
@@ -1021,7 +1021,7 @@ func appSlotDomainSetting(name string) string {
 
 func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 	name := options.app
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -1128,7 +1128,7 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 	}
 
 	// 5. The stop.
-	secrets, _ := loadTeamSecrets(name)
+	secrets, _ := loadAppSecrets(name)
 	appMovePost(config, secrets, "I'm moving to another machine: production, Stage, the dev page, and I are away for about a minute.")
 	peerIP, peerErr := appPeerIP(name)
 	fmt.Fprintf(stdout, "Stopping app %s here...\n", name)
@@ -1243,7 +1243,7 @@ func appMoveCheck(name string, target appMoveTarget, destFolder string) (appMove
 	}
 	var exposed []string
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		if state, ok := loadTeamSlot(name, slot); ok && state.Expose != "" && !strings.HasPrefix(state.Expose, appInternalExpose) {
+		if state, ok := loadAppSlot(name, slot); ok && state.Expose != "" && !strings.HasPrefix(state.Expose, appInternalExpose) {
 			exposed = append(exposed, map[string]string{appSlotProduction: "production", appSlotPreview: "Stage"}[slot])
 		}
 	}
@@ -1382,7 +1382,7 @@ func appMoveWaitForWork(name string, stdout io.Writer) error {
 	said := false
 	for {
 		var running []string
-		for _, task := range loadTeamTasks(name) {
+		for _, task := range loadAppTasks(name) {
 			if task.Status == "running" || task.Status == "starting" {
 				running = append(running, task.ID)
 			}
@@ -1434,5 +1434,5 @@ var appMovePost = func(config appConfig, secrets appSecrets, text string) {
 	if secrets.SlackBotToken == "" || config.Channel == "" {
 		return
 	}
-	newLiveTeamChannel(secrets.SlackBotToken).post(config.Channel, text)
+	newLiveAppChannel(secrets.SlackBotToken).post(config.Channel, text)
 }

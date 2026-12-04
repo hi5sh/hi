@@ -26,7 +26,7 @@ const testBunLock = `{
 }
 `
 
-func TestTeamLockPackagesReadsBunLock(t *testing.T) {
+func TestAppLockPackagesReadsBunLock(t *testing.T) {
 	packages := appLockPackages("bun.lock", testBunLock)
 	if len(packages) != 3 || packages["@types/react"][0] != "19.3.0" || packages["react"][0] != "19.3.0" {
 		t.Fatalf("%v", packages)
@@ -41,7 +41,7 @@ func TestTeamLockPackagesReadsBunLock(t *testing.T) {
 	}
 }
 
-func TestTeamLockDiff(t *testing.T) {
+func TestAppLockDiff(t *testing.T) {
 	added, removed, changed := appLockDiff(
 		map[string][]string{"react": {"19.2.0"}, "lodash": {"4.17.21"}, "csstype": {"3.1.3"}},
 		map[string][]string{"react": {"19.3.0"}, "zod": {"4.1.0"}, "csstype": {"3.1.3"}})
@@ -50,7 +50,7 @@ func TestTeamLockDiff(t *testing.T) {
 	}
 }
 
-func TestTeamDependencyChanges(t *testing.T) {
+func TestAppDependencyChanges(t *testing.T) {
 	repo := t.TempDir()
 	git := func(args ...string) string {
 		t.Helper()
@@ -108,7 +108,7 @@ func TestTeamDependencyChanges(t *testing.T) {
 
 // A package.json under a path with a space, or one git would quote, is
 // looked at like any other: the ship gates read its trusted dependencies.
-func TestTeamDependencyChangesOddPaths(t *testing.T) {
+func TestAppDependencyChangesOddPaths(t *testing.T) {
 	repo := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()

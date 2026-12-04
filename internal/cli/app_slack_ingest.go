@@ -64,7 +64,7 @@ func appSlackIngestChannelID(text string) (string, error) {
 // appSlackIngestMember says whether someone is in a channel, as the
 // server's bot sees it; tests replace it.
 var appSlackIngestMember = func(token, channel, user string) bool {
-	return newLiveTeamChannel(token).inChannel(channel, user)
+	return newLiveAppChannel(token).inChannel(channel, user)
 }
 
 // appSlackIngestAdd adds a channel to an app's ingestion channels, after
@@ -72,7 +72,7 @@ var appSlackIngestMember = func(token, channel, user string) bool {
 // (decided, 1 and 2), @hi is in it, and it is no app's own channel.
 func appSlackIngestAdd(app, text, by, label, from string, now time.Time) (appSlackIngest, error) {
 	var added appSlackIngest
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return added, err
 	}
@@ -109,7 +109,7 @@ func appSlackIngestAdd(app, text, by, label, from string, now time.Time) (appSla
 		if other == app {
 			continue
 		}
-		if otherConfig, err := loadTeam(other); err == nil && slices.Contains(otherConfig.appChannels(), channel) {
+		if otherConfig, err := loadApp(other); err == nil && slices.Contains(otherConfig.appChannels(), channel) {
 			return added, fmt.Errorf("that is the %s app's own channel, which no other app records", other)
 		}
 	}
@@ -136,14 +136,14 @@ func appSlackIngestAdd(app, text, by, label, from string, now time.Time) (appSla
 	}
 	added = appSlackIngest{Channel: channel, Name: name, Label: label, From: from, AddedBy: by, Added: now.UTC()}
 	config.SlackIngest = append(config.SlackIngest, added)
-	return added, saveTeam(config)
+	return added, saveApp(config)
 }
 
 // appSlackIngestRemove takes a channel off an app's list; its log stays
 // (decided, 5).
 func appSlackIngestRemove(app, text string) (appSlackIngest, error) {
 	var removed appSlackIngest
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return removed, err
 	}
@@ -163,7 +163,7 @@ func appSlackIngestRemove(app, text string) (appSlackIngest, error) {
 		return removed, fmt.Errorf("app %s doesn't record %s", app, text)
 	}
 	config.SlackIngest = kept
-	return removed, saveTeam(config)
+	return removed, saveApp(config)
 }
 
 // appSlackIngestFromWords says how far back, for people.
@@ -359,7 +359,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 	refuse := func(status int, format string, args ...any) (int, any) {
 		return status, map[string]string{"error": "hi: " + fmt.Sprintf(format, args...)}
 	}
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "%v", err)
 	}
@@ -616,7 +616,7 @@ func appSlackIngestWhen(text string, now time.Time) (string, error) {
 		}
 		return appSlackTS(day), nil
 	}
-	ago, err := parseTeamSince(text)
+	ago, err := parseAppSince(text)
 	if err != nil {
 		return "", fmt.Errorf("a ts (1792845304.432739), a date (2026-01-02), a time ago (7d), or all, not %q", text)
 	}
@@ -636,7 +636,7 @@ func appSlackIngestCommand(args []string, stdout io.Writer) error {
 		return usageError{appSlackIngestUsage}
 	}
 	name := args[0]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -885,7 +885,7 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			fmt.Fprintln(stdout, "Nothing was said in that time.")
 			return nil
 		}
-		printTeamChannel(answer.Messages, "", true, stdout)
+		printAppChannel(answer.Messages, "", true, stdout)
 		if answer.More {
 			fmt.Fprintf(stdout, "… more: --since %s\n", answer.Next)
 		}
@@ -912,7 +912,7 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "Saved %s (%s).\n", path, formatTeamSize(len(data)))
+		fmt.Fprintf(stdout, "Saved %s (%s).\n", path, formatAppSize(len(data)))
 		return nil
 	}
 	return usage
@@ -921,7 +921,7 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 // devSlackFile is hi dev slack file's answer: the file, in JSON.
 func (b *appBroker) devSlackFile(r *http.Request) (map[string]string, error) {
 	id := r.URL.Query().Get("id")
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return nil, err
 	}
@@ -934,7 +934,7 @@ func (b *appBroker) devSlackFile(r *http.Request) (map[string]string, error) {
 		return nil, err
 	}
 	if info.Size() > appSlackIngestDevFile {
-		return nil, fmt.Errorf("%s is %s; hi dev slack file fetches up to %s. The app reads it at $HI_SLACK_URL/files/%s", name, formatTeamSize(int(info.Size())), formatTeamSize(appSlackIngestDevFile), id)
+		return nil, fmt.Errorf("%s is %s; hi dev slack file fetches up to %s. The app reads it at $HI_SLACK_URL/files/%s", name, formatAppSize(int(info.Size())), formatAppSize(appSlackIngestDevFile), id)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -962,7 +962,7 @@ type appDevSlackView struct {
 }
 
 func (b *appBroker) devSlackView(owner bool) (appDevSlackView, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDevSlackView{}, err
 	}
@@ -986,7 +986,7 @@ func (b *appBroker) devSlackView(owner bool) (appDevSlackView, error) {
 		taken[each.Channel] = true
 	}
 	for _, name := range adminAppNames() {
-		if other, err := loadTeam(name); err == nil {
+		if other, err := loadApp(name); err == nil {
 			for _, channel := range other.appChannels() {
 				taken[channel] = true
 			}
@@ -1010,7 +1010,7 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 		if !ok {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -1027,7 +1027,7 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 		if _, ok := builder(w, r); !ok {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -1055,7 +1055,7 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -1078,7 +1078,7 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 				text = ""
 			}
 			config.SlackMemory = text
-			if err := saveTeam(config); err != nil {
+			if err := saveApp(config); err != nil {
 				failure(w, http.StatusInternalServerError, err)
 				return
 			}

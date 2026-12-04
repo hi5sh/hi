@@ -114,7 +114,7 @@ func appAddressesHost(config appConfig) string {
 // appUsesMachineDomain says whether the team's addresses go on the
 // machine's domain, when it has one.
 func appUsesMachineDomain(team string) bool {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	return err != nil || config.Addresses == ""
 }
 
@@ -207,7 +207,7 @@ func appAddressesCommand(args []string, stdout io.Writer) error {
 		return usage
 	}
 	name := args[0]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -239,7 +239,7 @@ func appAddressesCommand(args []string, stdout io.Writer) error {
 // appSetNames is hi app addresses <name> names ...: each address at a
 // name of its own.
 func appSetNames(name string, args []string, https bool, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func appAddressLabel(address string) string {
 // appMoveAddresses saves where the addresses are and moves them there.
 func appMoveAddresses(config appConfig, stdout io.Writer) error {
 	name := config.Name
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "App %s's addresses are %s.\n", name, appAddressesWords(config))

@@ -32,7 +32,7 @@ func appLocalWatcher(team string) *appWatcher {
 	if w := appLocalWatchers[dir]; w != nil {
 		return w
 	}
-	w := openTeamWatcher(dir)
+	w := openAppWatcher(dir)
 	appLocalWatchers[dir] = w
 	return w
 }
@@ -93,7 +93,7 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 	team := w.state.Teams[b.team]
 	hostname, _ := os.Hostname()
 	if team == nil {
-		team = &watchTeam{Team: b.team, Device: "local", Hostname: hostname, First: now}
+		team = &watchApp{Team: b.team, Device: "local", Hostname: hostname, First: now}
 		w.state.Teams[b.team] = team
 	}
 	// The machine it runs on now: the watcher's state moves with the app's
@@ -142,7 +142,7 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 		}
 		go func() {
 			defer w.matching.Store(false)
-			events, _, err := w.matchTeam(b.team, time.Now())
+			events, _, err := w.matchApp(b.team, time.Now())
 			if asked {
 				if err != nil {
 					check.Error = err.Error()
@@ -162,11 +162,11 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 			}
 			w.mu.Unlock()
 			appWatchStateMu.Lock()
-			state := loadTeamWatchState(b.team)
+			state := loadAppWatchState(b.team)
 			// What matched shows at once, not at the next beat.
 			state.Advisories, state.AdvisoryCounts = appFacingAdvisories(advisories)
 			b.tellLocal(&state, events)
-			saveTeamWatchState(b.team, state)
+			saveAppWatchState(b.team, state)
 			appWatchStateMu.Unlock()
 		}()
 	}
@@ -182,7 +182,7 @@ func (b *appBroker) tellLocal(state *appWatchState, events []watchEvent) {
 	if state.Told == nil {
 		state.Told = map[string]string{}
 	}
-	config, _ := loadTeam(b.team)
+	config, _ := loadApp(b.team)
 	for _, event := range events {
 		if event.note != "" {
 			appRecord(b.team, event.note)
@@ -229,7 +229,7 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 		return usage
 	}
 	name := args[0]
-	if _, err := loadTeam(name); err != nil {
+	if _, err := loadApp(name); err != nil {
 		return err
 	}
 	dir := filepath.Join(appDir(name), "watch")
@@ -253,7 +253,7 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 	}
 	fmt.Fprintln(stdout, appWatchLine(name))
 	var open []string
-	for _, incident := range loadTeamIncidents(name) {
+	for _, incident := range loadAppIncidents(name) {
 		if incident.Kind == "watch" && incident.Status != "closed" {
 			open = append(open, fmt.Sprintf("  %s  %s", incident.ID, incident.Title))
 		}
@@ -284,7 +284,7 @@ func appStopCommand(action string, args []string, stdout io.Writer) error {
 			return usage
 		}
 	}
-	if _, err := loadTeam(name); err != nil {
+	if _, err := loadApp(name); err != nil {
 		return err
 	}
 	if (action == "freeze" || action == "pause") && strings.TrimSpace(because) == "" {

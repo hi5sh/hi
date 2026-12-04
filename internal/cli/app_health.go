@@ -41,15 +41,15 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 	if b.stopped() {
 		return nil // its box is paused on purpose (app_watch_stop.go)
 	}
-	state, ok := loadTeamSlot(b.team, appSlotProduction)
+	state, ok := loadAppSlot(b.team, appSlotProduction)
 	answered := ok && state.HostPort != 0 && b.answers(state.HostPort)
 
 	b.jobsLock()
-	jobs := loadTeamJobsState(b.team)
+	jobs := loadAppJobsState(b.team)
 	open := jobs.SilentIncident
 	if answered || !ok {
 		jobs.Silent, jobs.SilentIncident = time.Time{}, ""
-		err := saveTeamJobsState(b.team, jobs)
+		err := saveAppJobsState(b.team, jobs)
 		b.jobsUnlock()
 		if open != "" && b.incidentOpen(open) {
 			b.recovered(open, "Production's app answers again.")
@@ -60,7 +60,7 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 	// counts from now.
 	if jobs.Silent.IsZero() || jobs.Silent.Before(b.started) {
 		jobs.Silent = now.UTC()
-		err := saveTeamJobsState(b.team, jobs)
+		err := saveAppJobsState(b.team, jobs)
 		b.jobsUnlock()
 		return err
 	}
@@ -74,7 +74,7 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 	minutes := int(now.Sub(since).Round(time.Minute) / time.Minute)
 	title := fmt.Sprintf("Production's app hasn't answered for %d minutes, or only with an error", minutes)
 	var running []string
-	for _, job := range readTeamJobs(b.team, appSlotProduction) {
+	for _, job := range readAppJobs(b.team, appSlotProduction) {
 		if job.State == "running" {
 			running = append(running, job.Job)
 		}
@@ -103,15 +103,15 @@ func (b *appBroker) checkAnswers(now time.Time) error {
 	}
 	b.jobsLock()
 	defer b.jobsUnlock()
-	jobs = loadTeamJobsState(b.team)
+	jobs = loadAppJobsState(b.team)
 	jobs.SilentIncident = incident.ID
-	return saveTeamJobsState(b.team, jobs)
+	return saveAppJobsState(b.team, jobs)
 }
 
 // appIncidentOpen says an incident about production's app is open already,
 // such as its box that stopped: one is enough.
 func (b *appBroker) appIncidentOpen() bool {
-	for _, incident := range loadTeamIncidents(b.team) {
+	for _, incident := range loadAppIncidents(b.team) {
 		if incident.Kind == "app" && incident.Slot == appSlotProduction && incident.Status != "closed" {
 			return true
 		}

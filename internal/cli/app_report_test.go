@@ -14,16 +14,16 @@ import (
 // it is a task at once, with who, where, and what they pointed at, and the
 // channel hears it. Without a link, or stopped by an owner, Feedback is
 // all there is.
-func TestTeamWebReport(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppWebReport(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev, v3 + 1 change"})
-	config, _ := loadTeam("payments")
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev, v3 + 1 change"})
+	config, _ := loadApp("payments")
 	config.Contributors = []string{"U07ANNA01"}
-	saveTeam(config)
+	saveApp(config)
 	server := webTestServer(t, b.appBroker, appSlotPreview, "U07ANNA01", "Anna")
 	defer server.Close()
 	status := func() appWebStatus {
@@ -84,7 +84,7 @@ func TestTeamWebReport(t *testing.T) {
 	}
 	// No longer a contributor.
 	config.Contributors = nil
-	saveTeam(config)
+	saveApp(config)
 	if s := status(); s.Report {
 		t.Fatalf("%+v", s)
 	}
@@ -95,12 +95,12 @@ func TestTeamWebReport(t *testing.T) {
 
 // Anonymous feedback is for people in the channel: nothing says the lead
 // files it.
-func TestTeamFeedbackIsForPeople(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppFeedbackIsForPeople(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	b.postFeedback(config, appFeedback{ID: "f-1", Slot: appSlotPreview, Name: "Cleo", Text: "Overdue should be red"})
 	if calls := strings.Join(channel.calls, "\n"); !strings.Contains(calls, "It's for people here to handle; nothing files it as a task on its own (f-1)") || strings.Contains(calls, "The lead files") {
 		t.Fatalf("%q", channel.calls)

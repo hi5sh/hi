@@ -16,10 +16,10 @@ func TestAdvisoriesCheckNow(t *testing.T) {
 		"npm react 19.3.0": testOSVRecord("GHSA-r3ac-t000-0001", "npm", "react", "19.3.1", "CVE-2026-2222", "LOW", "2026-10-01T00:00:00Z"),
 	}, kev: []string{"CVE-2026-0001"}, epss: map[string]string{}}
 	fake.start(t)
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestWakes(b.appBroker)
-	b.channel = &fakeTeamChannel{}
+	b.channel = &fakeAppChannel{}
 	savedMachine, savedTools, savedSystemctl := appWatchMachine, appBomTools, appSystemctl
 	t.Cleanup(func() { appWatchMachine, appBomTools, appSystemctl = savedMachine, savedTools, savedSystemctl })
 	appWatchMachine = (&appTestProbe{states: map[string]string{}, disk: 0.3}).probe()
@@ -35,7 +35,7 @@ func TestAdvisoriesCheckNow(t *testing.T) {
 	if _, err := adminCheckAdvisories(admin, "payments"); err == nil || !strings.Contains(err.Error(), "nothing is released") {
 		t.Fatal(err)
 	}
-	saveTeamVersions("payments", appVersions{Production: 2, Releases: []appRelease{{Version: 2, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
+	saveAppVersions("payments", appVersions{Production: 2, Releases: []appRelease{{Version: 2, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
 	b.sendHeartbeat("")
 	w := appLocalWatcher("payments")
 	matched := func() time.Time {
@@ -73,7 +73,7 @@ func TestAdvisoriesCheckNow(t *testing.T) {
 	b.sendHeartbeat("")
 	appTestEventually(t, "the ask wasn't taken", func() bool { return matched().After(first) })
 	appTestEventually(t, "the ask stayed", func() bool { return !fileExists(appAdvisoriesCheckPath("payments")) })
-	state := loadTeamWatchState("payments")
+	state := loadAppWatchState("payments")
 	if len(state.Advisories) != 1 || state.Advisories[0].ID != "GHSA-r3ac-t000-0002" {
 		t.Fatalf("the new match isn't shown at once: %+v", state.Advisories)
 	}

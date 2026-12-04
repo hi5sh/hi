@@ -240,7 +240,7 @@ func TestSlackCreateAppSaysWhatFailed(t *testing.T) {
 		}
 		return told[true] && told[false]
 	})
-	if _, err := loadTeam("taken"); err == nil {
+	if _, err := loadApp("taken"); err == nil {
 		t.Fatal("the app was made")
 	}
 }

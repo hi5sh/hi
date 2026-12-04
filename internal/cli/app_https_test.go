@@ -113,7 +113,7 @@ func appTestCert(t *testing.T, names ...string) tls.Certificate {
 // hi net domain checks the provider can read the zone before it keeps
 // its token.
 func TestNetDomain(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	dns := &appTestDNS{}
 	hiTestDNS = dns
 	t.Cleanup(func() { hiTestDNS = nil })
@@ -179,7 +179,7 @@ func TestNetDomain(t *testing.T) {
 
 // A team's addresses go to https: their names at the peer's address, the
 // certificate, the peer's 443, and the links; and back without a domain.
-func TestTeamHTTPS(t *testing.T) {
+func TestAppHTTPS(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	dns := &appTestDNS{}
 	hiTestDNS = dns
@@ -318,7 +318,7 @@ func TestTeamHTTPS(t *testing.T) {
 
 // A team's dev page on https from hi 2.5.46, at <team>.<domain>, moves to
 // <team>-dev, and production's internal link to https, in place.
-func TestTeamHTTPSFromDevPageOnly(t *testing.T) {
+func TestAppHTTPSFromDevPageOnly(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	hiTestDNS = &appTestDNS{}
 	saveHiDomain(hiDomain{Domain: "dev.example.com", Zone: "example.com", Provider: "test", Set: time.Now()})
@@ -334,7 +334,7 @@ func TestTeamHTTPSFromDevPageOnly(t *testing.T) {
 	t.Cleanup(func() { hiTestDNS, appPeerIP, appHTTPSIssue = nil, previousIP, previousIssue })
 	production := appPreview{Slot: appSlotProduction, URL: appInternalURL("payments", appSlotProduction), Expose: appInternalExpose + appSlotProduction, Container: "app-1"}
 	os.MkdirAll(filepath.Dir(appSlotPath("payments", appSlotProduction)), 0o700)
-	if err := saveTeamSlot("payments", production); err != nil {
+	if err := saveAppSlot("payments", production); err != nil {
 		t.Fatal(err)
 	}
 	b.peerRestart = func() { b.applyInternalLinks() }
@@ -344,7 +344,7 @@ func TestTeamHTTPSFromDevPageOnly(t *testing.T) {
 	if fileExists(appHTTPSOldHostFile("payments")) || appInternalURL("payments", appAddressDev) != "https://payments-dev.dev.example.com/" {
 		t.Fatal(appInternalURL("payments", appAddressDev))
 	}
-	if state, _ := loadTeamSlot("payments", appSlotProduction); state.URL != "https://payments.dev.example.com/" || state.Container != "app-1" {
+	if state, _ := loadAppSlot("payments", appSlotProduction); state.URL != "https://payments.dev.example.com/" || state.Container != "app-1" {
 		t.Fatalf("%+v", state)
 	}
 	if records := appTestDNSOf(hiTestDNS.(*appTestDNS), "A"); len(records) != 4 {

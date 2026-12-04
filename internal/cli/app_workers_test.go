@@ -71,7 +71,7 @@ func appTestYield(t *testing.T, dir, box string, until time.Time) {
 	}
 }
 
-func TestTeamWorkersRelayHandsOver(t *testing.T) {
+func TestAppWorkersRelayHandsOver(t *testing.T) {
 	saved := appWorkersPoll
 	appWorkersPoll = 10 * time.Millisecond
 	t.Cleanup(func() { appWorkersPoll = saved })
@@ -82,7 +82,7 @@ func TestTeamWorkersRelayHandsOver(t *testing.T) {
 	appTestEventually(t, "the first box never got the workers", func() bool { return fileExists(old) })
 	next, _ := appTestRelay(t, dir, "next", time.Hour, false)
 	time.Sleep(100 * time.Millisecond)
-	if fileExists(next) || appWorkersFree(dir) || readTeamWorkersHolder(dir).Box != "old" {
+	if fileExists(next) || appWorkersFree(dir) || readAppWorkersHolder(dir).Box != "old" {
 		t.Fatal("two boxes hold the workers")
 	}
 
@@ -96,7 +96,7 @@ func TestTeamWorkersRelayHandsOver(t *testing.T) {
 	}
 	os.WriteFile(old+".stopped", nil, 0o644)
 	appTestEventually(t, "the next box never got the workers", func() bool { return fileExists(next) })
-	if holder := readTeamWorkersHolder(dir); holder.Box != "next" || holder.Since.IsZero() {
+	if holder := readAppWorkersHolder(dir); holder.Box != "next" || holder.Since.IsZero() {
 		t.Fatalf("%+v", holder)
 	}
 	if fileExists(old + ".stopped") {
@@ -111,7 +111,7 @@ func TestTeamWorkersRelayHandsOver(t *testing.T) {
 	}
 }
 
-func TestTeamWorkersRelayGraceAndWithdrawal(t *testing.T) {
+func TestAppWorkersRelayGraceAndWithdrawal(t *testing.T) {
 	saved := appWorkersPoll
 	appWorkersPoll = 10 * time.Millisecond
 	t.Cleanup(func() { appWorkersPoll = saved })
@@ -153,7 +153,7 @@ func TestTeamWorkersRelayGraceAndWithdrawal(t *testing.T) {
 	appTestEventually(t, "an ended box kept the lock", func() bool { return appWorkersFree(dir) })
 }
 
-func TestTeamWorkersGrace(t *testing.T) {
+func TestAppWorkersGrace(t *testing.T) {
 	for value, want := range map[string]time.Duration{
 		"": 30 * time.Second, "90": 90 * time.Second, "2m": 2 * time.Minute, "1h": 300 * time.Second,
 		"-5": 0, "soon": 30 * time.Second,
@@ -164,9 +164,9 @@ func TestTeamWorkersGrace(t *testing.T) {
 	}
 }
 
-func TestTeamAppGetsTheWorkersFile(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppGetsTheWorkersFile(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	env := appBoxEnv("payments", appSlotProduction, 8080)
 	if env["HI_WORKERS_FILE"] != appBoxWorkersFile {
 		t.Fatal(env)
@@ -183,12 +183,12 @@ func TestTeamAppGetsTheWorkersFile(t *testing.T) {
 
 // A release: the old box's workers stop before the new box starts, and
 // the new box takes them. When the new box fails, the old one keeps them.
-func TestTeamDeployHandsOverWorkers(t *testing.T) {
+func TestAppDeployHandsOverWorkers(t *testing.T) {
 	saved := appWorkersPoll
 	appWorkersPoll = 10 * time.Millisecond
 	t.Cleanup(func() { appWorkersPoll = saved })
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.WriteFile(filepath.Join(b.repo, "Makefile"), []byte("run:\n\t./serve\n"), 0o644)
 	commit := func(message string) {
 		os.WriteFile(filepath.Join(b.repo, "version.txt"), []byte(message), 0o644)
@@ -268,16 +268,16 @@ func TestTeamDeployHandsOverWorkers(t *testing.T) {
 		t.Fatal("a box that didn't start")
 	}
 	appTestEventually(t, "the box never took its workers back", func() bool { return fileExists(files[second.Container]) })
-	if current, _ := loadTeamSlot("payments", appSlotProduction); current.Container != second.Container {
+	if current, _ := loadAppSlot("payments", appSlotProduction); current.Container != second.Container {
 		t.Fatal(current.Container)
 	}
 }
 
 // A box from a hi before the lock has nothing to hand over: the deploy
 // doesn't wait.
-func TestTeamHandOverFromAnOlderBox(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppHandOverFromAnOlderBox(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.running = func(string) bool { return true }
 	start := time.Now()
 	b.handOverWorkers(appSlotProduction, appPreview{Container: "old"}, true)()
@@ -286,15 +286,15 @@ func TestTeamHandOverFromAnOlderBox(t *testing.T) {
 	}
 }
 
-func TestTeamWorkersWaitIsAnIncident(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppWorkersWaitIsAnIncident(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	appTestWakes(b.appBroker)
 	b.running = func(string) bool { return true }
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v17", Container: "box-new", Workers: true, Started: time.Now()})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v17", Container: "box-new", Workers: true, Started: time.Now()})
 	dir := appSlotWorkersDir("payments", appSlotProduction)
 	os.MkdirAll(dir, 0o700)
 	hold := func(box string) {
@@ -308,13 +308,13 @@ func TestTeamWorkersWaitIsAnIncident(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	incidents := loadTeamIncidents("payments")
+	incidents := loadAppIncidents("payments")
 	if len(incidents) != 1 || incidents[0].Kind != "workers" || !strings.Contains(incidents[0].Title, "waited 6 minutes") ||
 		!strings.Contains(incidents[0].Detail, "podman rm -f box-old") {
 		t.Fatalf("%+v", incidents)
 	}
 	var text strings.Builder
-	printTeamWorkers(appWorkersReport("payments", appSlotProduction, b.running, now), now, &text)
+	printAppWorkers(appWorkersReport("payments", appSlotProduction, b.running, now), now, &text)
 	if !strings.Contains(text.String(), "production v17's box waits for them") || !strings.Contains(text.String(), "box-old holds them") {
 		t.Fatal(text.String())
 	}
@@ -323,20 +323,20 @@ func TestTeamWorkersWaitIsAnIncident(t *testing.T) {
 	if err := b.checkWorkers(now.Add(8 * time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if incident, _ := loadTeamIncident("payments", incidents[0].ID); incident.Status != "closed" {
+	if incident, _ := loadAppIncident("payments", incidents[0].ID); incident.Status != "closed" {
 		t.Fatalf("%+v", incident)
 	}
 	text.Reset()
-	printTeamWorkers(appWorkersReport("payments", appSlotProduction, b.running, now), now, &text)
+	printAppWorkers(appWorkersReport("payments", appSlotProduction, b.running, now), now, &text)
 	if !strings.HasPrefix(text.String(), "Workers: production v17's box runs them") {
 		t.Fatal(text.String())
 	}
 }
 
-func TestTeamWorkersCheckOnce(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppWorkersCheckOnce(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	woken := appTestWakes(b.appBroker)
 	check := func() {
@@ -353,10 +353,10 @@ func TestTeamWorkersCheckOnce(t *testing.T) {
 	// Jobs, and dev doesn't follow the rule: the lead is asked once, in
 	// the app's own channel, not the ops channel.
 	os.Remove(appWorkersCheckedPath("payments"))
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.OpsChannel = "C07OPS"
-	saveTeam(config)
-	writeTeamTestJob(t, appSlotProduction, appJob{Job: "backfill", State: "running", Done: 1, At: time.Now()})
+	saveApp(config)
+	writeAppTestJob(t, appSlotProduction, appJob{Job: "backfill", State: "running", Done: 1, At: time.Now()})
 	check()
 	check()
 	if len(channel.calls) != 1 || !strings.HasPrefix(channel.calls[0], "post "+config.Channel+" ") || len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-workers-check ") || !strings.Contains((*woken)[0], "$HI_WORKERS_FILE.stopped") {
@@ -373,9 +373,9 @@ func TestTeamWorkersCheckOnce(t *testing.T) {
 	}
 }
 
-func TestTeamAppRelayArgs(t *testing.T) {
+func TestAppRelayArgs(t *testing.T) {
 	var stderr strings.Builder
-	if code := runTeamApp([]string{"--workers", "/hi-workers"}, &stderr); code != 2 || !strings.Contains(stderr.String(), "--box") {
+	if code := runAppFirst([]string{"--workers", "/hi-workers"}, &stderr); code != 2 || !strings.Contains(stderr.String(), "--box") {
 		t.Fatal(code, stderr.String())
 	}
 }
@@ -384,10 +384,10 @@ func TestTeamAppRelayArgs(t *testing.T) {
 // the wait, hi removes it itself and says so, rather than asking someone
 // at the machine; an incident already open closes once production's box
 // has them.
-func TestTeamWorkersLeftoverHolderRemoved(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppWorkersLeftoverHolderRemoved(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	appTestWakes(b.appBroker)
 	current, leftover := "hi-box-app-payments-app-production-222", "hi-box-app-payments-app-production-111"
@@ -403,7 +403,7 @@ func TestTeamWorkersLeftoverHolderRemoved(t *testing.T) {
 	t.Cleanup(func() { appRemoveLeftoverBox = previous })
 	records := captureAppRecords(t)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v5", Container: current, Workers: true, Started: time.Now()})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, Label: "production v5", Container: current, Workers: true, Started: time.Now()})
 	dir := appSlotWorkersDir("payments", appSlotProduction)
 	os.MkdirAll(dir, 0o700)
 	hold := func(box string) {
@@ -426,8 +426,8 @@ func TestTeamWorkersLeftoverHolderRemoved(t *testing.T) {
 	if err := b.checkWorkers(now.Add(6 * time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(removed, ",") != leftover || len(loadTeamIncidents("payments")) != 0 || len(channel.calls) != 0 || !strings.Contains(strings.Join(records(), "\n"), "payments: removed "+leftover) {
-		t.Fatalf("removed %v, incidents %+v, said %v, noted %v", removed, loadTeamIncidents("payments"), channel.calls, records())
+	if strings.Join(removed, ",") != leftover || len(loadAppIncidents("payments")) != 0 || len(channel.calls) != 0 || !strings.Contains(strings.Join(records(), "\n"), "payments: removed "+leftover) {
+		t.Fatalf("removed %v, incidents %+v, said %v, noted %v", removed, loadAppIncidents("payments"), channel.calls, records())
 	}
 	// Production's box takes them: all is quiet.
 	hold(current)
@@ -441,7 +441,7 @@ func TestTeamWorkersLeftoverHolderRemoved(t *testing.T) {
 	for _, at := range []time.Duration{8 * time.Minute, 14 * time.Minute} {
 		b.checkWorkers(now.Add(at))
 	}
-	if len(removed) != 1 || len(loadTeamIncidents("payments")) != 1 {
-		t.Fatalf("another app's box: removed %v, incidents %+v", removed, loadTeamIncidents("payments"))
+	if len(removed) != 1 || len(loadAppIncidents("payments")) != 1 {
+		t.Fatalf("another app's box: removed %v, incidents %+v", removed, loadAppIncidents("payments"))
 	}
 }

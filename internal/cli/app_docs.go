@@ -112,8 +112,8 @@ var appDocsCache = struct {
 	order    []string
 }{versions: map[string]*appDocsVersion{}}
 
-// loadTeamDocs reads the docs of the commit on an address.
-func loadTeamDocs(repo, commit string) *appDocsVersion {
+// loadAppDocs reads the docs of the commit on an address.
+func loadAppDocs(repo, commit string) *appDocsVersion {
 	appDocsCache.Lock()
 	defer appDocsCache.Unlock()
 	key := repo + "@" + commit
@@ -562,13 +562,13 @@ func appDocsMenu(pages []appDocsPage) []appDocsMenuGroup {
 // docsHandler serves /docs/ on an address.
 func (b *appBroker) docsHandler(slot string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		state, _ := loadTeamSlot(b.team, slot)
-		version := loadTeamDocs(filepath.Join(appDir(b.team), "repo"), state.Commit)
+		state, _ := loadAppSlot(b.team, slot)
+		version := loadAppDocs(filepath.Join(appDir(b.team), "repo"), state.Commit)
 		view := appDocsView{App: config.Name, Purpose: config.Purpose, Style: template.CSS(appDocsCSS), Users: len(version.User), Techs: len(version.Tech) - 1, Helper: appHelperOn(config, slot)}
 		if state.Label != "" {
 			view.Version = slot + ": " + state.Label
@@ -662,13 +662,13 @@ const (
 // llmsHandler serves /llms.txt, or /llms-full.txt with full, on an address.
 func (b *appBroker) llmsHandler(slot string, full bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		state, _ := loadTeamSlot(b.team, slot)
-		version := loadTeamDocs(filepath.Join(appDir(b.team), "repo"), state.Commit)
+		state, _ := loadAppSlot(b.team, slot)
+		version := loadAppDocs(filepath.Join(appDir(b.team), "repo"), state.Commit)
 		w.Header().Set("Cache-Control", "no-cache")
 		if full {
 			appDocsFull(w, config, version)
@@ -724,7 +724,7 @@ func appDocsFull(w http.ResponseWriter, config appConfig, version *appDocsVersio
 // appDocsUserText is the user docs as one text, for the helper: the
 // first page first, each with its address.
 func appDocsUserText(repo, commit string) string {
-	version := loadTeamDocs(repo, commit)
+	version := loadAppDocs(repo, commit)
 	if len(version.User) == 0 {
 		return ""
 	}

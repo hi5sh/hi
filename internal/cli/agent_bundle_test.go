@@ -93,7 +93,7 @@ func TestBundleNetworkQuestion(t *testing.T) {
 	}
 }
 
-func TestTeamAndLocalBundles(t *testing.T) {
+func TestAppAndLocalBundles(t *testing.T) {
 	team := fstest.MapFS{
 		"bundles/quant.json": {Data: []byte(`{"name":"quant","description":"A quant team's work.","skills":[
 			{"source":".","skill":"bars","commit":"","needs":{"pip":["polars==1.30.0"]}},

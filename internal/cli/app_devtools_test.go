@@ -220,7 +220,7 @@ func TestAppDevCheckOutputKeepsTheEnd(t *testing.T) {
 }
 
 func TestAppDevLogs(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o755)
@@ -283,8 +283,8 @@ func TestAppDevLogs(t *testing.T) {
 }
 
 func TestAppDevPageFrames(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o755)
 	os.WriteFile(appSlotPath("payments", "preview"), []byte(`{"url":"https://payments-preview.example.com/?hi_key=k"}`), 0o600)
 	os.WriteFile(appSlotPath("payments", "production"), []byte(`{"url":"javascript:alert(1)"}`), 0o600)

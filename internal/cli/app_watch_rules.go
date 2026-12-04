@@ -126,13 +126,13 @@ type watchConfig struct {
 }
 
 type watchState struct {
-	Teams     map[string]*watchTeam     `json:"teams"`
+	Teams     map[string]*watchApp      `json:"teams"`
 	Incidents map[string]*watchIncident `json:"incidents"`
 	Next      int                       `json:"next"`
 	StopNext  int                       `json:"stop_next,omitempty"`
 }
 
-type watchTeam struct {
+type watchApp struct {
 	Team        string            `json:"team"`
 	Device      string            `json:"device"`
 	User        string            `json:"user"`
@@ -208,8 +208,8 @@ type appWatcher struct {
 	feeds    *advisoryFeeds
 }
 
-// openTeamWatcher opens a team's watcher, in its folder's watch/.
-func openTeamWatcher(appFolder string) *appWatcher {
+// openAppWatcher opens a team's watcher, in its folder's watch/.
+func openAppWatcher(appFolder string) *appWatcher {
 	w := &appWatcher{dir: filepath.Join(appFolder, "watch")}
 	w.feeds = &advisoryFeeds{dir: filepath.Join(w.dir, "feeds")}
 	if data, err := os.ReadFile(filepath.Join(w.dir, "config.json")); err == nil {
@@ -219,7 +219,7 @@ func openTeamWatcher(appFolder string) *appWatcher {
 		json.Unmarshal(data, &w.state)
 	}
 	if w.state.Teams == nil {
-		w.state.Teams = map[string]*watchTeam{}
+		w.state.Teams = map[string]*watchApp{}
 	}
 	if w.state.Incidents == nil {
 		w.state.Incidents = map[string]*watchIncident{}
@@ -247,7 +247,7 @@ func (w *appWatcher) saveLocked() error {
 // beatLocked keeps a heartbeat's logs, runs the rules on it, and answers:
 // the server's for every team, and a team's own watcher for itself
 // (app_watch_local.go).
-func (w *appWatcher) beatLocked(team *watchTeam, beat apiHeartbeat, now time.Time) (apiHeartbeatReply, []watchEvent, string, string) {
+func (w *appWatcher) beatLocked(team *watchApp, beat apiHeartbeat, now time.Time) (apiHeartbeatReply, []watchEvent, string, string) {
 	network, logs := beat.Network, beat.Logs
 	beat.Network, beat.Logs = nil, nil
 	if beat.Stopping != "" {
@@ -299,7 +299,7 @@ func (w *appWatcher) beatLocked(team *watchTeam, beat apiHeartbeat, now time.Tim
 // applyIgnoresLocked marks the advisories an owner said don't apply, as
 // long as the advisory hasn't changed since, and opens or closes their
 // incidents.
-func (w *appWatcher) applyIgnoresLocked(team *watchTeam, now time.Time) []watchEvent {
+func (w *appWatcher) applyIgnoresLocked(team *watchApp, now time.Time) []watchEvent {
 	if len(team.Advisories) == 0 {
 		return nil
 	}
@@ -342,7 +342,7 @@ func watchSpendSource(source apiSpendSource) string {
 
 // ruleLocked opens the rule's incident when on and none is open, and
 // closes it when off.
-func (w *appWatcher) ruleLocked(team *watchTeam, rule string, on bool, now time.Time, open func() watchIncident, cleared string) []watchEvent {
+func (w *appWatcher) ruleLocked(team *watchApp, rule string, on bool, now time.Time, open func() watchIncident, cleared string) []watchEvent {
 	if team.Open == nil {
 		team.Open = map[string]string{}
 	}
@@ -368,7 +368,7 @@ func (w *appWatcher) ruleLocked(team *watchTeam, rule string, on bool, now time.
 }
 
 // rulesLocked runs the health rules on a team's last heartbeat.
-func (w *appWatcher) rulesLocked(team *watchTeam, now time.Time) []watchEvent {
+func (w *appWatcher) rulesLocked(team *watchApp, now time.Time) []watchEvent {
 	beat := team.Beat
 	var events []watchEvent
 	add := func(rule string, on bool, cleared string, open func() watchIncident) {

@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// fakeTeamRestic records restic's calls and answers backup with a summary.
-type fakeTeamRestic struct {
+// fakeAppRestic records restic's calls and answers backup with a summary.
+type fakeAppRestic struct {
 	mu    sync.Mutex // a snapshot's after runs beside the next command
 	calls [][]string
 	envs  [][]string
@@ -26,7 +26,7 @@ type fakeTeamRestic struct {
 	list    string
 }
 
-func (f *fakeTeamRestic) install(t *testing.T) {
+func (f *fakeAppRestic) install(t *testing.T) {
 	// A test before this one may have left a snapshot's after step
 	// running, which reads appRestic: let it end first (CI saw the race).
 	appAfterSnapshots.Wait()
@@ -63,7 +63,7 @@ func (f *fakeTeamRestic) install(t *testing.T) {
 
 // snapshotBackup is the backup that took the snapshot: not the first
 // pass before the boxes pause.
-func (f *fakeTeamRestic) snapshotBackup() []string {
+func (f *fakeAppRestic) snapshotBackup() []string {
 	for _, call := range f.calls {
 		if call[0] == "backup" && !slices.Contains(call, appSnapshotTag+",kind:"+appSnapshotWarmup) {
 			return call
@@ -72,7 +72,7 @@ func (f *fakeTeamRestic) snapshotBackup() []string {
 	return nil
 }
 
-func (f *fakeTeamRestic) find(command string) []string {
+func (f *fakeAppRestic) find(command string) []string {
 	for _, call := range f.calls {
 		if call[0] == command {
 			return call
@@ -81,7 +81,7 @@ func (f *fakeTeamRestic) find(command string) []string {
 	return nil
 }
 
-func writeTeamFolderForSnapshots(t *testing.T) string {
+func writeAppFolderForSnapshots(t *testing.T) string {
 	t.Helper()
 	dir := appDir("payments")
 	for path, content := range map[string]string{
@@ -91,13 +91,13 @@ func writeTeamFolderForSnapshots(t *testing.T) string {
 	} {
 		writeSkillTestFile(t, filepath.Join(dir, path), content, 0o600)
 	}
-	saveTeam(testTeamConfig())
+	saveApp(testAppConfig())
 	return dir
 }
 
-func TestTeamSnapshotPaths(t *testing.T) {
-	setupTeamTest(t)
-	dir := writeTeamFolderForSnapshots(t)
+func TestAppSnapshotPaths(t *testing.T) {
+	setupAppTest(t)
+	dir := writeAppFolderForSnapshots(t)
 	paths, err := appSnapshotPaths(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -108,10 +108,10 @@ func TestTeamSnapshotPaths(t *testing.T) {
 	}
 }
 
-func TestTeamTakeSnapshot(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamFolderForSnapshots(t)
-	restic := &fakeTeamRestic{}
+func TestAppTakeSnapshot(t *testing.T) {
+	setupAppTest(t)
+	writeAppFolderForSnapshots(t)
+	restic := &fakeAppRestic{}
 	restic.install(t)
 	var paused, thawed int
 	pause := func(team string) (func(), string) {
@@ -151,15 +151,15 @@ func TestTeamTakeSnapshot(t *testing.T) {
 			t.Fatal("only a daily snapshot forgets old ones")
 		}
 	}
-	if status := loadTeamSnapshotStatus("payments"); status.Last == nil || status.Last.ID != snapshot.ID {
+	if status := loadAppSnapshotStatus("payments"); status.Last == nil || status.Last.ID != snapshot.ID {
 		t.Fatal(status)
 	}
 
 	// A daily one forgets by the team's policy, and keeps every release's,
 	// after the snapshot rather than while the boxes wait.
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Backups = &appBackups{Daily: 3, Weekly: 2, Monthly: 1}
-	saveTeam(config)
+	saveApp(config)
 	restic.calls = nil
 	if _, err := appTakeSnapshot("payments", appSnapshotDaily, "", appNoPause); err != nil {
 		t.Fatal(err, restic.calls)
@@ -193,18 +193,18 @@ func TestTeamTakeSnapshot(t *testing.T) {
 	}
 }
 
-func TestTeamCopyOffsite(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamFolderForSnapshots(t)
-	restic := &fakeTeamRestic{}
+func TestAppCopyOffsite(t *testing.T) {
+	setupAppTest(t)
+	writeAppFolderForSnapshots(t)
+	restic := &fakeAppRestic{}
 	restic.install(t)
 	if err := appCopyOffsite("payments", true); err != nil || len(restic.calls) != 0 {
 		t.Fatal("no bucket, no copy:", err, restic.calls)
 	}
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Backups = &appBackups{Offsite: "s3:https://s3.example.com/backups/payments"}
-	saveTeam(config)
-	saveTeamSecrets("payments", appSecrets{BackupKeyID: "AKID", BackupSecret: "SECRET"})
+	saveApp(config)
+	saveAppSecrets("payments", appSecrets{BackupKeyID: "AKID", BackupSecret: "SECRET"})
 
 	// A bucket without a repository gets one, with the local chunker.
 	saved := appRestic
@@ -246,10 +246,10 @@ func TestTeamCopyOffsite(t *testing.T) {
 	}
 }
 
-func TestTeamBrokerSnapshot(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppBrokerSnapshot(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	var taken []string
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
@@ -312,11 +312,11 @@ func TestTeamBrokerSnapshot(t *testing.T) {
 	}
 }
 
-func TestTeamSnapshotWithTeamDown(t *testing.T) {
-	setupTeamTest(t)
+func TestAppSnapshotWithAppDown(t *testing.T) {
+	setupAppTest(t)
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	writeTeamFolderForSnapshots(t)
-	restic := &fakeTeamRestic{}
+	writeAppFolderForSnapshots(t)
+	restic := &fakeAppRestic{}
 	restic.install(t)
 	saved := appPause
 	paused := 0
@@ -339,7 +339,7 @@ func TestTeamSnapshotWithTeamDown(t *testing.T) {
 	}
 }
 
-func TestTeamFindSnapshot(t *testing.T) {
+func TestAppFindSnapshot(t *testing.T) {
 	day := func(d, h int) time.Time { return time.Date(2026, 10, d, h, 0, 0, 0, time.Local) }
 	snapshots := []appSnapshot{
 		{ID: "aaaa1111", Time: day(11, 3), Kind: appSnapshotDaily},
@@ -366,16 +366,16 @@ func TestTeamFindSnapshot(t *testing.T) {
 	}
 }
 
-func TestTeamRestore(t *testing.T) {
-	setupTeamTest(t)
+func TestAppRestore(t *testing.T) {
+	setupAppTest(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	dir := writeTeamFolderForSnapshots(t)
+	dir := writeAppFolderForSnapshots(t)
 	writeSkillTestFile(t, filepath.Join(dir, "repo", "README.md"), "today's code", 0o644)
 	writeSkillTestFile(t, filepath.Join(dir, "channel", "log.jsonl"), "newer than the snapshot", 0o600)
 	os.MkdirAll(filepath.Join(appSnapshotsDir("payments"), "repo"), 0o700)
 	os.WriteFile(filepath.Join(appSnapshotsDir("payments"), "repo", "config"), []byte("x"), 0o600)
 	os.WriteFile(appSnapshotKey("payments"), []byte("key\n"), 0o600)
-	restic := &fakeTeamRestic{list: `[{"short_id":"1a2b3c4d","time":"2026-10-12T03:00:00Z","tags":["hi-team","kind:daily"],"summary":{"data_added":10,"total_bytes_processed":100}}]`}
+	restic := &fakeAppRestic{list: `[{"short_id":"1a2b3c4d","time":"2026-10-12T03:00:00Z","tags":["hi-team","kind:daily"],"summary":{"data_added":10,"total_bytes_processed":100}}]`}
 	restic.install(t)
 	restic.restore = func(target string) {
 		for path, content := range map[string]string{"lead/SOUL.md": "the old soul", "app/entries.json": "[]", "app.json": `{"name":"payments","channel":"C07OLD"}`, "repo/README.md": "old code"} {
@@ -407,7 +407,7 @@ func TestTeamRestore(t *testing.T) {
 	read := func(path string) string { data, _ := os.ReadFile(filepath.Join(dir, path)); return string(data) }
 	// What the snapshot holds is back, and what is newer is gone; the
 	// settings, run/, and the code stay.
-	if config, _ := loadTeam("payments"); config.Channel != "C07PAYMENTS" {
+	if config, _ := loadApp("payments"); config.Channel != "C07PAYMENTS" {
 		t.Fatal("team.json is the app's settings, and stays:", config)
 	}
 	if read("lead/SOUL.md") != "the old soul" || read("app/entries.json") != "[]" || fileExists(filepath.Join(dir, "channel")) ||
@@ -452,10 +452,10 @@ func TestTeamRestore(t *testing.T) {
 	}
 }
 
-func TestTeamBackupsCommand(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamFolderForSnapshots(t)
-	restic := &fakeTeamRestic{}
+func TestAppBackupsCommand(t *testing.T) {
+	setupAppTest(t)
+	writeAppFolderForSnapshots(t)
+	restic := &fakeAppRestic{}
 	restic.install(t)
 	var out bytes.Buffer
 	if err := appBackupsCommand([]string{"payments", "--keep", "7,4"}, strings.NewReader(""), &out); err == nil {
@@ -467,7 +467,7 @@ func TestTeamBackupsCommand(t *testing.T) {
 	if err := appBackupsCommand([]string{"payments", "--offsite", "s3:https://s3.eu-central-003.backblazeb2.com"}, strings.NewReader("AKID\nSECRET\n"), &out); err == nil || !strings.Contains(err.Error(), "no bucket") {
 		t.Fatal("an address without a bucket isn't saved:", err)
 	}
-	if config, _ := loadTeam("payments"); config.backups().Offsite != "" {
+	if config, _ := loadApp("payments"); config.backups().Offsite != "" {
 		t.Fatal(config.backups())
 	}
 	t.Setenv("HI_APP_S3_ACCESS_KEY_ID", "AKID")
@@ -475,8 +475,8 @@ func TestTeamBackupsCommand(t *testing.T) {
 	if err := appBackupsCommand([]string{"payments", "--offsite", "s3:https://s3.example.com/bucket", "--keep", "14,8,12"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
-	secrets, _ := loadTeamSecrets("payments")
+	config, _ := loadApp("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if config.backups() != (appBackups{Use: "own", Offsite: "s3:https://s3.example.com/bucket", Daily: 14, Weekly: 8, Monthly: 12}) || secrets.BackupSecret != "SECRET" {
 		t.Fatal(config.backups(), secrets)
 	}
@@ -495,14 +495,14 @@ func TestTeamBackupsCommand(t *testing.T) {
 	if err := appBackupsCommand([]string{"payments", "--offsite", "s3:https://s3.eu-central-003.backblazeb2.com/bucket/payments"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ = loadTeam("payments"); config.backups().Region != "eu-central-003" {
+	if config, _ = loadApp("payments"); config.backups().Region != "eu-central-003" {
 		t.Fatal(config.backups())
 	}
 	if err := appBackupsCommand([]string{"payments", "--offsite", "off"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
-	secrets, _ = loadTeamSecrets("payments")
+	config, _ = loadApp("payments")
+	secrets, _ = loadAppSecrets("payments")
 	if config.backups().Offsite != "" || secrets.BackupSecret != "" || config.backups().Daily != 14 {
 		t.Fatal(config.backups(), secrets)
 	}
@@ -522,8 +522,8 @@ func TestAppBucketRegion(t *testing.T) {
 	}
 }
 
-func TestTeamAppDataFolders(t *testing.T) {
-	setupTeamTest(t)
+func TestAppDataFolders(t *testing.T) {
+	setupAppTest(t)
 	if appSlotDataDir("payments", appSlotProduction) != filepath.Join(appDir("payments"), "app") ||
 		appSlotDataDir("payments", appSlotPreview) != filepath.Join(appDir("payments"), "run", "preview-data") {
 		t.Fatal(appSlotDataDir("payments", appSlotProduction), appSlotDataDir("payments", appSlotPreview))
@@ -539,15 +539,15 @@ func TestTeamAppDataFolders(t *testing.T) {
 	}
 }
 
-// TestTeamSnapshotRestic takes a real snapshot and restores it, with
+// TestAppSnapshotRestic takes a real snapshot and restores it, with
 // restic from PATH.
-func TestTeamSnapshotRestic(t *testing.T) {
+func TestAppSnapshotRestic(t *testing.T) {
 	if _, err := exec.LookPath("restic"); err != nil {
 		t.Skip("restic isn't installed")
 	}
-	setupTeamTest(t)
+	setupAppTest(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	dir := writeTeamFolderForSnapshots(t)
+	dir := writeAppFolderForSnapshots(t)
 	saved := appSystemctl
 	appSystemctl = func(args ...string) (string, error) { return "inactive", nil }
 	t.Cleanup(func() { appSystemctl = saved })
@@ -602,10 +602,10 @@ func TestTeamSnapshotRestic(t *testing.T) {
 	}
 }
 
-func TestTeamRollback(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppRollback(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	taken, failSnapshot := 0, false
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
@@ -628,7 +628,7 @@ func TestTeamRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each move records the snapshot taken as production left a version.
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	if left, ok := versions.leftSnapshot(1); !ok || left.Snapshot != "snap0002" || left.To != 2 {
 		t.Fatal(versions.History)
 	}
@@ -642,7 +642,7 @@ func TestTeamRollback(t *testing.T) {
 	if _, err := b.release(appReleaseRequest{Version: 1, Data: true, host: "Olga"}); err == nil || !strings.Contains(err.Error(), "nothing was rolled back") {
 		t.Fatal(err)
 	}
-	if versions, _ = loadTeamVersions("payments"); versions.Production != 2 || len(putBack) != 0 {
+	if versions, _ = loadAppVersions("payments"); versions.Production != 2 || len(putBack) != 0 {
 		t.Fatal(versions.Production, putBack)
 	}
 	failSnapshot = false
@@ -703,9 +703,9 @@ func TestTeamRollback(t *testing.T) {
 	}
 }
 
-func TestTeamRollbackNeedsTheDataSnapshot(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppRollbackNeedsTheDataSnapshot(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{}, errors.New("restic isn't installed")
 	}
@@ -723,7 +723,7 @@ func TestTeamRollbackNeedsTheDataSnapshot(t *testing.T) {
 // A restore swaps what the snapshot holds and nothing else: the peers'
 // NetBird identities and the dev box's setup key, which no snapshot has,
 // stay where they are.
-func TestTeamRestoreKeepsTheIdentities(t *testing.T) {
+func TestAppRestoreKeepsTheIdentities(t *testing.T) {
 	dir, restored := t.TempDir(), t.TempDir()
 	write := func(root, rel, text string) {
 		os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o700)
@@ -750,8 +750,8 @@ func TestTeamRestoreKeepsTheIdentities(t *testing.T) {
 // (.restore-<id>-old) and no app/. The next restore puts it back in
 // app/ first: also when that restore then fails.
 func TestRestoreDataRecoversASwapThatWasCutOff(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
 	dir := appDir("payments")
 	os.RemoveAll(filepath.Join(dir, "app"))
 	aside := filepath.Join(dir, ".restore-snap0001-old")

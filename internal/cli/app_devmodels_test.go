@@ -13,9 +13,9 @@ import (
 // app's own; and the coder's model and effort always.
 func TestDevPicks(t *testing.T) {
 	setupServerModelsTest(t)
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Members = map[string]appMember{"lead": {Agent: "hermes"}, "coder": {Agent: "claude", Model: "sonnet", Effort: "high"}}
-	writeTeamForAdmin(t, config)
+	writeAppForAdmin(t, config)
 	want := func(agent, models, efforts string) {
 		t.Helper()
 		picks, _, _ := appDevAllowed(config, agent)
@@ -60,7 +60,7 @@ func TestDevPicks(t *testing.T) {
 		t.Fatal(err)
 	}
 	appModelsCommand([]string{config.Name, "show", "codex", "efforts", "low,medium,high"}, &out)
-	config, _ = loadTeam(config.Name)
+	config, _ = loadApp(config.Name)
 	want("codex", "sol,astra", "low,medium,high")
 	if !strings.Contains(out.String(), "Codex: models sol, astra (its own), efforts low, medium, high (its own).") {
 		t.Fatal(out.String())
@@ -72,7 +72,7 @@ func TestDevPicks(t *testing.T) {
 	}
 	appModelsCommand([]string{config.Name, "show", "codex", "models", "server"}, &out)
 	appModelsCommand([]string{config.Name, "show", "codex", "efforts", "server"}, &out)
-	if config, _ = loadTeam(config.Name); config.DevPicks != nil {
+	if config, _ = loadApp(config.Name); config.DevPicks != nil {
 		t.Fatalf("still its own: %v", config.DevPicks)
 	}
 }
@@ -80,8 +80,8 @@ func TestDevPicks(t *testing.T) {
 // TestDevPickCommands: what the picker types for each agent.
 func TestDevPickCommands(t *testing.T) {
 	setupServerModelsTest(t)
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
+	config := testAppConfig()
+	writeAppForAdmin(t, config)
 	home := appDevHome(config.Name)
 	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
 	os.WriteFile(filepath.Join(home, ".codex", "models_cache.json"), []byte(`{"models":[{"slug":"gpt-6.1-sol","visibility":"list"},{"slug":"gpt-6.2-sol","visibility":"list"},{"slug":"gpt-6-luna","visibility":"list"},{"slug":"gpt-7-sol","visibility":"hide"}]}`), 0o600)

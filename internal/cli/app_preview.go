@@ -142,7 +142,7 @@ func appSlotDataDir(team, slot string) string {
 	return filepath.Join(appDir(team), "run", slot+"-data")
 }
 
-func writeTeamSlotAddress(team, slot, url string) error {
+func writeAppSlotAddress(team, slot, url string) error {
 	dir := appSlotAddressDir(team, slot)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -153,7 +153,7 @@ func writeTeamSlotAddress(team, slot, url string) error {
 // appPreviewContainer is the start of the name of every app box of a team.
 func appPreviewContainer(team string) string { return "hi-box-app-" + team + "-app" }
 
-func loadTeamSlot(team, slot string) (appPreview, bool) {
+func loadAppSlot(team, slot string) (appPreview, bool) {
 	var state appPreview
 	data, err := os.ReadFile(appSlotPath(team, slot))
 	if err != nil || json.Unmarshal(data, &state) != nil {
@@ -166,7 +166,7 @@ func loadTeamSlot(team, slot string) (appPreview, bool) {
 	return state, true
 }
 
-func saveTeamSlot(team string, state appPreview) error {
+func saveAppSlot(team string, state appPreview) error {
 	state.NewLink, state.Permalink = false, ""
 	return writeJSONFile(appSlotPath(team, state.Slot), state, 0o600)
 }
@@ -219,7 +219,7 @@ func (b *appBroker) preview(request appPreviewRequest) (appPreview, error) {
 		b.stopSlot(appSlotPreview)
 		return appPreview{}, nil
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appPreview{}, err
 	}
@@ -247,12 +247,12 @@ func (b *appBroker) startPreview(stderr io.Writer) {
 	if b.stopped() {
 		return // frozen or paused: nothing new starts
 	}
-	if state, ok := loadTeamSlot(b.team, appSlotPreview); ok {
+	if state, ok := loadAppSlot(b.team, appSlotPreview); ok {
 		if _, exposed := b.exposed(state.Expose); exposed {
 			return
 		}
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil || !appFreshApp(b.repo, config.Branch) {
 		return
 	}
@@ -280,7 +280,7 @@ func appFreshApp(repo, branch string) bool {
 func (b *appBroker) production(port int) (appPreview, error) {
 	b.previewMu.Lock()
 	defer b.previewMu.Unlock()
-	versions, err := loadTeamVersions(b.team)
+	versions, err := loadAppVersions(b.team)
 	if err != nil {
 		return appPreview{}, err
 	}
@@ -288,7 +288,7 @@ func (b *appBroker) production(port int) (appPreview, error) {
 		return appPreview{}, errors.New("nothing is released to production yet")
 	}
 	if port == 0 {
-		if current, ok := loadTeamSlot(b.team, appSlotProduction); ok {
+		if current, ok := loadAppSlot(b.team, appSlotProduction); ok {
 			port = current.Port
 		}
 	}
@@ -318,10 +318,10 @@ func (b *appBroker) show(next appPreview, ref string, keep time.Duration) (appPr
 	if next.Commit == "" {
 		return appPreview{}, fmt.Errorf("%s isn't in the repository", ref)
 	}
-	current, had := loadTeamSlot(b.team, next.Slot)
+	current, had := loadAppSlot(b.team, next.Slot)
 	_, exposed := b.exposed(current.Expose)
 	exposed = had && exposed
-	config, _ := loadTeam(b.team)
+	config, _ := loadApp(b.team)
 	wanted := appSlotDomain(b.team, next.Slot)
 	if !appPublicOn(config, next.Slot) {
 		wanted = "" // an internal address has its NetBird name
@@ -338,7 +338,7 @@ func (b *appBroker) show(next appPreview, ref string, keep time.Duration) (appPr
 	rebuilt := had && b.oldImage != nil && b.oldImage(current.Container)
 	if lasts && current.Commit == next.Commit && current.Port == next.Port && current.Settings == next.Settings && !rebuilt && b.running(current.Container) {
 		current.Label = next.Label
-		saveTeamSlot(b.team, current)
+		saveAppSlot(b.team, current)
 		return current, nil // it shows this already
 	}
 	// The box shows this already, and only its address is gone or ending:
@@ -351,7 +351,7 @@ func (b *appBroker) show(next appPreview, ref string, keep time.Duration) (appPr
 		if err := b.newAddress(&current, current, exposed, outdated, wanted, relay, keep); err != nil {
 			return appPreview{}, err
 		}
-		if err := saveTeamSlot(b.team, current); err != nil {
+		if err := saveAppSlot(b.team, current); err != nil {
 			return current, err
 		}
 		if current.NewLink {
@@ -394,7 +394,7 @@ func (b *appBroker) show(next appPreview, ref string, keep time.Duration) (appPr
 	if exposed {
 		address = current.URL
 	}
-	if err := writeTeamSlotAddress(b.team, next.Slot, address); err != nil {
+	if err := writeAppSlotAddress(b.team, next.Slot, address); err != nil {
 		discard()
 		return appPreview{}, err
 	}
@@ -421,7 +421,7 @@ func (b *appBroker) show(next appPreview, ref string, keep time.Duration) (appPr
 	if err := appWaitApp(fmt.Sprintf("http://127.0.0.1:%d/", hostPort), func() bool { return b.running(next.Container) }, appPreviewReady); err != nil {
 		logs := b.lastLines(next.Container, 15)
 		discard()
-		if errors.Is(err, errTeamAppStopped) {
+		if errors.Is(err, errAppStopped) {
 			return appPreview{}, fmt.Errorf("the app stopped before it answered on port %d.%s Its last lines:\n%s", next.Port, still, strings.TrimSpace(logs))
 		}
 		return appPreview{}, fmt.Errorf("the app ran for %s without answering on port %d; it must listen on 0.0.0.0:$PORT.%s Its last lines:\n%s", appPreviewReady, next.Port, still, strings.TrimSpace(logs))
@@ -450,7 +450,7 @@ func (b *appBroker) show(next appPreview, ref string, keep time.Duration) (appPr
 			os.RemoveAll(current.App)
 		}
 	}
-	if err := saveTeamSlot(b.team, next); err != nil {
+	if err := saveAppSlot(b.team, next); err != nil {
 		return next, err
 	}
 	if next.NewLink {
@@ -469,7 +469,7 @@ func (b *appBroker) newAddress(next *appPreview, current appPreview, exposed, ou
 	// An address that isn't public is the team's internal one: its peer
 	// on the NetBird network, and the internal relay behind it. Settings
 	// that can't be read make nothing public.
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return fmt.Errorf("the app's settings can't be read, so its address stays as it is: %w", err)
 	}
@@ -481,7 +481,7 @@ func (b *appBroker) newAddress(next *appPreview, current appPreview, exposed, ou
 		next.NewLink = current.URL != link
 		next.URL, next.Password, next.Expose, next.Expires = link, "", appInternalExpose+next.Slot, time.Now().AddDate(10, 0, 0).UTC()
 		next.Relay, next.Domain, next.DomainError, next.AllowIPs = relay, "", "", ""
-		writeTeamSlotAddress(b.team, next.Slot, next.URL)
+		writeAppSlotAddress(b.team, next.Slot, next.URL)
 		return nil
 	}
 	portFile := appSlotPortFile(b.team, next.Slot)
@@ -521,7 +521,7 @@ func (b *appBroker) newAddress(next *appPreview, current appPreview, exposed, ou
 		next.Relay = relay
 		next.Domain = domain
 		next.AllowIPs = appAllowIPs(b.team)
-		writeTeamSlotAddress(b.team, next.Slot, next.URL)
+		writeAppSlotAddress(b.team, next.Slot, next.URL)
 	}
 	return nil
 }
@@ -604,7 +604,7 @@ func appParseFinishedAt(fields []string) (time.Time, bool) {
 
 // stopSlot ends a slot's address and its app's box.
 func (b *appBroker) stopSlot(slot string) {
-	if state, ok := loadTeamSlot(b.team, slot); ok {
+	if state, ok := loadAppSlot(b.team, slot); ok {
 		if state.Expose != "" {
 			b.run("net", "expose", "stop", state.Expose)
 		}
@@ -638,7 +638,7 @@ func (b *appBroker) postProductionLink(state *appPreview) string {
 	if b.channel == nil {
 		return ""
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return ""
 	}
@@ -649,7 +649,7 @@ func (b *appBroker) postProductionLink(state *appPreview) string {
 			return ""
 		}
 		state.Message = ts
-		saveTeamSlot(b.team, *state)
+		saveAppSlot(b.team, *state)
 	}
 	link, _ := b.channel.permalink(config.Channel, state.Message)
 	go b.refreshLinks()
@@ -673,7 +673,7 @@ func (b *appBroker) keepLinks(done <-chan struct{}, stderr io.Writer) {
 			}
 			continue
 		}
-		if preview, ok := loadTeamSlot(b.team, appSlotPreview); ok {
+		if preview, ok := loadAppSlot(b.team, appSlotPreview); ok {
 			if _, exposed := b.exposed(preview.Expose); !exposed {
 				switch {
 				case !appAddressLost(preview):
@@ -686,7 +686,7 @@ func (b *appBroker) keepLinks(done <-chan struct{}, stderr io.Writer) {
 						previewFailed = time.Now()
 					}
 				}
-			} else if config, _ := loadTeam(b.team); (preview.Settings != appSettingsStamp(b.team) ||
+			} else if config, _ := loadApp(b.team); (preview.Settings != appSettingsStamp(b.team) ||
 				// Its box is gone: the app moved here from another
 				// machine (hi app move), or the box stopped. Production
 				// is checked the same way (productionNeedsWork).
@@ -715,7 +715,7 @@ func (b *appBroker) keepLinks(done <-chan struct{}, stderr io.Writer) {
 		// Its Firecrawl credits, at the warning and at 100% (server_firecrawl.go).
 		appWebTell(b.team, time.Now())
 		if time.Since(failed) > 30*time.Minute && b.productionNeedsWork() {
-			if state, ok := loadTeamSlot(b.team, appSlotProduction); ok {
+			if state, ok := loadAppSlot(b.team, appSlotProduction); ok {
 				b.appStopped(state) // an incident, when it stopped on its own
 			}
 			if _, err := b.production(0); err != nil {
@@ -738,7 +738,7 @@ func (b *appBroker) keepLinks(done <-chan struct{}, stderr io.Writer) {
 func (b *appBroker) refreshPreview(current appPreview) (appPreview, error) {
 	b.previewMu.Lock()
 	defer b.previewMu.Unlock()
-	if now, ok := loadTeamSlot(b.team, appSlotPreview); !ok || now.Container != current.Container {
+	if now, ok := loadAppSlot(b.team, appSlotPreview); !ok || now.Container != current.Container {
 		return now, nil // changed meanwhile
 	}
 	next := appPreview{Slot: appSlotPreview, Source: current.Source, Label: current.Label, Port: current.Port}
@@ -764,16 +764,16 @@ func (b *appBroker) restorePreview(lost appPreview) error {
 // missing, about to end, or shows something else, or its box runs hi's
 // base image from before it was built again.
 func (b *appBroker) productionNeedsWork() bool {
-	versions, err := loadTeamVersions(b.team)
+	versions, err := loadAppVersions(b.team)
 	if err != nil || versions.Production == 0 {
 		return false
 	}
-	state, ok := loadTeamSlot(b.team, appSlotProduction)
+	state, ok := loadAppSlot(b.team, appSlotProduction)
 	if !ok {
 		return true
 	}
 	_, exposed := b.exposed(state.Expose)
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return false // settings that can't be read move nothing
 	}
@@ -851,7 +851,7 @@ func (b *appBroker) startApp(slot, name, src, data, address, command string, por
 	// hi's own variables; the app's settings are files in memory, never
 	// given to the engine, which keeps what it's given on disk
 	// (app_settings_live.go).
-	envFile, err := writeTeamAppEnvFile(b.team, appBoxOwnEnv(b.team, slot, port))
+	envFile, err := writeAppEnvFile(b.team, appBoxOwnEnv(b.team, slot, port))
 	if err != nil {
 		return err
 	}
@@ -866,7 +866,7 @@ func (b *appBroker) startApp(slot, name, src, data, address, command string, por
 	// Its lookups go through the team's resolver, which logs them
 	// (app_resolver.go).
 	run = append(run, appBoxNetworkArgs(b.team, slot, engine)...)
-	config, _ := loadTeam(b.team)
+	config, _ := loadApp(b.team)
 	run = append(run, boxHardening(appBoxMemory(config, appBoxApp))...)
 	run = append(run, "-v", src+":/app", "-w", "/app")
 	run = append(run, appBoxDataMount(b.team, slot, data)...)
@@ -931,7 +931,7 @@ func appFreePort() (int, error) {
 	return listener.Addr().(*net.TCPAddr).Port, nil
 }
 
-var errTeamAppStopped = errors.New("the app stopped")
+var errAppStopped = errors.New("the app stopped")
 
 // appWaitApp waits for an app to answer at url, for as long as limit
 // while running says it still runs.
@@ -949,7 +949,7 @@ func appWaitApp(url string, running func() bool, limit time.Duration) error {
 		}
 		// Asking the engine every 10 seconds is enough.
 		if checks%5 == 4 && !running() {
-			return errTeamAppStopped
+			return errAppStopped
 		}
 		time.Sleep(2 * time.Second)
 	}

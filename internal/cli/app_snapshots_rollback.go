@@ -32,11 +32,11 @@ func appRollbackCommand(args []string, stdin io.Reader, stdout io.Writer) error 
 		return usageError{"usage: hi app rollback <name> v2 [--code-only] [--yes]"}
 	}
 	team := words[0]
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
 	version, _ := strconv.Atoi(strings.TrimPrefix(words[1], "v"))
-	versions, err := loadTeamVersions(team)
+	versions, err := loadAppVersions(team)
 	if err != nil {
 		return err
 	}
@@ -85,14 +85,14 @@ func appRollbackCommand(args []string, stdin io.Reader, stdout io.Writer) error 
 // workers whose incident is gone would never have one opened again.
 func appForgetRestoredIncidents(team string) error {
 	there := func(id string) bool {
-		_, err := loadTeamIncident(team, id)
+		_, err := loadAppIncident(team, id)
 		return err == nil
 	}
 	// With the lock the app's service takes for this file (jobsLock).
 	if unlock, err := lockFile(appJobsStatePath(team) + ".lock"); err == nil {
 		defer unlock()
 	}
-	state := loadTeamJobsState(team)
+	state := loadAppJobsState(team)
 	for _, watch := range state.Jobs {
 		if watch.Open != "" && !there(watch.Open) {
 			watch.Open, watch.Alerted = "", ""
@@ -104,5 +104,5 @@ func appForgetRestoredIncidents(team string) error {
 	if state.WorkersIncident != "" && !there(state.WorkersIncident) {
 		state.WorkersIncident = ""
 	}
-	return saveTeamJobsState(team, state)
+	return saveAppJobsState(team, state)
 }

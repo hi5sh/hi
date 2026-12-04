@@ -59,7 +59,7 @@ func adminLacksEmailScope(config appConfig) bool {
 	missing, at := adminScopesCache.missing[config.Name], adminScopesCache.at[config.Name]
 	adminScopesCache.Unlock()
 	if time.Since(at) > time.Hour {
-		secrets, _ := loadTeamSecrets(config.Name)
+		secrets, _ := loadAppSecrets(config.Name)
 		if secrets.SlackBotToken == "" {
 			return false
 		}
@@ -320,7 +320,7 @@ func (s *adminServer) setPersonLevels(admin adminPerson, person machinePerson, l
 		if level == "developer" || level == "vibe" {
 			level = "pro" // a developer; vibe was one too, until hi 2.6.202
 		}
-		config, err := loadTeam(app)
+		config, err := loadApp(app)
 		if err != nil {
 			lines = append(lines, app+": no such app")
 			continue
@@ -398,7 +398,7 @@ func adminSlackEveryone() []adminSlackPerson {
 	list := []adminSlackPerson{}
 	tokens := map[string]bool{}
 	for _, config := range machineAppConfigs() {
-		secrets, _ := loadTeamSecrets(config.Name)
+		secrets, _ := loadAppSecrets(config.Name)
 		if secrets.SlackBotToken == "" || tokens[secrets.SlackBotToken] {
 			continue
 		}

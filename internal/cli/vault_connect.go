@@ -183,7 +183,7 @@ func vaultReadSource(source vaultSource) (state vaultSourceState, changed []stri
 	}
 	values, left := vaultKVStrings(secret.Data)
 	for name := range values {
-		if why := appTeamNameProblem(name); why != "" {
+		if why := appNameProblem(name); why != "" {
 			left[name] = why
 			delete(values, name)
 		}
@@ -217,9 +217,9 @@ func vaultValuesHash(values map[string]string) string {
 	return hex.EncodeToString(sum.Sum(nil))[:16]
 }
 
-// appTeamNameProblem says why a name from a team's store isn't a setting,
+// appNameProblem says why a name from a team's store isn't a setting,
 // or "".
-func appTeamNameProblem(name string) string {
+func appNameProblem(name string) string {
 	switch {
 	case !appEnvName.MatchString(name):
 		return "it isn't a variable name"
@@ -261,10 +261,10 @@ type appEnvSource struct {
 	Skip []string `json:"skip,omitempty"`
 }
 
-// appTeamScope is one scope's values from its sources, first source first:
+// appScope is one scope's values from its sources, first source first:
 // a name a later source also gives keeps the first's value (clashes are
 // told). It fails when a source was never read.
-func appTeamScope(config appConfig, scope string) (map[string]string, map[string]string, error) {
+func appScope(config appConfig, scope string) (map[string]string, map[string]string, error) {
 	values, from := map[string]string{}, map[string]string{}
 	for _, src := range config.EnvSources[scope] {
 		source, err := parseVaultSource(src.From)
@@ -292,7 +292,7 @@ func appTeamScope(config appConfig, scope string) (map[string]string, map[string
 func appSourcesUsed() map[string][]string {
 	used := map[string][]string{}
 	for _, name := range machineAppNames() {
-		config, err := loadTeam(name)
+		config, err := loadApp(name)
 		if err != nil {
 			continue
 		}
@@ -503,7 +503,7 @@ func vaultPollSources() {
 		vaultPollSource(conns, source, used[from], tell)
 	}
 	for _, app := range sortedKeys(told) {
-		if config, err := loadTeam(app); err == nil {
+		if config, err := loadApp(app); err == nil {
 			appOpsSay(config, strings.Join(told[app], "\n"))
 		}
 	}
@@ -586,7 +586,7 @@ func vaultPollSource(conns vaultConns, source vaultSource, apps []string, tell f
 		version = "a new value"
 	}
 	for _, app := range apps {
-		config, err := loadTeam(app)
+		config, err := loadApp(app)
 		if err != nil {
 			continue
 		}
@@ -601,7 +601,7 @@ func vaultPollSource(conns vaultConns, source vaultSource, apps []string, tell f
 // appLaterClashes are what a source's new names clash with, told once:
 // the first source keeps its value.
 func appLaterClashes(config appConfig, key string, changed []string) []string {
-	secrets, _ := loadTeamSecrets(config.Name)
+	secrets, _ := loadAppSecrets(config.Name)
 	var out []string
 	for scope, list := range config.EnvSources {
 		for _, src := range list {
@@ -991,7 +991,7 @@ func vaultConnectedList(stdout io.Writer) {
 // vaultImportSources reads a moved app's team-store paths on this machine,
 // and says which stores it needs connected here first.
 func vaultImportSources(name string, stdout io.Writer) {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil || len(config.EnvSources) == 0 {
 		return
 	}

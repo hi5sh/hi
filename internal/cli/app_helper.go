@@ -67,7 +67,7 @@ func appDevPageOrigins(team string) []string {
 			origins = append(origins, origin)
 		}
 	}
-	if page, ok := loadTeamDevPage(team); ok {
+	if page, ok := loadAppDevPage(team); ok {
 		add(page.URL)
 	}
 	add(appInternalURL(team, appAddressDev))
@@ -390,7 +390,7 @@ var (
 
 func appWebStore(team string) string { return filepath.Join(appDir(team), "web") }
 
-func loadTeamWebConversation(team, id string) (appWebConversation, error) {
+func loadAppWebConversation(team, id string) (appWebConversation, error) {
 	var conversation appWebConversation
 	if !appWebConversationID.MatchString(id) {
 		return conversation, fmt.Errorf("a web chat is named like w-3, not %q", id)
@@ -405,13 +405,13 @@ func loadTeamWebConversation(team, id string) (appWebConversation, error) {
 	return conversation, json.Unmarshal(data, &conversation)
 }
 
-// loadTeamWebConversations lists a team's web chats, oldest first.
-func loadTeamWebConversations(team string) []appWebConversation {
+// loadAppWebConversations lists a team's web chats, oldest first.
+func loadAppWebConversations(team string) []appWebConversation {
 	entries, _ := os.ReadDir(appWebStore(team))
 	var all []appWebConversation
 	for _, entry := range entries {
 		if id, ok := strings.CutSuffix(entry.Name(), ".json"); ok {
-			if conversation, err := loadTeamWebConversation(team, id); err == nil {
+			if conversation, err := loadAppWebConversation(team, id); err == nil {
 				all = append(all, conversation)
 			}
 		}
@@ -429,14 +429,14 @@ func appWebNumber(id string) int {
 // came from, so the channel's log can say so.
 func appWebMirrored(team string) map[string]appChannelWeb {
 	mirrored := map[string]appChannelWeb{}
-	for _, conversation := range loadTeamWebConversations(team) {
+	for _, conversation := range loadAppWebConversations(team) {
 		for _, message := range conversation.Messages {
 			if message.SlackTS != "" {
 				mirrored[message.SlackTS] = appChannelWeb{Conversation: conversation.ID, Person: conversation.Person, From: message.From}
 			}
 		}
 	}
-	for _, feedback := range loadTeamFeedbacks(team) {
+	for _, feedback := range loadAppFeedbacks(team) {
 		if feedback.SlackTS != "" {
 			mirrored[feedback.SlackTS] = appChannelWeb{Conversation: feedback.ID, From: "feedback"}
 		}
@@ -542,17 +542,17 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	})
 	mux.HandleFunc("GET "+appHelperPrefix+"api/status", func(w http.ResponseWriter, r *http.Request) {
 		status := appWebStatus{Team: b.team, Lead: appBotName(b.team) + " lead", Slot: slot}
-		if config, err := loadTeam(b.team); err == nil && config.Members["lead"].Name != "" {
+		if config, err := loadApp(b.team); err == nil && config.Members["lead"].Name != "" {
 			status.Lead = config.Members["lead"].Name
 		}
-		if state, ok := loadTeamSlot(b.team, slot); ok {
+		if state, ok := loadAppSlot(b.team, slot); ok {
 			status.Version, status.Commit = state.Label, state.Commit
 			if state.Relay != "" {
 				status.Docs = appDocsPrefix
 			}
 		}
 		_, status.Answers = appVisitorFeedback(b.team, r.Header.Get(netExposeVisitorHeader), 0)
-		if config, err := loadTeam(b.team); err == nil {
+		if config, err := loadApp(b.team); err == nil {
 			if person, err := b.webReporter(config, r); err == nil {
 				status.You, status.Report = person.Name, true
 			}
@@ -584,7 +584,7 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 		// Before the body is read, which can be 40 MB of pictures from
 		// anyone with the app's link: is the helper on, is the body no
 		// more than hi takes, and are few others being read just now.
-		if config, err := loadTeam(b.team); err != nil || !appHelperOn(config, slot) {
+		if config, err := loadApp(b.team); err != nil || !appHelperOn(config, slot) {
 			failure(w, http.StatusForbidden, errors.New("the helper is off here"))
 			return
 		}
@@ -640,9 +640,9 @@ func appSlackEscape(text string) string {
 // appLeadAPI answers a message as the lead, through Hermes' API server in
 // its box: /v1/responses, with the conversation named so Hermes keeps its
 // history, streamed.
-// errTeamLeadUnreachable is a message that never reached the lead, as
+// errAppLeadUnreachable is a message that never reached the lead, as
 // while its box starts: safe to send again.
-var errTeamLeadUnreachable = errors.New("the lead isn't reachable yet; try again in a minute")
+var errAppLeadUnreachable = errors.New("the lead isn't reachable yet; try again in a minute")
 
 func appLeadAPI(socket, key string) func(ctx context.Context, conversation, input string, pictures []appLeadPicture, delta func(string)) (string, error) {
 	client := unixHTTPClient(socket, 0)
@@ -661,7 +661,7 @@ func appLeadAPI(socket, key string) func(ctx context.Context, conversation, inpu
 		request.Header.Set("Authorization", "Bearer "+key)
 		response, err := client.Do(request)
 		if err != nil {
-			return "", errTeamLeadUnreachable
+			return "", errAppLeadUnreachable
 		}
 		defer response.Body.Close()
 		if response.StatusCode != http.StatusOK {
@@ -731,10 +731,10 @@ func appReadLeadStream(stream io.Reader, delta func(string)) (string, error) {
 	return "", errors.New("the lead's answer ended without text")
 }
 
-// runTeamLeadAPI is hi team __leadapi, in the lead's box: it relays a
+// runAppLeadAPI is hi team __leadapi, in the lead's box: it relays a
 // socket the host reaches to Hermes' API server, which listens only inside
 // the box.
-func runTeamLeadAPI(args []string, stderr io.Writer) int {
+func runAppLeadAPI(args []string, stderr io.Writer) int {
 	if len(args) != 2 {
 		fmt.Fprintln(stderr, "usage: hi team __leadapi <socket> <port>")
 		return 2
@@ -812,7 +812,7 @@ func (b *appBroker) setHelper(request appHelperRequest) (appConfig, error) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return config, err
 	}
@@ -830,10 +830,10 @@ func (b *appBroker) setHelper(request appHelperRequest) (appConfig, error) {
 		if request.On {
 			state = "on"
 		}
-		versions, err := loadTeamVersions(b.team)
+		versions, err := loadAppVersions(b.team)
 		if err == nil {
 			versions.History = append(versions.History, appVersionEvent{What: "production's helper " + state, Approval: &approval, At: time.Now().UTC()})
-			err = saveTeamVersions(b.team, versions)
+			err = saveAppVersions(b.team, versions)
 		}
 		if err != nil {
 			return config, err
@@ -858,7 +858,7 @@ func appSetHelper(config *appConfig, slot string, on bool) error {
 	if len(config.Helper) == 0 {
 		config.Helper = nil
 	}
-	if err := saveTeam(*config); err != nil {
+	if err := saveApp(*config); err != nil {
 		return err
 	}
 	return appSyncHelper(*config)
@@ -871,7 +871,7 @@ func appHelperCommand(args []string, stdout io.Writer) error {
 	if len(args) != 1 && len(args) != 3 {
 		return usage
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}

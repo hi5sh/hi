@@ -246,7 +246,7 @@ func TestVaultVersions(t *testing.T) {
 }
 
 func TestVaultAppSecrets(t *testing.T) {
-	newTeamKeysTest(t)
+	newAppKeysTest(t)
 	vaultTest(t)
 	if err := appEnv([]string{"payments", "WEATHER_API_KEY=w-1"}, strings.NewReader(""), io.Discard); err != nil {
 		t.Fatal(err)
@@ -259,10 +259,10 @@ func TestVaultAppSecrets(t *testing.T) {
 	if err := appEnv([]string{"payments", "--file", "MONGODB_CERT=" + cert}, strings.NewReader(""), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	// As hi before v2.6.154 kept it: the heartbeat's URL in the file.
 	secrets.LegacyHeartbeatURL = "https://hc-ping.example/abc"
-	if err := saveTeamSecrets("payments", secrets); err != nil {
+	if err := saveAppSecrets("payments", secrets); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(filepath.Join(appDir("payments"), "secrets.json"))
@@ -282,7 +282,7 @@ func TestVaultAppSecrets(t *testing.T) {
 	if fileExists(filepath.Join(appDir("payments"), "secrets.json")) {
 		t.Fatal("secrets.json stays")
 	}
-	if config, _ := loadTeam("payments"); config.HeartbeatURL != "https://hc-ping.example/abc" {
+	if config, _ := loadApp("payments"); config.HeartbeatURL != "https://hc-ping.example/abc" {
 		t.Fatalf("%+v", config)
 	}
 	after, err := readSecretFile(appSecretsSecret("payments"))
@@ -302,7 +302,7 @@ func TestVaultAppSecrets(t *testing.T) {
 	if err := appEnv([]string{"payments", "WEATHER_API_KEY=w-2"}, strings.NewReader(""), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-2" || secrets.EnvProduction["DB_URL"] != "postgres://prod" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-2" || secrets.EnvProduction["DB_URL"] != "postgres://prod" {
 		t.Fatalf("%+v", secrets)
 	}
 	file, _ := store.load("hi/app/payments/shared")
@@ -323,14 +323,14 @@ func TestVaultAppSecrets(t *testing.T) {
 	if kept, err := vaultRemoveApp("payments"); err != nil || !kept {
 		t.Fatal(kept, err)
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "" {
 		t.Fatal("a removed app's settings are read")
 	}
 	if !vaultRemovedApp("payments") {
 		t.Fatal("not marked removed")
 	}
 	vaultReviveApp("payments")
-	if secrets, _ := loadTeamSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-2" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-2" {
 		t.Fatal("not back")
 	}
 	// Renamed, they go with it.
@@ -352,7 +352,7 @@ func TestVaultAppSecrets(t *testing.T) {
 }
 
 func TestVaultExportForMove(t *testing.T) {
-	newTeamKeysTest(t)
+	newAppKeysTest(t)
 	vaultTest(t)
 	appEnv([]string{"payments", "WEATHER_API_KEY=w-1"}, strings.NewReader(""), io.Discard)
 	ensureVault(io.Discard)
@@ -374,7 +374,7 @@ func TestVaultExportForMove(t *testing.T) {
 	if err := vaultImportApp("payments"); err != nil {
 		t.Fatal(err)
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-1" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-1" {
 		t.Fatal("not taken in")
 	}
 	if left, _ := os.ReadFile(filepath.Join(appDir("payments"), "secrets.json")); strings.Contains(string(left), "w-1") {
@@ -460,7 +460,7 @@ func TestVaultSlots(t *testing.T) {
 }
 
 func TestVaultResticKey(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault("")
 	os.MkdirAll(appSnapshotsDir("payments"), 0o700)
@@ -501,7 +501,7 @@ func TestHeartbeatFailsWhenLocked(t *testing.T) {
 // While a hi process still runs the binary hi update replaced, the files
 // stay the secret, kept as the vault is, so the old hi reads them.
 func TestVaultKeepsFilesForAnOlderHi(t *testing.T) {
-	newTeamKeysTest(t)
+	newAppKeysTest(t)
 	vaultTest(t)
 	appEnv([]string{"payments", "WEATHER_API_KEY=w-1"}, strings.NewReader(""), io.Discard)
 	saved := vaultKeepFiles
@@ -527,7 +527,7 @@ func TestVaultKeepsFilesForAnOlderHi(t *testing.T) {
 	// One by the older hi, in the file, is the one read, and moves in.
 	data, _ := os.ReadFile(file)
 	os.WriteFile(file, bytes.Replace(data, []byte("w-2"), []byte("w-3"), 1), 0o600)
-	if secrets, _ := loadTeamSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-3" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-3" {
 		t.Fatal(secrets.Env)
 	}
 	vaultKeepFiles = func() bool { return false }
@@ -535,7 +535,7 @@ func TestVaultKeepsFilesForAnOlderHi(t *testing.T) {
 	if data, _ := os.ReadFile(file); strings.Contains(string(data), "w-3") {
 		t.Fatal("the file stays after the older hi is gone")
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-3" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.Env["WEATHER_API_KEY"] != "w-3" {
 		t.Fatal(secrets.Env)
 	}
 }

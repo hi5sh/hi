@@ -77,9 +77,9 @@ func TestBoxProxyLogsSizesAndNewHosts(t *testing.T) {
 
 // The app's lookups go through the team's resolver, which logs each name
 // with the slot that asked, over UDP and TCP.
-func TestTeamResolverLogsLookups(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppResolverLogsLookups(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	// An upstream that answers every query with the query itself, marked
 	// as an answer.
 	upstreamUDP, _ := net.ListenPacket("udp", "127.0.0.1:0")
@@ -126,7 +126,7 @@ func TestTeamResolverLogsLookups(t *testing.T) {
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
-		if err := serveTeamResolver("payments", done); err != nil {
+		if err := serveAppResolver("payments", done); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -301,11 +301,11 @@ func TestWatchNetworkRules(t *testing.T) {
 // An admin freezes a team: on its next heartbeat it empties the
 // allowlists (the lead keeps Slack), pauses the app, and starts nothing;
 // unfreezing puts back exactly what was there.
-func TestTeamFreezeAndPause(t *testing.T) {
-	setupTeamTest(t)
+func TestAppFreezeAndPause(t *testing.T) {
+	setupAppTest(t)
 	t.Setenv("USER", "bob")
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	savedMachine, savedEngine := appWatchMachine, appWatchEngine
 	t.Cleanup(func() { appWatchMachine, appWatchEngine = savedMachine, savedEngine })
@@ -324,7 +324,7 @@ func TestTeamFreezeAndPause(t *testing.T) {
 	lead := filepath.Join(appDir("payments"), "run", "proxy", "allow")
 	os.MkdirAll(filepath.Dir(lead), 0o700)
 	os.WriteFile(lead, []byte("*\n"), 0o600)
-	saveTeamTask("payments", appTask{ID: "t-1", Role: "coder", Box: "payments-t-1", Status: "running"})
+	saveAppTask("payments", appTask{ID: "t-1", Role: "coder", Box: "payments-t-1", Status: "running"})
 	os.MkdirAll(boxStateFile("payments-t-1"), 0o700)
 	os.WriteFile(boxStateFile("payments-t-1", "allow"), []byte("registry.npmjs.org\n"), 0o600)
 
@@ -386,13 +386,13 @@ func TestTeamFreezeAndPause(t *testing.T) {
 	}
 }
 
-func TestTeamUndeclaredPackages(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppUndeclaredPackages(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.WriteFile(filepath.Join(b.repo, "bun.lock"), []byte(`{"packages": {"react": ["react@19.3.0", "", {}, "sha512-a"],},}`), 0o644)
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "lockfile").Run()
-	saveTeamVersions("payments", appVersions{Production: 1, Releases: []appRelease{{Version: 1, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
+	saveAppVersions("payments", appVersions{Production: 1, Releases: []appRelease{{Version: 1, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
 	app := filepath.Join(t.TempDir(), "app")
 	write := func(path, text string) {
 		os.MkdirAll(filepath.Dir(filepath.Join(app, path)), 0o755)
@@ -403,7 +403,7 @@ func TestTeamUndeclaredPackages(t *testing.T) {
 	write("node_modules/react/lib/fixture/package.json", `{"name": "not-a-package", "version": "0.0.0"}`)
 	write(".venv/lib/python3.12/site-packages/Requests-2.32.0.dist-info/METADATA", "")
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Container: "box-prod", App: app})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, Container: "box-prod", App: app})
 	savedTools, savedEngine := appBomTools, appWatchEngine
 	t.Cleanup(func() { appBomTools, appWatchEngine = savedTools, savedEngine })
 	appBomTools = appTestBomTools()
@@ -425,10 +425,10 @@ func TestTeamUndeclaredPackages(t *testing.T) {
 // A freeze that fails midway keeps what the lists said, so the next try
 // doesn't take the emptied files for the originals, and unfreeze puts the
 // real ones back. A box that doesn't pause is said, not passed over.
-func TestTeamFreezeThatFailsMidwayLosesNoAllowlist(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppFreezeThatFailsMidwayLosesNoAllowlist(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	savedEngine := appWatchEngine
 	t.Cleanup(func() { appWatchEngine = savedEngine })
@@ -441,7 +441,7 @@ func TestTeamFreezeThatFailsMidwayLosesNoAllowlist(t *testing.T) {
 	lead := filepath.Join(appDir("payments"), "run", "proxy", "allow")
 	os.MkdirAll(filepath.Dir(lead), 0o700)
 	os.WriteFile(lead, []byte("*\n"), 0o600)
-	saveTeamTask("payments", appTask{ID: "t-1", Role: "coder", Box: "payments-t-1", Status: "running"})
+	saveAppTask("payments", appTask{ID: "t-1", Role: "coder", Box: "payments-t-1", Status: "running"})
 	os.MkdirAll(boxStateFile("payments-t-1"), 0o700)
 	member := boxStateFile("payments-t-1", "allow")
 	os.WriteFile(member, []byte("registry.npmjs.org\n"), 0o600)
@@ -460,13 +460,13 @@ func TestTeamFreezeThatFailsMidwayLosesNoAllowlist(t *testing.T) {
 	if err == nil {
 		t.Fatal("the freeze didn't fail")
 	}
-	if state := loadTeamWatchStop("payments"); state.Frozen || state.Allow[lead] != "*\n" || state.Allow[member] != "registry.npmjs.org\n" {
+	if state := loadAppWatchStop("payments"); state.Frozen || state.Allow[lead] != "*\n" || state.Allow[member] != "registry.npmjs.org\n" {
 		t.Fatalf("what the lists said wasn't kept: %+v", state)
 	}
 	if err := b.carryOut(apiWatchDo{ID: "do-1", Action: "freeze", By: "bob", Because: "a look"}); err != nil {
 		t.Fatal(err)
 	}
-	if state := loadTeamWatchStop("payments"); !state.Frozen || state.Allow[lead] != "*\n" {
+	if state := loadAppWatchStop("payments"); !state.Frozen || state.Allow[lead] != "*\n" {
 		t.Fatalf("the second try took the frozen list for the original: %+v", state)
 	}
 	if last := channel.calls[len(channel.calls)-1]; !strings.Contains(last, "couldn't pause hi-box-app-payments-app-production-4100: it still runs") {
@@ -487,16 +487,16 @@ func TestTeamFreezeThatFailsMidwayLosesNoAllowlist(t *testing.T) {
 // rewrites it meanwhile, and unfreeze puts back the list as it should be
 // by then: a site taken away during the freeze stays away.
 func TestFreezeEmptiesTheDevBoxAllowlist(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	t.Setenv("USER", "bob")
-	b := newTeamTestBroker(t)
-	b.channel = &fakeTeamChannel{}
+	b := newAppTestBroker(t)
+	b.channel = &fakeAppChannel{}
 	savedMachine, savedEngine := appWatchMachine, appWatchEngine
 	t.Cleanup(func() { appWatchMachine, appWatchEngine = savedMachine, savedEngine })
 	appWatchMachine = (&appTestProbe{states: map[string]string{}, disk: 0.3}).probe()
 	appWatchEngine = func(args ...string) (string, error) { return "", nil }
 	dev := appDevAllowFile("payments")
-	if err := writeTeamDevAllow("payments"); err != nil {
+	if err := writeAppDevAllow("payments"); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(dev)
@@ -518,7 +518,7 @@ func TestFreezeEmptiesTheDevBoxAllowlist(t *testing.T) {
 		t.Fatalf("frozen, and the dev box may reach:\n%s", data)
 	}
 	// An owner takes a site away while the app is frozen.
-	if err := writeTeamDevAllow("payments", "extra.example.com"); err != nil {
+	if err := writeAppDevAllow("payments", "extra.example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(dev); len(data) != 0 {

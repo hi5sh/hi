@@ -667,9 +667,9 @@ type apiWatchReport struct {
 	Text string `json:"text"`
 }
 
-// matchTeam matches a team's bill and says what opened, closed, and the
+// matchApp matches a team's bill and says what opened, closed, and the
 // weekly report: the server's for every team, and a team's own watcher's.
-func (w *appWatcher) matchTeam(name string, now time.Time) ([]watchEvent, string, error) {
+func (w *appWatcher) matchApp(name string, now time.Time) ([]watchEvent, string, error) {
 	w.matchMu.Lock()
 	defer w.matchMu.Unlock()
 	w.mu.Lock()
@@ -719,7 +719,7 @@ func (w *appWatcher) matchTeam(name string, now time.Time) ([]watchEvent, string
 
 // advisoryRulesLocked opens an incident for each advisory loud enough,
 // and closes those no longer matched or now ignored.
-func (w *appWatcher) advisoryRulesLocked(team *watchTeam, now time.Time) []watchEvent {
+func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchEvent {
 	var events []watchEvent
 	current := map[string]bool{}
 	for _, advisory := range team.Advisories {
@@ -805,7 +805,7 @@ func advisoryTitle(team string, advisory apiAdvisory, why string) string {
 // advisories not loud enough for an incident that have a fix, and once,
 // the ones without. Its app's go in the admin page's Activity, not
 // Slack: none of them is urgent.
-func (w *appWatcher) reportLocked(team *watchTeam, now time.Time) string {
+func (w *appWatcher) reportLocked(team *watchApp, now time.Time) string {
 	if now.Sub(team.Reported) < advisoryReportEvery {
 		return ""
 	}

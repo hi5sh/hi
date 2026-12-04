@@ -23,12 +23,12 @@ func appSSOSecret(t *testing.T) *os.File {
 	return file
 }
 
-func TestTeamSSO(t *testing.T) {
-	setupTeamTest(t)
+func TestAppSSO(t *testing.T) {
+	setupAppTest(t)
 	provider := newFakeOIDC(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	config := testTeamConfig()
-	if err := saveTeam(config); err != nil {
+	config := testAppConfig()
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
 	var out strings.Builder
@@ -45,7 +45,7 @@ func TestTeamSSO(t *testing.T) {
 	if err := add("acme", provider.URL, "--client-id", "hi-client"); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadTeamSSOProviders()["acme"]; got.ClientSecret != "s3cret" || got.ClientID != "hi-client" {
+	if got := loadAppSSOProviders()["acme"]; got.ClientSecret != "s3cret" || got.ClientID != "hi-client" {
 		t.Fatalf("saved %+v", got)
 	}
 	if info, _ := os.Stat(appSSOProvidersPath()); info.Mode().Perm() != 0o600 {
@@ -55,9 +55,9 @@ func TestTeamSSO(t *testing.T) {
 	if err := appSSOCommand([]string{"payments", "on", "acme", "--domain", "example.com"}, nil, &out); err == nil || !strings.Contains(err.Error(), "hi app domain payments on") {
 		t.Fatal(err)
 	}
-	saveTeamsSettings(appsSettings{Domain: "apps.example.com"})
+	saveAppsSettings(appsSettings{Domain: "apps.example.com"})
 	config.Domain = true
-	saveTeam(config)
+	saveApp(config)
 	if err := appSSOCommand([]string{"payments", "on", "acme"}, nil, &out); err == nil || !strings.Contains(err.Error(), "--anyone") {
 		t.Fatal("no rules:", err)
 	}
@@ -68,7 +68,7 @@ func TestTeamSSO(t *testing.T) {
 	if !strings.Contains(out.String(), "https://payments.apps.example.com/__hi/auth/callback") || !strings.Contains(out.String(), "https://payments-preview.apps.example.com/__hi/auth/callback") {
 		t.Fatal(out.String())
 	}
-	sso, ok := loadTeamSSO("payments")
+	sso, ok := loadAppSSO("payments")
 	if !ok || sso.Issuer != provider.URL || sso.ClientSecret != "s3cret" || sso.Domains[0] != "example.com" || len(sso.Key) < 32 || sso.Log != appSSOLog("payments") {
 		t.Fatalf("%+v", sso)
 	}
@@ -79,14 +79,14 @@ func TestTeamSSO(t *testing.T) {
 	// New rules end the sessions; a new secret doesn't.
 	key := sso.Key
 	appSSOCommand([]string{"payments", "on", "acme", "--anyone"}, nil, &out)
-	if sso, _ = loadTeamSSO("payments"); sso.Key == key || !sso.Anyone || len(sso.Domains) > 0 {
+	if sso, _ = loadAppSSO("payments"); sso.Key == key || !sso.Anyone || len(sso.Domains) > 0 {
 		t.Fatalf("%+v", sso)
 	}
 	key = sso.Key
 	if err := add("acme", provider.URL, "--client-id", "hi-client"); err != nil || !strings.Contains(out.String(), "Apps payments") {
 		t.Fatal(err, out.String())
 	}
-	if sso, _ = loadTeamSSO("payments"); sso.Key != key {
+	if sso, _ = loadAppSSO("payments"); sso.Key != key {
 		t.Fatal("a new secret ended the sessions")
 	}
 	// The provider stays while a team uses it.
@@ -109,19 +109,19 @@ func TestTeamSSO(t *testing.T) {
 	if err := appSSOCommand([]string{"payments", "off"}, nil, &out); err != nil || fileExists(appSSOFile("payments")) {
 		t.Fatal(err)
 	}
-	if err := appSSOCommand([]string{"provider", "rm", "acme"}, nil, &out); err != nil || len(loadTeamSSOProviders()) != 0 {
+	if err := appSSOCommand([]string{"provider", "rm", "acme"}, nil, &out); err != nil || len(loadAppSSOProviders()) != 0 {
 		t.Fatal(err)
 	}
 }
 
-func TestTeamSSOProviderRules(t *testing.T) {
-	setupTeamTest(t)
+func TestAppSSOProviderRules(t *testing.T) {
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Domain = true
-	saveTeam(config)
-	saveTeamsSettings(appsSettings{Domain: "apps.example.com"})
-	saveTeamSSOProviders(map[string]appSSOProvider{
+	saveApp(config)
+	saveAppsSettings(appsSettings{Domain: "apps.example.com"})
+	saveAppSSOProviders(map[string]appSSOProvider{
 		"google": {Issuer: "https://accounts.google.com", ClientID: "id", ClientSecret: "s"},
 		"entra":  {Issuer: "https://login.microsoftonline.com/0000-tenant/v2.0", ClientID: "id", ClientSecret: "s"},
 	})
@@ -146,7 +146,7 @@ func TestTeamSSOProviderRules(t *testing.T) {
 	}
 }
 
-func TestTeamSSODiscover(t *testing.T) {
+func TestAppSSODiscover(t *testing.T) {
 	if err := appSSODiscover("https://login.microsoftonline.com/common/v2.0"); err == nil || !strings.Contains(err.Error(), "<tenant-id>") {
 		t.Fatal(err)
 	}

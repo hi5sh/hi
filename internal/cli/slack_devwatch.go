@@ -138,7 +138,7 @@ func devHereApp(command slack.SlashCommand) (string, bool) {
 	case len(words) == 2 && words[0] == "dev" && words[1] == "here":
 		return appChannelApp(command.ChannelID, ""), true
 	case len(words) == 3 && words[1] == "dev" && words[2] == "here":
-		if _, err := loadTeam(words[0]); err != nil {
+		if _, err := loadApp(words[0]); err != nil {
 			return "", true
 		}
 		return words[0], true
@@ -154,7 +154,7 @@ func (b *slackBridge) devHere(command slack.SlashCommand, app string) map[string
 	if app == "" {
 		return respond("No app has this channel. Type `/hi dev here` in an app's channel, or `/hi <app> dev here`.")
 	}
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return respond(err.Error())
 	}
@@ -279,7 +279,7 @@ func (b *slackBridge) devWatchFor(callback slack.InteractionCallback) *devWatch 
 		return w
 	}
 	app := callback.View.PrivateMetadata
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil || !appBuilds(config, callback.User.ID) {
 		return nil
 	}

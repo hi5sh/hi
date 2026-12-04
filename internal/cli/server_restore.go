@@ -115,7 +115,7 @@ func serverTestRestoreApp(name string, stdout io.Writer) (run serverBackupsRun, 
 			run.Error = err.Error()
 		}
 		now := time.Now().UTC()
-		updateTeamSnapshotStatus(name, func(s *appSnapshotStatus) {
+		updateAppSnapshotStatus(name, func(s *appSnapshotStatus) {
 			if err != nil {
 				s.RestoreTestFailed = err.Error()
 				return
@@ -124,7 +124,7 @@ func serverTestRestoreApp(name string, stdout io.Writer) (run serverBackupsRun, 
 		})
 		serverBackupsRecord(run)
 	}()
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return run, err
 	}

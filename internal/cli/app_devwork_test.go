@@ -18,7 +18,7 @@ func appTestDevBranch(t *testing.T, branch, file, text, subject string) {
 	t.Helper()
 	clone := filepath.Join(appDevDir("payments"), "repo")
 	if !fileExists(filepath.Join(clone, ".git")) {
-		if err := prepareTeamDevRepo("payments"); err != nil {
+		if err := prepareAppDevRepo("payments"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -38,9 +38,9 @@ func appTestDevBranch(t *testing.T, branch, file, text, subject string) {
 
 // The dev box puts its branch on the preview and ships it into dev, as
 // work the versions and the release list.
-func TestTeamDevPreviewAndShip(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDevPreviewAndShip(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestRunnable(b)
 	appTestDevBranch(t, "chart", "src/chart.ts", "export const days = 31\n", "Show the last day on the chart")
 
@@ -72,13 +72,13 @@ func TestTeamDevPreviewAndShip(t *testing.T) {
 	if err != nil || len(view.Changes) != 1 || view.Changes[0].ID != task.ID || appTaskAskedBy(view.Changes[0]) != "built in the dev box" {
 		t.Fatalf("%+v %v", view, err)
 	}
-	saveTeamSlot("payments", result.Preview)
+	saveAppSlot("payments", result.Preview)
 	if status, err := b.devStatus(); err != nil || status.Preview != "dev, 1 change, nothing released yet" {
 		t.Fatalf("%+v %v", status, err)
 	}
 	// Released since: the preview of the same dev is called what dev is now.
 	boxGit(b.repo, "branch", "-f", appProductionBranch, "main")
-	saveTeamVersions("payments", appVersions{Production: 1})
+	saveAppVersions("payments", appVersions{Production: 1})
 	if status, err := b.devStatus(); err != nil || status.Preview != "dev, the same as production v1" {
 		t.Fatalf("%+v %v", status, err)
 	}
@@ -97,9 +97,9 @@ func TestTeamDevPreviewAndShip(t *testing.T) {
 }
 
 // The dev box's socket has nothing that moves production.
-func TestTeamDevSocketHasNoProduction(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDevSocketHasNoProduction(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	handler := b.devHandler()
 	for _, path := range []string{"/release", "/rollback", "/restore", "/data/copy", "/task", "/merge", "/snapshot", "/owners"} {
 		recorder := httptest.NewRecorder()
@@ -115,8 +115,8 @@ func TestTeamDevSocketHasNoProduction(t *testing.T) {
 	}
 }
 
-func TestTeamTicketForge(t *testing.T) {
-	setupTeamTest(t)
+func TestAppTicketForge(t *testing.T) {
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
 	cases := map[string]appForge{
 		"":                                          {Kind: "hi"},
@@ -128,9 +128,9 @@ func TestTeamTicketForge(t *testing.T) {
 		"https://bitbucket.org/acme/quarry.git":     {Kind: "hi"},
 	}
 	for remote, want := range cases {
-		config := testTeamConfig()
+		config := testAppConfig()
 		config.Remote = remote
-		saveTeam(config)
+		saveApp(config)
 		if got := appTicketForge("payments"); got != want {
 			t.Errorf("%q: %+v, want %+v", remote, got, want)
 		}
@@ -139,14 +139,14 @@ func TestTeamTicketForge(t *testing.T) {
 
 // hi wraps gh and glab, and keeps its own tickets for a repository on
 // neither.
-func TestTeamTickets(t *testing.T) {
-	setupTeamTest(t)
+func TestAppTickets(t *testing.T) {
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	config := testTeamConfig()
-	saveTeam(config)
+	config := testAppConfig()
+	saveApp(config)
 	do := func(args ...string) string {
 		t.Helper()
-		request, err := parseTeamTicketArgs(args, strings.NewReader("Body from stdin\n"))
+		request, err := parseAppTicketArgs(args, strings.NewReader("Body from stdin\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +156,7 @@ func TestTeamTickets(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer
-		printTeamTicketResult(request, result, &out)
+		printAppTicketResult(request, result, &out)
 		return out.String()
 	}
 	// hi's own.
@@ -175,7 +175,7 @@ func TestTeamTickets(t *testing.T) {
 		t.Fatal(out)
 	}
 	for _, bad := range [][]string{{"show"}, {"show", "x"}, {"add"}, {"comment", "1"}, {"frob"}} {
-		if _, err := parseTeamTicketArgs(bad, strings.NewReader("")); err == nil {
+		if _, err := parseAppTicketArgs(bad, strings.NewReader("")); err == nil {
 			t.Error("took", bad)
 		}
 	}
@@ -197,7 +197,7 @@ func TestTeamTickets(t *testing.T) {
 	}
 	t.Cleanup(func() { appForgeRun = previous })
 	config.Remote = "https://github.com/acme/quarry.git"
-	saveTeam(config)
+	saveApp(config)
 	answers["gh issue list"] = `[{"number":7,"title":"Dark mode","state":"OPEN","labels":[{"name":"idea"}],"author":{"login":"ann"},"url":"https://github.com/acme/quarry/issues/7"}]`
 	answers["gh issue create"] = "https://github.com/acme/quarry/issues/8\n"
 	if out := do("list"); !strings.Contains(out, "#7") || !strings.Contains(out, "Dark mode [idea]") || !strings.Contains(out, "acme/quarry") {
@@ -214,7 +214,7 @@ func TestTeamTickets(t *testing.T) {
 	// A GitLab of one's own, through glab.
 	calls = nil
 	config.Remote = "git@gitlab.example.com:acme/quarry.git"
-	saveTeam(config)
+	saveApp(config)
 	answers["glab issue list"] = `[{"iid":3,"title":"Faster charts","state":"opened","labels":["perf"],"author":{"username":"bo"},"web_url":"https://gitlab.example.com/acme/quarry/-/issues/3"}]`
 	if out := do("list"); !strings.Contains(out, "#3") || !strings.Contains(out, "Faster charts [perf]") {
 		t.Fatal(out)
@@ -255,7 +255,7 @@ func TestTeamTickets(t *testing.T) {
 
 // The skills and instructions go into the box's home; what an owner wrote
 // around hi's block stays, and the block isn't added twice.
-func TestTeamDevKit(t *testing.T) {
+func TestAppDevKit(t *testing.T) {
 	home := t.TempDir()
 	previous := appDevHerdrSkill
 	appDevHerdrSkill = func(string) (string, error) { return "---\nname: herdr\n---\n# Herdr\n", nil }
@@ -276,9 +276,9 @@ func TestTeamDevKit(t *testing.T) {
 	os.MkdirAll(filepath.Join(home, ".agents", "skills", "hi-dev-tickets"), 0o700)
 	os.MkdirAll(filepath.Join(home, ".claude", "skills"), 0o700)
 	os.Symlink(filepath.Join("..", "..", ".agents", "skills", "hi-dev-tickets"), filepath.Join(home, ".claude", "skills", "hi-dev-tickets"))
-	config := testTeamConfig()
+	config := testAppConfig()
 	for i := 0; i < 2; i++ {
-		if err := installTeamDevKit(config, home); err != nil {
+		if err := installAppDevKit(config, home); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -304,8 +304,8 @@ func TestTeamDevKit(t *testing.T) {
 }
 
 // The setup key goes as soon as the peer has joined.
-func TestTeamDevJoined(t *testing.T) {
-	setupTeamDevTest(t)
+func TestAppDevJoined(t *testing.T) {
+	setupAppDevTest(t)
 	previous := appDevJoinPoll
 	appDevJoinPoll = 10 * time.Millisecond
 	t.Cleanup(func() { appDevJoinPoll = previous })
@@ -313,7 +313,7 @@ func TestTeamDevJoined(t *testing.T) {
 	previousOn := appPeerOnNetwork
 	appPeerOnNetwork = func(string) bool { return on.Load() }
 	t.Cleanup(func() { appPeerOnNetwork = previousOn })
-	setTeamDevNetBird("payments", "6F1A2B3C-4D5E-6F70-8192-A3B4C5D6E7F8")
+	setAppDevNetBird("payments", "6F1A2B3C-4D5E-6F70-8192-A3B4C5D6E7F8")
 	if appDevJoined("payments", 30*time.Millisecond) {
 		t.Fatal("joined without an identity")
 	}
@@ -336,13 +336,13 @@ func TestTeamDevJoined(t *testing.T) {
 
 // What people share goes with the ticket: kept on the machine for any
 // forge, and fetched in the box.
-func TestTeamTicketFiles(t *testing.T) {
-	setupTeamTest(t)
+func TestAppTicketFiles(t *testing.T) {
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
+	saveApp(testAppConfig())
 	picture := filepath.Join(t.TempDir(), "reference.jpg")
 	os.WriteFile(picture, []byte("jpeg"), 0o600)
-	request, err := parseTeamTicketArgs([]string{"add", "Neon background", "Like this", "--attach", picture}, nil)
+	request, err := parseAppTicketArgs([]string{"add", "Neon background", "Like this", "--attach", picture}, nil)
 	if err != nil || len(request.Files) != 1 || request.Body != "Like this" {
 		t.Fatalf("%+v %v", request, err)
 	}
@@ -356,7 +356,7 @@ func TestTeamTicketFiles(t *testing.T) {
 		t.Fatalf("%+v", shown.Ticket)
 	}
 	// A comment adds more; the same name is kept apart.
-	more, _ := parseTeamTicketArgs([]string{"comment", "1", "--attach", picture}, nil)
+	more, _ := parseAppTicketArgs([]string{"comment", "1", "--attach", picture}, nil)
 	if _, err := appTicketDo("payments", more); err != nil {
 		t.Fatal(err)
 	}
@@ -379,9 +379,9 @@ func TestTeamTicketFiles(t *testing.T) {
 // Two pieces of work that change the same lines: the second's conflict
 // names its files; taking the first out for it is one step, undone when
 // the second still doesn't go in; and work taken out goes back in.
-func TestTeamDevTakeOut(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDevTakeOut(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestRunnable(b)
 	show := func(file string) string { data, _ := appGitShow(b.repo, "main", file); return data }
 	appTestDevBranch(t, "font-fun", "src/styles.css", ".countdown { font-family: 'Press Start 2P' }\n", "A fun font")
@@ -409,14 +409,14 @@ func TestTeamDevTakeOut(t *testing.T) {
 	if !strings.Contains(show("src/styles.css"), "Archivo Black") {
 		t.Fatal("not in dev:", show("src/styles.css"))
 	}
-	changes := appDevChanges(b.repo, loadTeamTasks("payments"))
+	changes := appDevChanges(b.repo, loadAppTasks("payments"))
 	if len(changes) != 1 || changes[0].ID != bold.Task.ID {
 		t.Fatalf("%+v", changes)
 	}
-	if appDevTakenOut(loadTeamTasks("payments"), "font-fun") == nil || appDevTakenOut(loadTeamTasks("payments"), "font-bold") != nil {
+	if appDevTakenOut(loadAppTasks("payments"), "font-fun") == nil || appDevTakenOut(loadAppTasks("payments"), "font-bold") != nil {
 		t.Fatal("which is out")
 	}
-	if versions, _ := loadTeamVersions("payments"); len(versions.History) == 0 || !strings.Contains(versions.History[len(versions.History)-1].What, "took "+fun.Task.ID+" out") {
+	if versions, _ := loadAppVersions("payments"); len(versions.History) == 0 || !strings.Contains(versions.History[len(versions.History)-1].What, "took "+fun.Task.ID+" out") {
 		t.Fatalf("%+v", versions.History)
 	}
 
@@ -436,7 +436,7 @@ func TestTeamDevTakeOut(t *testing.T) {
 	if boxGit(b.repo, "rev-parse", "HEAD") != head || boxGit(b.repo, "status", "--porcelain") != "" || show("NOTES.md") != "v1\n" {
 		t.Fatal("dev isn't as it was")
 	}
-	if changes := appDevChanges(b.repo, loadTeamTasks("payments")); len(changes) != 2 {
+	if changes := appDevChanges(b.repo, loadAppTasks("payments")); len(changes) != 2 {
 		t.Fatalf("%+v", changes)
 	}
 
@@ -452,7 +452,7 @@ func TestTeamDevTakeOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if show("NOTES.md") != "v1\n" || again.Task.Status != "merged" || appDevTakenOut(loadTeamTasks("payments"), "notes") != nil {
+	if show("NOTES.md") != "v1\n" || again.Task.Status != "merged" || appDevTakenOut(loadAppTasks("payments"), "notes") != nil {
 		t.Fatalf("not back: %q %+v", show("NOTES.md"), again.Task)
 	}
 	if _, err := b.shipDevBranch(appDevShipRequest{Branch: "notes"}); err == nil || !strings.Contains(err.Error(), "already") {
@@ -469,7 +469,7 @@ func TestAppDevHelp(t *testing.T) {
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/help", ask); code != http.StatusConflict || !strings.Contains(body, "isn't connected") {
 		t.Fatal("without Slack:", code, body)
 	}
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/help", ask); code != 200 {
 		t.Fatal(code, body)
@@ -478,9 +478,9 @@ func TestAppDevHelp(t *testing.T) {
 	if !strings.HasPrefix(posted, "post C07PAYMENTS :sos: <@U07OWNER1>, Olga needs a hand on the dev page: Adding “A bold font”") || !strings.Contains(posted, "(branch `1-chart`)") || !strings.Contains(posted, "\n> font-bold conflicts with dev in src/styles.css") {
 		t.Fatal(posted)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Developers = []string{"U07PRODEV1"}
-	saveTeam(config)
+	saveApp(config)
 	appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/help", ask)
 	if posted := channel.calls[len(channel.calls)-1]; !strings.Contains(posted, ":sos: <@U07PRODEV1>, Olga") {
 		t.Fatal("not to the developers:", posted)

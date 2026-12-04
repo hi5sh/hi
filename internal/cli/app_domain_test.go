@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-func TestTeamDomain(t *testing.T) {
-	setupTeamTest(t)
+func TestAppDomain(t *testing.T) {
+	setupAppTest(t)
 	before := netExposeAddress
 	netExposeAddress = func() (string, error) { return "100.64.0.7", nil }
 	t.Cleanup(func() { netExposeAddress = before })
@@ -76,7 +76,7 @@ func TestTeamDomain(t *testing.T) {
 	}
 	// A team moves only once it's on for it.
 	os.MkdirAll(appDir("payments"), 0o700)
-	if err := saveTeam(testTeamConfig()); err != nil {
+	if err := saveApp(testAppConfig()); err != nil {
 		t.Fatal(err)
 	}
 	if appSlotDomain("payments", appSlotProduction) != "" {
@@ -102,7 +102,7 @@ func TestTeamDomain(t *testing.T) {
 	}
 }
 
-func TestTeamDomainSettled(t *testing.T) {
+func TestAppDomainSettled(t *testing.T) {
 	if !appDomainSettled(appPreview{Domain: "a.example.com"}, "a.example.com") || appDomainSettled(appPreview{}, "a.example.com") ||
 		!appDomainSettled(appPreview{DomainError: "not verified", DomainChecked: time.Now()}, "a.example.com") ||
 		appDomainSettled(appPreview{DomainError: "not verified", DomainChecked: time.Now().Add(-time.Hour)}, "a.example.com") ||
@@ -119,18 +119,18 @@ func fakeNetbirdDomains(t *testing.T, fake *fakeNetbirdAPI, body string) *string
 	return &domains
 }
 
-func TestTeamPreviewDomain(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppPreviewDomain(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.WriteFile(filepath.Join(b.repo, "Makefile"), []byte("run:\n\t./serve\n"), 0o644)
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "app").Run()
-	if err := saveTeamsSettings(appsSettings{Domain: "apps.example.com"}); err != nil {
+	if err := saveAppsSettings(appsSettings{Domain: "apps.example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Domain = true
-	saveTeam(config)
+	saveApp(config)
 	// A name NetBird doesn't have yet: an address it makes up, and why.
 	b.domainFails = true
 	first, err := b.preview(appPreviewRequest{})
@@ -143,9 +143,9 @@ func TestTeamPreviewDomain(t *testing.T) {
 		t.Fatalf("%+v %v", again, err)
 	}
 	// Once it's time, the address moves to the name that stays, for 30 days.
-	saved, _ := loadTeamSlot("payments", appSlotPreview)
+	saved, _ := loadAppSlot("payments", appSlotPreview)
 	saved.DomainChecked = time.Now().Add(-time.Hour)
-	saveTeamSlot("payments", saved)
+	saveAppSlot("payments", saved)
 	second, err := b.preview(appPreviewRequest{})
 	if err != nil || second.Domain != "payments-preview.apps.example.com" || second.URL != "https://payments-preview.apps.example.com/?hi_key=k" || second.DomainError != "" || !second.NewLink {
 		t.Fatalf("%+v %v", second, err)
@@ -161,12 +161,12 @@ func TestTeamPreviewDomain(t *testing.T) {
 	}
 	// A relay from a hi that routed less (before /docs/): a new relay on
 	// the same name, with the same key, so the links people have work.
-	saved, _ = loadTeamSlot("payments", appSlotPreview)
+	saved, _ = loadAppSlot("payments", appSlotPreview)
 	if saved.Relay != appRelayStamp("payments", appSlotPreview) {
 		t.Fatal("no relay stamp")
 	}
 	saved.Relay = ""
-	saveTeamSlot("payments", saved)
+	saveAppSlot("payments", saved)
 	if !appRelayOutdated(saved, appSlotDomain("payments", appSlotPreview), appRelayStamp("payments", appSlotPreview)) {
 		t.Fatal("not outdated")
 	}
@@ -186,9 +186,9 @@ func TestTeamPreviewDomain(t *testing.T) {
 	}
 }
 
-func TestTeamAppBoxesFollowHi(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppBoxesFollowHi(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.WriteFile(filepath.Join(b.repo, "Makefile"), []byte("run:\n\t./serve\n"), 0o644)
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "app").Run()
@@ -197,7 +197,7 @@ func TestTeamAppBoxesFollowHi(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same hi: nothing to do.
-	if loaded, _ := loadTeamSlot("payments", appSlotPreview); loaded.Settings != appSettingsStamp("payments") {
+	if loaded, _ := loadAppSlot("payments", appSlotPreview); loaded.Settings != appSettingsStamp("payments") {
 		t.Fatal("stamp")
 	}
 	// An update: the preview moves to a new box, on the same address,
@@ -205,22 +205,22 @@ func TestTeamAppBoxesFollowHi(t *testing.T) {
 	before := appStampVersion
 	appStampVersion = "v9.9.9"
 	t.Cleanup(func() { appStampVersion = before })
-	saved, _ := loadTeamSlot("payments", appSlotPreview)
+	saved, _ := loadAppSlot("payments", appSlotPreview)
 	if saved.Settings == appSettingsStamp("payments") {
 		t.Fatal("the stamp doesn't follow hi")
 	}
 	if _, err := b.refreshPreview(saved); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := loadTeamSlot("payments", appSlotPreview)
+	after, _ := loadAppSlot("payments", appSlotPreview)
 	if after.URL != first.URL || after.Container == first.Container || after.Commit != first.Commit || after.Label != first.Label || after.Settings != appSettingsStamp("payments") {
 		t.Fatalf("%+v\n%+v", first, after)
 	}
 }
 
-func TestTeamAllowIP(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppAllowIP(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.WriteFile(filepath.Join(b.repo, "Makefile"), []byte("run:\n\t./serve\n"), 0o644)
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "app").Run()
@@ -243,7 +243,7 @@ func TestTeamAllowIP(t *testing.T) {
 		t.Fatal(err, out.String())
 	}
 	// The address moves to one with the rule, with the same key.
-	saved, _ := loadTeamSlot("payments", appSlotPreview)
+	saved, _ := loadAppSlot("payments", appSlotPreview)
 	if !appAccessOutdated("payments", saved) {
 		t.Fatal("not outdated")
 	}

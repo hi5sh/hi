@@ -304,7 +304,7 @@ func (adopt *appAdoption) prepareFolder(folder, dir string, stdin io.Reader, std
 	adopt.summary.Local = fmt.Sprintf("%s, %s", appPlural(copied.Files, "file"), "copied without its history")
 	adopt.summary.Left = copied.Left
 	fmt.Fprintln(stdout)
-	printTeamAdoptSummary(adopt.summary, stdout)
+	printAppAdoptSummary(adopt.summary, stdout)
 	if adopt.Yes {
 		return true, nil
 	}

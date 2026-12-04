@@ -59,7 +59,7 @@ func appTestRewindSession(t *testing.T, team string) (session, host, cwd string)
 
 // The conversation is the newest record's branch: the chat shows its
 // turns, and the timeline its messages, with what the code did after each.
-func TestTeamDevRewindBranch(t *testing.T) {
+func TestAppDevRewindBranch(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	_, host, cwd := appTestRewindSession(t, "payments")
 	index, err := appDevRewindIndexFor(appDevHome("payments"), host)
@@ -129,7 +129,7 @@ func TestTeamDevRewindBranch(t *testing.T) {
 	_ = b
 }
 
-func TestTeamDevLineChanges(t *testing.T) {
+func TestAppDevLineChanges(t *testing.T) {
 	for _, c := range []struct {
 		a, b           string
 		added, removed int
@@ -225,7 +225,7 @@ func (c *appTestClaudeRewind) screen() string {
 
 // Rewind presses Claude Code's keys, checks each screen, and leaves the
 // message for the chat's box; a list that doesn't match backs out.
-func TestTeamDevChatRewind(t *testing.T) {
+func TestAppDevChatRewind(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	session, _, _ := appTestRewindSession(t, "payments")

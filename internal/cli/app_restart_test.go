@@ -56,11 +56,11 @@ func TestUpdateWaitsForRelease(t *testing.T) {
 }
 
 // A start unpauses what the service before left paused.
-func TestTeamUnpauseLeftovers(t *testing.T) {
+func TestAppUnpauseLeftovers(t *testing.T) {
 	t.Setenv("HI_APPS_DIR", t.TempDir())
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Container: "app-prod"})
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Container: "app-preview"})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, Container: "app-prod"})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Container: "app-preview"})
 	os.WriteFile(appBusyPath("payments", appBusyPaused), []byte("1\nhi-box-app-payments\napp-prod\n"), 0o600)
 	appMarkBusy("payments", appBusyReleasing)
 

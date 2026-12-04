@@ -63,7 +63,7 @@ var (
 func appBrainstormsDir(team string) string  { return filepath.Join(appDir(team), "brainstorms") }
 func appBrainstormsPath(team string) string { return filepath.Join(appDir(team), "brainstorms.json") }
 
-func loadTeamBrainstorms(team string) []appBrainstorm {
+func loadAppBrainstorms(team string) []appBrainstorm {
 	var all []appBrainstorm
 	if data, err := os.ReadFile(appBrainstormsPath(team)); err == nil {
 		json.Unmarshal(data, &all)
@@ -71,11 +71,11 @@ func loadTeamBrainstorms(team string) []appBrainstorm {
 	return all
 }
 
-// saveTeamBrainstorm adds or replaces one brainstorm in brainstorms.json.
-func saveTeamBrainstorm(team string, record appBrainstorm) error {
+// saveAppBrainstorm adds or replaces one brainstorm in brainstorms.json.
+func saveAppBrainstorm(team string, record appBrainstorm) error {
 	appBrainstormMu.Lock()
 	defer appBrainstormMu.Unlock()
-	all := loadTeamBrainstorms(team)
+	all := loadAppBrainstorms(team)
 	replaced := false
 	for i := range all {
 		if all[i].ID == record.ID {
@@ -102,7 +102,7 @@ func appBrainstormQuestion(question string) (string, error) {
 
 // appBrainstormRunning refuses a second brainstorm while one runs.
 func appBrainstormRunning(team string) error {
-	for _, earlier := range loadTeamBrainstorms(team) {
+	for _, earlier := range loadAppBrainstorms(team) {
 		if earlier.Status == "running" {
 			return fmt.Errorf("brainstorm %s is still running; wait for it, or stop it with hi app brainstorm stop %s", earlier.ID, earlier.ID)
 		}
@@ -160,7 +160,7 @@ func (b *appBroker) launchBrainstorm(config appConfig, request appBrainstormRequ
 			record.Agents = append(record.Agents, brainstormRunLabel(run))
 		}
 	}
-	if err := saveTeamBrainstorm(b.team, record); err != nil {
+	if err := saveAppBrainstorm(b.team, record); err != nil {
 		return record, err
 	}
 	go b.watchBrainstorm(record.ID)
@@ -193,7 +193,7 @@ func (b *appBroker) watchBrainstorm(id string) {
 
 func (b *appBroker) endBrainstorm(id, state string, bs *brainstorm) {
 	var record *appBrainstorm
-	for _, r := range loadTeamBrainstorms(b.team) {
+	for _, r := range loadAppBrainstorms(b.team) {
 		if r.ID == id {
 			record = &r
 		}
@@ -203,7 +203,7 @@ func (b *appBroker) endBrainstorm(id, state string, bs *brainstorm) {
 	}
 	record.Status, record.Ended = state, time.Now().UTC()
 	record.Told = bs == nil
-	saveTeamBrainstorm(b.team, *record)
+	saveAppBrainstorm(b.team, *record)
 	if bs == nil {
 		return
 	}
@@ -222,7 +222,7 @@ func (b *appBroker) endBrainstorm(id, state string, bs *brainstorm) {
 	if record.Dev {
 		appCopyTreeIn(appDevHome(b.team), folder, appDevResultsDir(b.team, "brainstorms", id))
 		record.Told = true
-		saveTeamBrainstorm(b.team, *record)
+		saveAppBrainstorm(b.team, *record)
 		return
 	}
 	// Every idea in full goes where it was asked, as a file, for the people
@@ -237,7 +237,7 @@ func (b *appBroker) endBrainstorm(id, state string, bs *brainstorm) {
 		}
 	}
 	record.Told = true
-	saveTeamBrainstorm(b.team, *record)
+	saveAppBrainstorm(b.team, *record)
 }
 
 // appDeliverPlace reads slack:<channel>:<thread>.
@@ -324,7 +324,7 @@ It's a proposal: nothing is built until they agree, and work on it starts as usu
 // resumeBrainstorms watches the brainstorms that were running, or ended
 // without the lead hearing, when the broker stopped.
 func (b *appBroker) resumeBrainstorms() {
-	for _, record := range loadTeamBrainstorms(b.team) {
+	for _, record := range loadAppBrainstorms(b.team) {
 		if record.Status == "running" || !record.Told {
 			go b.watchBrainstorm(record.ID)
 		}
@@ -332,7 +332,7 @@ func (b *appBroker) resumeBrainstorms() {
 }
 
 func (b *appBroker) stopBrainstorm(id string) (string, error) {
-	for _, record := range loadTeamBrainstorms(b.team) {
+	for _, record := range loadAppBrainstorms(b.team) {
 		if record.ID == id {
 			out, err := b.run("agent", "brainstorm", "stop", id)
 			return strings.TrimSpace(string(out)), err
@@ -344,7 +344,7 @@ func (b *appBroker) stopBrainstorm(id string) (string, error) {
 // showBrainstorms is the team's brainstorms, or one brainstorm's state.
 func (b *appBroker) showBrainstorms(id string) (string, error) {
 	var out bytes.Buffer
-	all := loadTeamBrainstorms(b.team)
+	all := loadAppBrainstorms(b.team)
 	if id == "" {
 		if len(all) == 0 {
 			return "No brainstorms yet.", nil

@@ -1213,15 +1213,15 @@ func appOwnedExposures() map[string]string {
 		if !appNamePattern.MatchString(app) {
 			continue
 		}
-		if _, err := loadTeam(app); err != nil {
+		if _, err := loadApp(app); err != nil {
 			continue
 		}
 		for _, slot := range []string{appSlotProduction, appSlotPreview} {
-			if state, ok := loadTeamSlot(app, slot); ok && state.Expose != "" && !appIsInternal(state.Expose) {
+			if state, ok := loadAppSlot(app, slot); ok && state.Expose != "" && !appIsInternal(state.Expose) {
 				owned[state.Expose] = "app " + app + "'s " + map[string]string{appSlotProduction: "production", appSlotPreview: "Stage"}[slot]
 			}
 		}
-		if state, ok := loadTeamDevPage(app); ok && state.Expose != "" && !appIsInternal(state.Expose) {
+		if state, ok := loadAppDevPage(app); ok && state.Expose != "" && !appIsInternal(state.Expose) {
 			owned[state.Expose] = "app " + app + "'s dev page"
 		}
 	}

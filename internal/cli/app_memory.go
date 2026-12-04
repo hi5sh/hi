@@ -75,7 +75,7 @@ func appHindsightSite(runtime hermesRuntime) (string, error) {
 // appHindsightCatalog is the plugin as Hermes' catalog pins it.
 type appHindsightCatalog struct{ Repo, SHA, Subdir string }
 
-func readTeamHindsightCatalog() (appHindsightCatalog, error) {
+func readAppHindsightCatalog() (appHindsightCatalog, error) {
 	var catalog appHindsightCatalog
 	data, err := os.ReadFile(filepath.Join(hermesInstallDir(), "plugin-catalog", appHindsightPlugin+".yaml"))
 	if err != nil {
@@ -103,7 +103,7 @@ func readTeamHindsightCatalog() (appHindsightCatalog, error) {
 // appInstallHindsightPlugin puts the plugin in the lead's Hermes home, at
 // the commit Hermes' catalog pins, unless that commit is there already.
 func appInstallHindsightPlugin(lead string) error {
-	catalog, err := readTeamHindsightCatalog()
+	catalog, err := readAppHindsightCatalog()
 	if err != nil {
 		return err
 	}
@@ -151,9 +151,9 @@ func appInstallHindsightPlugin(lead string) error {
 	return os.WriteFile(stamp, append(data, '\n'), 0o644)
 }
 
-// writeTeamHindsightConfig points the plugin at the team's server, with a
+// writeAppHindsightConfig points the plugin at the team's server, with a
 // memory bank named after the team as it was made (appConfig.madeAs).
-func writeTeamHindsightConfig(lead, team, bank, memoryIP string) error {
+func writeAppHindsightConfig(lead, team, bank, memoryIP string) error {
 	dir := filepath.Join(lead, "hindsight")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -228,8 +228,8 @@ func appMemoryLabel(config appConfig) string {
 	return appMemoryModel(config) + " " + firstNonEmpty(appMemoryThinking(config), "-")
 }
 
-// startTeamMemory starts the team's Hindsight server on its network.
-func startTeamMemory(engine boxEngine, config appConfig, proxyIP string) error {
+// startAppMemory starts the team's Hindsight server on its network.
+func startAppMemory(engine boxEngine, config appConfig, proxyIP string) error {
 	data := filepath.Join(appDir(config.Name), "memory")
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return err
@@ -298,7 +298,7 @@ func appKeepMemoryModel(done <-chan struct{}, engine boxEngine, team, proxyIP st
 // it is gone (it runs with --rm, so one that stopped or never started
 // leaves nothing), and when its model or thinking changed.
 func appCheckMemory(engine boxEngine, team, proxyIP string, stderr io.Writer) {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil || !appMemoryOn(config) {
 		return
 	}
@@ -315,7 +315,7 @@ func appCheckMemory(engine boxEngine, team, proxyIP string, stderr io.Writer) {
 		engine.output("stop", "-t", "20", appMemoryContainer(team))
 	}
 	engine.output("rm", "-f", appMemoryContainer(team))
-	if err := startTeamMemory(engine, config, proxyIP); err != nil {
+	if err := startAppMemory(engine, config, proxyIP); err != nil {
 		fmt.Fprintf(stderr, "hi: starting the memory again: %v\n", err)
 		return
 	}

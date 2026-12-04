@@ -100,7 +100,7 @@ var (
 // appInternalURL is an address on the team's NetBird network: its peer's
 // name, and the address's port.
 func appInternalURL(team, address string) string {
-	config, _ := loadTeam(team)
+	config, _ := loadApp(team)
 	if name := appAddressName(config, address); name != "" {
 		if config.Names.HTTPS {
 			return "https://" + name + "/"
@@ -277,7 +277,7 @@ func (b *appBroker) listenInternal(ctx context.Context, log io.Writer) ([]func()
 		}
 		relays[address] = newNetExposeRelayTo(appInternalTarget(b.team, address), "", time.Time{}, io.Discard, helper, nil)
 	}
-	config, _ := loadTeam(b.team)
+	config, _ := loadApp(b.team)
 	for _, address := range []string{appSlotProduction, appSlotPreview, appAddressDev} {
 		handler := relays[address]
 		if address == appSlotProduction {
@@ -360,9 +360,9 @@ func appPeerScript(team, sshTarget string, joined bool) string {
 	return "exec >>/tmp/peer.log 2>&1; " + forwards + "netbird service run --log-file /tmp/netbird.log & nb=$!; sleep 3; " + up + "; wait $nb"
 }
 
-// keepTeamPeer starts the team's peer again when it stopped while the dev
+// keepAppPeer starts the team's peer again when it stopped while the dev
 // box runs.
-func keepTeamPeer(done <-chan struct{}, team, hi string, stderr io.Writer) {
+func keepAppPeer(done <-chan struct{}, team, hi string, stderr io.Writer) {
 	for {
 		select {
 		case <-done:
@@ -373,7 +373,7 @@ func keepTeamPeer(done <-chan struct{}, team, hi string, stderr io.Writer) {
 		if err != nil || engine.state(appDevContainer(team)) != "running" || engine.state(appDevNetContainer(team)) == "running" {
 			continue
 		}
-		if err := startTeamDevNet(engine, team, hi, stderr); err != nil {
+		if err := startAppDevNet(engine, team, hi, stderr); err != nil {
 			fmt.Fprintf(stderr, "hi: the app's NetBird peer: %v\n", err)
 		}
 	}
@@ -400,9 +400,9 @@ func appPeerStamp(script string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(script)))[:12]
 }
 
-// stopTeamPeers removes the production and preview peers v2.5.0 made;
+// stopAppPeers removes the production and preview peers v2.5.0 made;
 // since v2.5.1 the team's one peer has every address.
-func stopTeamPeers(engine boxEngine, team string) {
+func stopAppPeers(engine boxEngine, team string) {
 	for _, address := range []string{appSlotProduction, appSlotPreview} {
 		engine.output("rm", "-f", "hi-box-app-"+team+"-peer-"+address)
 	}

@@ -11,7 +11,7 @@ import (
 // A message sent while the agent works waits in the queue; hi sends it
 // when the agent's turn ends, one at a time. Steer sends one at once, and
 // remove takes one out unsent. The queue is in a file, for a restart.
-func TestTeamDevChatQueue(t *testing.T) {
+func TestAppDevChatQueue(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	status := "working"
@@ -80,7 +80,7 @@ func TestTeamDevChatQueue(t *testing.T) {
 }
 
 // One sent, the next waits a while: the agent has started on it.
-func TestTeamDevChatQueueOneAtATime(t *testing.T) {
+func TestAppDevChatQueueOneAtATime(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	previous := appDevBoxExec
 	appDevBoxExec = func(team string, command ...string) (string, error) {
@@ -111,7 +111,7 @@ func TestTeamDevChatQueueOneAtATime(t *testing.T) {
 // herdr numbers the workspaces again when the dev box restarts: a
 // queued message isn't sent to other work that got its number, and a
 // queue whose workspace is gone goes, so the loop stops.
-func TestTeamDevChatQueueKeepsToItsWork(t *testing.T) {
+func TestAppDevChatQueueKeepsToItsWork(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	previous := appDevBoxExec
 	label, gone := "1-chart", false

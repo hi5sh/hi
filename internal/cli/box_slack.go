@@ -58,7 +58,7 @@ var boxSlackHosts = map[string]bool{"slack.com": true, "files.slack.com": true}
 // boxSystemCABundles are where Linux distributions keep the public roots.
 var boxSystemCABundles = []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"}
 
-// prepareTeamSlackSwap puts the team's Slack tokens and its CA in keysDir,
+// prepareAppSlackSwap puts the team's Slack tokens and its CA in keysDir,
 // where only the proxy reads them, and the bundle the lead's box trusts in
 // trustDir. It returns false, and takes the tokens away again, when this
 // machine has no bundle of public roots to add the CA to: the box then
@@ -70,7 +70,7 @@ var boxSystemCABundles = []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/pk
 // box never gets that token: without a bundle, it's an error. feed is the
 // one of them that is the server's ops feed, where the lead reaches its
 // own threads alone (app_ops_feed.go).
-func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets, channels []string, feed string) (bool, error) {
+func prepareAppSlackSwap(keysDir, trustDir string, secrets appSecrets, channels []string, feed string) (bool, error) {
 	roots, err := readSystemCABundle()
 	if len(channels) > 0 {
 		switch {

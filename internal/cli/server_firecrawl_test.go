@@ -29,16 +29,16 @@ func TestServerFirecrawlDefaults(t *testing.T) {
 	if err := appKey([]string{"payments", "firecrawl", "--from", "shared/firecrawl"}, nil, io.Discard); err != nil {
 		t.Fatal("the machine's country didn't do:", err)
 	}
-	config := mustLoadTeam(t, "payments")
+	config := mustLoadApp(t, "payments")
 	if config.webCountry() != "SE" || config.webMonthlyCredits() != 2000 || (config.Web != nil && config.Web.Country != "") {
 		t.Fatal("the app took the machine's as its own:", config.Web)
 	}
 	appWebCommand([]string{"payments", "--country", "GB", "--monthly-credits", "300"}, io.Discard)
-	if config := mustLoadTeam(t, "payments"); config.webCountry() != "GB" || config.webMonthlyCredits() != 300 {
+	if config := mustLoadApp(t, "payments"); config.webCountry() != "GB" || config.webMonthlyCredits() != 300 {
 		t.Fatal(config.Web)
 	}
 	appWebCommand([]string{"payments", "--country", "default", "--monthly-credits", "default"}, io.Discard)
-	if config := mustLoadTeam(t, "payments"); config.webCountry() != "SE" || config.webMonthlyCredits() != 2000 {
+	if config := mustLoadApp(t, "payments"); config.webCountry() != "SE" || config.webMonthlyCredits() != 2000 {
 		t.Fatal(config.Web)
 	}
 	// The app asks Firecrawl's credit-usage: it hears its own month.
@@ -58,7 +58,7 @@ func TestServerFirecrawlDefaults(t *testing.T) {
 	if err := serverFirecrawlCommand([]string{"--country", "off", "--monthly-credits", "off", "--app-warn", "off", "--warn-credits", "off", "--warn-left", "off"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if loadTeamsSettings().Firecrawl != nil {
+	if loadAppsSettings().Firecrawl != nil {
 		t.Fatal("all off kept the settings")
 	}
 }

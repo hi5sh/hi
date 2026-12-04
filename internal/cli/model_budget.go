@@ -88,7 +88,7 @@ func appBudgetStateOf(config appConfig, now time.Time) appBudgetState {
 // appWriteBudget writes budget.json for the proxies and tells the ops
 // channel what changed: 80%, 100%, and calls going through again.
 func appWriteBudget(team string, now time.Time) error {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}
@@ -216,7 +216,7 @@ func boxBudgetGate(next http.Handler, budget string, log *boxNetworkLog) http.Ha
 // appSetBudget sets an app's model budget: a number of dollars, or off
 // (0). It says what it did.
 func appSetBudget(team string, monthly, daily *float64, who string) (string, error) {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return "", err
 	}
@@ -241,7 +241,7 @@ func appSetBudget(team string, monthly, daily *float64, who string) (string, err
 	} else {
 		config.ModelBudget = &budget
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return "", err
 	}
 	if err := appWriteBudget(team, time.Now()); err != nil {

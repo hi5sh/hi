@@ -14,8 +14,8 @@ import (
 // replaced: the run makes logo.png and reports.
 func appAgyTestSetup(t *testing.T) (*appTestBroker, func() []string) {
 	t.Helper()
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
@@ -43,10 +43,10 @@ func appAgyTestSetup(t *testing.T) (*appTestBroker, func() []string) {
 	}
 }
 
-func waitTeamAgy(t *testing.T, id string) appAgy {
+func waitAppAgy(t *testing.T, id string) appAgy {
 	t.Helper()
 	for range 200 {
-		if record, _ := findTeamAgy("payments", id); record.Status != "running" {
+		if record, _ := findAppAgy("payments", id); record.Status != "running" {
 			return record
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -57,7 +57,7 @@ func waitTeamAgy(t *testing.T, id string) appAgy {
 
 // The dev box's run: its files go in through os.Root, what it made comes
 // back into the box's home, and its box is removed.
-func TestTeamAgyFromTheDevBox(t *testing.T) {
+func TestAppAgyFromTheDevBox(t *testing.T) {
 	b, calls := appAgyTestSetup(t)
 	if _, err := b.devAgy(appAgyRequest{Task: "a logo"}); err == nil || !strings.Contains(err.Error(), "hi install agy") {
 		t.Fatal("ran without Antigravity signed in:", err)
@@ -88,7 +88,7 @@ func TestTeamAgyFromTheDevBox(t *testing.T) {
 	if task, _ := os.ReadFile(work + ".task.md"); !strings.Contains(string(task), "a logo like the sketch") || !strings.Contains(string(task), "inputs/: sketch.jpg") {
 		t.Fatalf("task: %s", task)
 	}
-	done := waitTeamAgy(t, "a-1")
+	done := waitAppAgy(t, "a-1")
 	if done.Status != "done" || strings.Join(done.Made, ",") != "logo.png" || done.Summary != "Made logo.png, a blue circle." {
 		t.Fatalf("%+v", done)
 	}
@@ -112,11 +112,11 @@ func TestTeamAgyFromTheDevBox(t *testing.T) {
 
 // The lead's run is for someone who may ask the team for work; what it
 // made goes into their thread, and the lead is woken there.
-func TestTeamAgyForTheLead(t *testing.T) {
+func TestAppAgyForTheLead(t *testing.T) {
 	b, _ := appAgyTestSetup(t)
 	os.MkdirAll(filepath.Dir(agyTokenPath()), 0o700)
 	os.WriteFile(agyTokenPath(), []byte(`{"auth_method":"consumer"}`), 0o600)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	woke := make(chan string, 1)
 	b.wakeLead = func(name, prompt, deliver string) error {
@@ -136,7 +136,7 @@ func TestTeamAgyForTheLead(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the lead wasn't woken")
 	}
-	waitTeamAgy(t, record.ID)
+	waitAppAgy(t, record.ID)
 	if !strings.Contains(strings.Join(channel.calls, "|"), "upload C07PAYMENTS 1730000000.000100 logo.png logo.png") {
 		t.Fatalf("channel: %q", channel.calls)
 	}

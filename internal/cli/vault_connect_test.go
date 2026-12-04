@@ -155,7 +155,7 @@ func TestVaultConnectFrom(t *testing.T) {
 // An AppRole login, a KV v1 mount, a namespace; and http only to this
 // machine.
 func TestVaultConnectAppRole(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	vaultSharedTestApp(t, "payments")

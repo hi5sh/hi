@@ -24,7 +24,7 @@ const hiTestGoogleKey = `{
 // hi net domain --dns googleclouddns: the key from --key-file, checked,
 // kept in the settings (the vault), its project from the key.
 func TestNetDomainGoogle(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, "sa.json")
 	os.WriteFile(keyPath, []byte(hiTestGoogleKey), 0o600)

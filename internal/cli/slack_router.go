@@ -84,7 +84,7 @@ func newSlackRouter(bridge *slackBridge) *slackRouter {
 func slackSharedApps() map[string][]string {
 	apps := map[string][]string{}
 	for _, name := range adminAppNames() {
-		if config, err := loadTeam(name); err == nil && appUsesServerSlack(config) {
+		if config, err := loadApp(name); err == nil && appUsesServerSlack(config) {
 			apps[name] = config.appChannels()
 		}
 	}

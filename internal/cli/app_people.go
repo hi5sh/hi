@@ -31,7 +31,7 @@ const appLeadPlugin = "hi-team"
 // team, since Slack gives a command two apps in a workspace share to the
 // one installed last (and org server's app has /hi).
 func appSlashCommand(team string) string {
-	if config, err := loadTeam(team); err == nil && appUsesServerSlack(config) {
+	if config, err := loadApp(team); err == nil && appUsesServerSlack(config) {
 		// The server's /hi, with the app's name (hi_slack_one_app.md).
 		return "/hi " + team
 	}
@@ -77,7 +77,7 @@ type appPeopleFile struct {
 
 func appPeoplePath(team string) string { return filepath.Join(appDir(team), "people.json") }
 
-func loadTeamPeople(team string) appPeopleFile {
+func loadAppPeople(team string) appPeopleFile {
 	var people appPeopleFile
 	if data, err := os.ReadFile(appPeoplePath(team)); err == nil {
 		json.Unmarshal(data, &people)
@@ -85,7 +85,7 @@ func loadTeamPeople(team string) appPeopleFile {
 	return people
 }
 
-func saveTeamPeople(team string, people appPeopleFile) error {
+func saveAppPeople(team string, people appPeopleFile) error {
 	return writeJSONFile(appPeoplePath(team), people, 0o600)
 }
 
@@ -103,7 +103,7 @@ func (b *appBroker) webUser(config appConfig, key string) (person appPersonKey, 
 		return person, false, false
 	}
 	b.peopleMu.Lock()
-	people := loadTeamPeople(b.team)
+	people := loadAppPeople(b.team)
 	b.peopleMu.Unlock()
 	for _, candidate := range people.Keys {
 		if subtle.ConstantTimeCompare([]byte(candidate.Key), []byte(key)) == 1 {
@@ -129,11 +129,11 @@ func (b *appBroker) noNetwork() bool {
 	}
 	var links []appPreview
 	for _, slot := range []string{appSlotPreview, appSlotProduction} {
-		if state, ok := loadTeamSlot(b.team, slot); ok {
+		if state, ok := loadAppSlot(b.team, slot); ok {
 			links = append(links, state)
 		}
 	}
-	if page, ok := loadTeamDevPage(b.team); ok {
+	if page, ok := loadAppDevPage(b.team); ok {
 		links = append(links, appPreview{URL: page.URL, Expose: page.Expose})
 	}
 	for _, link := range links {
@@ -164,7 +164,7 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 	if !slackIDPattern.MatchString(user) {
 		return "", fmt.Errorf("%q isn't a Slack member ID", user)
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}
@@ -195,7 +195,7 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 
 	b.peopleMu.Lock()
 	defer b.peopleMu.Unlock()
-	people := loadTeamPeople(b.team)
+	people := loadAppPeople(b.team)
 	var kept []appPersonKey
 	for _, old := range people.Keys {
 		switch {
@@ -213,7 +213,7 @@ func (b *appBroker) webLink(user string, dev bool) (string, error) {
 	}
 	key.DM, key.DMTS = dm, ts
 	people.Keys = append(kept, key)
-	if err := saveTeamPeople(b.team, people); err != nil {
+	if err := saveAppPeople(b.team, people); err != nil {
 		return "", err
 	}
 	if dev || level != appLevelContributor {
@@ -229,14 +229,14 @@ func (b *appBroker) devPageLinkFor(user string) (string, error) {
 	if !slackIDPattern.MatchString(user) && !appIsEmail(user) {
 		return "", fmt.Errorf("%q isn't a Slack member ID", user)
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}
 	if !appBuilds(config, user) {
 		return "", fmt.Errorf("the dev page is for the %s app's owners and developers", appBotName(b.team))
 	}
-	page, ok := loadTeamDevPage(b.team)
+	page, ok := loadAppDevPage(b.team)
 	if !ok || page.URL == "" {
 		return "", errors.New("the dev page has no address yet; it has one a minute after the app starts")
 	}
@@ -250,10 +250,10 @@ func (b *appBroker) devPageLinkFor(user string) (string, error) {
 	key := appPersonKey{Key: randomToken(32), User: user, Name: name, Made: now, Ends: now.Add(appKeyLasts)}
 	b.peopleMu.Lock()
 	defer b.peopleMu.Unlock()
-	people := loadTeamPeople(b.team)
+	people := loadAppPeople(b.team)
 	people.Keys = slices.DeleteFunc(people.Keys, func(old appPersonKey) bool { return now.After(old.Ends.Add(30 * 24 * time.Hour)) })
 	people.Keys = append(people.Keys, key)
-	if err := saveTeamPeople(b.team, people); err != nil {
+	if err := saveAppPeople(b.team, people); err != nil {
 		return "", err
 	}
 	return appDevPageLink(page, key.Key), nil
@@ -268,10 +268,10 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	waits := false
 	// One of the app's users, whom a sign-in lets in without a level
 	// (app_users.go), gets the links of the addresses that let them in.
-	config, configErr := loadTeam(b.team)
+	config, configErr := loadApp(b.team)
 	user := configErr == nil && appBestLevel(config, key.User) == appLevelNone
 	for _, slot := range []string{appSlotPreview, appSlotProduction} {
-		state, ok := loadTeamSlot(b.team, slot)
+		state, ok := loadAppSlot(b.team, slot)
 		if !ok || state.URL == "" || user && !b.usersMay(config, slot, key.User) {
 			continue
 		}
@@ -298,9 +298,9 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	// Owners and developers build in the dev box: their DM has its page
 	// too.
 	builds := false
-	if config, err := loadTeam(b.team); err == nil && appBuilds(config, key.User) {
+	if config, err := loadApp(b.team); err == nil && appBuilds(config, key.User) {
 		builds = true
-		if page, ok := loadTeamDevPage(b.team); ok && appPeerNameGuessed(b.team, page.URL) {
+		if page, ok := loadAppDevPage(b.team); ok && appPeerNameGuessed(b.team, page.URL) {
 			waits = true
 		} else if ok {
 			if _, exposed := b.exposed(page.Expose); exposed {
@@ -331,7 +331,7 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	}
 	text += fmt.Sprintf("They work until <!date^%d^{date_short_pretty}|%s>, and hi updates them here when an address changes. Keep them to yourself: %s. %s gives you new ones and ends these.",
 		key.Ends.Unix(), key.Ends.Format("2 Jan"), keep, appSlashCommand(b.team))
-	if config, err := loadTeam(b.team); err == nil && appUsesServerSlack(config) {
+	if config, err := loadApp(b.team); err == nil && appUsesServerSlack(config) {
 		// Nobody writes in @hi's DM (hi_slack_one_app.md).
 		text += " To talk with the lead, write to @" + appServerBotHandle + " in the app's channel."
 	} else {
@@ -349,7 +349,7 @@ func (b *appBroker) refreshLinks() {
 	b.peopleMu.Lock()
 	defer b.peopleMu.Unlock()
 	now := time.Now()
-	for _, key := range loadTeamPeople(b.team).Keys {
+	for _, key := range loadAppPeople(b.team).Keys {
 		if key.DM != "" && now.Before(key.Ends) {
 			b.channel.update(key.DM, key.DMTS, b.appLinkText(key))
 		}

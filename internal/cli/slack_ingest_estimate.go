@@ -56,7 +56,7 @@ type appSlackEstimate struct {
 // appSlackEstimateHistory reads a channel's history for the estimate:
 // pages newest first, and when it was made; tests replace it.
 var appSlackEstimateHistory = func(token, channel, oldest string) (messages []slack.Message, more bool, created time.Time, err error) {
-	live := newLiveTeamChannel(token)
+	live := newLiveAppChannel(token)
 	info, err := live.api.GetConversationInfo(&slack.GetConversationInfoInput{ChannelID: channel})
 	if err != nil {
 		return nil, false, time.Time{}, err

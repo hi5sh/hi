@@ -68,9 +68,9 @@ func TestModelUsageShapes(t *testing.T) {
 // socket's, the lead's network log, a member's and the dev box's events,
 // and an older proxy's spend lines; a plan's calls apart.
 func TestModelCallSums(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
+	saveApp(testAppConfig())
 	now := time.Now().UTC()
 	at := now.Format(time.RFC3339)
 	write := func(path string, lines ...string) {
@@ -143,15 +143,15 @@ func TestModelCallSums(t *testing.T) {
 // The app's models socket writes a call line for each answer, with who
 // (the slot), the key's fingerprint, and never the key.
 func TestModelsSocketRecordsCalls(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-app"})
+	saveApp(testAppConfig())
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-app"})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"model":"m1","usage":{"prompt_tokens":12,"completion_tokens":3,"cost":0.004}}`)
 	}))
 	defer upstream.Close()
-	proxy := httptest.NewServer(newTeamModelsProxy("payments", upstream.URL, appSlotProduction))
+	proxy := httptest.NewServer(newAppModelsProxy("payments", upstream.URL, appSlotProduction))
 	defer proxy.Close()
 	response, err := http.Post(proxy.URL+"/api/v1/chat/completions", "application/json", strings.NewReader(`{"model":"m1"}`))
 	if err != nil {
@@ -169,10 +169,10 @@ func TestModelsSocketRecordsCalls(t *testing.T) {
 // An app whose fetch asks for gzip (Bun's, Node's) is counted too: hi
 // takes the answer unpacked, and the app gets it unpacked.
 func TestModelsSocketCountsGzipAnswers(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-app"})
+	saveApp(testAppConfig())
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", OpenRouterAPIKey: "sk-or-app"})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		answer := `{"model":"m1","usage":{"prompt_tokens":12,"completion_tokens":3,"cost":0.004}}`
 		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
@@ -186,7 +186,7 @@ func TestModelsSocketCountsGzipAnswers(t *testing.T) {
 		zipped.Close()
 	}))
 	defer upstream.Close()
-	proxy := httptest.NewServer(newTeamModelsProxy("payments", upstream.URL, appSlotProduction))
+	proxy := httptest.NewServer(newAppModelsProxy("payments", upstream.URL, appSlotProduction))
 	defer proxy.Close()
 	request, _ := http.NewRequest(http.MethodPost, proxy.URL+"/api/v1/chat/completions", strings.NewReader(`{"model":"m1"}`))
 	request.Header.Set("Accept-Encoding", "gzip, deflate, br")
@@ -210,15 +210,15 @@ func TestModelsSocketCountsGzipAnswers(t *testing.T) {
 // in an hour than the apps here spent with it, by more than $1 and 10%;
 // told once in six hours; equal isn't.
 func TestSharedKeySpentOutside(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	vaultSharedTestApp(t, "payments")
 	vaultSharedSet("openrouter", "sk-or-shared", "ana")
 	vaultSharedGive("openrouter", []string{"payments"}, false, "ana")
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.OpenRouterFrom = "shared/openrouter"
-	saveTeam(config)
+	saveApp(config)
 	usage := 10.0
 	saved := openRouterKeyUsage
 	t.Cleanup(func() { openRouterKeyUsage = saved })
@@ -267,7 +267,7 @@ func TestSharedKeySpentOutside(t *testing.T) {
 // each month, empty ones too, and who and which model over all of them.
 // A month older than 12 isn't in it.
 func TestModelSpendLastTwelveMonths(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	months := appSpendYearMonths(time.Now().UTC())
 	if len(months) != 12 || months[11] != time.Now().UTC().Format("2006-01") || months[0] >= months[11] {
 		t.Fatal(months)

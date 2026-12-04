@@ -17,7 +17,7 @@ func appModelsCommand(args []string, stdout io.Writer) error {
 	if len(args) < 1 {
 		return usage
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func appModelsCommand(args []string, stdout io.Writer) error {
 		return usage
 	}
 	if len(args) > 1 {
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}

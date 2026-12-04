@@ -310,7 +310,7 @@ func (adopt *appAdoption) prepare(dir string, stdin io.Reader, stdout io.Writer)
 	adopt.summary = appSummarize(adopt.stage, adopt.info)
 	adopt.summary.Name = adopt.displayName()
 	fmt.Fprintln(stdout)
-	printTeamAdoptSummary(adopt.summary, stdout)
+	printAppAdoptSummary(adopt.summary, stdout)
 	if adopt.Yes {
 		return true, nil
 	}
@@ -460,7 +460,7 @@ func appSummarize(repo string, info appRepoInfo) appAdoptSummary {
 	return summary
 }
 
-func printTeamAdoptSummary(summary appAdoptSummary, w io.Writer) {
+func printAppAdoptSummary(summary appAdoptSummary, w io.Writer) {
 	title := summary.Name
 	if summary.Description != "" {
 		title += ": " + summary.Description
@@ -845,7 +845,7 @@ func appCommitAdopted(config *appConfig, adopted *appAdopted, repo, from, where 
 		Releases: []appRelease{{Version: 0, Commit: head, Notes: fmt.Sprintf("%s as adopted from %s.", adopted.Name, where), Released: now}},
 		History:  []appVersionEvent{{What: fmt.Sprintf("adopted %s as v0", where), At: now}},
 	}
-	return saveTeamVersions(config.Name, versions)
+	return saveAppVersions(config.Name, versions)
 }
 
 // appMoveUpstreamTags moves the clone's tags to upstream/, where the

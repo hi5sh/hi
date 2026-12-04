@@ -307,11 +307,11 @@ func adminTellApp(job adminJob) {
 // adminTell posts in an app's ops channel, or its main channel, as its
 // bot: what an admin changed is said where the app's people see it.
 func adminTell(app string, main bool, text string) error {
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return err
 	}
-	secrets, err := loadTeamSecrets(app)
+	secrets, err := loadAppSecrets(app)
 	if err != nil || secrets.SlackBotToken == "" {
 		return errors.New("the app has no Slack bot token")
 	}

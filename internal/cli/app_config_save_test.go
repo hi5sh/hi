@@ -13,87 +13,87 @@ import (
 // Two writers of app.json that each read it, change a setting of their
 // own, and save: both changes are kept. The second save wrote the whole
 // file, and took the first one's change away.
-func TestSaveTeamKeepsAnotherWritersChange(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
-	page, _ := loadTeam("payments")
-	command, _ := loadTeam("payments")
+func TestSaveAppKeepsAnotherWritersChange(t *testing.T) {
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
+	page, _ := loadApp("payments")
+	command, _ := loadApp("payments")
 	page.Developers = append(page.Developers, "U07DEV009")
 	command.HeartbeatURL = "https://beat.example.com/abc"
-	if err := saveTeam(page); err != nil {
+	if err := saveApp(page); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveTeam(command); err != nil {
+	if err := saveApp(command); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := loadTeam("payments")
+	got, _ := loadApp("payments")
 	if !slices.Contains(got.Developers, "U07DEV009") || got.HeartbeatURL != "https://beat.example.com/abc" {
 		t.Fatalf("developers %v, heartbeat %q", got.Developers, got.HeartbeatURL)
 	}
 	// A setting taken away is taken away, and the other writer's stays.
-	first, _ := loadTeam("payments")
-	second, _ := loadTeam("payments")
+	first, _ := loadApp("payments")
+	second, _ := loadApp("payments")
 	first.HeartbeatURL = ""
 	second.Purpose = "Take payments"
-	saveTeam(first)
-	saveTeam(second)
-	if got, _ := loadTeam("payments"); got.HeartbeatURL != "" || got.Purpose != "Take payments" || !slices.Contains(got.Developers, "U07DEV009") {
+	saveApp(first)
+	saveApp(second)
+	if got, _ := loadApp("payments"); got.HeartbeatURL != "" || got.Purpose != "Take payments" || !slices.Contains(got.Developers, "U07DEV009") {
 		t.Fatalf("%+v", got)
 	}
 	// When both changed the same setting, the later save has it.
-	first, _ = loadTeam("payments")
-	second, _ = loadTeam("payments")
+	first, _ = loadApp("payments")
+	second, _ = loadApp("payments")
 	first.Purpose, second.Purpose = "One", "Two"
-	saveTeam(first)
-	saveTeam(second)
-	if got, _ := loadTeam("payments"); got.Purpose != "Two" {
+	saveApp(first)
+	saveApp(second)
+	if got, _ := loadApp("payments"); got.Purpose != "Two" {
 		t.Fatal(got.Purpose)
 	}
 }
 
 // One writer that saves twice from the config it holds: the second save
 // is what it holds, also where it put a setting back as it was.
-func TestSaveTeamTwiceFromOneConfig(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
-	config, _ := loadTeam("payments")
+func TestSaveAppTwiceFromOneConfig(t *testing.T) {
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
+	config, _ := loadApp("payments")
 	was := config.Purpose
 	config.Purpose = "For now"
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	other, _ := loadTeam("payments")
+	other, _ := loadApp("payments")
 	other.HeartbeatURL = "https://beat.example.com/abc"
-	saveTeam(other)
+	saveApp(other)
 	config.Purpose = was
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := loadTeam("payments"); got.Purpose != was || got.HeartbeatURL != "https://beat.example.com/abc" {
+	if got, _ := loadApp("payments"); got.Purpose != was || got.HeartbeatURL != "https://beat.example.com/abc" {
 		t.Fatalf("purpose %q, heartbeat %q", got.Purpose, got.HeartbeatURL)
 	}
 	// A file hi can't read as it is now is replaced, not kept broken.
 	os.WriteFile(filepath.Join(appDir("payments"), appConfigFile), []byte("{half"), 0o600)
 	config.Purpose = "Whole again"
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := loadTeam("payments"); err != nil || got.Purpose != "Whole again" {
+	if got, err := loadApp("payments"); err != nil || got.Purpose != "Whole again" {
 		t.Fatal(got.Purpose, err)
 	}
 }
 
 // Many writers at once, each with a setting of its own: none is lost.
-func TestSaveTeamWritersAtOnce(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
+func TestSaveAppWritersAtOnce(t *testing.T) {
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
 	var wait sync.WaitGroup
 	for i := range 20 {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
 			// Four settings, five writers of each.
-			config, err := loadTeam("payments")
+			config, err := loadApp("payments")
 			if err != nil {
 				t.Error(err)
 				return
@@ -108,40 +108,40 @@ func TestSaveTeamWritersAtOnce(t *testing.T) {
 			case 3:
 				config.SitesCheck = "model"
 			}
-			if err := saveTeam(config); err != nil {
+			if err := saveApp(config); err != nil {
 				t.Error(err)
 			}
 		}()
 	}
 	wait.Wait()
-	got, err := loadTeam("payments")
-	if err != nil || got.HeartbeatURL == "" || got.Purpose == testTeamConfig().Purpose || got.OnSettingsChange != "restart" || got.SitesCheck != "model" {
+	got, err := loadApp("payments")
+	if err != nil || got.HeartbeatURL == "" || got.Purpose == testAppConfig().Purpose || got.OnSettingsChange != "restart" || got.SitesCheck != "model" {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
 
 // Two writers that each change one name in the same map: both are kept.
-func TestSaveTeamKeepsBothNamesInAMap(t *testing.T) {
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
-	first, _ := loadTeam("payments")
-	second, _ := loadTeam("payments")
+func TestSaveAppKeepsBothNamesInAMap(t *testing.T) {
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
+	first, _ := loadApp("payments")
+	second, _ := loadApp("payments")
 	first.BoxMemory = map[string]string{"lead": "4g"}
 	second.BoxMemory = map[string]string{"dev": "8g"}
-	saveTeam(first)
-	saveTeam(second)
-	got, _ := loadTeam("payments")
+	saveApp(first)
+	saveApp(second)
+	got, _ := loadApp("payments")
 	if got.BoxMemory["lead"] != "4g" || got.BoxMemory["dev"] != "8g" {
 		t.Fatal(got.BoxMemory)
 	}
 	// One takes a name away while the other adds one.
-	first, _ = loadTeam("payments")
-	second, _ = loadTeam("payments")
+	first, _ = loadApp("payments")
+	second, _ = loadApp("payments")
 	delete(first.BoxMemory, "lead")
 	second.BoxMemory["coder"] = "2g"
-	saveTeam(first)
-	saveTeam(second)
-	got, _ = loadTeam("payments")
+	saveApp(first)
+	saveApp(second)
+	got, _ = loadApp("payments")
 	if _, ok := got.BoxMemory["lead"]; ok || got.BoxMemory["dev"] != "8g" || got.BoxMemory["coder"] != "2g" {
 		t.Fatal(got.BoxMemory)
 	}
@@ -186,7 +186,7 @@ func TestSaveSlackConfigKeepsAnotherWritersChange(t *testing.T) {
 // on its file waits until the first lets go.
 func TestDevAccessLockHoldsAcrossProcesses(t *testing.T) {
 	requireLinux(t)
-	setupTeamTest(t)
+	setupAppTest(t)
 	os.MkdirAll(appsDir(), 0o700)
 	appDevAccessMu.Lock()
 	got := make(chan func(), 1)
@@ -215,8 +215,8 @@ func TestDevAccessLockHoldsAcrossProcesses(t *testing.T) {
 // the broker's fetch and hi app branches --fetch, a command.
 func TestPushedLockHoldsAcrossProcesses(t *testing.T) {
 	requireLinux(t)
-	setupTeamTest(t)
-	writeTeamForAdmin(t, testTeamConfig())
+	setupAppTest(t)
+	writeAppForAdmin(t, testAppConfig())
 	os.MkdirAll(filepath.Dir(appPushedStatePath("payments")), 0o700)
 	unlock := appPushedLock("payments")
 	got := make(chan func(), 1)
@@ -266,7 +266,7 @@ func TestBudgetShare(t *testing.T) {
 // file in the box's home: a link there to a file of this machine's
 // isn't read as the agent's result.
 func TestBoxedResultReadsNoLinkOut(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	meta := boxMeta{Name: "r1"}
 	results := boxStateFile("r1", "home", agentResultDir)
 	if err := os.MkdirAll(results, 0o700); err != nil {

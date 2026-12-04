@@ -265,7 +265,7 @@ func (b *appBroker) keepSlackMemory(done <-chan struct{}, stderr io.Writer) {
 func appSlackMemoryPass(team string, now time.Time) error {
 	appSlackMemoryMu.Lock()
 	defer appSlackMemoryMu.Unlock()
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil || len(config.SlackIngest) == 0 || !appMemoryOn(config) || !appHindsightRunning(team) {
 		return err
 	}
@@ -790,7 +790,7 @@ var appSlackConvert = func(team, path, ext string) (string, error) {
 	}
 	request.Header.Set("Content-Type", "application/json")
 	answer := &appMemoryWriter{header: http.Header{}}
-	newTeamModelsProxy(team, appOpenRouterUpstream, "slack-memory").ServeHTTP(answer, request)
+	newAppModelsProxy(team, appOpenRouterUpstream, "slack-memory").ServeHTTP(answer, request)
 	var reply struct {
 		Choices []struct {
 			Message struct {

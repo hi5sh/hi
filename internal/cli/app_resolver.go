@@ -96,16 +96,16 @@ func appBoxNetworkArgs(team, slot string, engine boxEngine) []string {
 // appResolverOn is false in tests, whose app boxes are fakes.
 var appResolverOn = true
 
-// startTeamResolver starts the team's resolver as a service of its own,
+// startAppResolver starts the team's resolver as a service of its own,
 // again, so it runs this hi; outside systemd it runs in this process.
-func startTeamResolver(team, hi string, done <-chan struct{}, stderr io.Writer) {
+func startAppResolver(team, hi string, done <-chan struct{}, stderr io.Writer) {
 	if _, err := appResolverPorts(team); err != nil {
 		fmt.Fprintf(stderr, "hi: the app's resolver is off this time: %v\n", err)
 		return
 	}
 	if os.Getenv("INVOCATION_ID") == "" {
 		go func() {
-			if err := serveTeamResolver(team, done); err != nil {
+			if err := serveAppResolver(team, done); err != nil {
 				fmt.Fprintf(stderr, "hi: the app's resolver: %v\n", err)
 			}
 		}()
@@ -122,18 +122,18 @@ func startTeamResolver(team, hi string, done <-chan struct{}, stderr io.Writer) 
 	}
 }
 
-// stopTeamResolver stops it, when the team is removed.
-func stopTeamResolver(team string) {
+// stopAppResolver stops it, when the team is removed.
+func stopAppResolver(team string) {
 	exec.Command("systemctl", "--user", "stop", appResolverUnit(team)).Run()
 }
 
-// runTeamResolver is hi team __resolver <team>.
-func runTeamResolver(args []string, stderr io.Writer) int {
+// runAppResolver is hi team __resolver <team>.
+func runAppResolver(args []string, stderr io.Writer) int {
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: hi app __resolver <name>")
 		return 2
 	}
-	if err := serveTeamResolver(args[0], nil); err != nil {
+	if err := serveAppResolver(args[0], nil); err != nil {
 		fmt.Fprintf(stderr, "hi: %v\n", err)
 		return 1
 	}
@@ -153,7 +153,7 @@ func appFirstNameserver() string {
 	return "127.0.0.53:53"
 }
 
-func serveTeamResolver(team string, done <-chan struct{}) error {
+func serveAppResolver(team string, done <-chan struct{}) error {
 	ports, err := appResolverPorts(team)
 	if err != nil {
 		return err

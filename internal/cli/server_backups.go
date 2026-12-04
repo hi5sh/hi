@@ -199,12 +199,12 @@ func serverBackupsApps(server serverBackups) []serverBackupsApp {
 	sort.Strings(names)
 	apps := []serverBackupsApp{}
 	for _, name := range names {
-		config, err := loadTeam(name)
+		config, err := loadApp(name)
 		if err != nil {
 			continue
 		}
 		backups := config.backupsWith(server)
-		status := loadTeamSnapshotStatus(name)
+		status := loadAppSnapshotStatus(name)
 		line := serverBackupsApp{Name: name, Use: config.offsiteUse(server), Offsite: backups.Offsite,
 			Keep:    fmt.Sprintf("%d,%d,%d", backups.Daily, backups.Weekly, backups.Monthly),
 			OwnKeep: config.Backups != nil && config.Backups.Daily+config.Backups.Weekly+config.Backups.Monthly > 0,
@@ -449,7 +449,7 @@ func serverRewriteSnapshotTimers(stdout io.Writer) {
 		}
 	}
 	for _, name := range machineAppNames() {
-		config, err := loadTeam(name)
+		config, err := loadApp(name)
 		if err != nil {
 			continue
 		}
@@ -492,12 +492,12 @@ func serverBackupsTurn(on bool, apps []string, all bool, stdout io.Writer) error
 		return usageError{serverBackupsUsage}
 	}
 	for _, name := range apps {
-		if _, err := loadTeam(name); err != nil {
+		if _, err := loadApp(name); err != nil {
 			return err
 		}
 	}
 	for _, name := range apps {
-		config, _ := loadTeam(name)
+		config, _ := loadApp(name)
 		own := appBackups{}
 		if config.Backups != nil {
 			own = *config.Backups
@@ -513,9 +513,9 @@ func serverBackupsTurn(on bool, apps []string, all bool, stdout io.Writer) error
 		}
 		if on || before != appOffsiteOwn {
 			own.Offsite, own.Region = "", ""
-			if secrets, err := loadTeamSecrets(name); err == nil && (secrets.BackupKeyID != "" || secrets.BackupSecret != "") {
+			if secrets, err := loadAppSecrets(name); err == nil && (secrets.BackupKeyID != "" || secrets.BackupSecret != "") {
 				secrets.BackupKeyID, secrets.BackupSecret = "", ""
-				if err := saveTeamSecrets(name, secrets); err != nil {
+				if err := saveAppSecrets(name, secrets); err != nil {
 					return err
 				}
 			}
@@ -525,7 +525,7 @@ func serverBackupsTurn(on bool, apps []string, all bool, stdout io.Writer) error
 			own.Use = appOffsiteOff
 		}
 		config.Backups = &own
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 		if on {

@@ -53,7 +53,7 @@ var appSayApproval = regexp.MustCompile(`^say:([0-9]{9,11}\.[0-9]{6})$`)
 
 func appSayPath(team string) string { return filepath.Join(appDir(team), "run", "say.json") }
 
-func loadTeamSaid(team string) []appSaid {
+func loadAppSaid(team string) []appSaid {
 	var said []appSaid
 	if data, err := os.ReadFile(appSayPath(team)); err == nil {
 		json.Unmarshal(data, &said)
@@ -61,13 +61,13 @@ func loadTeamSaid(team string) []appSaid {
 	return said
 }
 
-// saveTeamSaid keeps a message, replacing the one with its ts; messages
+// saveAppSaid keeps a message, replacing the one with its ts; messages
 // older than an approval may be are dropped.
-func (b *appBroker) saveTeamSaid(said appSaid) error {
+func (b *appBroker) saveAppSaid(said appSaid) error {
 	b.sayMu.Lock()
 	defer b.sayMu.Unlock()
 	var keep []appSaid
-	for _, old := range loadTeamSaid(b.team) {
+	for _, old := range loadAppSaid(b.team) {
 		if old.TS != said.TS && time.Since(old.At) < appWeek {
 			keep = append(keep, old)
 		}
@@ -91,7 +91,7 @@ func (b *appBroker) say(request appSayRequest) (appSaid, error) {
 	case b.channel == nil:
 		return appSaid{}, errors.New("hi isn't connected to Slack, so the people in the channel wouldn't see the message")
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appSaid{}, err
 	}
@@ -104,7 +104,7 @@ func (b *appBroker) say(request appSayRequest) (appSaid, error) {
 	if said.TS, err = b.channel.post(config.Channel, fmt.Sprintf(":desktop_computer: *%s* to the lead, with hi app say:\n%s", appSlackEscape(said.Who), quoted)); err != nil {
 		return appSaid{}, err
 	}
-	if err := b.saveTeamSaid(said); err != nil {
+	if err := b.saveAppSaid(said); err != nil {
 		return said, err
 	}
 	answered := make(chan appSaid, 1)
@@ -123,7 +123,7 @@ func (b *appBroker) say(request appSayRequest) (appSaid, error) {
 		})
 		answer, err := b.lead(ctx, "say-"+said.TS, appSayLeadInput(config, said), nil, nil)
 		// A lead whose box is starting, as after hi update, gets a while.
-		for start := time.Now(); errors.Is(err, errTeamLeadUnreachable) && time.Since(start) < appSayLeadWait; {
+		for start := time.Now(); errors.Is(err, errAppLeadUnreachable) && time.Since(start) < appSayLeadWait; {
 			select {
 			case <-ctx.Done():
 			case <-time.After(appSayRetry):
@@ -142,7 +142,7 @@ func (b *appBroker) say(request appSayRequest) (appSaid, error) {
 			done.Answer = answer
 			b.channel.postIn(config.Channel, said.TS, answer)
 		}
-		b.saveTeamSaid(done)
+		b.saveAppSaid(done)
 		answered <- done
 	}()
 	if request.Wait {
@@ -184,7 +184,7 @@ func appSayCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		text = string(data)
 	}
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
 	var said appSaid
@@ -230,7 +230,7 @@ func (b *appBroker) greet(request appGreetRequest) error {
 	case b.channel == nil:
 		return errors.New("hi isn't connected to Slack, so the people in the channel wouldn't see the hello")
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}
@@ -240,7 +240,7 @@ func (b *appBroker) greet(request appGreetRequest) error {
 		input := appGreetLeadInput(config, request)
 		answer, err := b.lead(ctx, "greet-"+request.Thread, input, nil, nil)
 		// The lead's box starts with the app; it gets a while.
-		for start := time.Now(); errors.Is(err, errTeamLeadUnreachable) && time.Since(start) < appSayLeadWait; {
+		for start := time.Now(); errors.Is(err, errAppLeadUnreachable) && time.Since(start) < appSayLeadWait; {
 			select {
 			case <-ctx.Done():
 			case <-time.After(appSayRetry):

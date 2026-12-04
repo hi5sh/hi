@@ -21,7 +21,7 @@ import (
 // The channel's members are its people: the team's own lead, other apps,
 // and deactivated accounts are left out, so the dev page's People can't
 // make a bot a developer.
-func TestLiveTeamChannelMembersArePeople(t *testing.T) {
+func TestLiveAppChannelMembersArePeople(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -37,7 +37,7 @@ func TestLiveTeamChannelMembersArePeople(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	channel := &liveTeamChannel{api: slack.New("xoxb-test", slack.OptionAPIURL(server.URL+"/")), names: map[string]string{}, bots: map[string]bool{}}
+	channel := &liveAppChannel{api: slack.New("xoxb-test", slack.OptionAPIURL(server.URL+"/")), names: map[string]string{}, bots: map[string]bool{}}
 	members, err := channel.members("C07PAYMENTS")
 	if err != nil || !slices.Equal(members, []string{"U07ANNA01", "U07BO00001"}) {
 		t.Fatal(members, err)
@@ -49,7 +49,7 @@ func TestLiveTeamChannelMembersArePeople(t *testing.T) {
 
 // Slack's usergroups.list says date_delete 0 for a group that isn't
 // deleted: those count, a deleted one doesn't, and handles are lowercase.
-func TestLiveTeamChannelUserGroups(t *testing.T) {
+func TestLiveAppChannelUserGroups(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path != "/usergroups.list" {
@@ -62,7 +62,7 @@ func TestLiveTeamChannelUserGroups(t *testing.T) {
 			{"id":"S3","handle":"gone","date_delete":1764000000,"users":["U07ANNA01"]}]}`))
 	}))
 	defer server.Close()
-	channel := &liveTeamChannel{api: slack.New("xoxb-test", slack.OptionAPIURL(server.URL+"/"))}
+	channel := &liveAppChannel{api: slack.New("xoxb-test", slack.OptionAPIURL(server.URL+"/"))}
 	groups, err := channel.userGroups()
 	if err != nil || len(groups) != 2 || !slices.Equal(groups["buyers"], []string{"U07ANNA01", "U07BO00001"}) || !slices.Equal(groups["quality"], []string{"U07BO00001"}) {
 		t.Fatal(groups, err)
@@ -79,7 +79,7 @@ func TestSlackAPICallEnds(t *testing.T) {
 	savedBase, savedTimeout := slackAPIBase, slackAPITimeout
 	slackAPIBase, slackAPITimeout = server.URL+"/", 200*time.Millisecond
 	defer func() { slackAPIBase, slackAPITimeout = savedBase, savedTimeout }()
-	channel := &liveTeamChannel{token: "xoxb-test"}
+	channel := &liveAppChannel{token: "xoxb-test"}
 	done := make(chan error, 1)
 	go func() { done <- channel.slackAPICall("conversations.info", url.Values{"channel": {"C1"}}, &struct{}{}) }()
 	select {

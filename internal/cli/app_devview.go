@@ -54,7 +54,7 @@ func (b *appBroker) devViewRefused(slot string) error {
 	if slot != appSlotProduction {
 		return nil
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ var appDevViewLogs = func(container string, lines int, since string) (string, er
 // appDevViewMasks are the slot's settings' values, as text to mask and
 // the name to put in its place, longest first.
 func appDevViewMasks(team, slot string) [][2]string {
-	secrets, err := loadTeamSecrets(team)
+	secrets, err := loadAppSecrets(team)
 	if err != nil {
 		return nil
 	}
@@ -155,7 +155,7 @@ func (b *appBroker) devViewLogs(request appDevViewRequest) (string, error) {
 			return "", fmt.Errorf("--since takes a duration such as 30m or 2h, not %q", request.Since)
 		}
 	}
-	state, ok := loadTeamSlot(b.team, slot)
+	state, ok := loadAppSlot(b.team, slot)
 	if !ok || state.Container == "" {
 		return "", fmt.Errorf("%s has no box now", appDevViewSlotWord(slot))
 	}
@@ -203,8 +203,8 @@ func (b *appBroker) devViewJobs(request appDevViewRequest) (string, error) {
 	b.devViewNote(slot, "jobs")
 	now := time.Now()
 	var out bytes.Buffer
-	printTeamWorkers(appWorkersReport(b.team, slot, b.appRunning, now), now, &out)
-	printTeamJobs(appJobsReport(b.team, slot, now), slot, now, &out)
+	printAppWorkers(appWorkersReport(b.team, slot, b.appRunning, now), now, &out)
+	printAppJobs(appJobsReport(b.team, slot, now), slot, now, &out)
 	return strings.TrimRight(out.String(), "\n"), nil
 }
 
@@ -295,7 +295,7 @@ func appDevViewClient(command string, args []string, stdin io.Reader, stdout io.
 		if err != nil {
 			return err
 		}
-		return runTeamMCPBridge([]string{slot}, stdin, stdout, appDevSocketClient(socket))
+		return runAppMCPBridge([]string{slot}, stdin, stdout, appDevSocketClient(socket))
 	case "tools":
 		return appDevTools(args, stdin, stdout, socket)
 	}
@@ -406,7 +406,7 @@ func appDevTools(args []string, stdin io.Reader, stdout io.Writer, socket string
 
 // appDevViewCommand is hi app dev <app> view [production on|off].
 func appDevViewCommand(team string, args []string, stdout io.Writer) error {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}
@@ -426,7 +426,7 @@ func appDevViewCommand(team string, args []string, stdout io.Writer) error {
 	} else {
 		config.DevViewProductionOff = ""
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	if args[1] == "off" {

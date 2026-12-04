@@ -27,14 +27,14 @@ import (
 // appStageCommands take stage for preview, and --stage for --preview.
 var appStageCommands = map[string]bool{"data": true, "limit": true, "bom": true, "env": true, "jobs": true, "incidents": true, "helper": true}
 
-func runTeam(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func runApp(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		if os.Getenv(appSocketEnv) != "" {
 			// In the lead's box: the lead's commands, not the machine's.
 			fmt.Fprint(stdout, appLeadUsage())
 			return 0
 		}
-		printTeamUsage(stdout)
+		printAppUsage(stdout)
 		return 0
 	}
 	command, rest := args[0], args[1:]
@@ -53,23 +53,23 @@ func runTeam(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	// The lead's own commands, inside its box.
 	if command == "channel" {
-		return exitCode(runTeamChannel(rest, stdout), stderr)
+		return exitCode(runAppChannel(rest, stdout), stderr)
 	}
 	if appLeadCommands[command] || appLeadOrHost[command] && os.Getenv(appSocketEnv) != "" {
-		return exitCode(runTeamLeadCommand(command, rest, stdin, stdout), stderr)
+		return exitCode(runAppLeadCommand(command, rest, stdin, stdout), stderr)
 	}
 	if code, ok := runSubcommand(appCommands(), command, rest, stdin, stdout, stderr); ok {
 		return code
 	}
 	fmt.Fprintf(stderr, "hi: unknown app command %q\n\n", command)
-	printTeamUsage(stderr)
+	printAppUsage(stderr)
 	return 2
 }
 
 // named runs do with the one app name the command takes.
 func named(do func(name string, c commandCall) error) func(commandCall) error {
 	return func(c commandCall) error {
-		return withTeamName(c.rest, func(name string) error { return do(name, c) })
+		return withAppName(c.rest, func(name string) error { return do(name, c) })
 	}
 }
 
@@ -97,7 +97,7 @@ func appCommands() []subcommand {
 			if len(c.rest) != 2 {
 				return usageError{"usage: hi app gitlab <name> <group/project | host/group/project>"}
 			}
-			config, err := loadTeam(c.rest[0])
+			config, err := loadApp(c.rest[0])
 			if err == nil {
 				err = appCheckGitLab(c.rest[1])
 			}
@@ -110,7 +110,7 @@ func appCommands() []subcommand {
 			if len(c.rest) != 2 {
 				return usageError{"usage: hi app github <name> <owner/repository>"}
 			}
-			config, err := loadTeam(c.rest[0])
+			config, err := loadApp(c.rest[0])
 			if err == nil {
 				err = appCheckGitHub(c.rest[1])
 			}
@@ -147,10 +147,10 @@ func appCommands() []subcommand {
 		{names: []string{"bom"}, run: func(c commandCall) error { return appBomCommand(c.rest, c.stdout) }},
 		{names: []string{"advisories"}, run: func(c commandCall) error { return appAdvisoriesCommand(c.rest, c.stdout) }},
 		{names: []string{"advisory"}, run: func(c commandCall) error { return appAdvisoryCommand(c.rest, c.stdout) }},
-		{names: []string{"__app"}, hidden: true, status: func(c commandCall) int { return runTeamApp(c.rest, c.stderr) }},
+		{names: []string{"__app"}, hidden: true, status: func(c commandCall) int { return runAppFirst(c.rest, c.stderr) }},
 		{names: []string{"__snapshot-key"}, hidden: true, run: func(c commandCall) error { return appSnapshotKeyCommand(c.rest, c.stdout) }},
-		{names: []string{"__resolver"}, hidden: true, status: func(c commandCall) int { return runTeamResolver(c.rest, c.stderr) }},
-		{names: []string{"__leadapi"}, hidden: true, status: func(c commandCall) int { return runTeamLeadAPI(c.rest, c.stderr) }},
+		{names: []string{"__resolver"}, hidden: true, status: func(c commandCall) int { return runAppResolver(c.rest, c.stderr) }},
+		{names: []string{"__leadapi"}, hidden: true, status: func(c commandCall) int { return runAppLeadAPI(c.rest, c.stderr) }},
 		{names: []string{"helper"}, run: func(c commandCall) error { return appHelperCommand(c.rest, c.stdout) }},
 		{names: []string{"users"}, run: func(c commandCall) error { return appUsersCommand(c.rest, c.stdout) }},
 		{names: []string{"models"}, run: func(c commandCall) error { return appModelsCommand(c.rest, c.stdout) }},
@@ -159,7 +159,7 @@ func appCommands() []subcommand {
 		{names: []string{"allow-ip"}, run: func(c commandCall) error { return appAllowIPCommand(c.rest, c.stdout) }},
 		{names: []string{"sso"}, run: func(c commandCall) error { return appSSOCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"manifest"}, run: named(func(name string, c commandCall) error {
-			config, err := loadTeam(name)
+			config, err := loadApp(name)
 			if err == nil {
 				fmt.Fprintln(c.stdout, appManifestYAML(config))
 			}
@@ -183,7 +183,7 @@ func appUpCommand(c commandCall) error {
 		}
 		rest = []string{name}
 	}
-	return withTeamName(rest, func(name string) error {
+	return withAppName(rest, func(name string) error {
 		// A folder instead of a name: a team that was moved, or copied
 		// from another machine.
 		if strings.ContainsRune(name, '/') || name == "." {
@@ -196,14 +196,14 @@ func appUpCommand(c commandCall) error {
 	})
 }
 
-func withTeamName(args []string, action func(string) error) error {
+func withAppName(args []string, action func(string) error) error {
 	if len(args) != 1 {
 		return usageError{"name the app: hi app <command> <name>"}
 	}
 	return action(args[0])
 }
 
-func printTeamUsage(w io.Writer) {
+func printAppUsage(w io.Writer) {
 	fmt.Fprintln(w, `hi app runs an app for the people in one Slack channel. Its owners build it
 with coding agents in the app's dev box and release it from the dev page; a lead
 (Hermes) helps the people in the channel, files what they ask for as tasks, and

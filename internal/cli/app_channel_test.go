@@ -15,7 +15,7 @@ import (
 	"github.com/slack-go/slack"
 )
 
-type fakeTeamChannel struct {
+type fakeAppChannel struct {
 	messages []slack.Message
 	threads  map[string][]slack.Message
 	calls    []string
@@ -24,7 +24,7 @@ type fakeTeamChannel struct {
 	mu sync.Mutex
 }
 
-func (f *fakeTeamChannel) history(channel, oldest string) ([]slack.Message, error) {
+func (f *fakeAppChannel) history(channel, oldest string) ([]slack.Message, error) {
 	f.record("history " + channel)
 	var out []slack.Message
 	for _, message := range f.messages {
@@ -35,36 +35,36 @@ func (f *fakeTeamChannel) history(channel, oldest string) ([]slack.Message, erro
 	return out, nil
 }
 
-func (f *fakeTeamChannel) replies(channel, thread, oldest string) ([]slack.Message, error) {
+func (f *fakeAppChannel) replies(channel, thread, oldest string) ([]slack.Message, error) {
 	f.record("replies " + thread + " " + oldest)
 	return f.threads[thread], nil
 }
 
-func (f *fakeTeamChannel) userName(id string) string {
+func (f *fakeAppChannel) userName(id string) string {
 	return map[string]string{"U1": "Anna", "U2": "Bo", "U07ANNA01": "Anna"}[id]
 }
 
-func (f *fakeTeamChannel) post(channel, text string) (string, error) {
+func (f *fakeAppChannel) post(channel, text string) (string, error) {
 	f.record("post " + channel + " " + text)
 	return fmt.Sprintf("1700000000.%06d", f.count()), nil
 }
 
-func (f *fakeTeamChannel) postIn(channel, thread, text string) (string, error) {
+func (f *fakeAppChannel) postIn(channel, thread, text string) (string, error) {
 	f.record("postIn " + channel + " " + thread + " " + text)
 	return fmt.Sprintf("1700000000.%06d", f.count()), nil
 }
 
-func (f *fakeTeamChannel) upload(channel, thread, path, title string) error {
+func (f *fakeAppChannel) upload(channel, thread, path, title string) error {
 	f.record("upload " + channel + " " + thread + " " + filepath.Base(path) + " " + title)
 	return nil
 }
 
-func (f *fakeTeamChannel) update(channel, ts, text string) error {
+func (f *fakeAppChannel) update(channel, ts, text string) error {
 	f.record("update " + channel + " " + ts + " " + text)
 	return nil
 }
 
-func (f *fakeTeamChannel) postButtons(channel, text string, buttons []appSlackButton) (string, error) {
+func (f *fakeAppChannel) postButtons(channel, text string, buttons []appSlackButton) (string, error) {
 	var labels []string
 	for _, b := range buttons {
 		labels = append(labels, "["+b.Label+" "+b.Action+"="+b.Value+"]")
@@ -73,7 +73,7 @@ func (f *fakeTeamChannel) postButtons(channel, text string, buttons []appSlackBu
 	return fmt.Sprintf("1700000000.%06d", f.count()), nil
 }
 
-func (f *fakeTeamChannel) redraw(channel, ts, text string, buttons []appSlackButton) error {
+func (f *fakeAppChannel) redraw(channel, ts, text string, buttons []appSlackButton) error {
 	var labels []string
 	for _, b := range buttons {
 		labels = append(labels, "["+b.Label+" "+b.Action+"="+b.Value+"]")
@@ -82,29 +82,29 @@ func (f *fakeTeamChannel) redraw(channel, ts, text string, buttons []appSlackBut
 	return nil
 }
 
-func (f *fakeTeamChannel) settle(channel, ts, text string) error {
+func (f *fakeAppChannel) settle(channel, ts, text string) error {
 	f.record("settle " + channel + " " + ts + " " + text)
 	return nil
 }
 
-func (f *fakeTeamChannel) permalink(channel, ts string) (string, error) {
+func (f *fakeAppChannel) permalink(channel, ts string) (string, error) {
 	return "https://slack.example.com/archives/" + channel + "/p" + strings.ReplaceAll(ts, ".", ""), nil
 }
 
-func (f *fakeTeamChannel) dm(user, text string) (string, string, error) {
+func (f *fakeAppChannel) dm(user, text string) (string, string, error) {
 	f.record("dm " + user + " " + text)
 	return "D" + user, fmt.Sprintf("1700000000.%06d", f.count()), nil
 }
 
-func (f *fakeTeamChannel) inChannel(channel, user string) bool {
+func (f *fakeAppChannel) inChannel(channel, user string) bool {
 	return user == "U1" || user == "U2" || user == "U07ANNA01"
 }
 
-func (f *fakeTeamChannel) members(channel string) ([]string, error) {
+func (f *fakeAppChannel) members(channel string) ([]string, error) {
 	return []string{"U1", "U2", "U07ANNA01"}, nil
 }
 
-func (f *fakeTeamChannel) download(url string, w io.Writer) error {
+func (f *fakeAppChannel) download(url string, w io.Writer) error {
 	_, err := io.WriteString(w, "video bytes from "+url)
 	return err
 }
@@ -115,10 +115,10 @@ func appTestMessage(ts, user, text string) slack.Message {
 	return message
 }
 
-func TestTeamChannelLog(t *testing.T) {
-	setupTeamTest(t)
+func TestAppChannelLog(t *testing.T) {
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	if err := saveTeam(testTeamConfig()); err != nil {
+	if err := saveApp(testAppConfig()); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -134,7 +134,7 @@ func TestTeamChannelLog(t *testing.T) {
 	parent.ReplyCount, parent.LatestReply = 1, ts(80*time.Minute)
 	broadcast := appTestMessage(ts(80*time.Minute), "U2", "Daily, &amp; at 6.")
 	broadcast.ThreadTimestamp, broadcast.SubType = thread, "thread_broadcast"
-	source := &fakeTeamChannel{
+	source := &fakeAppChannel{
 		messages: []slack.Message{appTestMessage(first, "U1", "We want the totals in euros"), joined, shared, parent, broadcast},
 		threads:  map[string][]slack.Message{thread: {parent, broadcast}},
 	}
@@ -142,7 +142,7 @@ func TestTeamChannelLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := appChannelDir("payments")
-	messages, err := readTeamChannel(dir, "0")
+	messages, err := readAppChannel(dir, "0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestTeamChannelLog(t *testing.T) {
 	if err := appPollChannel("payments", "C07PAYMENTS", source, now); err != nil {
 		t.Fatal(err)
 	}
-	if messages, _ = readTeamChannel(dir, "0"); len(messages) != 6 || messages[5].Text != "Agreed" {
+	if messages, _ = readAppChannel(dir, "0"); len(messages) != 6 || messages[5].Text != "Agreed" {
 		t.Fatalf("%+v", messages)
 	}
 	// A third poll with nothing new asks for no thread's replies.
@@ -184,7 +184,7 @@ func TestTeamChannelLog(t *testing.T) {
 
 	// On the host, by name.
 	var out bytes.Buffer
-	if err := runTeamChannel([]string{"payments", "--since", "150m"}, &out); err != nil {
+	if err := runAppChannel([]string{"payments", "--since", "150m"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "euros") || !strings.Contains(out.String(), "Bo: Look at this") ||
@@ -197,11 +197,11 @@ func TestTeamChannelLog(t *testing.T) {
 	t.Cleanup(func() { appChannelInBox = "/team/channel" })
 	t.Setenv("HOME", t.TempDir())
 	out.Reset()
-	if err := runTeamChannel([]string{"--new"}, &out); err != nil || !strings.Contains(out.String(), "euros") {
+	if err := runAppChannel([]string{"--new"}, &out); err != nil || !strings.Contains(out.String(), "euros") {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
-	if err := runTeamChannel([]string{"--new"}, &out); err != nil || out.String() != "" {
+	if err := runAppChannel([]string{"--new"}, &out); err != nil || out.String() != "" {
 		t.Fatalf("%q %v", out.String(), err)
 	}
 	// hi's copies of the app's chats aren't new to the lead: it was there.
@@ -210,12 +210,12 @@ func TestTeamChannelLog(t *testing.T) {
 		{TS: appSlackTS(time.Now().Add(time.Second)), User: "U2", Name: "Bo", Text: "and bigger"},
 	})
 	out.Reset()
-	if err := runTeamChannel([]string{"--new"}, &out); err != nil || strings.Contains(out.String(), "make it red") || !strings.Contains(out.String(), "and bigger") {
+	if err := runAppChannel([]string{"--new"}, &out); err != nil || strings.Contains(out.String(), "make it red") || !strings.Contains(out.String(), "and bigger") {
 		t.Fatalf("%q %v", out.String(), err)
 	}
 }
 
-func TestTeamTSBefore(t *testing.T) {
+func TestAppTSBefore(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
 		want bool
@@ -226,17 +226,17 @@ func TestTeamTSBefore(t *testing.T) {
 	}
 }
 
-func TestTeamMemorySettings(t *testing.T) {
-	setupTeamTest(t)
+func TestAppMemorySettings(t *testing.T) {
+	setupAppTest(t)
 	if ip := appMemoryIP("10.234.76.2"); ip != "10.234.76.200" {
 		t.Fatal(ip)
 	}
-	config := testTeamConfig()
+	config := testAppConfig()
 	lead := filepath.Join(appDir("payments"), "lead")
 	os.MkdirAll(filepath.Join(lead, "hindsight"), 0o700)
 	// The lead's own tuning stays; the server and the bank are hi's.
 	writeSkillTestFile(t, filepath.Join(lead, "hindsight", "config.json"), `{"recall_budget": "high", "api_url": "http://old", "bank_id_template": "x-{user}"}`, 0o600)
-	if err := writeTeamLead(config, appSecrets{}, "10.234.76.2", "10.234.76.200"); err != nil {
+	if err := writeAppLead(config, appSecrets{}, "10.234.76.2", "10.234.76.200"); err != nil {
 		t.Fatal(err)
 	}
 	var settings map[string]any
@@ -258,7 +258,7 @@ func TestTeamMemorySettings(t *testing.T) {
 		t.Fatal("no /hi plugin:", err)
 	}
 	// Without the server, the lead keeps Hermes' built-in memory.
-	writeTeamLead(config, appSecrets{}, "10.234.76.2", "")
+	writeAppLead(config, appSecrets{}, "10.234.76.2", "")
 	if yaml, _ = os.ReadFile(filepath.Join(lead, "config.yaml")); strings.Contains(string(yaml), "hindsight") {
 		t.Fatal(string(yaml))
 	}
@@ -269,19 +269,19 @@ func TestTeamMemorySettings(t *testing.T) {
 
 	writeSkillTestFile(t, filepath.Join(hermesInstallDir(), "plugin-catalog", "hindsight.yaml"),
 		"name: hindsight\nrepo: https://github.com/vectorize-io/hindsight\nsha: d56c4acdf59c41957613d399094cdf8c489b060c\nsubdir: hindsight-integrations/hermes\n", 0o644)
-	catalog, err := readTeamHindsightCatalog()
+	catalog, err := readAppHindsightCatalog()
 	if err != nil || catalog.Subdir != "hindsight-integrations/hermes" || catalog.SHA != "d56c4acdf59c41957613d399094cdf8c489b060c" {
 		t.Fatal(catalog, err)
 	}
 }
 
-func (f *fakeTeamChannel) record(call string) {
+func (f *fakeAppChannel) record(call string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
 }
 
-func (f *fakeTeamChannel) count() int {
+func (f *fakeAppChannel) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.calls)
@@ -289,7 +289,7 @@ func (f *fakeTeamChannel) count() int {
 
 // callsNow is what the channel was asked so far, for a test that reads
 // while the broker still works.
-func (f *fakeTeamChannel) callsNow() []string {
+func (f *fakeAppChannel) callsNow() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
@@ -297,10 +297,10 @@ func (f *fakeTeamChannel) callsNow() []string {
 
 // A file the log went without, over the old 50 MB limit, is downloaded
 // at a later poll, and its line gets its path.
-func TestTeamChannelFetchesMissedFiles(t *testing.T) {
-	setupTeamTest(t)
+func TestAppChannelFetchesMissedFiles(t *testing.T) {
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	if err := saveTeam(testTeamConfig()); err != nil {
+	if err := saveApp(testAppConfig()); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -314,11 +314,11 @@ func TestTeamChannelFetchesMissedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(dir, ".watch.json"), []byte(`{"latest":"`+shared.Timestamp+`"}`), 0o600)
-	source := &fakeTeamChannel{messages: []slack.Message{shared}}
+	source := &fakeAppChannel{messages: []slack.Message{shared}}
 	if err := appPollChannel("payments", "C07PAYMENTS", source, now); err != nil {
 		t.Fatal(err)
 	}
-	messages, err := readTeamChannel(dir, "0")
+	messages, err := readAppChannel(dir, "0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestTeamChannelFetchesMissedFiles(t *testing.T) {
 	if err := appPollChannel("payments", "C07PAYMENTS", source, now); err != nil {
 		t.Fatal(err)
 	}
-	if messages, _ := readTeamChannel(dir, "0"); messages[1].Files[0].Path != "files/F9-Auto_Check.zip" || messages[1].Files[0].ID != "F9" {
+	if messages, _ := readAppChannel(dir, "0"); messages[1].Files[0].Path != "files/F9-Auto_Check.zip" || messages[1].Files[0].ID != "F9" {
 		t.Fatalf("%+v", messages[1])
 	}
 }

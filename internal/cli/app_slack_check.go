@@ -23,11 +23,11 @@ type appSlackChecker interface {
 	channel(botToken, channel string) (name string, member bool, err error)
 }
 
-var appSlack appSlackChecker = liveTeamSlack{}
+var appSlack appSlackChecker = liveAppSlack{}
 
-type liveTeamSlack struct{}
+type liveAppSlack struct{}
 
-func (liveTeamSlack) botIdentity(botToken string) (string, string, error) {
+func (liveAppSlack) botIdentity(botToken string) (string, string, error) {
 	response, err := newSlackClient(botToken).AuthTest()
 	if err != nil {
 		return "", "", err
@@ -35,7 +35,7 @@ func (liveTeamSlack) botIdentity(botToken string) (string, string, error) {
 	return response.Team, response.UserID, nil
 }
 
-func (liveTeamSlack) scopes(botToken string) ([]string, error) {
+func (liveAppSlack) scopes(botToken string) ([]string, error) {
 	request, _ := http.NewRequest(http.MethodPost, "https://slack.com/api/auth.test", nil)
 	request.Header.Set("Authorization", "Bearer "+botToken)
 	response, err := (&http.Client{Timeout: 15 * time.Second}).Do(request)
@@ -135,14 +135,14 @@ func scopesOnly(missing []string) bool {
 	return len(missing) > 0
 }
 
-func (liveTeamSlack) checkAppToken(appToken string) error {
+func (liveAppSlack) checkAppToken(appToken string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	_, _, err := newSlackClient("", slack.OptionAppLevelToken(appToken)).StartSocketModeContext(ctx)
 	return err
 }
 
-func (liveTeamSlack) channel(botToken, channel string) (string, bool, error) {
+func (liveAppSlack) channel(botToken, channel string) (string, bool, error) {
 	info, err := newSlackClient(botToken).GetConversationInfo(&slack.GetConversationInfoInput{ChannelID: channel})
 	if err != nil {
 		return "", false, err

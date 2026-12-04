@@ -9,7 +9,7 @@ import (
 
 // Decisions reads docs/decisions/ from the team's branch, and an
 // edit, a new one, or a delete is a commit there.
-func TestTeamDevPageDecisions(t *testing.T) {
+func TestAppDevPageDecisions(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	handler := b.devPageHandler()
 	list := func() []appDecision {

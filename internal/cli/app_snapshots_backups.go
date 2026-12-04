@@ -41,7 +41,7 @@ func appBackupsCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	if name == "" {
 		return usageError{"name the app: hi app backups <name>"}
 	}
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -84,9 +84,9 @@ func appBackupsCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			return errors.New("the server has no bucket yet: an admin sets it on the admin page's Backups, or with hi server backups --bucket s3:https://<host>/<bucket>")
 		}
 		own.Use, own.Offsite, own.Region, changed = offsite, "", "", true
-		if secrets, err := loadTeamSecrets(name); err == nil && (secrets.BackupKeyID != "" || secrets.BackupSecret != "") {
+		if secrets, err := loadAppSecrets(name); err == nil && (secrets.BackupKeyID != "" || secrets.BackupSecret != "") {
 			secrets.BackupKeyID, secrets.BackupSecret = "", ""
-			if err := saveTeamSecrets(name, secrets); err != nil {
+			if err := saveAppSecrets(name, secrets); err != nil {
 				return err
 			}
 		}
@@ -97,7 +97,7 @@ func appBackupsCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		if err := appCheckBucket(offsite); err != nil {
 			return usageError{err.Error()}
 		}
-		secrets, err := loadTeamSecrets(name)
+		secrets, err := loadAppSecrets(name)
 		if err != nil {
 			return err
 		}
@@ -106,14 +106,14 @@ func appBackupsCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			return err
 		}
 		secrets.BackupKeyID, secrets.BackupSecret = id, secret
-		if err := saveTeamSecrets(name, secrets); err != nil {
+		if err := saveAppSecrets(name, secrets); err != nil {
 			return err
 		}
 		own.Use, own.Offsite, changed = appOffsiteOwn, offsite, true
 	}
 	if changed {
 		config.Backups = &own
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}

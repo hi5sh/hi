@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-func TestTeamPublicSettings(t *testing.T) {
-	setupTeamTest(t)
+func TestAppPublicSettings(t *testing.T) {
+	setupAppTest(t)
 	old := appConfig{Name: "payments"}
 	for _, address := range []string{appSlotProduction, appSlotPreview, appAddressDev} {
 		if !appPublicOn(old, address) {
@@ -52,7 +52,7 @@ func TestTeamPublicSettings(t *testing.T) {
 
 // The internal relay passes the app on with the helper's routes, and its
 // cookies work on plain HTTP.
-func TestTeamInternalRelay(t *testing.T) {
+func TestAppInternalRelay(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "app %s plain=%q", r.URL.Path, r.Header.Get(netExposePlainHeader))
 	}))
@@ -98,15 +98,15 @@ func TestTeamInternalRelay(t *testing.T) {
 
 // A preview that isn't public is on its internal address; made public it
 // gets an exposure, and internal again it loses it.
-func TestTeamInternalAddresses(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppInternalAddresses(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	previous := appNetbirdDomain
 	appNetbirdDomain = func() string { return "corp.example" }
 	t.Cleanup(func() { appNetbirdDomain = previous })
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Public = &appPublic{}
-	saveTeam(config)
+	saveApp(config)
 	appTestRunnable(b)
 
 	state, err := b.preview(appPreviewRequest{})
@@ -134,7 +134,7 @@ func TestTeamInternalAddresses(t *testing.T) {
 	if err := b.devPagePublic(appSlotPreview, true, "Olga"); err != nil {
 		t.Fatal(err)
 	}
-	state, _ = loadTeamSlot("payments", appSlotPreview)
+	state, _ = loadAppSlot("payments", appSlotPreview)
 	if appIsInternal(state.Expose) || !strings.HasPrefix(state.URL, "https://") {
 		t.Fatalf("%+v", state)
 	}
@@ -142,11 +142,11 @@ func TestTeamInternalAddresses(t *testing.T) {
 	if err := b.devPagePublic(appSlotPreview, false, "Olga"); err != nil {
 		t.Fatal(err)
 	}
-	state, _ = loadTeamSlot("payments", appSlotPreview)
+	state, _ = loadAppSlot("payments", appSlotPreview)
 	if state.Expose != "internal:preview" || !strings.Contains(strings.Join(b.calls, "\n"), "net expose stop "+public) {
 		t.Fatalf("%+v %v", state, b.calls)
 	}
-	if config, _ := loadTeam("payments"); config.Public == nil || config.Public.Preview {
+	if config, _ := loadApp("payments"); config.Public == nil || config.Public.Preview {
 		t.Fatalf("%+v", config.Public)
 	}
 	// Made internal in app.json, not on the dev page: the keep loop moves
@@ -154,34 +154,34 @@ func TestTeamInternalAddresses(t *testing.T) {
 	if err := b.devPagePublic(appSlotPreview, true, "Olga"); err != nil {
 		t.Fatal(err)
 	}
-	state, _ = loadTeamSlot("payments", appSlotPreview)
+	state, _ = loadAppSlot("payments", appSlotPreview)
 	public = state.Expose
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	config.Public = &appPublic{}
-	saveTeam(config)
+	saveApp(config)
 	done := make(chan struct{})
 	close(done)
 	b.keepLinks(done, io.Discard)
-	state, _ = loadTeamSlot("payments", appSlotPreview)
+	state, _ = loadAppSlot("payments", appSlotPreview)
 	if state.Expose != "internal:preview" || !strings.Contains(strings.Join(b.calls, "\n"), "net expose stop "+public) {
 		t.Fatalf("%+v %v", state, b.calls)
 	}
 }
 
 // The dev page that isn't public is on the dev box's peer.
-func TestTeamInternalDevPage(t *testing.T) {
+func TestAppInternalDevPage(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	previous := appNetbirdDomain
 	appNetbirdDomain = func() string { return "corp.example" }
 	t.Cleanup(func() { appNetbirdDomain = previous })
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Public = &appPublic{}
-	saveTeam(config)
+	saveApp(config)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
 	if err := b.applyDevPage(true, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if state, ok := loadTeamDevPage("payments"); !ok || state.URL != "http://payments.corp.example:8888/" || !appIsInternal(state.Expose) {
+	if state, ok := loadAppDevPage("payments"); !ok || state.URL != "http://payments.corp.example:8888/" || !appIsInternal(state.Expose) {
 		t.Fatalf("%+v", state)
 	}
 	os.MkdirAll(appDevDir("payments"), 0o700)
@@ -189,7 +189,7 @@ func TestTeamInternalDevPage(t *testing.T) {
 	if err := b.applyDevPage(true, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if state, _ := loadTeamDevPage("payments"); state.URL != "http://payments-dev.corp.example:8888/" {
+	if state, _ := loadAppDevPage("payments"); state.URL != "http://payments-dev.corp.example:8888/" {
 		t.Fatalf("%+v", state)
 	}
 	os.Remove(filepath.Join(appDevDir("payments"), "netbird-fqdn"))
@@ -201,8 +201,8 @@ func TestTeamInternalDevPage(t *testing.T) {
 
 // The team's one peer passes each address's port to its internal relay,
 // and SSH to the dev box.
-func TestTeamPeerScript(t *testing.T) {
-	setupTeamDevTest(t)
+func TestAppPeerScript(t *testing.T) {
+	setupAppDevTest(t)
 	script := appPeerScript("payments", "10.0.0.3:2222", false)
 	for _, want := range []string{"hi box __forward 127.0.0.1:80 unix:/hi-internal/production.sock", "hi box __forward 127.0.0.1:8080 unix:/hi-internal/preview.sock",
 		"hi box __forward 127.0.0.1:8888 unix:/hi-internal/dev.sock", "hi box __forward 127.0.0.1:22 10.0.0.3:2222", "--hostname payments ", "--setup-key-file /run/netbird-key"} {

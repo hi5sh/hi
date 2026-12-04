@@ -47,12 +47,12 @@ func fakeS3(t *testing.T, keyID string) (*httptest.Server, map[string][]byte) {
 // setupServerBackupsTest is an app (payments) on a machine with a server.
 func setupServerBackupsTest(t *testing.T) {
 	t.Helper()
-	setupTeamTest(t)
+	setupAppTest(t)
 	dir := filepath.Join(t.TempDir(), "server")
 	os.MkdirAll(dir, 0o700)
 	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"listen":"127.0.0.1:7373"}`+"\n"), 0o600)
 	t.Setenv("HI_ORG_DIR", dir)
-	writeTeamFolderForSnapshots(t)
+	writeAppFolderForSnapshots(t)
 }
 
 func TestServerBackupsBucket(t *testing.T) {
@@ -117,10 +117,10 @@ func TestServerBackupsBucket(t *testing.T) {
 func TestServerBackupsWhereAnAppCopies(t *testing.T) {
 	setupServerBackupsTest(t)
 	server := serverBackups{}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	check := func(want, offsite string) {
 		t.Helper()
-		config, _ := loadTeam("payments")
+		config, _ := loadApp("payments")
 		if use := config.offsiteUse(server); use != want {
 			t.Fatalf("use %s, want %s", use, want)
 		}
@@ -142,13 +142,13 @@ func TestServerBackupsWhereAnAppCopies(t *testing.T) {
 	server.AppsOff = false
 	// A bucket of its own wins; one saved without a bucket doesn't count.
 	config.Backups = &appBackups{Offsite: "s3:https://s3.example.com/mine"}
-	saveTeam(config)
+	saveApp(config)
 	check(appOffsiteOwn, "s3:https://s3.example.com/mine")
 	config.Backups = &appBackups{Offsite: "s3:https://s3.eu-central-003.backblazeb2.com", Region: "eu-central-003"}
-	saveTeam(config)
+	saveApp(config)
 	check(appOffsiteServer, "s3:https://s3.eu-central-003.backblazeb2.com/hi5/aiw11/apps/payments")
 	config.Backups = &appBackups{Use: "off"}
-	saveTeam(config)
+	saveApp(config)
 	check(appOffsiteOff, "")
 	// The server's keep is the default; the app's own wins.
 	server.Daily, server.Weekly, server.Monthly = 14, 8, 12
@@ -156,7 +156,7 @@ func TestServerBackupsWhereAnAppCopies(t *testing.T) {
 		t.Fatalf("%+v", b)
 	}
 	config.Backups = &appBackups{Daily: 3, Weekly: 2, Monthly: 1}
-	saveTeam(config)
+	saveApp(config)
 	if b := config.backupsWith(server); b.Daily != 3 || b.Monthly != 1 {
 		t.Fatalf("%+v", b)
 	}
@@ -166,7 +166,7 @@ func TestServerBackupsWhereAnAppCopies(t *testing.T) {
 // folder; on and off switch it, and now copies at once.
 func TestServerBackupsOnOffNow(t *testing.T) {
 	setupServerBackupsTest(t)
-	restic := &fakeTeamRestic{}
+	restic := &fakeAppRestic{}
 	restic.install(t)
 	saved := appPause
 	appPause = func(string) (func(), string) { return func() {}, "" }
@@ -189,8 +189,8 @@ func TestServerBackupsOnOffNow(t *testing.T) {
 	if err := serverBackupsCommand([]string{"on", "--all"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "a bucket of its own") {
 		t.Fatal(err, out.String())
 	}
-	config, _ := loadTeam("payments")
-	secrets, _ := loadTeamSecrets("payments")
+	config, _ := loadApp("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if config.Backups.Use != "server" || config.Backups.Offsite != "" || secrets.BackupSecret != "" {
 		t.Fatalf("%+v %+v", config.Backups, secrets)
 	}
@@ -225,7 +225,7 @@ func TestServerBackupsOnOffNow(t *testing.T) {
 	if err := serverBackupsCommand([]string{"off", "payments"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.backups().Offsite != "" {
+	if config, _ := loadApp("payments"); config.backups().Offsite != "" {
 		t.Fatal(config.Backups)
 	}
 }
@@ -243,7 +243,7 @@ func TestServerBackupsPlan(t *testing.T) {
 		return "", nil
 	}
 	t.Cleanup(func() { appSystemctl = saved })
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	os.MkdirAll(filepath.Dir(appUnitPath("payments")), 0o755)
 	if err := appInstallSnapshotTimer(config, "/usr/local/bin/hi"); err != nil {
 		t.Fatal(err)
@@ -268,11 +268,11 @@ func TestServerBackupsPlan(t *testing.T) {
 	}
 	// hi app backups --keep default goes back to the server's.
 	config.Backups = &appBackups{Daily: 1, Weekly: 1, Monthly: 1}
-	saveTeam(config)
+	saveApp(config)
 	if err := appBackupsCommand([]string{"payments", "--keep", "default"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.backups().Daily != 14 {
+	if config, _ := loadApp("payments"); config.backups().Daily != 14 {
 		t.Fatal(config.backups())
 	}
 }
@@ -375,7 +375,7 @@ func TestServerBackupsQueueTimer(t *testing.T) {
 		return "", nil
 	}
 	t.Cleanup(func() { appSystemctl = saved })
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	os.MkdirAll(filepath.Dir(appUnitPath("payments")), 0o755)
 	appInstallSnapshotTimer(config, "/usr/local/bin/hi")
 	if serverBackupsQueued() {
@@ -427,7 +427,7 @@ func TestServerBackupsDailyRun(t *testing.T) {
 	}
 	writeTestFile(t, filepath.Join(serverBackupsDir(), "people.json"), "{}", 0o600)
 	writeTestFile(t, filepath.Join(serverBackupsDir(), "backups.lock"), "", 0o600)
-	restic := &fakeTeamRestic{}
+	restic := &fakeAppRestic{}
 	restic.install(t)
 	var staged []string
 	inner := appRestic

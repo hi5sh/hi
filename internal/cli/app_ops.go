@@ -43,7 +43,7 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 		return usage
 	}
 	name := args[0]
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 	case id == config.Channel:
 		return fmt.Errorf("%s is the app's main channel; the ops channel is a second one", id)
 	default:
-		secrets, err := loadTeamSecrets(name)
+		secrets, err := loadAppSecrets(name)
 		if err != nil {
 			return fmt.Errorf("the app's secrets: %w", err)
 		}
@@ -103,7 +103,7 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "App %s posts incidents, warnings, security, keys, and access in #%s now; releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)
 		fmt.Fprintln(stdout, "Keep it to people with the know-how: a private channel, for owners and developers.")
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	if config.OpsChannel == "" {

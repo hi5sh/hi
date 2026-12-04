@@ -390,9 +390,9 @@ func TestDevWatchMrkdwn(t *testing.T) {
 	}
 }
 
-func TestTeamDevWatch(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDevWatch(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	spaces := appDevWatchSpacesOf
 	t.Cleanup(func() { appDevWatchSpacesOf = spaces })
 	appDevWatchSpacesOf = func(string) ([]appDevSpace, error) { return nil, nil }

@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-func TestTeamSay(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppSay(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	var input string
 	tries := 0
@@ -19,7 +19,7 @@ func TestTeamSay(t *testing.T) {
 	b.lead = func(_ context.Context, conversation, text string, _ []appLeadPicture, _ func(string)) (string, error) {
 		// A lead that is still starting is tried again.
 		if tries++; tries == 1 {
-			return "", errTeamLeadUnreachable
+			return "", errAppLeadUnreachable
 		}
 		input = conversation + "\n" + text
 		return "On it.", nil
@@ -43,10 +43,10 @@ func TestTeamSay(t *testing.T) {
 }
 
 // A lead that takes long says so in the thread, once, before its answer.
-func TestTeamSayWorking(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppSayWorking(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	appSayWorkingAfter = 10 * time.Millisecond
 	t.Cleanup(func() { appSayWorkingAfter = 2 * time.Minute })
@@ -65,10 +65,10 @@ func TestTeamSayWorking(t *testing.T) {
 
 // A new app's lead says hello in the thread of @hi's message about it,
 // once its box answers (hi_app_from_slack.md).
-func TestTeamGreet(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppGreet(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	retry := appSayRetry
 	appSayRetry = time.Millisecond
@@ -79,7 +79,7 @@ func TestTeamGreet(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if inputs = append(inputs, conversation+"\n"+text); len(inputs) == 1 {
-			return "", errTeamLeadUnreachable
+			return "", errAppLeadUnreachable
 		}
 		return "Hello! What should we build first?", nil
 	}

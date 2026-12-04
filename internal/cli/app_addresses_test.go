@@ -10,7 +10,7 @@ import (
 
 // A name for each address, as an IT team keeps them: from production's, or
 // each given; refused when one is missing, used twice, or isn't a name.
-func TestTeamParseNames(t *testing.T) {
+func TestAppParseNames(t *testing.T) {
 	names, err := appParseNames([]string{"Demo.Example.com."})
 	if err != nil || names != (appNames{Production: "demo.example.com", Preview: "stage.demo.example.com", Dev: "dev.demo.example.com"}) {
 		t.Fatal(names, err)
@@ -37,14 +37,14 @@ func TestTeamParseNames(t *testing.T) {
 // With names, the links are each name's, https when TLS ends in front;
 // port 80 sends each name to its address, and anything else to
 // production.
-func TestTeamNamesAddresses(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppNamesAddresses(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	var out strings.Builder
 	if err := appAddressesCommand([]string{"payments", "names", "demo.example.com", "--https"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if config.Addresses != appAddressesNames || config.Names == nil || !config.Names.HTTPS {
 		t.Fatalf("%+v", config)
 	}
@@ -75,7 +75,7 @@ func TestTeamNamesAddresses(t *testing.T) {
 	if err := appAddressesCommand([]string{"payments", "demo.example.com"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if config.Names != nil || appInternalURL("payments", appSlotPreview) != "http://demo.example.com:8080/" {
 		t.Fatalf("%+v", config)
 	}
@@ -90,14 +90,14 @@ func TestTeamNamesAddresses(t *testing.T) {
 
 // Stage is what people call the preview: hi app helper <team> stage off
 // is the preview's helper.
-func TestTeamStageIsThePreview(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppStageIsThePreview(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	var out strings.Builder
-	if code := runTeam([]string{"helper", "payments", "stage", "off"}, strings.NewReader(""), &out, &out); code != 0 {
+	if code := runApp([]string{"helper", "payments", "stage", "off"}, strings.NewReader(""), &out, &out); code != 0 {
 		t.Fatal(out.String())
 	}
-	if config, _ := loadTeam("payments"); appHelperOn(config, appSlotPreview) || !appHelperOn(config, appSlotProduction) {
+	if config, _ := loadApp("payments"); appHelperOn(config, appSlotPreview) || !appHelperOn(config, appSlotProduction) {
 		t.Fatalf("%+v", config.Helper)
 	}
 	if appAddressLabel(appSlotPreview) != "Stage" {
@@ -108,9 +108,9 @@ func TestTeamStageIsThePreview(t *testing.T) {
 // hi app limit <team> memory: the dev box's and the app's boxes' memory,
 // hi's unless the team sets its own, given to running boxes at once, and
 // never most of the machine.
-func TestTeamBoxMemory(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppBoxMemory(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	savedUpdate, savedMachine := appUpdateMemory, appMachineMemory
 	t.Cleanup(func() { appUpdateMemory, appMachineMemory = savedUpdate, savedMachine })
 	var updates []string
@@ -119,7 +119,7 @@ func TestTeamBoxMemory(t *testing.T) {
 		return []string{"hi-box-app-" + team + "-" + box}, nil
 	}
 	appMachineMemory = func() int64 { return 64 << 30 }
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if appBoxMemory(config, appBoxDev) != "16g" || appBoxMemory(config, appBoxApp) != "4g" {
 		t.Fatal("hi's limits")
 	}
@@ -127,7 +127,7 @@ func TestTeamBoxMemory(t *testing.T) {
 	if err := appLimitCommand([]string{"payments", "memory", "dev", "24g"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if appBoxMemory(config, appBoxDev) != "24g" || strings.Join(updates, " ") != "dev=24g" || !strings.Contains(out.String(), "Running now with it, without a restart: hi-box-app-payments-dev") ||
 		!strings.Contains(out.String(), "dev box may use 24g") {
 		t.Fatal(out.String(), updates)
@@ -140,7 +140,7 @@ func TestTeamBoxMemory(t *testing.T) {
 	if err := appLimitCommand([]string{"payments", "memory", "dev", "default"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ = loadTeam("payments"); appBoxMemory(config, appBoxDev) != "16g" || updates[len(updates)-1] != "dev=16g" {
+	if config, _ = loadApp("payments"); appBoxMemory(config, appBoxDev) != "16g" || updates[len(updates)-1] != "dev=16g" {
 		t.Fatal(config.BoxMemory, updates)
 	}
 }

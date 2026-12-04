@@ -8332,3 +8332,12 @@ left on the admin page, both "seen" minutes ago.
 - [x] `slack.go`, `compute.go`, `agent_review.go` and
   `app_snapshots.go` are split the same way.
 - [x] Each move was checked: no line lost.
+
+### v2.6.399 — The code says app where it said team
+
+- [x] No change in what hi does, and no file on disk changes.
+- [x] `hi team` became `hi app` in v2.6.67. The code's own names
+  followed now: 492 names in 3,250 places (`loadTeam` is `loadApp`).
+- [x] Kept on purpose: the field `team` in hi's files and answers, the
+  paths `/team/run` and `/team/web`, `HI_TEAM`, and the plumbing
+  commands `hi team __…`.

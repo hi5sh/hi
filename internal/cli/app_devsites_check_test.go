@@ -45,7 +45,7 @@ const appTestYear = 365 * 24 * time.Hour
 
 // The rules: popular, old, unlisted, and nobody else's to publish on.
 func TestSiteCheckRules(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	appTestSiteFacts(t,
 		map[string]int{"yahoo.com": 40, "google.com": 1, "github.io": 900, "itch.io": 2000, "young.example": 5000, "deep.example": 400_000, "kenney.nl": 60_000},
 		map[string]time.Duration{"yahoo.com": 29 * appTestYear, "google.com": 28 * appTestYear, "young.example": 41 * 24 * time.Hour, "deep.example": 9 * appTestYear, "kenney.nl": 19 * appTestYear, "bad.example": 3 * appTestYear},
@@ -88,7 +88,7 @@ func TestSiteCheckRules(t *testing.T) {
 
 // Tranco's list is fetched, unzipped, and read for a name's rank.
 func TestSiteCheckTranco(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	if _, err := appSiteTrancoRank("yahoo.com"); !errors.Is(err, errNoTranco) {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestSiteCheckAllows(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
 	appTestSiteFacts(t, map[string]int{"yahoo.com": 40, "example.com": 500}, map[string]time.Duration{"yahoo.com": 29 * appTestYear, "example.com": 30 * 24 * time.Hour}, nil)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	os.WriteFile(filepath.Join(appDevDir("payments"), "net", "network.log"), nil, 0o600)
@@ -144,7 +144,7 @@ func TestSiteCheckAllows(t *testing.T) {
 	if raw, _ := os.ReadFile(appDevAllowFile("payments")); !strings.Contains(string(raw), "\nquery1.finance.yahoo.com  # hi\n") {
 		t.Fatal(string(raw))
 	}
-	access := loadTeamDevAccess("payments")
+	access := loadAppDevAccess("payments")
 	site := access.Allowed[0]
 	if site.By != appSiteCheckBy || site.Check == nil || time.Until(site.Check.Until) < 6*24*time.Hour || access.Today == nil || access.Today.Thread == "" {
 		t.Fatal(access)
@@ -179,7 +179,7 @@ func TestSiteCheckAllows(t *testing.T) {
 	}
 
 	// Keep from Slack: the owner's for good. Undo: off, and a no.
-	access = loadTeamDevAccess("payments")
+	access = loadAppDevAccess("payments")
 	keys := map[string]string{}
 	for _, site := range access.Allowed {
 		keys[site.Host] = site.Check.Key
@@ -221,12 +221,12 @@ func TestSiteCheckLimits(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
 	appTestSiteFacts(t, map[string]int{"yahoo.com": 40, "example.com": 70, "example.org": 80}, map[string]time.Duration{"yahoo.com": 29 * appTestYear, "example.com": 30 * appTestYear, "example.org": 30 * appTestYear}, map[string]string{"api.example.com": "Quad9"})
-	b.channel = &fakeTeamChannel{}
+	b.channel = &fakeAppChannel{}
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 
 	b.devSiteAsk("query1.finance.yahoo.com", "prices", "")
 	b.devSitesExpire(time.Now().Add(8 * 24 * time.Hour))
-	if boxHostAllowed(appTestAllowFile(t, "payments"), "query1.finance.yahoo.com") || len(loadTeamDevAccess("payments").Allowed) != 0 {
+	if boxHostAllowed(appTestAllowFile(t, "payments"), "query1.finance.yahoo.com") || len(loadAppDevAccess("payments").Allowed) != 0 {
 		t.Fatal("not ended")
 	}
 	if boxHostAllowed(appDevAllowHosts("payments"), "query1.finance.yahoo.com") {
@@ -234,47 +234,47 @@ func TestSiteCheckLimits(t *testing.T) {
 	}
 
 	// Ten a day.
-	access := loadTeamDevAccess("payments")
+	access := loadAppDevAccess("payments")
 	access.Today = &appDevCheckDay{Day: time.Now().Format(time.DateOnly)}
 	for i := 0; i < appSiteCheckPerDay; i++ {
 		access.Today.Sites = append(access.Today.Sites, appDevCheckEntry{Host: "s" + string(rune('a'+i)) + ".example", Key: "k"})
 	}
-	saveTeamDevAccess("payments", access)
+	saveAppDevAccess("payments", access)
 	if answer, _ := b.devSiteAsk("query1.finance.yahoo.com", "prices", ""); answer.State != appDevSiteAsked {
 		t.Fatal("past ten a day:", answer)
 	}
-	if ask := loadTeamDevAccess("payments").Requests[0]; !strings.Contains(ask.Found, "as many as it may") {
+	if ask := loadAppDevAccess("payments").Requests[0]; !strings.Contains(ask.Found, "as many as it may") {
 		t.Fatal(ask.Found)
 	}
-	access = loadTeamDevAccess("payments")
+	access = loadAppDevAccess("payments")
 	access.Today, access.Requests = nil, nil
-	saveTeamDevAccess("payments", access)
+	saveAppDevAccess("payments", access)
 
 	// A listed site pauses the check, and its Allow asks first.
 	answer, _ := b.devSiteAsk("api.example.com", "the API", "")
-	ask := loadTeamDevAccess("payments").Requests[0]
+	ask := loadAppDevAccess("payments").Requests[0]
 	if answer.State != appDevSiteAsked || !strings.Contains(ask.Found, "Quad9 lists it as harmful") || appDevSiteConfirm(ask) == "" {
 		t.Fatal(answer, ask)
 	}
-	if paused := loadTeamDevAccess("payments").CheckPaused; !strings.Contains(paused, "api.example.com") {
+	if paused := loadAppDevAccess("payments").CheckPaused; !strings.Contains(paused, "api.example.com") {
 		t.Fatal(paused)
 	}
 	if answer, _ := b.devSiteAsk("docs.example.org", "docs", ""); answer.State != appDevSiteAsked {
 		t.Fatal("paused, it allowed:", answer)
 	}
 	var out bytes.Buffer
-	if err := appDevSitesCheckCommand("payments", []string{"rules"}, &out); err != nil || loadTeamDevAccess("payments").CheckPaused != "" {
+	if err := appDevSitesCheckCommand("payments", []string{"rules"}, &out); err != nil || loadAppDevAccess("payments").CheckPaused != "" {
 		t.Fatal(err)
 	}
 
 	// Off: the owners decide everything.
-	access = loadTeamDevAccess("payments")
+	access = loadAppDevAccess("payments")
 	access.Requests = nil
-	saveTeamDevAccess("payments", access)
+	saveAppDevAccess("payments", access)
 	if err := appDevSitesCheckCommand("payments", []string{"off"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.SitesCheck != "off" {
+	if config, _ := loadApp("payments"); config.SitesCheck != "off" {
 		t.Fatal(config.SitesCheck)
 	}
 	if answer, err := b.devSiteAsk("query1.finance.yahoo.com", "x", ""); answer.State != appDevSiteAsked {
@@ -284,9 +284,9 @@ func TestSiteCheckLimits(t *testing.T) {
 		t.Fatal("model isn't built")
 	}
 	appDevSitesCheckCommand("payments", []string{"rules"}, &out)
-	access = loadTeamDevAccess("payments")
+	access = loadAppDevAccess("payments")
 	access.Requests = nil
-	saveTeamDevAccess("payments", access)
+	saveAppDevAccess("payments", access)
 
 	// The watcher's note of an owner's allow is routine: the check goes on.
 	b.openIncident(appIncident{Kind: "watch", Slot: appSlotProduction, Title: "payments may now reach x.example from member box " + appDevBox("payments")}, "x", "", nil)
@@ -294,9 +294,9 @@ func TestSiteCheckLimits(t *testing.T) {
 		t.Fatal("an owner's allow stopped the check:", answer, err)
 	}
 	b.devSiteUndo(appPersonKey{Name: "Olga"}, "query1.finance.yahoo.com")
-	access = loadTeamDevAccess("payments")
+	access = loadAppDevAccess("payments")
 	access.Requests, access.Today = nil, nil
-	saveTeamDevAccess("payments", access)
+	saveAppDevAccess("payments", access)
 
 	// Trouble with the dev box stops it.
 	b.openIncident(appIncident{Kind: "watch", Slot: appSlotProduction, Title: "payments sent 120 MB to files.example.net from member box " + appDevBox("payments")}, "x", "", nil)

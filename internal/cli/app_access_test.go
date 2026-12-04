@@ -22,22 +22,22 @@ const appTestDeveloperKey = "developer-key-0123456789ab"
 func appTestDevPageWithDeveloper(t *testing.T) *appTestBroker {
 	t.Helper()
 	b, _ := appTestDevPage(t)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Developers = []string{"U07DEV001"}
-	saveTeam(config)
-	people := loadTeamPeople("payments")
+	saveApp(config)
+	people := loadAppPeople("payments")
 	people.Keys = append(people.Keys, appPersonKey{Key: appTestDeveloperKey, User: "U07DEV001", Name: "Dev", Ends: time.Now().Add(time.Hour)})
-	saveTeamPeople("payments", people)
+	saveAppPeople("payments", people)
 	return b
 }
 
 // Levels: owners are the admin's, developers and contributors the
 // owners', and being in the channel gives nobody one.
-func TestTeamAccessLevels(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAccessLevels(t *testing.T) {
+	setupAppTest(t)
 	os.MkdirAll(appDir("payments"), 0o700)
-	saveTeam(testTeamConfig())
-	config, _ := loadTeam("payments")
+	saveApp(testAppConfig())
+	config, _ := loadApp("payments")
 	owner := config.Owners[0]
 	if appLevel(config, owner) != appLevelOwner || appLevel(config, "U07CHAN01") != appLevelNone {
 		t.Fatal("levels")
@@ -57,7 +57,7 @@ func TestTeamAccessLevels(t *testing.T) {
 	if err != nil || text != "U07DEV001 is a developer of app payments." {
 		t.Fatal(text, err)
 	}
-	saved, _ := loadTeam("payments")
+	saved, _ := loadApp("payments")
 	if !appBuilds(saved, "U07DEV001") || appLevel(saved, "U07DEV001") != appLevelDeveloper || appLevel(saved, "U07CHAN01") != appLevelContributor {
 		t.Fatalf("%+v", saved)
 	}
@@ -70,7 +70,7 @@ func TestTeamAccessLevels(t *testing.T) {
 	if err := appSetDevKey(saved, "U07CHAN01", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample chan@laptop"); err == nil {
 		t.Fatal("a contributor's key went into the dev box")
 	}
-	saveTeamPeople("payments", appPeopleFile{Keys: []appPersonKey{{Key: appTestDeveloperKey, User: "U07DEV001", Name: "Dev", Ends: time.Now().Add(time.Hour)}}})
+	saveAppPeople("payments", appPeopleFile{Keys: []appPersonKey{{Key: appTestDeveloperKey, User: "U07DEV001", Name: "Dev", Ends: time.Now().Add(time.Hour)}}})
 	// Back to a contributor: the key is out, the link ends.
 	text, err = appSetLevel(&saved, "U07DEV001", appLevelContributor)
 	if err != nil || !strings.Contains(text, "U07DEV001 is a contributor of app payments. Their SSH key is out of the dev box, and their private links have ended.") {
@@ -79,14 +79,14 @@ func TestTeamAccessLevels(t *testing.T) {
 	if keys, _ := os.ReadFile(appDevDir("payments") + "/ssh/authorized_keys"); strings.Contains(string(keys), "dev@laptop") {
 		t.Fatal("the key stayed")
 	}
-	if people := loadTeamPeople("payments"); time.Now().Before(people.Keys[0].Ends) {
+	if people := loadAppPeople("payments"); time.Now().Before(people.Keys[0].Ends) {
 		t.Fatal("the link still works")
 	}
 	// No level any more.
 	if text, err := appSetLevel(&saved, "U07CHAN01", appLevelNone); err != nil || !strings.Contains(text, "has no level in app payments") {
 		t.Fatal(text, err)
 	}
-	saved, _ = loadTeam("payments")
+	saved, _ = loadApp("payments")
 	if appLevel(saved, "U07CHAN01") != appLevelNone || slices.Contains(saved.Contributors, "U07CHAN01") {
 		t.Fatalf("%+v", saved)
 	}
@@ -105,7 +105,7 @@ func TestTeamAccessLevels(t *testing.T) {
 // Every route of the dev page, found in hi's source, goes through the
 // gate: without a builder's key, 401; for a developer, 403 unless the
 // route is a developer's; an owner gets past it everywhere.
-func TestTeamDevPageRoutesByLevel(t *testing.T) {
+func TestAppDevPageRoutesByLevel(t *testing.T) {
 	source, _ := os.Getwd() // the tests' setup moves to a folder of its own
 	b := appTestDevPageWithDeveloper(t)
 	b.running = func(string) bool { return true }
@@ -187,7 +187,7 @@ func TestTeamDevPageRoutesByLevel(t *testing.T) {
 // A change made from another page is refused, the owner's cookie or not:
 // the app's preview, on the same machine at another port, is code from
 // the dev box.
-func TestTeamDevPageRefusesOtherPages(t *testing.T) {
+func TestAppDevPageRefusesOtherPages(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.running = func(string) bool { return true }
 	handler := b.devPageHandler()
@@ -218,12 +218,12 @@ func TestTeamDevPageRefusesOtherPages(t *testing.T) {
 
 // A developer's page: their level, no keys, their own SSH key; the
 // owners' People section changes levels and the channel hears it.
-func TestTeamDevPagePeople(t *testing.T) {
+func TestAppDevPagePeople(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.running = func(string) bool { return true }
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	saveTeamSecrets("payments", appSecrets{})
+	saveAppSecrets("payments", appSecrets{})
 	handler := b.devPageHandler()
 	code, body := appTestDevPageCall(t, handler, appTestDeveloperKey, "GET", "api/state", nil)
 	if code != 200 || !strings.Contains(body, `"level":"developer"`) || strings.Contains(body, `"keys"`) {
@@ -273,7 +273,7 @@ func TestTeamDevPagePeople(t *testing.T) {
 
 // A developer's open terminal closes when they stop being one, without
 // waiting for their next click.
-func TestTeamDevPageTerminalEndsWithAccess(t *testing.T) {
+func TestAppDevPageTerminalEndsWithAccess(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	previousCommand, previousCheck := appDevTermCommand, appDevAccessCheck
 	appDevTermCommand = func(string) []string { return []string{"sh", "-c", "sleep 30"} }
@@ -290,7 +290,7 @@ func TestTeamDevPageTerminalEndsWithAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if _, err := appSetLevel(&config, "U07DEV001", appLevelContributor); err != nil {
 		t.Fatal(err)
 	}
@@ -307,18 +307,18 @@ func TestTeamDevPageTerminalEndsWithAccess(t *testing.T) {
 
 // /hi in the channel: a contributor gets the app's links, for Report, and
 // no dev page; someone in the channel with no level gets none.
-func TestTeamContributorLink(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppContributorLink(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(appDir("payments")+"/run", 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", URL: "https://team-payments-ab12.example.net/?hi_key=K1", Expose: "team-payments"})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", URL: "https://team-payments-ab12.example.net/?hi_key=K1", Expose: "team-payments"})
 	b.exposed = func(name string) (netExposeState, bool) { return netExposeState{}, name == "team-payments" }
 	if line, err := b.webLink("U07ANNA01", false); err != nil || !strings.Contains(line, "an owner adds contributors on the dev page") {
 		t.Fatal("someone in the channel with no level got a link:", line, err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	appSetLevel(&config, "U07ANNA01", appLevelContributor)
 	if _, err := b.webLink("U07ANNA01", true); err == nil || !strings.Contains(err.Error(), "owners and developers") {
 		t.Fatal("a contributor got the dev page:", err)
@@ -347,25 +347,25 @@ func TestTeamContributorLink(t *testing.T) {
 // Vibe Devs are developers since hi 2.6.202: Vibe is a view of the dev
 // page. One kept as a Vibe Dev in app.json gets the terminal and SSH, and
 // "vibe" makes a developer.
-func TestTeamVibeIsDeveloper(t *testing.T) {
+func TestAppVibeIsDeveloper(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.running = func(string) bool { return true }
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if text, err := appSetLevel(&config, "U07DEV001", "Vibe Dev"); err != nil || text != "U07DEV001 is a developer of app payments already." {
 		t.Fatal(text, err)
 	}
 	config.Developers, config.VibeDevelopers = nil, []string{"U07DEV001"}
-	saveTeam(config)
-	config, _ = loadTeam("payments")
+	saveApp(config)
+	config, _ = loadApp("payments")
 	if !slices.Contains(config.Developers, "U07DEV001") || len(config.VibeDevelopers) != 0 || !appHasShell(config, "U07DEV001") || appLevel(config, "U07DEV001") != appLevelDeveloper {
 		t.Fatalf("%+v", config)
 	}
 	if err := appSetDevKey(config, "U07DEV001", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample dev@laptop"); err != nil {
 		t.Fatal(err)
 	}
-	people := loadTeamPeople("payments")
+	people := loadAppPeople("payments")
 	people.Keys = append(people.Keys, appPersonKey{Key: "vibe-key-0123456789abcdefgh", User: "U07DEV001", Name: "Dev", Ends: time.Now().Add(time.Hour)})
-	saveTeamPeople("payments", people)
+	saveAppPeople("payments", people)
 	handler := b.devPageHandler()
 	call := func(method, path string) int {
 		request := httptest.NewRequest(method, appDevPagePrefix+path, strings.NewReader("{"))
@@ -392,12 +392,12 @@ func init() { appSlackUserName = func(string, string) string { return "" } }
 
 // The listings say each member's name beside their ID: the one their
 // link has, else Slack's; and a new owner is an owner only.
-func TestTeamPeopleNames(t *testing.T) {
-	setupTeamDevTest(t)
-	saveTeamPeople("payments", appPeopleFile{Keys: []appPersonKey{{Key: "k", User: "U07OWNER1", Name: "Olga Owner", Ends: farFuture()}}})
-	secrets, _ := loadTeamSecrets("payments")
+func TestAppPeopleNames(t *testing.T) {
+	setupAppDevTest(t)
+	saveAppPeople("payments", appPeopleFile{Keys: []appPersonKey{{Key: "k", User: "U07OWNER1", Name: "Olga Owner", Ends: farFuture()}}})
+	secrets, _ := loadAppSecrets("payments")
 	secrets.SlackBotToken = "xoxb-test"
-	saveTeamSecrets("payments", secrets)
+	saveAppSecrets("payments", secrets)
 	previous := appSlackUserName
 	defer func() { appSlackUserName = previous }()
 	appSlackUserName = func(token, id string) string {
@@ -406,11 +406,11 @@ func TestTeamPeopleNames(t *testing.T) {
 		}
 		return ""
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Developers = []string{"U07DEV1"}
-	saveTeam(config)
+	saveApp(config)
 	var out bytes.Buffer
-	printTeamAccess(config, &out)
+	printAppAccess(config, &out)
 	if text := out.String(); !strings.Contains(text, "U07OWNER1    Olga Owner") || !strings.Contains(text, "U07DEV1      Mark Dev") {
 		t.Fatal(text)
 	}
@@ -418,7 +418,7 @@ func TestTeamPeopleNames(t *testing.T) {
 	if err := appOwnersCommand([]string{"payments", "add", "U07DEV1"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "U07DEV1 (Mark Dev) is an owner") {
 		t.Fatal(out.String(), err)
 	}
-	if config, _ := loadTeam("payments"); len(config.Developers) != 0 {
+	if config, _ := loadApp("payments"); len(config.Developers) != 0 {
 		t.Fatal("still a Pro Dev:", config.Developers)
 	}
 	out.Reset()
@@ -430,7 +430,7 @@ func TestTeamPeopleNames(t *testing.T) {
 
 // Pro Devs and Vibe Devs release dev, logged with their name; production's
 // data and going back stay the owners'.
-func TestTeamDevPageDeveloperReleases(t *testing.T) {
+func TestAppDevPageDeveloperReleases(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	handler := b.devPageHandler()
 	call := func(path string, body any) (int, string) {
@@ -447,9 +447,9 @@ func TestTeamDevPageDeveloperReleases(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	// A former Vibe Dev, a developer now: the same.
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Developers, config.VibeDevelopers = nil, []string{"U07DEV001"}
-	saveTeam(config)
+	saveApp(config)
 	appTestMerge(t, b, "Search")
 	if code, body := call("api/release", map[string]string{"notes": "Search"}); code != 200 {
 		t.Fatal(code, body)
@@ -457,7 +457,7 @@ func TestTeamDevPageDeveloperReleases(t *testing.T) {
 	if code, _ := call("api/rollback", map[string]int{"version": 1}); code != http.StatusForbidden {
 		t.Fatal("a developer rolled back")
 	}
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	last := versions.History[len(versions.History)-1]
 	if versions.Production != 2 || last.Approval == nil || last.Approval.Name != "Dev on the dev page" {
 		t.Fatalf("%+v", versions)
@@ -466,13 +466,13 @@ func TestTeamDevPageDeveloperReleases(t *testing.T) {
 
 // A former Vibe Dev is on the People table, as a developer, even when
 // Slack can't list the channel.
-func TestTeamDevPeopleHasVibeDevs(t *testing.T) {
+func TestAppDevPeopleHasVibeDevs(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.channel = nil
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.VibeDevelopers = []string{"U07VIBE01"}
-	saveTeam(config)
-	config, _ = loadTeam("payments")
+	saveApp(config)
+	config, _ = loadApp("payments")
 	for _, person := range b.devPeopleView(config).People {
 		if person.ID == "U07VIBE01" {
 			if person.Level != appLevelDeveloper {
@@ -485,10 +485,10 @@ func TestTeamDevPeopleHasVibeDevs(t *testing.T) {
 }
 
 // A level is given to one person, kept as hi matches people.
-func TestTeamLevelKeepsThePersonAsHiMatchesThem(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
+func TestAppLevelKeepsThePersonAsHiMatchesThem(t *testing.T) {
+	setupAppTest(t)
+	config := testAppConfig()
+	writeAppForAdmin(t, config)
 	if _, err := appSetLevel(&config, " Anna@Corp.Example ", "developer"); err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +505,7 @@ func TestTeamLevelKeepsThePersonAsHiMatchesThem(t *testing.T) {
 // Which Slack channels the app records is the owners' to change, and the
 // handler says so itself: were its route ever put among a developer's
 // (appDevDeveloperRoutes), a developer still couldn't.
-func TestTeamDevPageSlackChannelsAreTheOwnersInTheHandlerToo(t *testing.T) {
+func TestAppDevPageSlackChannelsAreTheOwnersInTheHandlerToo(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.running = func(string) bool { return true }
 	route := "POST " + appDevPagePrefix + "api/slack"

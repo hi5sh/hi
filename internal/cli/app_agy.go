@@ -84,7 +84,7 @@ func appAgyWorkDir(team, id string) string {
 
 func appAgyBox(team, id string) string { return team + "-agy-" + strings.TrimPrefix(id, "a-") }
 
-func loadTeamAgys(team string) []appAgy {
+func loadAppAgys(team string) []appAgy {
 	var all []appAgy
 	if data, err := os.ReadFile(appAgyPath(team)); err == nil {
 		json.Unmarshal(data, &all)
@@ -92,10 +92,10 @@ func loadTeamAgys(team string) []appAgy {
 	return all
 }
 
-func saveTeamAgy(team string, record appAgy) error {
+func saveAppAgy(team string, record appAgy) error {
 	appAgyMu.Lock()
 	defer appAgyMu.Unlock()
-	all := loadTeamAgys(team)
+	all := loadAppAgys(team)
 	replaced := false
 	for i := range all {
 		if all[i].ID == record.ID {
@@ -108,8 +108,8 @@ func saveTeamAgy(team string, record appAgy) error {
 	return writeJSONFile(appAgyPath(team), all, 0o600)
 }
 
-func findTeamAgy(team, id string) (appAgy, error) {
-	for _, record := range loadTeamAgys(team) {
+func findAppAgy(team, id string) (appAgy, error) {
+	for _, record := range loadAppAgys(team) {
 		if record.ID == id {
 			return record, nil
 		}
@@ -153,7 +153,7 @@ func (b *appBroker) devAgy(request appAgyRequest) (appAgy, error) {
 // leadAgy starts a run the lead asked for, for someone in the thread who
 // may ask the team for work; the thread's files go with it.
 func (b *appBroker) leadAgy(request appAgyRequest) (appAgy, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appAgy{}, err
 	}
@@ -188,16 +188,16 @@ func (b *appBroker) startAgy(record appAgy, inputs []appAgyInput) (appAgy, error
 	// lead and the dev box asking at once got one ID and one folder.
 	appAgyStartMu.Lock()
 	defer appAgyStartMu.Unlock()
-	for _, earlier := range loadTeamAgys(b.team) {
+	for _, earlier := range loadAppAgys(b.team) {
 		if earlier.Status == "running" {
 			return appAgy{}, fmt.Errorf("Antigravity run %s is still going; wait for it (one at a time per app)", earlier.ID)
 		}
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appAgy{}, err
 	}
-	record.ID = fmt.Sprintf("a-%d", len(loadTeamAgys(b.team))+1)
+	record.ID = fmt.Sprintf("a-%d", len(loadAppAgys(b.team))+1)
 	work := appAgyWorkDir(b.team, record.ID)
 	if err := os.MkdirAll(filepath.Join(work, "inputs"), 0o700); err != nil {
 		return appAgy{}, err
@@ -225,7 +225,7 @@ func (b *appBroker) startAgy(record appAgy, inputs []appAgyInput) (appAgy, error
 		return appAgy{}, fmt.Errorf("hi agent agy: %s", qFirstLine(string(out), err.Error()))
 	}
 	record.Status, record.Started = "running", time.Now().UTC()
-	if err := saveTeamAgy(b.team, record); err != nil {
+	if err := saveAppAgy(b.team, record); err != nil {
 		return record, err
 	}
 	go b.watchAgy(record.ID)
@@ -270,7 +270,7 @@ func appAgyFreeName(dir, name string) string {
 // watchAgy waits for a run, then takes what it made where it was asked
 // for, and removes its box.
 func (b *appBroker) watchAgy(id string) {
-	record, err := findTeamAgy(b.team, id)
+	record, err := findAppAgy(b.team, id)
 	if err != nil {
 		return
 	}
@@ -307,7 +307,7 @@ func (b *appBroker) watchAgy(id string) {
 	if record.Dev {
 		appCopyTreeIn(appDevHome(b.team), folder, appDevResultsDir(b.team, "agy", id))
 	}
-	saveTeamAgy(b.team, record)
+	saveAppAgy(b.team, record)
 	if !record.Dev {
 		b.deliverAgy(record, folder)
 	}
@@ -395,7 +395,7 @@ func (b *appBroker) deliverAgy(record appAgy, folder string) {
 // showAgy is a run's state, or the latest runs.
 func (b *appBroker) showAgy(id string, inBox bool) (string, error) {
 	if id == "" {
-		all := loadTeamAgys(b.team)
+		all := loadAppAgys(b.team)
 		if len(all) == 0 {
 			return "No Antigravity runs yet.", nil
 		}
@@ -405,7 +405,7 @@ func (b *appBroker) showAgy(id string, inBox bool) (string, error) {
 		}
 		return strings.Join(lines, "\n"), nil
 	}
-	record, err := findTeamAgy(b.team, id)
+	record, err := findAppAgy(b.team, id)
 	if err != nil {
 		return "", err
 	}

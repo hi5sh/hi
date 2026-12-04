@@ -108,7 +108,7 @@ func TestAlertTitleIsOneLine(t *testing.T) {
 // A machine that sends apps here can't have one put in a hidden folder
 // of this account, where other programs run what they find.
 func TestReceivedAppStaysOutOfHiddenFolders(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	home, _ := os.UserHomeDir()
 	var out bytes.Buffer
 	for _, folder := range []string{filepath.Join(home, ".config", "systemd", "user", "x.service.d"), filepath.Join(home, "apps", ".hidden", "payments")} {

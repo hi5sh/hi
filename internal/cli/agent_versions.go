@@ -393,13 +393,13 @@ func agentRestartApps(dev bool, stdout io.Writer) error {
 				if engine.state(appDevContainer(name)) != "running" {
 					continue
 				}
-				config, err := loadTeam(name)
+				config, err := loadApp(name)
 				if err != nil {
 					continue
 				}
 				fmt.Fprintf(stdout, "Restarting the dev box of %s: agents working in it stop; herdr brings their conversations back.\n", name)
-				stopTeamDev(engine, name)
-				if err := startTeamDev(config, hi, stdout, stdout); err != nil {
+				stopAppDev(engine, name)
+				if err := startAppDev(config, hi, stdout, stdout); err != nil {
 					fmt.Fprintf(stdout, "The dev box of %s didn't start: %v\n", name, err)
 					failed = append(failed, name+"'s dev box")
 					continue

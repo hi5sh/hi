@@ -11,7 +11,7 @@ import (
 // and written there; the built-in copy stands in while it's away, until
 // --forget; hi's login to it, and the recovery key, stay here.
 func TestVaultMove(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	vaultSharedTestApp(t, "payments")

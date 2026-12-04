@@ -79,7 +79,7 @@ func TestModelListCache(t *testing.T) {
 }
 
 func TestAppCheckModelListed(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	fakeModelLists(t, []modelChoice{{ID: "qwen/qwen3.8-max"}, {ID: "~openai/gpt-sol-latest"}}, testClaudeModels)
 	saved := appOpenRouterHasModel
 	appOpenRouterHasModel = func(model string) (bool, error) {

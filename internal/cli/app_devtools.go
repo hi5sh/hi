@@ -405,7 +405,7 @@ func appDevLogs(team, slot, source, after string) (appDevLogView, error) {
 		return appDevLogView{}, fmt.Errorf("no %q to read; production or preview", slot)
 	}
 	view := appDevLogView{Slot: slot, Source: source}
-	state, ok := loadTeamSlot(team, slot)
+	state, ok := loadAppSlot(team, slot)
 	if !ok {
 		view.Note = map[string]string{appSlotProduction: "Nothing is released yet.", appSlotPreview: "The preview shows nothing yet."}[slot]
 		return view, nil
@@ -638,7 +638,7 @@ func (b *appBroker) devToolRoutes(mux *http.ServeMux, builder func(http.Response
 func (b *appBroker) devPageFrames() string {
 	frames := []string{}
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		if state, ok := loadTeamSlot(b.team, slot); ok {
+		if state, ok := loadAppSlot(b.team, slot); ok {
 			if origin := appOrigin(state.URL); origin != "" {
 				frames = append(frames, origin)
 			}

@@ -301,7 +301,7 @@ type appSiteModelAgreement struct {
 
 func appSiteModelCompare(team string, since time.Time) appSiteModelAgreement {
 	var agreement appSiteModelAgreement
-	requests := loadTeamDevAccess(team).Requests
+	requests := loadAppDevAccess(team).Requests
 	for _, record := range appSiteModelRecords(team, since) {
 		agreement.Tokens += record.Tokens
 		if record.Error != "" {

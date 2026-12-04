@@ -74,10 +74,10 @@ func TestDevSitesOwnAndOrg(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestSitesLookup(t)
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	names := appNamesFrom("demo.example.com")
 	config.Addresses, config.Names = appAddressesNames, &names
-	saveTeam(config)
+	saveApp(config)
 	appDevOwnCache.Delete(appDir("payments"))
 
 	own := appDevOwnHosts("payments")
@@ -92,13 +92,13 @@ func TestDevSitesOwnAndOrg(t *testing.T) {
 	// Names inside the network stay out.
 	inside := appNamesFrom("demo.corp.example")
 	config.Names = &inside
-	saveTeam(config)
+	saveApp(config)
 	appDevOwnCache.Delete(appDir("payments"))
 	if own := appDevOwnHosts("payments"); len(own) != 0 {
 		t.Fatal("inside the network:", own)
 	}
 	config.Names = &names
-	saveTeam(config)
+	saveApp(config)
 	appDevOwnCache.Delete(appDir("payments"))
 
 	// The organisation's domain: its sites, but not production.
@@ -129,7 +129,7 @@ func TestDevSitesOwnAndOrg(t *testing.T) {
 	if boxHostAllowed(file, "www.example.com") || !boxHostAllowed(file, "demo.example.com") || slices.Contains(file, "!demo.example.com") {
 		t.Fatal("org off:", file)
 	}
-	if !loadTeamsSettings().Sites.OrgOff {
+	if !loadAppsSettings().Sites.OrgOff {
 		t.Fatal("not kept")
 	}
 }
@@ -151,7 +151,7 @@ func TestDevSitesMachine(t *testing.T) {
 			t.Fatal(team)
 		}
 	}
-	if site := loadTeamsSettings().Sites.Allowed[0]; site.By != "Ada on the admin page" || site.Why != "shared fixtures" {
+	if site := loadAppsSettings().Sites.Allowed[0]; site.By != "Ada on the admin page" || site.Why != "shared fixtures" {
 		t.Fatal(site)
 	}
 	if err := adminSitesAllow("nas.corp.example", "", &out); err == nil {
@@ -159,8 +159,8 @@ func TestDevSitesMachine(t *testing.T) {
 	}
 
 	// The owners of payments allowed it too: it stays there.
-	saveTeamDevAccess("payments", appDevAccess{Allowed: []appDevSite{{Host: "files.example.net", By: "Olga"}, {Host: "api.example.com", By: "Olga"}}})
-	saveTeamDevAccess("billing", appDevAccess{Allowed: []appDevSite{{Host: "api.example.com", By: "Bo"}}})
+	saveAppDevAccess("payments", appDevAccess{Allowed: []appDevSite{{Host: "files.example.net", By: "Olga"}, {Host: "api.example.com", By: "Olga"}}})
+	saveAppDevAccess("billing", appDevAccess{Allowed: []appDevSite{{Host: "api.example.com", By: "Bo"}}})
 	out.Reset()
 	if err := adminSitesRemove("files.example.net", &out); err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestDevSitesMachine(t *testing.T) {
 func TestDevSitesOnePost(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	if _, err := b.devSiteAsk("api.example.com", "the API", "9-game"); err != nil {
@@ -200,7 +200,7 @@ func TestDevSitesOnePost(t *testing.T) {
 	if _, err := b.devSiteAsk("docs.example.org", "its docs", "9-game"); err != nil {
 		t.Fatal(err)
 	}
-	access := loadTeamDevAccess("payments")
+	access := loadAppDevAccess("payments")
 	if len(access.Requests) != 2 || access.Requests[0].Thread == "" || access.Requests[0].Thread != access.Requests[1].Thread {
 		t.Fatal(access.Requests)
 	}
@@ -223,7 +223,7 @@ func TestDevSitesOnePost(t *testing.T) {
 	// Another task's ask, or this one's later, has a post of its own.
 	access.Requests[0].At = time.Now().Add(-3 * time.Minute)
 	access.Requests[1].At = access.Requests[0].At
-	saveTeamDevAccess("payments", access)
+	saveAppDevAccess("payments", access)
 	b.devSiteAsk("query1.finance.yahoo.com", "prices", "9-game")
 	posts = 0
 	for _, call := range channel.calls {
@@ -264,12 +264,12 @@ func TestDevSitesOnePost(t *testing.T) {
 func TestDevSitesAllowAll(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	appTestLookup(t)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	b.devSiteAsk("api.example.com", "the API", "9-game")
 	b.devSiteAsk("docs.example.org", "its docs", "9-game")
-	access := loadTeamDevAccess("payments")
+	access := loadAppDevAccess("payments")
 	all := "api.example.com " + access.Requests[0].Key + " docs.example.org " + access.Requests[1].Key
 	if _, err := b.webSite("U07ASKER1", all, true); err == nil {
 		t.Fatal("someone else allowed them")

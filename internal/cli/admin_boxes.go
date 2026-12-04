@@ -115,8 +115,8 @@ func adminAppBoxes(app string) []adminBox {
 	inspected := adminInspectBoxes(func(name string) bool {
 		return adminBoxApp(name, apps) == app || strings.HasPrefix(name, tasks)
 	})
-	production, _ := loadTeamSlot(app, appSlotProduction)
-	stage, _ := loadTeamSlot(app, appSlotPreview)
+	production, _ := loadAppSlot(app, appSlotProduction)
+	stage, _ := loadAppSlot(app, appSlotPreview)
 	boxes := []adminBox{}
 	ranks := map[string]int{}
 	for _, c := range inspected {

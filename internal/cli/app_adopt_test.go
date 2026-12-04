@@ -78,8 +78,8 @@ func writeAdoptAnswers(t *testing.T, extra string) string {
 	return file
 }
 
-func TestTeamAdopt(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAdopt(t *testing.T) {
+	setupAppTest(t)
 	upstream := makeTestUpstream(t)
 	fakeAdoptGitHub(t, upstream, appRepoInfo{Description: "A kanban board for small teams", DefaultBranch: "main"}, false)
 	var out bytes.Buffer
@@ -95,7 +95,7 @@ func TestTeamAdopt(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, out.String())
 		}
 	}
-	config, err := loadTeam("payments")
+	config, err := loadApp("payments")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestTeamAdopt(t *testing.T) {
 		t.Fatal(record)
 	}
 	// v0 is the project as adopted; the first release is still v1.
-	versions, _ := loadTeamVersions("payments")
+	versions, _ := loadAppVersions("payments")
 	if release, ok := versions.release(0); !ok || versions.Production != 0 || !strings.Contains(release.Notes, "pocket-kanban as adopted") {
 		t.Fatalf("%+v", versions)
 	}
@@ -157,7 +157,7 @@ func TestTeamAdopt(t *testing.T) {
 "upstream" or "fork"`) || !strings.Contains(skill, "## A project from elsewhere") || !strings.Contains(skill, "hi app upstream") || strings.Contains(skill, "%!") {
 		t.Fatal(soul, skill)
 	}
-	if strings.Contains(appSkill(testTeamConfig()), "A project from elsewhere") {
+	if strings.Contains(appSkill(testAppConfig()), "A project from elsewhere") {
 		t.Fatal("a new project's lead hears about adoption")
 	}
 	if fileExists(filepath.Join(filepath.Dir(appDir("payments")), "team-payments.adopting")) {
@@ -165,8 +165,8 @@ func TestTeamAdopt(t *testing.T) {
 	}
 }
 
-func TestTeamAdoptInTheWizard(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAdoptInTheWizard(t *testing.T) {
+	setupAppTest(t)
 	saved := appCheckOpenRouterKey
 	appCheckOpenRouterKey = func(string) error { return nil }
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
@@ -181,7 +181,7 @@ func TestTeamAdoptInTheWizard(t *testing.T) {
 	if err := appAdoptCommand([]string{"payments", "ada/pocket-kanban"}, strings.NewReader(answers), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if config.Adopted == nil || config.Purpose != "A kanban board for small teams" ||
 		!strings.Contains(out.String(), "It's ada/pocket-kanban, adopted") || !strings.Contains(out.String(), "Keep the app's copy on GitHub too?") {
 		t.Fatalf("%+v\n%s", config, out.String())
@@ -202,19 +202,19 @@ func TestTeamAdoptInTheWizard(t *testing.T) {
 	if err := appNew([]string{"sales"}, strings.NewReader(answers), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if config, _ := loadTeam("sales"); config.Adopted == nil || config.Purpose != "A kanban board for small teams" || config.Remote != "" {
+	if config, _ := loadApp("sales"); config.Adopted == nil || config.Purpose != "A kanban board for small teams" || config.Remote != "" {
 		t.Fatalf("%+v", config)
 	}
 }
 
-func TestTeamAdoptRef(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAdoptRef(t *testing.T) {
+	setupAppTest(t)
 	upstream := makeTestUpstream(t)
 	fakeAdoptGitHub(t, upstream, appRepoInfo{DefaultBranch: "main"}, false)
 	if err := appAdoptCommand([]string{"payments", "ada/pocket-kanban", "--ref", "next", "--from", writeAdoptAnswers(t, "")}, strings.NewReader(""), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	repo := filepath.Join(appDir("payments"), "repo")
 	if config.Branch != "next" || config.Adopted.Follow != "next" || config.Adopted.Commit != boxGit(upstream, "rev-parse", "next") || boxGit(repo, "branch", "--list") != "* next" {
 		t.Fatalf("%+v %s", config.Adopted, boxGit(repo, "branch", "--list"))
@@ -223,7 +223,7 @@ func TestTeamAdoptRef(t *testing.T) {
 	if err := appAdoptCommand([]string{"sales", "ada/pocket-kanban", "--ref", "v1.0", "--from", writeAdoptAnswers(t, "")}, strings.NewReader(""), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("sales")
+	config, _ = loadApp("sales")
 	if config.Branch != "main" || config.Adopted.Follow != "main" || config.Adopted.Commit != boxGit(upstream, "rev-parse", "v1.0^{commit}") {
 		t.Fatalf("%+v", config.Adopted)
 	}
@@ -232,8 +232,8 @@ func TestTeamAdoptRef(t *testing.T) {
 	}
 }
 
-func TestTeamAdoptAsks(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAdoptAsks(t *testing.T) {
+	setupAppTest(t)
 	upstream := makeTestUpstream(t)
 	fetched := fakeAdoptGitHub(t, upstream, appRepoInfo{DefaultBranch: "main"}, true)
 	dir := filepath.Join(t.TempDir(), "team-payments")
@@ -270,7 +270,7 @@ func TestTeamAdoptAsks(t *testing.T) {
 	}
 
 	// Something that is neither an address nor a folder isn't adopted (a
-	// folder is copied: TestTeamAdoptFolder).
+	// folder is copied: TestAppAdoptFolder).
 	for source, want := range map[string]string{"not a thing": "isn't a repository's address or a folder", "ftp://example.com/x": "https, ssh, or git"} {
 		adopt = &appAdoption{Source: source}
 		if _, err := adopt.prepare(dir, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), want) {
@@ -279,7 +279,7 @@ func TestTeamAdoptAsks(t *testing.T) {
 	}
 }
 
-func TestTeamLicence(t *testing.T) {
+func TestAppLicence(t *testing.T) {
 	dir := t.TempDir()
 	if appLicence(dir, appRepoInfo{}) != "none" || !strings.Contains(appLicenceNote("none"), "needs their permission") {
 		t.Fatal("no licence")
@@ -299,7 +299,7 @@ func TestTeamLicence(t *testing.T) {
 	}
 }
 
-func TestTeamRunCommandHiRun(t *testing.T) {
+func TestAppRunCommandHiRun(t *testing.T) {
 	dir := t.TempDir()
 	writeSkillTestFile(t, filepath.Join(dir, "Makefile"), "run:\n\t./cli\nhi-run:\n\tnpm start\n", 0o644)
 	if command, _ := appRunCommand(dir); command != "make hi-run" {
@@ -341,8 +341,8 @@ func makeTestFolder(t *testing.T) string {
 	return dir
 }
 
-func TestTeamAdoptFolder(t *testing.T) {
-	setupTeamTest(t)
+func TestAppAdoptFolder(t *testing.T) {
+	setupAppTest(t)
 	folder := makeTestFolder(t)
 	before := boxGit(folder, "status", "--porcelain", "--ignored")
 	head := boxGit(folder, "rev-parse", "HEAD")
@@ -356,7 +356,7 @@ func TestTeamAdoptFolder(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, out.String())
 		}
 	}
-	config, err := loadTeam("payments")
+	config, err := loadApp("payments")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +394,7 @@ func TestTeamAdoptFolder(t *testing.T) {
 	}
 }
 
-func TestTeamAdoptFolderWithoutGit(t *testing.T) {
+func TestAppAdoptFolderWithoutGit(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "plain")
 	for _, name := range []string{"main.py", "data/a.csv", "__pycache__/main.pyc", ".venv/bin/python", "sub/.git/config", "credentials-prod.json"} {
 		writeSkillTestFile(t, filepath.Join(dir, name), "x", 0o644)
@@ -408,7 +408,7 @@ func TestTeamAdoptFolderWithoutGit(t *testing.T) {
 	}
 }
 
-func TestTeamAdoptFolderSource(t *testing.T) {
+func TestAppAdoptFolderSource(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	os.MkdirAll(filepath.Join(dir, "ada", "kanban"), 0o755)

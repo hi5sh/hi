@@ -7,9 +7,9 @@ import (
 )
 
 // Tasks added at once each get a number of their own, and none is lost.
-func TestTeamLocalTicketsAddedAtOnce(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppLocalTicketsAddedAtOnce(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	var wait sync.WaitGroup
 	for i := range 20 {
 		wait.Add(1)
@@ -22,7 +22,7 @@ func TestTeamLocalTicketsAddedAtOnce(t *testing.T) {
 		}()
 	}
 	wait.Wait()
-	tickets := loadTeamLocalTickets("payments")
+	tickets := loadAppLocalTickets("payments")
 	seen := map[int]bool{}
 	for _, ticket := range tickets {
 		seen[ticket.Number] = true

@@ -28,7 +28,7 @@ func appDocsTestRepo(t *testing.T, files map[string]string) string {
 	boxGit(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "docs")
 	commit := boxGit(repo, "rev-parse", "HEAD")
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev, v1 + 1 change", Commit: commit})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev, v1 + 1 change", Commit: commit})
 	return commit
 }
 
@@ -49,11 +49,11 @@ var appDocsTestFiles = map[string]string{
 	"src/server.ts":                  "secret code\n",
 }
 
-func TestTeamDocsPages(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppDocsPages(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	commit := appDocsTestRepo(t, appDocsTestFiles)
-	version := loadTeamDocs(filepath.Join(appDir("payments"), "repo"), commit)
+	version := loadAppDocs(filepath.Join(appDir("payments"), "repo"), commit)
 	var user, tech []string
 	for _, page := range version.User {
 		user = append(user, page.URL()+" "+page.Title)
@@ -90,16 +90,16 @@ func TestTeamDocsPages(t *testing.T) {
 	boxGit(filepath.Join(appDir("payments"), "repo"), "add", "HELP.md")
 	boxGit(filepath.Join(appDir("payments"), "repo"), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "help")
 	old := boxGit(filepath.Join(appDir("payments"), "repo"), "rev-parse", "HEAD")
-	if pages := loadTeamDocs(filepath.Join(appDir("payments"), "repo"), old).User; len(pages) != 1 || pages[0].File != "HELP.md" || pages[0].URL() != "/docs/user/" {
+	if pages := loadAppDocs(filepath.Join(appDir("payments"), "repo"), old).User; len(pages) != 1 || pages[0].File != "HELP.md" || pages[0].URL() != "/docs/user/" {
 		t.Fatalf("%+v", pages)
 	}
 }
 
-func TestTeamDocsRender(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppDocsRender(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	commit := appDocsTestRepo(t, appDocsTestFiles)
-	version := loadTeamDocs(filepath.Join(appDir("payments"), "repo"), commit)
+	version := loadAppDocs(filepath.Join(appDir("payments"), "repo"), commit)
 
 	body, mermaid := version.render(version.Files["docs/user/index.md"], "docs/user/index.md")
 	html := string(body)
@@ -136,13 +136,13 @@ func TestTeamDocsRender(t *testing.T) {
 	}
 }
 
-func TestTeamDocsServe(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDocsServe(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.help = func(context.Context, string, []appHelpTurn, func(string)) (string, error) { return "", nil }
 	appDocsTestRepo(t, appDocsTestFiles)
 	release := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
-	saveTeamVersions("payments", appVersions{Production: 1, Releases: []appRelease{{Version: 1, Commit: "abc", Notes: "The first <one>", Changes: []string{"t-4 Suppliers #1"}, Released: release}}})
+	saveAppVersions("payments", appVersions{Production: 1, Releases: []appRelease{{Version: 1, Commit: "abc", Notes: "The first <one>", Changes: []string{"t-4 Suppliers #1"}, Released: release}}})
 	server := webTestServer(t, b.appBroker, appSlotPreview, "", "")
 	defer server.Close()
 	get := func(path string) (int, string, string) {
@@ -221,17 +221,17 @@ func TestTeamDocsServe(t *testing.T) {
 	}
 
 	// Without the helper, the docs stay, without its script.
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Helper = map[string]bool{appSlotPreview: false}
-	saveTeam(config)
+	saveApp(config)
 	if _, _, body = get("/docs/"); strings.Contains(body, "/__hi/helper.js") {
 		t.Fatal(body)
 	}
 }
 
-func TestTeamDocsEmpty(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDocsEmpty(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	server := webTestServer(t, b.appBroker, appSlotPreview, "", "")
 	defer server.Close()
 	// No version on the address yet: the user docs say what they will be.
@@ -247,16 +247,16 @@ func TestTeamDocsEmpty(t *testing.T) {
 }
 
 // The helper's help answers from the user docs, and gives their addresses.
-func TestTeamHelpReadsTheUserDocs(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppHelpReadsTheUserDocs(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	appDocsTestRepo(t, appDocsTestFiles)
 	guide, source := appHelpGuideText("payments", appSlotPreview)
 	if source != "the user docs, docs/user/" || !strings.Contains(guide, "<!-- page /docs/user/ -->\n# Payments") ||
 		!strings.Contains(guide, "<!-- page /docs/user/orders -->\n# Orders") {
 		t.Fatal(source, guide)
 	}
-	system := appHelpSystem(testTeamConfig(), appSlotPreview, guide, source)
+	system := appHelpSystem(testAppConfig(), appSlotPreview, guide, source)
 	if !strings.Contains(system, "people can read at /docs/user/") || !strings.Contains(system, "Press **Add**") {
 		t.Fatal(system)
 	}
@@ -291,14 +291,14 @@ func TestNetExposeRouteAlways(t *testing.T) {
 	}
 }
 
-func TestTeamDocsLinkKeepsKey(t *testing.T) {
+func TestAppDocsLinkKeepsKey(t *testing.T) {
 	if got := appDocsLink("https://payments.example.com/?hi_key=abc"); got != "https://payments.example.com/docs/?hi_key=abc" {
 		t.Fatal(got)
 	}
 }
 
 // The boxes block every brief shows members draws, with each part.
-func TestTeamDrawRuleExampleDraws(t *testing.T) {
+func TestAppDrawRuleExampleDraws(t *testing.T) {
 	start := strings.Index(appDrawRule, "```boxes\n")
 	end := strings.Index(appDrawRule[start+3:], "```") + start + 3
 	block := appDrawRule[start : end+3]

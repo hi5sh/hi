@@ -17,7 +17,7 @@ import (
 
 // usersTestChannel is the fake channel with Slack user groups.
 type usersTestChannel struct {
-	*fakeTeamChannel
+	*fakeAppChannel
 	groups   map[string][]string
 	asked    atomic.Int32
 	inactive map[string]bool // deactivated, still listed in the channel
@@ -203,13 +203,13 @@ func TestAppUsersPublicRelayUnchanged(t *testing.T) {
 // members or the workspace's only as the owners chose, and
 // only where they chose it.
 func TestAppUsersWhoMay(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &usersTestChannel{fakeTeamChannel: &fakeTeamChannel{}, groups: map[string][]string{"buyers": {"U07GROUP1"}, "quality": {"U07GROUP1", "U07ANNA01"}}}
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &usersTestChannel{fakeAppChannel: &fakeAppChannel{}, groups: map[string][]string{"buyers": {"U07GROUP1"}, "quality": {"U07GROUP1", "U07ANNA01"}}}
 	b.channel = channel
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Contributors = []string{"U07CONTRIB"}
-	saveTeam(config)
+	saveApp(config)
 	both := func(rule *appUsersRule) {
 		appSetUsersRule(&config, appSlotPreview, rule)
 		appSetUsersRule(&config, appSlotProduction, rule)
@@ -225,7 +225,7 @@ func TestAppUsersWhoMay(t *testing.T) {
 		t.Fatal("off, the channel let someone in:", level)
 	}
 
-	both(&appUsersRule{Who: appUsersTeam})
+	both(&appUsersRule{Who: appUsersApp})
 	if level := b.usersLevel(config, appSlotProduction, "U07ANNA01"); level != "" {
 		t.Fatal("team, the channel let someone in:", level)
 	}
@@ -260,7 +260,7 @@ func TestAppUsersWhoMay(t *testing.T) {
 		t.Fatal("deactivated:", level)
 	}
 	// Each address its own: Stage the team's, production the workspace's.
-	appSetUsersRule(&config, appSlotPreview, &appUsersRule{Who: appUsersTeam})
+	appSetUsersRule(&config, appSlotPreview, &appUsersRule{Who: appUsersApp})
 	if level := b.usersLevel(config, appSlotPreview, "U07ELSE01"); level != "" {
 		t.Fatal("Stage let in someone with no level:", level)
 	}
@@ -298,7 +298,7 @@ func TestAppUsersOldSetting(t *testing.T) {
 	// hi 2.6.300's groups rule is no more: it reads as the team's.
 	var kept appConfig
 	json.Unmarshal([]byte(`{"users":{"production":{"who":"groups","groups":["buyers"]},"preview":{"who":"channel"}}}`), &kept)
-	if appUsersRuleFor(kept, appSlotProduction).Who != appUsersTeam || appUsersRuleFor(kept, appSlotPreview).Who != appUsersChannel {
+	if appUsersRuleFor(kept, appSlotProduction).Who != appUsersApp || appUsersRuleFor(kept, appSlotPreview).Who != appUsersChannel {
 		t.Fatalf("%+v %+v", appUsersRuleFor(kept, appSlotProduction), appUsersRuleFor(kept, appSlotPreview))
 	}
 	// A new rule for one address keeps the other's.
@@ -312,16 +312,16 @@ func TestAppUsersOldSetting(t *testing.T) {
 // The relay's person: the key's, with their email, name, groups, and
 // level, while the address's rule lets them in.
 func TestAppUsersWho(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	b.channel = &usersTestChannel{fakeTeamChannel: &fakeTeamChannel{}, groups: map[string][]string{"buyers": {"U07ANNA01"}, "quality": {"U07ANNA01", "U07BO0001"}, "other": {"U07BO0001"}}}
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	b.channel = &usersTestChannel{fakeAppChannel: &fakeAppChannel{}, groups: map[string][]string{"buyers": {"U07ANNA01"}, "quality": {"U07ANNA01", "U07BO0001"}, "other": {"U07BO0001"}}}
 	saved := appSlackUserEmail
 	appSlackUserEmail = func(token, id string) (string, string) { return strings.ToLower(id) + "@example.com", "" }
 	t.Cleanup(func() { appSlackUserEmail = saved })
 	writeTestFile(t, filepath.Join(appDir("payments"), "secrets.json"), `{"slack_bot_token":"xoxb-test"}`, 0o600)
 	key := "abcdefghijklmnopqrstuvwxyz0123456789_-ANNA1"
 	now := time.Now().UTC()
-	saveTeamPeople("payments", appPeopleFile{Keys: []appPersonKey{
+	saveAppPeople("payments", appPeopleFile{Keys: []appPersonKey{
 		{Key: key, User: "U07ANNA01", Name: "Anna", Made: now, Ends: now.Add(time.Hour)},
 		{Key: key + "X", User: "U07ANNA01", Name: "Anna", Made: now.Add(-time.Hour), Ends: now.Add(-time.Minute)},
 	}})
@@ -329,10 +329,10 @@ func TestAppUsersWho(t *testing.T) {
 	if _, ok := b.usersWho(appSlotProduction, key); ok {
 		t.Fatal("let in while the sign-in is off")
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	appSetUsersRule(&config, appSlotProduction, &appUsersRule{Who: appUsersChannel})
-	appSetUsersRule(&config, appSlotPreview, &appUsersRule{Who: appUsersTeam})
-	saveTeam(config)
+	appSetUsersRule(&config, appSlotPreview, &appUsersRule{Who: appUsersApp})
+	saveApp(config)
 	if !b.usersOn(appSlotProduction) || !b.usersOn(appSlotPreview) {
 		t.Fatal("not on")
 	}
@@ -361,25 +361,25 @@ func TestAppUsersWho(t *testing.T) {
 // in, which sign them in, and no Report or dev page; anyone else is told
 // to ask the owners.
 func TestAppUsersSlackLink(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	os.MkdirAll(appDir("payments")+"/run", 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", URL: "https://team-payments-ab12.example.net/?hi_key=K1", Expose: "team-payments"})
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Label: "v3", URL: "https://team-payments-prod.example.net/?hi_key=K2", Expose: "team-payments-prod"})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Label: "dev", URL: "https://team-payments-ab12.example.net/?hi_key=K1", Expose: "team-payments"})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, Label: "v3", URL: "https://team-payments-prod.example.net/?hi_key=K2", Expose: "team-payments-prod"})
 	b.exposed = func(name string) (netExposeState, bool) {
 		return netExposeState{}, name == "team-payments" || name == "team-payments-prod"
 	}
-	config, _ := loadTeam("payments")
-	appSetUsersRule(&config, appSlotProduction, &appUsersRule{Who: appUsersTeam})
-	saveTeam(config)
+	config, _ := loadApp("payments")
+	appSetUsersRule(&config, appSlotProduction, &appUsersRule{Who: appUsersApp})
+	saveApp(config)
 	if line, err := b.webLink("U07ANNA01", false); err != nil || !strings.Contains(line, "Ask its owners") {
 		t.Fatal("someone the sign-in doesn't let in:", line, err)
 	}
 	appSetUsersRule(&config, appSlotProduction, &appUsersRule{Who: appUsersChannel})
-	appSetUsersRule(&config, appSlotPreview, &appUsersRule{Who: appUsersTeam})
-	saveTeam(config)
+	appSetUsersRule(&config, appSlotPreview, &appUsersRule{Who: appUsersApp})
+	saveApp(config)
 	line, err := b.webLink("U07ANNA01", false)
 	if err != nil || !strings.Contains(line, "DM, Anna") {
 		t.Fatal(line, err)
@@ -392,8 +392,8 @@ func TestAppUsersSlackLink(t *testing.T) {
 }
 
 func TestAppUsersCommand(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+	setupAppTest(t)
+	newAppTestBroker(t)
 	var out strings.Builder
 	if err := appUsersCommand([]string{"payments"}, &out); err != nil || !strings.Contains(out.String(), "Stage: no sign-in") || !strings.Contains(out.String(), "Production: no sign-in") {
 		t.Fatal(out.String(), err)
@@ -405,11 +405,11 @@ func TestAppUsersCommand(t *testing.T) {
 	if err := appUsersCommand([]string{"payments", "stage", "team"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if rule := appUsersRuleFor(config, appSlotProduction); rule == nil || rule.Who != appUsersChannel {
 		t.Fatalf("%+v", rule)
 	}
-	if rule := appUsersRuleFor(config, appSlotPreview); rule == nil || rule.Who != appUsersTeam {
+	if rule := appUsersRuleFor(config, appSlotPreview); rule == nil || rule.Who != appUsersApp {
 		t.Fatalf("%+v", rule)
 	}
 	if !strings.Contains(out.String(), "Production: sign-in, for owners, developers, and contributors, and the members of the app's Slack channel") {
@@ -427,7 +427,7 @@ func TestAppUsersCommand(t *testing.T) {
 	if err := appUsersCommand([]string{"payments", "both", "off"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.Users != nil {
+	if config, _ := loadApp("payments"); config.Users != nil {
 		t.Fatal("still on")
 	}
 }
@@ -435,8 +435,8 @@ func TestAppUsersCommand(t *testing.T) {
 // The sign-in page: only while the sign-in is on, and it goes back only to
 // a page of this address.
 func TestAppUsersSignInPage(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	page := b.usersSignInPage(appSlotProduction)
 	get := func(target string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
@@ -446,9 +446,9 @@ func TestAppUsersSignInPage(t *testing.T) {
 	if response := get("/__hi/sign-in?next=%2Forders"); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/orders" {
 		t.Fatal("off:", response.Code, response.Header())
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	appSetUsersRule(&config, appSlotProduction, &appUsersRule{Who: appUsersChannel})
-	saveTeam(config)
+	saveApp(config)
 	response := get("/__hi/sign-in?next=%2Forders%3Ftab%3D2")
 	body := response.Body.String()
 	if response.Code != http.StatusOK || !strings.Contains(body, "Sign in to payments (Production)") || !strings.Contains(body, "/hi-payments") ||
@@ -466,7 +466,7 @@ func TestAppUsersSignInPage(t *testing.T) {
 	// Someone signed in already goes on to the page.
 	key := "abcdefghijklmnopqrstuvwxyz0123456789_-OWNER"
 	now := time.Now().UTC()
-	saveTeamPeople("payments", appPeopleFile{Keys: []appPersonKey{{Key: key, User: "U07OWNER1", Name: "Owner", Made: now, Ends: now.Add(time.Hour)}}})
+	saveAppPeople("payments", appPeopleFile{Keys: []appPersonKey{{Key: key, User: "U07OWNER1", Name: "Owner", Made: now, Ends: now.Add(time.Hour)}}})
 	request := httptest.NewRequest(http.MethodGet, "/__hi/sign-in?next=%2Forders", nil)
 	request.Header.Set(netExposeUserHeader, key)
 	signedIn := httptest.NewRecorder()
@@ -484,8 +484,8 @@ func TestAppUsersSignInPage(t *testing.T) {
 // Signing out forgets the key in this browser, the app's cookie and hi's
 // routes', and a page on another site can't do it.
 func TestAppUsersSignOut(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	out := b.usersSignOut(appSlotProduction)
 	request := httptest.NewRequest(http.MethodPost, "/__hi/sign-out", nil)
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
@@ -515,9 +515,9 @@ func TestAppUsersSignOut(t *testing.T) {
 // Signing in by email or a Slack DM from the sign-in page: someone the
 // sign-in lets in without a level is found by their Slack account.
 func TestAppUsersByEmail(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	b.channel = &fakeTeamChannel{}
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	b.channel = &fakeAppChannel{}
 	writeTestFile(t, filepath.Join(appDir("payments"), "secrets.json"), `{"slack_bot_token":"xoxb-test"}`, 0o600)
 	saved := appSlackUserByEmail
 	appSlackUserByEmail = func(token, email string) (string, string) {
@@ -527,7 +527,7 @@ func TestAppUsersByEmail(t *testing.T) {
 		return "", ""
 	}
 	t.Cleanup(func() { appSlackUserByEmail = saved })
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if who, _ := b.usersWhoByEmail(config, appSlotProduction, "anna@example.com"); who != "" {
 		t.Fatal("off, someone without a level:", who)
 	}
@@ -556,9 +556,9 @@ func TestAppUsersByEmail(t *testing.T) {
 func TestAppUsersDevPage(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.running = func(string) bool { return true }
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	saveTeamSecrets("payments", appSecrets{})
+	saveAppSecrets("payments", appSecrets{})
 	handler := b.devPageHandler()
 	for _, route := range []string{"GET api/signin", "POST api/signin"} {
 		method, path, _ := strings.Cut(route, " ")
@@ -599,7 +599,7 @@ func TestAppUsersDevPage(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "Production: no sign-in") || len(channel.calls) != calls+1 || !strings.Contains(channel.calls[calls], "turned the") {
 		t.Fatal(code, body, channel.calls)
 	}
-	if config, _ := loadTeam("payments"); appUsersRuleFor(config, appSlotProduction) != nil || appUsersRuleFor(config, appSlotPreview) == nil {
+	if config, _ := loadApp("payments"); appUsersRuleFor(config, appSlotProduction) != nil || appUsersRuleFor(config, appSlotPreview) == nil {
 		t.Fatalf("%+v", config.Users)
 	}
 }

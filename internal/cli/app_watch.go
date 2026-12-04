@@ -73,7 +73,7 @@ type appWatchState struct {
 
 var appWatchStateMu sync.Mutex
 
-func loadTeamWatchState(team string) appWatchState {
+func loadAppWatchState(team string) appWatchState {
 	var state appWatchState
 	if data, err := os.ReadFile(appWatchStatePath(team)); err == nil {
 		json.Unmarshal(data, &state)
@@ -81,7 +81,7 @@ func loadTeamWatchState(team string) appWatchState {
 	return state
 }
 
-func saveTeamWatchState(team string, state appWatchState) error {
+func saveAppWatchState(team string, state appWatchState) error {
 	if err := os.MkdirAll(filepath.Dir(appWatchStatePath(team)), 0o700); err != nil {
 		return err
 	}
@@ -301,7 +301,7 @@ func appOOMCounts(team string) map[string]int {
 	if err != nil {
 		return counts
 	}
-	for _, name := range appTeamContainers(team, strings.Fields(out), false) { // the filter is a substring
+	for _, name := range appContainers(team, strings.Fields(out), false) { // the filter is a substring
 		path, err := b.engineOutput("inspect", "-f", "{{.State.CgroupPath}}", name)
 		if err != nil || strings.TrimSpace(path) == "" {
 			continue
@@ -323,8 +323,8 @@ func appOOMCounts(team string) map[string]int {
 // dollars, all time. A team on this machine's key shares it with whatever
 // else uses that key, so it has none of its own to compare.
 func appKeyUsage(team string) (float64, bool) {
-	secrets, err := loadTeamSecrets(team)
-	if config, _ := loadTeam(team); err != nil || secrets.OpenRouterAPIKey == "" || config.OpenRouterFrom != "" {
+	secrets, err := loadAppSecrets(team)
+	if config, _ := loadApp(team); err != nil || secrets.OpenRouterAPIKey == "" || config.OpenRouterFrom != "" {
 		return 0, false
 	}
 	request, _ := http.NewRequest("GET", appOpenRouterUpstream+"/api/v1/key", nil)
@@ -349,7 +349,7 @@ func appKeyUsage(team string) (float64, bool) {
 // samples (key usage, OOM kills), which the caller saves.
 func (b *appBroker) heartbeat(state *appWatchState, probe appWatchProbe, now time.Time) apiHeartbeat {
 	beat := apiHeartbeat{Team: b.team, At: now.UTC(), Hi: version, Parts: map[string]apiWatchPart{}}
-	if versions, err := loadTeamVersions(b.team); err == nil && versions.Production > 0 {
+	if versions, err := loadAppVersions(b.team); err == nil && versions.Production > 0 {
 		beat.Production = fmt.Sprintf("v%d", versions.Production)
 	}
 	part := func(container string) apiWatchPart {
@@ -371,15 +371,15 @@ func (b *appBroker) heartbeat(state *appWatchState, probe appWatchProbe, now tim
 	} else {
 		beat.Parts["memory"] = part(appMemoryContainer(b.team))
 	}
-	if slot, ok := loadTeamSlot(b.team, appSlotProduction); ok {
+	if slot, ok := loadAppSlot(b.team, appSlotProduction); ok {
 		production := part(slot.Container)
 		if production.State == "up" {
-			jobs := loadTeamJobsState(b.team)
+			jobs := loadAppJobsState(b.team)
 			if !jobs.Silent.IsZero() && now.Sub(jobs.Silent) >= appBoxSilentAfter {
 				production = apiWatchPart{State: "down", Detail: "its box runs but hasn't answered since " + jobs.Silent.UTC().Format("15:04 UTC")}
 			}
 		}
-		for _, incident := range loadTeamIncidents(b.team) {
+		for _, incident := range loadAppIncidents(b.team) {
 			if incident.Kind == "app" && strings.HasPrefix(incident.Title, "Production's app stopped") {
 				if now.Sub(incident.Opened) < time.Hour {
 					production.Restarts1h++
@@ -425,14 +425,14 @@ func (b *appBroker) heartbeat(state *appWatchState, probe appWatchProbe, now tim
 		}
 	}
 	state.Kills, beat.OOMKills = kills, len(kills)
-	snapshots := loadTeamSnapshotStatus(b.team)
+	snapshots := loadAppSnapshotStatus(b.team)
 	if snapshots.Last != nil {
 		beat.Snapshot.Last = snapshots.Last.Time
 	}
-	if config, err := loadTeam(b.team); err == nil && config.backups().Offsite != "" {
+	if config, err := loadApp(b.team); err == nil && config.backups().Offsite != "" {
 		beat.Snapshot.OffsiteSet, beat.Snapshot.Offsite = true, snapshots.Copied
 	}
-	for _, incident := range loadTeamIncidents(b.team) {
+	for _, incident := range loadAppIncidents(b.team) {
 		if incident.Status != "closed" {
 			beat.Incidents++
 		}
@@ -520,7 +520,7 @@ func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
 		return false, nil
 	}
 	appWatchStateMu.Lock()
-	state := loadTeamWatchState(b.team)
+	state := loadAppWatchState(b.team)
 	now := time.Now()
 	beat := b.heartbeat(&state, appWatchMachine, now)
 	beat.Stopping = stopping
@@ -530,10 +530,10 @@ func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
 		if path, version, err := appProductionBom(b.team, appBomTools); err == nil {
 			bomPath, beat.Bom, beat.BomVersion = path, appBomDigest(path), version
 		}
-		beat.Ignored = loadTeamAdvisoriesIgnored(b.team)
+		beat.Ignored = loadAppAdvisoriesIgnored(b.team)
 		beat.Undeclared = state.Undeclared
 	}
-	stop := loadTeamWatchStop(b.team)
+	stop := loadAppWatchStop(b.team)
 	beat.Stop = apiWatchStop{Frozen: stop.Frozen, Paused: stop.Paused, Done: stop.Done}
 	network, more := appReadNetwork(appNetworkLogPath(b.team), state.Kept, watchNetworkLinesMax)
 	beat.Network = &network
@@ -552,14 +552,14 @@ func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
 		more = more || rest
 	}
 	beat.Exempt = appWatchExempt(b.team)
-	saveTeamWatchState(b.team, state)
+	saveAppWatchState(b.team, state)
 	appWatchStateMu.Unlock()
 
 	reply, events := b.localBeat(beat, bomPath, now)
 
 	appWatchStateMu.Lock()
 	defer appWatchStateMu.Unlock()
-	state = loadTeamWatchState(b.team)
+	state = loadAppWatchState(b.team)
 	if state.Server != "" {
 		// The first check here after the org server watched: what it told is
 		// checked here now, and opens again if it still holds.
@@ -589,7 +589,7 @@ func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
 			state.Reported = reply.Report.ID
 		}
 	}
-	saveTeamWatchState(b.team, state)
+	saveAppWatchState(b.team, state)
 	if reply.Do != nil {
 		// Confirmed in the next heartbeat.
 		if err := b.carryOut(*reply.Do); err != nil {
@@ -616,7 +616,7 @@ func appWatchLogs(team string) [][2]string {
 // appWatchExempt are the hosts big uploads may go to besides the model
 // providers and GitHub: the snapshots' offsite bucket.
 func appWatchExempt(team string) []string {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return nil
 	}
@@ -635,10 +635,10 @@ func appWatchExempt(team string) []string {
 // bills another way.
 func (b *appBroker) lookAtProduction() {
 	appWatchStateMu.Lock()
-	state := loadTeamWatchState(b.team)
+	state := loadAppWatchState(b.team)
 	appWatchStateMu.Unlock()
 	bill := ""
-	if versions, err := loadTeamVersions(b.team); err == nil && versions.Production > 0 {
+	if versions, err := loadAppVersions(b.team); err == nil && versions.Production > 0 {
 		bill = appUndeclaredBill(fmt.Sprintf("v%d", versions.Production))
 	}
 	if state.Undeclared != nil && time.Since(state.Undeclared.Checked) < 7*24*time.Hour && state.Undeclared.Bill == bill {
@@ -650,9 +650,9 @@ func (b *appBroker) lookAtProduction() {
 	}
 	appWatchStateMu.Lock()
 	defer appWatchStateMu.Unlock()
-	state = loadTeamWatchState(b.team)
+	state = loadAppWatchState(b.team)
 	state.Undeclared = undeclared
-	saveTeamWatchState(b.team, state)
+	saveAppWatchState(b.team, state)
 }
 
 // keepWatched runs the team's watcher every minute until done, sooner
@@ -684,7 +684,7 @@ func (b *appBroker) keepWatched(done <-chan struct{}, stderr io.Writer) {
 
 // appWatchLine is what hi app status says about the watcher.
 func appWatchLine(team string) string {
-	state := loadTeamWatchState(team)
+	state := loadAppWatchState(team)
 	if state.Sent.IsZero() {
 		return "Watcher: on this machine, from the app's next start; it checks every minute."
 	}

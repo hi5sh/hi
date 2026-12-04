@@ -135,7 +135,7 @@ func appDevAllowFile(team string) string {
 	return filepath.Join(appDevDir(team), "net", "allow")
 }
 
-func loadTeamDevAccess(team string) appDevAccess {
+func loadAppDevAccess(team string) appDevAccess {
 	var access appDevAccess
 	if data, err := os.ReadFile(appDevAccessPath(team)); err == nil {
 		json.Unmarshal(data, &access)
@@ -143,7 +143,7 @@ func loadTeamDevAccess(team string) appDevAccess {
 	return access
 }
 
-func saveTeamDevAccess(team string, access appDevAccess) error {
+func saveAppDevAccess(team string, access appDevAccess) error {
 	return writeJSONFile(appDevAccessPath(team), access, 0o600)
 }
 
@@ -158,7 +158,7 @@ func appDevAllowHosts(team string) []string {
 		}
 	}
 	now := time.Now()
-	for _, site := range loadTeamDevAccess(team).Allowed {
+	for _, site := range loadAppDevAccess(team).Allowed {
 		// Firecrawl is reached through hi, even where an owner allowed it
 		// before hi had the relay (app_firecrawl.go).
 		if (site.Check == nil || now.Before(site.Check.Until)) && !appFirecrawlHost(site.Host) {
@@ -187,7 +187,7 @@ func appDevAllowHosts(team string) []string {
 	return hosts
 }
 
-// writeTeamDevAllow rewrites the live allowlist, keeping what an admin
+// writeAppDevAllow rewrites the live allowlist, keeping what an admin
 // added with hi box allow, without drop (unless the list still has it
 // another way).
 //
@@ -196,19 +196,19 @@ func appDevAllowHosts(team string) []string {
 // back. (The lock is this process's: hi app dev in another process, in
 // the moment a freeze lands, can still write the live list once; the
 // service's next start empties it again.)
-func writeTeamDevAllow(team string, drop ...string) error {
+func writeAppDevAllow(team string, drop ...string) error {
 	appWatchStopMu.Lock()
 	defer appWatchStopMu.Unlock()
 	path := appDevAllowFile(team)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if stop := loadTeamWatchStop(team); stop.Frozen {
+	if stop := loadAppWatchStop(team); stop.Frozen {
 		if stop.Allow == nil {
 			stop.Allow = map[string]string{}
 		}
 		stop.Allow[path] = appDevAllowText(team, stop.Allow[path], drop...)
-		if err := saveTeamWatchStop(team, stop); err != nil {
+		if err := saveAppWatchStop(team, stop); err != nil {
 			return err
 		}
 		return writeFileAtomic(path, nil, 0o600)
@@ -234,7 +234,7 @@ func appDevAllowText(team, current string, drop ...string) string {
 	// development needs, which a new hi may add to, and what hi's check
 	// allowed (said once a day in its own post) are hi's.
 	var owners []string
-	for _, site := range loadTeamDevAccess(team).Allowed {
+	for _, site := range loadAppDevAccess(team).Allowed {
 		if site.Check == nil {
 			owners = append(owners, site.Host)
 		}
@@ -320,7 +320,7 @@ func (b *appBroker) devSiteAsk(host, why, work string) (appDevSiteAnswer, error)
 	if boxHostAllowed(appDevAllowHosts(b.team), host) {
 		// The app's own addresses and the organisation's domains can come
 		// after the box started: its list gets them now.
-		if err := writeTeamDevAllow(b.team); err != nil {
+		if err := writeAppDevAllow(b.team); err != nil {
 			return appDevSiteAnswer{}, err
 		}
 		return appDevSiteAnswer{Host: host, State: appDevSiteAllowed, Message: "The box may reach " + host + " already."}, nil
@@ -329,7 +329,7 @@ func (b *appBroker) devSiteAsk(host, why, work string) (appDevSiteAnswer, error)
 		return appDevSiteAnswer{}, err
 	}
 	appDevAccessMu.Lock()
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	for i := range access.Requests {
 		ask := &access.Requests[i]
 		if ask.Host != host {
@@ -342,7 +342,7 @@ func (b *appBroker) devSiteAsk(host, why, work string) (appDevSiteAnswer, error)
 				Message: fmt.Sprintf("%s said no to %s on %s. Tell the user, and do without it, or ask them to allow it on the dev page.", firstNonEmpty(ask.By, "An owner"), host, ask.Decided.Format("Jan 2"))}, nil
 		case appDevSiteAsked:
 			ask.Why, ask.Work = why, firstNonEmpty(work, ask.Work)
-			err := saveTeamDevAccess(b.team, access)
+			err := saveAppDevAccess(b.team, access)
 			appDevAccessMu.Unlock()
 			return appDevSiteAnswer{Host: host, State: appDevSiteAsked, Message: "The owners were asked for " + host + " already; they see it on the dev page. hi dev allow " + host + " --wait waits for their answer."}, err
 		}
@@ -355,23 +355,23 @@ func (b *appBroker) devSiteAsk(host, why, work string) (appDevSiteAnswer, error)
 			Message: "Allowed by hi's check for 7 days: " + found + ". The box reaches " + host + " now, and its subdomains; the owners hear of it."}, nil
 	}
 	appDevAccessMu.Lock()
-	access = loadTeamDevAccess(b.team)
+	access = loadAppDevAccess(b.team)
 	key := rand.Text()
 	access.Requests = append(access.Requests, appDevSiteAsk{Host: host, Why: why, Work: work, At: time.Now().UTC(), State: appDevSiteAsked, Key: key, Found: found})
-	err := saveTeamDevAccess(b.team, access)
+	err := saveAppDevAccess(b.team, access)
 	appDevAccessMu.Unlock()
 	if err != nil {
 		return appDevSiteAnswer{}, err
 	}
 	if channel, thread := b.devSiteTell(host, why, work, key); thread != "" {
 		appDevAccessMu.Lock()
-		access := loadTeamDevAccess(b.team)
+		access := loadAppDevAccess(b.team)
 		for i := range access.Requests {
 			if ask := &access.Requests[i]; ask.Host == host && ask.State == appDevSiteAsked {
 				ask.Channel, ask.Thread = channel, thread
 			}
 		}
-		saveTeamDevAccess(b.team, access)
+		saveAppDevAccess(b.team, access)
 		appDevAccessMu.Unlock()
 	}
 	return appDevSiteAnswer{Host: host, State: appDevSiteAsked,
@@ -391,17 +391,17 @@ const (
 // one.
 func (b *appBroker) devSiteTell(host, why, work, key string) (channel, thread string) {
 	ask := appDevSiteAsk{Host: host, Why: why, Work: work, State: appDevSiteAsked, Key: key}
-	for _, known := range loadTeamDevAccess(b.team).Requests {
+	for _, known := range loadAppDevAccess(b.team).Requests {
 		if known.Host == host && known.Key == key {
 			ask.Found = known.Found
 		}
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err == nil && b.channel == nil {
 		err = errors.New("hi isn't connected to Slack")
 	}
 	if err == nil && work != "" {
-		access := loadTeamDevAccess(b.team)
+		access := loadAppDevAccess(b.team)
 		if channel, thread := appDevSiteJoinable(access, work, time.Now()); thread != "" {
 			group := append(appDevSiteInThread(access, channel, thread), ask)
 			if err := b.devSitePost(channel, thread, group); err == nil {
@@ -582,7 +582,7 @@ func appDevSiteAskText(host, why, work string) string {
 
 // appDevPageAt is the dev page's address, without its key, at fragment.
 func appDevPageAt(team, fragment string) string {
-	page, ok := loadTeamDevPage(team)
+	page, ok := loadAppDevPage(team)
 	if !ok {
 		return ""
 	}
@@ -600,7 +600,7 @@ func (b *appBroker) devSiteState(host string) appDevSiteAnswer {
 	if boxHostAllowed(appDevAllowHosts(b.team), host) {
 		return appDevSiteAnswer{Host: host, State: appDevSiteAllowed, Message: "The box may reach " + host + " now."}
 	}
-	for _, ask := range loadTeamDevAccess(b.team).Requests {
+	for _, ask := range loadAppDevAccess(b.team).Requests {
 		if ask.Host == host {
 			if ask.State == appDevSiteDenied {
 				return appDevSiteAnswer{Host: host, State: appDevSiteDenied, Message: firstNonEmpty(ask.By, "An owner") + " said no to " + host + ". Tell the user, and do without it."}
@@ -613,7 +613,7 @@ func (b *appBroker) devSiteState(host string) appDevSiteAnswer {
 
 // devAccessView is what the dev page shows of the box's reach.
 func (b *appBroker) devAccessView() appDevAccessView {
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	view := appDevAccessView{Allowed: access.Allowed}
 	known := map[string]bool{}
 	for _, ask := range access.Requests {
@@ -678,7 +678,7 @@ func (b *appBroker) devSitesDecide(person appPersonKey, hosts []string, allow bo
 		}
 	}
 	if len(decided) > 0 {
-		b.devSiteAnswered(loadTeamDevAccess(b.team), decided, person.Name, allow)
+		b.devSiteAnswered(loadAppDevAccess(b.team), decided, person.Name, allow)
 	}
 	for work, hosts := range works {
 		if err := b.devSiteTellAgent(work, hosts, person.Name, allow); err != nil {
@@ -697,7 +697,7 @@ func (b *appBroker) webSite(user, value string, allow bool) (string, error) {
 	// One site and its ask's key, or several (Allow all): each pair has
 	// to be an ask still open.
 	fields := strings.Fields(value)
-	requests := loadTeamDevAccess(b.team).Requests
+	requests := loadAppDevAccess(b.team).Requests
 	var hosts []string
 	first := ""
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -712,7 +712,7 @@ func (b *appBroker) webSite(user, value string, allow bool) (string, error) {
 	if len(hosts) == 0 || len(fields)%2 != 0 {
 		return "", fmt.Errorf("the ask for %s was answered already, or isn't this one; the dev page's Keys, Sites, says where it stands", firstNonEmpty(first, value))
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}
@@ -791,7 +791,7 @@ func (b *appBroker) devSiteDecideLocked(person appPersonKey, host string, allow 
 	}
 	appDevAccessMu.Lock()
 	defer appDevAccessMu.Unlock()
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	now := time.Now().UTC()
 	why, work, found := "", "", false
 	for i := range access.Requests {
@@ -813,13 +813,13 @@ func (b *appBroker) devSiteDecideLocked(person appPersonKey, host string, allow 
 	if allow && !slices.ContainsFunc(access.Allowed, func(site appDevSite) bool { return site.Host == host }) {
 		access.Allowed = append(access.Allowed, appDevSite{Host: host, Why: why, By: person.Name, At: now})
 	}
-	if err := saveTeamDevAccess(b.team, access); err != nil {
+	if err := saveAppDevAccess(b.team, access); err != nil {
 		return "", err
 	}
 	if !allow {
 		return work, nil
 	}
-	return work, writeTeamDevAllow(b.team, "")
+	return work, writeAppDevAllow(b.team, "")
 }
 
 // devSiteAnswered says the owners' answer in each ask's post, once a
@@ -858,7 +858,7 @@ func (b *appBroker) devSiteRemove(host string) error {
 	host = appDevSiteHost(host)
 	appDevAccessMu.Lock()
 	defer appDevAccessMu.Unlock()
-	access := loadTeamDevAccess(b.team)
+	access := loadAppDevAccess(b.team)
 	before := len(access.Allowed)
 	access.Allowed = slices.DeleteFunc(access.Allowed, func(site appDevSite) bool { return site.Host == host })
 	if len(access.Allowed) == before {
@@ -866,10 +866,10 @@ func (b *appBroker) devSiteRemove(host string) error {
 	}
 	// Asked again, it is a new ask.
 	access.Requests = slices.DeleteFunc(access.Requests, func(ask appDevSiteAsk) bool { return ask.Host == host })
-	if err := saveTeamDevAccess(b.team, access); err != nil {
+	if err := saveAppDevAccess(b.team, access); err != nil {
 		return err
 	}
-	return writeTeamDevAllow(b.team, host)
+	return writeAppDevAllow(b.team, host)
 }
 
 // appDevAllowAdmin is hi app dev <app> allow, on the machine: the
@@ -879,14 +879,14 @@ func appDevAllowAdmin(team string, args []string, stdout io.Writer) error {
 	usage := usageError{"usage: hi app dev <app> allow [<site> [--why <what for>] | --remove <site>]"}
 	b := &appBroker{team: team}
 	// The answer goes in the ask's thread, as from the dev page.
-	if config, err := loadTeam(team); err == nil {
-		if secrets, err := loadTeamSecrets(team); err == nil && secrets.SlackBotToken != "" {
+	if config, err := loadApp(team); err == nil {
+		if secrets, err := loadAppSecrets(team); err == nil && secrets.SlackBotToken != "" {
 			b.channel = appLiveChannel(config, secrets.SlackBotToken)
 		}
 	}
 	switch {
 	case len(args) == 0:
-		access := loadTeamDevAccess(team)
+		access := loadAppDevAccess(team)
 		if len(access.Allowed) == 0 {
 			fmt.Fprintf(stdout, "The owners allowed no sites beyond hi's own. Allow one: hi app dev %s allow <site> --why \"<what for>\"\n", team)
 		}
@@ -919,13 +919,13 @@ func appDevAllowAdmin(team string, args []string, stdout io.Writer) error {
 	}
 	if len(args) == 3 {
 		appDevAccessMu.Lock()
-		access := loadTeamDevAccess(team)
+		access := loadAppDevAccess(team)
 		for i := range access.Allowed {
 			if access.Allowed[i].Host == host {
 				access.Allowed[i].Why = args[2]
 			}
 		}
-		err := saveTeamDevAccess(team, access)
+		err := saveAppDevAccess(team, access)
 		appDevAccessMu.Unlock()
 		if err != nil {
 			return err
@@ -970,7 +970,7 @@ func appDevAllowClient(args []string, stdout io.Writer, call func(method, path s
 		if err := call("GET", "/allow", nil, &view); err != nil {
 			return err
 		}
-		printTeamDevAccess(view, stdout)
+		printAppDevAccess(view, stdout)
 		return nil
 	}
 	var answer appDevSiteAnswer
@@ -1007,7 +1007,7 @@ func appDevAllowClient(args []string, stdout io.Writer, call func(method, path s
 	return fmt.Errorf("no answer from the owners for %s yet; tell the user it waits on the dev page, and run hi dev allow %s --wait again when they say", answer.Host, answer.Host)
 }
 
-func printTeamDevAccess(view appDevAccessView, stdout io.Writer) {
+func printAppDevAccess(view appDevAccessView, stdout io.Writer) {
 	fmt.Fprintln(stdout, "The box reaches what development needs (GitHub, npm, PyPI, Go modules, crates.io, Hugging Face, the agents' services).")
 	if len(view.Allowed) > 0 {
 		fmt.Fprintln(stdout, "The owners allowed:")
@@ -1047,7 +1047,7 @@ type appDevKeyStatus struct {
 // appDevKeys is what the team's keys and sign-ins are, from its secrets,
 // without their values.
 func appDevKeys(team string) []appDevKeyStatus {
-	secrets, err := loadTeamSecrets(team)
+	secrets, err := loadAppSecrets(team)
 	if err != nil {
 		return nil
 	}
@@ -1058,7 +1058,7 @@ func appDevKeys(team string) []appDevKeyStatus {
 		return no
 	}
 	claude := "This machine's sign-in"
-	if config, _ := loadTeam(team); config.ClaudeFrom != "" {
+	if config, _ := loadApp(team); config.ClaudeFrom != "" {
 		claude = "From " + config.ClaudeFrom
 		if _, _, problem := appOwnClaude(config, secrets); problem != "" {
 			claude += ", which gives nothing: " + problem
@@ -1080,7 +1080,7 @@ func appDevKeys(team string) []appDevKeyStatus {
 
 // appOpenRouterState says which OpenRouter key the app's agents use.
 func appOpenRouterState(team string, secrets appSecrets) string {
-	config, _ := loadTeam(team)
+	config, _ := loadApp(team)
 	if config.OpenRouterFrom != "" {
 		if _, _, problem := appOwnOpenRouter(config, secrets); problem != "" {
 			return "From " + config.OpenRouterFrom + ", which gives nothing: " + problem

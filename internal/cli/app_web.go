@@ -183,7 +183,7 @@ func appWebFilesText(id string, files []appWebFile, seen map[string]bool, indent
 func appWebList(team string, now time.Time) string {
 	var lines []string
 	var feedback []string
-	all := loadTeamFeedbacks(team)
+	all := loadAppFeedbacks(team)
 	for i := len(all) - 1; i >= 0 && len(feedback) < 20; i-- {
 		item := all[i]
 		if now.Sub(item.At) > appWeek {
@@ -218,7 +218,7 @@ func appWebAgo(d time.Duration) string {
 // appWebShow is hi app web show <id>: a whole chat from the app, from
 // before hi 2.4 took the chat out of the helper.
 func appWebShow(team, id string) (string, error) {
-	chat, err := loadTeamWebConversation(team, id)
+	chat, err := loadAppWebConversation(team, id)
 	if err != nil {
 		return "", err
 	}

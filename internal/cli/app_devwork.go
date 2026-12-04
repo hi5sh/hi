@@ -68,8 +68,8 @@ func (b *appBroker) previewDevBranch(branch string) (appPreview, error) {
 		return appPreview{}, err
 	}
 	data := ""
-	if config, err := loadTeam(b.team); err == nil && config.PreviewData != appPreviewEmpty && appOverlayEngine() {
-		if current, ok := loadTeamSlot(b.team, appSlotPreview); !ok || current.Source != appDevBranchRef(branch) {
+	if config, err := loadApp(b.team); err == nil && config.PreviewData != appPreviewEmpty && appOverlayEngine() {
+		if current, ok := loadAppSlot(b.team, appSlotPreview); !ok || current.Source != appDevBranchRef(branch) {
 			data = b.forkForNewWork()
 		}
 	}
@@ -203,7 +203,7 @@ func (b *appBroker) shipDevBranch(request appDevShipRequest) (appDevShipResult, 
 func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appTask, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appTask{}, err
 	}
@@ -212,7 +212,7 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 	}
 	var again *appTask
 	if appIsAncestor(b.repo, head, config.Branch) {
-		if again = appBranchTakenOut(loadTeamTasks(b.team), request.ref()); again == nil {
+		if again = appBranchTakenOut(loadAppTasks(b.team), request.ref()); again == nil {
 			return appTask{}, fmt.Errorf("dev has everything on %s already", request.Branch)
 		}
 	}
@@ -237,7 +237,7 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 	if err := b.commitSpecsLocked(config); err != nil {
 		return appTask{}, fmt.Errorf("committing the specs: %w", err)
 	}
-	if err := b.onTeamBranch(config); err != nil {
+	if err := b.onAppBranch(config); err != nil {
 		return appTask{}, err
 	}
 	before := boxGit(b.repo, "rev-parse", "HEAD")
@@ -250,7 +250,7 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 	}
 	var takenOut *appTask
 	if request.TakeOut != "" {
-		changes := appDevChanges(b.repo, loadTeamTasks(b.team))
+		changes := appDevChanges(b.repo, loadAppTasks(b.team))
 		if len(changes) == 0 || changes[len(changes)-1].ID != request.TakeOut {
 			return appTask{}, errors.New("what's on the preview changed since: look at it again")
 		}
@@ -290,13 +290,13 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 	}
 	if takenOut != nil {
 		takenOut.Status = "discarded"
-		saveTeamTask(b.team, *takenOut)
-		if versions, err := loadTeamVersions(b.team); err == nil {
+		saveAppTask(b.team, *takenOut)
+		if versions, err := loadAppVersions(b.team); err == nil {
 			versions.History = append(versions.History, appVersionEvent{What: fmt.Sprintf("took %s out of dev, for %s", takenOut.ID, request.Branch), Approval: &appApproval{Name: firstNonEmpty(request.By, "the dev page")}, At: time.Now().UTC()})
-			saveTeamVersions(b.team, versions)
+			saveAppVersions(b.team, versions)
 		}
 	}
-	tasks := loadTeamTasks(b.team)
+	tasks := loadAppTasks(b.team)
 	n := 1
 	if len(tasks) > 0 {
 		n = appTaskNumber(tasks[len(tasks)-1].ID) + 1
@@ -309,7 +309,7 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 	task := appTask{ID: fmt.Sprintf("t-%d", n), Role: appDevRole, Agent: agent, Kind: "task", Title: title, Status: "merged",
 		Branch: request.ref(), Merged: boxGit(b.repo, "rev-parse", "HEAD"), Created: now, Finished: now, Packages: appDependencyText(packages),
 		AddedBy: request.By}
-	if err := saveTeamTask(b.team, task); err != nil {
+	if err := saveAppTask(b.team, task); err != nil {
 		return task, err
 	}
 	if config.Remote != "" {
@@ -318,7 +318,7 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 			if boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/heads/"+appPushedRef(config.Branch)) != "" {
 				task.Error += fmt.Sprintf(". Someone pushed to %s on %s: add that branch too, then hi can push", config.Branch, appForgeName(config.Remote))
 			}
-			saveTeamTask(b.team, task)
+			saveAppTask(b.team, task)
 		}
 	}
 	return task, nil
@@ -341,7 +341,7 @@ func (b *appBroker) devSay(request appDevSayRequest) (string, error) {
 	if b.channel == nil {
 		return "", errors.New("hi isn't connected to Slack")
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return "", err
 	}
@@ -386,11 +386,11 @@ func (b *appBroker) devStatus() (appDevStatusView, error) {
 	for _, task := range view.Changes {
 		status.Changes = append(status.Changes, fmt.Sprintf("%s %s (%s)", task.ID, task.Title, appTaskAskedBy(task)))
 	}
-	if slot, ok := loadTeamSlot(b.team, appSlotPreview); ok {
+	if slot, ok := loadAppSlot(b.team, appSlotPreview); ok {
 		status.Preview, status.PreviewURL = slot.Label, slot.URL
 		// A label says what dev was when it went on; a release since
 		// changes what dev is called.
-		if config, err := loadTeam(b.team); err == nil {
+		if config, err := loadApp(b.team); err == nil {
 			switch {
 			case strings.HasPrefix(slot.Source, appDevBranchRef("")):
 				status.PreviewBranch, status.PreviewCommit = strings.TrimPrefix(slot.Source, appDevBranchRef("")), slot.Commit
@@ -403,10 +403,10 @@ func (b *appBroker) devStatus() (appDevStatusView, error) {
 			}
 		}
 	}
-	if slot, ok := loadTeamSlot(b.team, appSlotProduction); ok {
+	if slot, ok := loadAppSlot(b.team, appSlotProduction); ok {
 		status.ProductionURL = slot.URL
 	}
-	for _, incident := range loadTeamIncidents(b.team) {
+	for _, incident := range loadAppIncidents(b.team) {
 		if incident.Status != "closed" {
 			status.Incidents = append(status.Incidents, incident.ID+" "+incident.Title)
 		}
@@ -493,13 +493,13 @@ func (b *appBroker) devHandler() http.Handler {
 		reply(w, result, err)
 	})
 	mux.HandleFunc("GET /branches", func(w http.ResponseWriter, r *http.Request) {
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			reply(w, nil, err)
 			return
 		}
 		if r.URL.Query().Get("fetch") != "" && config.Remote != "" {
-			fetchTeamPushed(config, true)
+			fetchAppPushed(config, true)
 		}
 		reply(w, appPushedBranches(config), nil)
 	})
@@ -690,14 +690,14 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		if err := call("GET", "/status", nil, &status); err != nil {
 			return err
 		}
-		printTeamDevStatus(status, stdout)
+		printAppDevStatus(status, stdout)
 		return nil
 	case "web":
 		var view appDevWebView
 		if err := call("GET", "/web", nil, &view); err != nil {
 			return err
 		}
-		printTeamDevWeb(view, time.Now(), stdout)
+		printAppDevWeb(view, time.Now(), stdout)
 		return nil
 	case "branches":
 		path := "/branches"
@@ -843,7 +843,7 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 	case "allow":
 		return appDevAllowClient(rest, stdout, call, currentBranch)
 	case "task", "tasks", "ticket", "tickets": // ticket: its name before hi 2.5.14
-		request, err := parseTeamTicketArgs(rest, stdin)
+		request, err := parseAppTicketArgs(rest, stdin)
 		if err != nil {
 			return err
 		}
@@ -854,7 +854,7 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		if request.Action == "files" {
 			return appSaveFetchedTicketFiles(request.Number, result, stdout)
 		}
-		printTeamTicketResult(request, result, stdout)
+		printAppTicketResult(request, result, stdout)
 		return nil
 	}
 	if known, err := appDevKitClient(command, rest, stdin, stdout, call); known {
@@ -925,7 +925,7 @@ func appLooksLikePath(text string) bool {
 	return !strings.ContainsAny(text, " \t\n") && (strings.HasPrefix(text, "/") && len(text) > 1 || strings.HasPrefix(text, "./") || strings.HasPrefix(text, "~/"))
 }
 
-func printTeamDevStatus(status appDevStatusView, w io.Writer) {
+func printAppDevStatus(status appDevStatusView, w io.Writer) {
 	if status.Production == 0 {
 		fmt.Fprintln(w, "Production: nothing released yet.")
 	} else {

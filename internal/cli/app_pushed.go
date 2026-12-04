@@ -55,7 +55,7 @@ func appPushedStatePath(team string) string {
 	return filepath.Join(appDir(team), "run", "pushed.json")
 }
 
-func loadTeamPushedState(team string) appPushedState {
+func loadAppPushedState(team string) appPushedState {
 	var state appPushedState
 	if data, err := os.ReadFile(appPushedStatePath(team)); err == nil {
 		json.Unmarshal(data, &state)
@@ -63,7 +63,7 @@ func loadTeamPushedState(team string) appPushedState {
 	return state
 }
 
-func saveTeamPushedState(team string, state appPushedState) error {
+func saveAppPushedState(team string, state appPushedState) error {
 	if err := os.MkdirAll(filepath.Dir(appPushedStatePath(team)), 0o700); err != nil {
 		return err
 	}
@@ -144,15 +144,15 @@ func appPushedLock(team string) func() {
 	}
 }
 
-// fetchTeamPushed looks at the remote's branches and, when they changed
+// fetchAppPushed looks at the remote's branches and, when they changed
 // since the last time, fetches them and keeps pushed/<branch> in step.
 // It returns the state saved, and what the ops channel should hear, if
 // anything: a production pushed by someone else. It says so again at every
 // fetch until appPushedTold records that the channel has it, so a fetch
 // whose caller posts nothing, or a post that fails, loses no warning.
-func fetchTeamPushed(config appConfig, force bool) (appPushedState, string, error) {
+func fetchAppPushed(config appConfig, force bool) (appPushedState, string, error) {
 	defer appPushedLock(config.Name)()
-	state := loadTeamPushedState(config.Name)
+	state := loadAppPushedState(config.Name)
 	if config.Remote == "" {
 		return state, "", errors.New("this app's project has no remote: nobody can push to it")
 	}
@@ -161,7 +161,7 @@ func fetchTeamPushed(config appConfig, force bool) (appPushedState, string, erro
 	out, err := appForgeGit(repo, config.Remote, "ls-remote", "--heads", "origin")
 	if err != nil {
 		state.Error = "git ls-remote: " + qFirstLine(lastLines(out, 3), err.Error())
-		saveTeamPushedState(config.Name, state)
+		saveAppPushedState(config.Name, state)
 		return state, "", errors.New(state.Error)
 	}
 	heads := map[string]string{}
@@ -175,7 +175,7 @@ func fetchTeamPushed(config appConfig, force bool) (appPushedState, string, erro
 		if out, err := appForgeGit(repo, config.Remote, "fetch", "--quiet", "--prune", "--no-tags", "--no-recurse-submodules",
 			"origin", "+refs/heads/*:refs/remotes/origin/*"); err != nil {
 			state.Error = "git fetch: " + qFirstLine(lastLines(out, 3), err.Error())
-			saveTeamPushedState(config.Name, state)
+			saveAppPushedState(config.Name, state)
 			return state, "", errors.New(state.Error)
 		}
 		state.Heads = heads
@@ -192,7 +192,7 @@ func fetchTeamPushed(config appConfig, force bool) (appPushedState, string, erro
 			state.untold = theirs
 		}
 	}
-	return state, tell, saveTeamPushedState(config.Name, state)
+	return state, tell, saveAppPushedState(config.Name, state)
 }
 
 // appPushedTold records that the ops channel heard about the production
@@ -202,9 +202,9 @@ func appPushedTold(team string, state appPushedState) error {
 		return nil
 	}
 	defer appPushedLock(team)()
-	saved := loadTeamPushedState(team)
+	saved := loadAppPushedState(team)
 	saved.Told = state.untold
-	return saveTeamPushedState(team, saved)
+	return saveAppPushedState(team, saved)
 }
 
 func appSameHeads(a, b map[string]string) bool {
@@ -249,7 +249,7 @@ func appKeepPushedRefs(config appConfig, repo string, heads map[string]string) {
 		}
 	}
 	previewing := ""
-	if slot, ok := loadTeamSlot(config.Name, appSlotPreview); ok {
+	if slot, ok := loadAppSlot(config.Name, appSlotPreview); ok {
 		previewing = slot.Source
 	}
 	for _, ref := range strings.Fields(boxGit(repo, "for-each-ref", "--format=%(refname)", "refs/heads/"+appPushedPrefix)) {
@@ -313,10 +313,10 @@ func appPushedBranches(config appConfig) appPushedView {
 	if config.Remote == "" {
 		return view
 	}
-	state := loadTeamPushedState(config.Name)
+	state := loadAppPushedState(config.Name)
 	view.Fetched, view.Error = state.Fetched, state.Error
 	repo := filepath.Join(appDir(config.Name), "repo")
-	tasks := loadTeamTasks(config.Name)
+	tasks := loadAppTasks(config.Name)
 	dev := "refs/heads/" + config.Branch
 	out := boxGit(repo, "for-each-ref", "--sort=-committerdate",
 		"--format=%(refname)%00%(objectname)%00%(authorname)%00%(authoremail)%00%(committerdate:iso-strict)%00%(contents:subject)",
@@ -376,7 +376,7 @@ func appPushedFind(config appConfig, name string) (appPushedBranch, error) {
 // previewPushedBranch puts a pushed branch on the preview, with a fresh
 // fork of production's data when it is new work there.
 func (b *appBroker) previewPushedBranch(name string) (appPreview, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appPreview{}, err
 	}
@@ -387,7 +387,7 @@ func (b *appBroker) previewPushedBranch(name string) (appPreview, error) {
 	source := appPushedRef(branch.Name)
 	data := ""
 	if config.PreviewData != appPreviewEmpty && appOverlayEngine() {
-		if current, ok := loadTeamSlot(b.team, appSlotPreview); !ok || current.Source != source {
+		if current, ok := loadAppSlot(b.team, appSlotPreview); !ok || current.Source != source {
 			data = b.forkForNewWork()
 		}
 	}
@@ -402,7 +402,7 @@ func (b *appBroker) previewPushedBranch(name string) (appPreview, error) {
 // shipPushedBranch merges a pushed branch into dev, as shipDevBranch does
 // a branch of the dev box, and puts dev on the preview.
 func (b *appBroker) shipPushedBranch(request appDevShipRequest) (appDevShipResult, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDevShipResult{}, err
 	}
@@ -427,8 +427,8 @@ func (b *appBroker) shipPushedBranch(request appDevShipRequest) (appDevShipResul
 func (b *appBroker) keepPushed(done <-chan struct{}, stderr io.Writer) {
 	failing := ""
 	for {
-		if config, err := loadTeam(b.team); err == nil && config.Remote != "" {
-			state, tell, err := fetchTeamPushed(config, false)
+		if config, err := loadApp(b.team); err == nil && config.Remote != "" {
+			state, tell, err := fetchAppPushed(config, false)
 			// A failure is said once, not every 2 minutes.
 			if err != nil && err.Error() != failing {
 				fmt.Fprintf(stderr, "hi: the branches pushed to %s: %v\n", appForgeName(config.Remote), err)
@@ -515,12 +515,12 @@ func appBranchesCommand(args []string, stdout io.Writer) error {
 	if len(names) != 1 {
 		return usageError{"usage: hi app branches <name> [--fetch]"}
 	}
-	config, err := loadTeam(names[0])
+	config, err := loadApp(names[0])
 	if err != nil {
 		return err
 	}
 	if fetch && config.Remote != "" {
-		if _, _, err := fetchTeamPushed(config, true); err != nil {
+		if _, _, err := fetchAppPushed(config, true); err != nil {
 			fmt.Fprintf(stdout, "hi couldn't fetch from %s: %v\nWhat follows is as of the last fetch.\n", appForgeName(config.Remote), err)
 		}
 	}

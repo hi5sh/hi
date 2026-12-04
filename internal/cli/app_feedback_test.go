@@ -16,9 +16,9 @@ import (
 	"github.com/slack-go/slack"
 )
 
-func TestTeamWebHelp(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppWebHelp(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.lead = func(context.Context, string, string, []appLeadPicture, func(string)) (string, error) {
 		t.Error("the lead was asked")
 		return "", nil
@@ -35,7 +35,7 @@ func TestTeamWebHelp(t *testing.T) {
 	boxGit(repo, "add", "HELP.md")
 	boxGit(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "help")
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	saveTeamSlot("payments", appPreview{Slot: appSlotPreview, Commit: boxGit(repo, "rev-parse", "HEAD")})
+	saveAppSlot("payments", appPreview{Slot: appSlotPreview, Commit: boxGit(repo, "rev-parse", "HEAD")})
 	server := webTestServer(t, b.appBroker, appSlotPreview, "", "")
 	defer server.Close()
 
@@ -73,9 +73,9 @@ func TestTeamWebHelp(t *testing.T) {
 	}
 }
 
-func TestTeamHelpModelHasNoTools(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppHelpModelHasNoTools(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	var request map[string]any
 	openrouter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer sk-team" {
@@ -88,9 +88,9 @@ func TestTeamHelpModelHasNoTools(t *testing.T) {
 	saved := appOpenRouterUpstream
 	appOpenRouterUpstream = openrouter.URL
 	defer func() { appOpenRouterUpstream = saved }()
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	secrets.OpenRouterAPIKey = "sk-team"
-	saveTeamSecrets("payments", secrets)
+	saveAppSecrets("payments", secrets)
 	var deltas []string
 	answer, err := appHelpModel(context.Background(), "payments", []appHelpTurn{{Role: "user", Content: "how?"}}, func(d string) { deltas = append(deltas, d) })
 	if err != nil || answer != "Use Add." || len(deltas) != 2 {
@@ -120,10 +120,10 @@ func TestTeamHelpModelHasNoTools(t *testing.T) {
 	}
 }
 
-func TestTeamWebFeedback(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppWebFeedback(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	b.lead = func(context.Context, string, string, []appLeadPicture, func(string)) (string, error) {
 		t.Error("the lead was asked")
@@ -175,7 +175,7 @@ func TestTeamWebFeedback(t *testing.T) {
 		calls[3] != "upload C07PAYMENTS 1700000000.000001 1-notes.txt notes.txt" {
 		t.Fatalf("%q", calls)
 	}
-	feedback, err := loadTeamFeedback("payments", "f-1")
+	feedback, err := loadAppFeedback("payments", "f-1")
 	if err != nil || feedback.SlackTS != "1700000000.000001" || len(feedback.Files) != 3 || !feedback.Files[0].Screen {
 		t.Fatalf("%+v %v", feedback, err)
 	}
@@ -203,15 +203,15 @@ func TestTeamWebFeedback(t *testing.T) {
 			t.Fatal(body, response.Status)
 		}
 	}
-	if _, err := loadTeamFeedback("payments", "f-2"); err == nil {
+	if _, err := loadAppFeedback("payments", "f-2"); err == nil {
 		t.Fatal("refused feedback was kept")
 	}
 }
 
-func TestTeamFeedbackAnswers(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	b.channel = &fakeTeamChannel{}
+func TestAppFeedbackAnswers(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	b.channel = &fakeAppChannel{}
 	server := webTestServer(t, b.appBroker, appSlotPreview, "", "")
 	defer server.Close()
 	visitor := "visitor-key-0123456789abcdef"
@@ -241,15 +241,15 @@ func TestTeamFeedbackAnswers(t *testing.T) {
 	// In Slack: a reply for the team, and one for Cleo, which starts with >.
 	now := time.Now()
 	root := appSlackTS(now.Add(-time.Hour))
-	feedback, _ := loadTeamFeedback("payments", "f-2")
+	feedback, _ := loadAppFeedback("payments", "f-2")
 	feedback.SlackTS = root
-	saveTeamFeedback("payments", feedback)
+	saveAppFeedback("payments", feedback)
 	parent := appTestMessage(root, "", "Feedback f-2")
 	parent.ReplyCount, parent.LatestReply = 2, appSlackTS(now.Add(-time.Minute))
 	internal := appTestMessage(appSlackTS(now.Add(-2*time.Minute)), "U2", "Probably the rounding")
 	answer := appTestMessage(appSlackTS(now.Add(-time.Minute)), "U1", "&gt; Fixed, thanks!\n&gt; Try the preview again.")
 	internal.ThreadTimestamp, answer.ThreadTimestamp = root, root
-	source := &fakeTeamChannel{messages: []slack.Message{parent}, threads: map[string][]slack.Message{root: {parent, internal, answer}}}
+	source := &fakeAppChannel{messages: []slack.Message{parent}, threads: map[string][]slack.Message{root: {parent, internal, answer}}}
 	for range 2 {
 		if err := appPollChannel("payments", "C07PAYMENTS", source, now); err != nil {
 			t.Fatal(err)
@@ -278,7 +278,7 @@ func TestTeamFeedbackAnswers(t *testing.T) {
 	}
 }
 
-func TestTeamFeedbackReply(t *testing.T) {
+func TestAppFeedbackReply(t *testing.T) {
 	for text, want := range map[string]string{
 		"> Fixed":             "Fixed",
 		">Fixed\n> again\nok": "Fixed\nagain\nok",
@@ -294,10 +294,10 @@ func TestTeamFeedbackReply(t *testing.T) {
 // On production, people signed in have Ask and Feedback beside the chat:
 // their feedback carries their Slack name, checked, and its answers reach
 // them as anyone's do.
-func TestTeamProductionFeedbackSignedIn(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppProductionFeedbackSignedIn(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	server := webTestServer(t, b.appBroker, appSlotProduction, "", "")
 	defer server.Close()
@@ -320,7 +320,7 @@ func TestTeamProductionFeedbackSignedIn(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatal(response.Status)
 	}
-	feedback, err := loadTeamFeedback("payments", "f-1")
+	feedback, err := loadAppFeedback("payments", "f-1")
 	if err != nil || feedback.User != "U07ASKER9" || feedback.Name != "Bo" || feedback.Slot != appSlotProduction {
 		t.Fatalf("%+v %v", feedback, err)
 	}
@@ -328,7 +328,7 @@ func TestTeamProductionFeedbackSignedIn(t *testing.T) {
 		t.Fatalf("%q", channel.calls)
 	}
 	feedback.Answers = []appFeedbackAnswer{{TS: "1", Name: "Anna", Text: "Fixed in dev", At: time.Now()}}
-	saveTeamFeedback("payments", feedback)
+	saveAppFeedback("payments", feedback)
 	var status appWebStatus
 	json.NewDecoder(call(http.MethodGet, "status", "").Body).Decode(&status)
 	if status.Answers != 1 {

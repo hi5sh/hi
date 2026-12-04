@@ -58,7 +58,7 @@ type appUsersRule struct {
 }
 
 const (
-	appUsersTeam      = "team"      // the people with a level alone
+	appUsersApp       = "team"      // the people with a level alone
 	appUsersChannel   = "channel"   // and the app's Slack channel
 	appUsersWorkspace = "workspace" // and the Slack workspace's members
 	appUsersOff       = "off"       // no sign-in, in the commands and the page
@@ -75,7 +75,7 @@ func appUsersRuleFor(config appConfig, slot string) *appUsersRule {
 		if users.Channel {
 			return &appUsersRule{Who: appUsersChannel}
 		}
-		return &appUsersRule{Who: appUsersTeam}
+		return &appUsersRule{Who: appUsersApp}
 	case slot == appSlotProduction:
 		return appUsersKnown(users.Production)
 	}
@@ -89,10 +89,10 @@ func appUsersKnown(rule *appUsersRule) *appUsersRule {
 		return nil
 	}
 	switch rule.Who {
-	case appUsersTeam, appUsersChannel, appUsersWorkspace:
+	case appUsersApp, appUsersChannel, appUsersWorkspace:
 		return rule
 	}
-	return &appUsersRule{Who: appUsersTeam}
+	return &appUsersRule{Who: appUsersApp}
 }
 
 // appSetUsersRule sets an address's rule, nil for no sign-in, keeping
@@ -116,7 +116,7 @@ func appParseUsersRule(who string) (*appUsersRule, error) {
 	switch who {
 	case appUsersOff:
 		return nil, nil
-	case appUsersTeam, appUsersChannel, appUsersWorkspace:
+	case appUsersApp, appUsersChannel, appUsersWorkspace:
 		return &appUsersRule{Who: who}, nil
 	}
 	return nil, fmt.Errorf("%q isn't who may sign in: off, team, channel, or workspace", who)
@@ -186,7 +186,7 @@ type appUsersMemberSource interface {
 	memberIDs(channel string) ([]string, error)
 }
 
-func (l *liveTeamChannel) memberIDs(channel string) ([]string, error) {
+func (l *liveAppChannel) memberIDs(channel string) ([]string, error) {
 	var all []string
 	cursor := ""
 	for page := 0; page < 50; page++ {
@@ -210,7 +210,7 @@ type appUsersActiveSource interface {
 	userActive(user string) (active, guest bool, err error)
 }
 
-func (l *liveTeamChannel) userActive(user string) (bool, bool, error) {
+func (l *liveAppChannel) userActive(user string) (bool, bool, error) {
 	info, err := l.api.GetUserInfo(user)
 	if err != nil {
 		return false, false, err
@@ -224,7 +224,7 @@ type appUsersGroupSource interface {
 	userGroups() (map[string][]string, error)
 }
 
-func (l *liveTeamChannel) userGroups() (map[string][]string, error) {
+func (l *liveAppChannel) userGroups() (map[string][]string, error) {
 	groups, err := l.api.GetUserGroups(slack.GetUserGroupsOptionIncludeUsers(true))
 	if err != nil {
 		return nil, err
@@ -253,7 +253,7 @@ func (b *appBroker) usersConfig() (appConfig, bool) {
 	if b.users.configOK && info.ModTime().Equal(b.users.modified) && info.Size() == b.users.size {
 		return b.users.config, true
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		// Half written, or broken: keep what was there.
 		return b.users.config, b.users.configOK
@@ -352,7 +352,7 @@ func (b *appBroker) usersEmail(user string) string {
 	if ok {
 		return email
 	}
-	secrets, err := loadTeamSecrets(b.team)
+	secrets, err := loadAppSecrets(b.team)
 	if err != nil || secrets.SlackBotToken == "" {
 		return ""
 	}
@@ -431,7 +431,7 @@ func (b *appBroker) usersLevel(config appConfig, slot, user string) string {
 		return best
 	}
 	rule := appUsersRuleFor(config, slot)
-	if rule == nil || rule.Who == appUsersTeam {
+	if rule == nil || rule.Who == appUsersApp {
 		return ""
 	}
 	for _, id := range appUsersIDs(user) {
@@ -578,7 +578,7 @@ func appUsersCommand(args []string, stdout io.Writer) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") || len(args) == 2 || len(args) > 3 {
 		return usage
 	}
-	config, err := loadTeam(args[0])
+	config, err := loadApp(args[0])
 	if err != nil {
 		return err
 	}
@@ -594,7 +594,7 @@ func appUsersCommand(args []string, stdout io.Writer) error {
 		for _, slot := range slots {
 			appSetUsersRule(&config, slot, rule)
 		}
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			return err
 		}
 	}
@@ -624,7 +624,7 @@ func (b *appBroker) usersWhoByEmail(config appConfig, slot, email string) (who, 
 			}
 		}
 	}
-	secrets, _ := loadTeamSecrets(config.Name)
+	secrets, _ := loadAppSecrets(config.Name)
 	if secrets.SlackBotToken == "" {
 		return "", name
 	}
@@ -837,7 +837,7 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 		if _, ok := builder(w, r); !ok {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
@@ -866,14 +866,14 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
 		}
 		was := appUsersRuleText(appUsersRuleFor(config, request.Slot))
 		appSetUsersRule(&config, request.Slot, rule)
-		if err := saveTeam(config); err != nil {
+		if err := saveApp(config); err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return
 		}

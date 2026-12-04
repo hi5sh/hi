@@ -20,7 +20,7 @@ import (
 // hi dev web: the addresses as the machine sees them, a name that points
 // at a proxy, what each says about frames, and what the dev page's
 // Preview reported it couldn't show.
-func TestTeamDevWeb(t *testing.T) {
+func TestAppDevWeb(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, _ := strings.Cut(r.Host, ":")
@@ -108,7 +108,7 @@ func TestTeamDevWeb(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	printTeamDevWeb(view, view.Blocked.At.Add(3*time.Minute), &out)
+	printAppDevWeb(view, view.Blocked.At.Add(3*time.Minute), &out)
 	for _, want := range []string{
 		"its Chat is this session",
 		"its name points at eu1.netbird.services: NetBird's reverse proxy",
@@ -124,7 +124,7 @@ func TestTeamDevWeb(t *testing.T) {
 }
 
 // The box's agents are told where the people see them, and get the skill.
-func TestTeamDevWebTold(t *testing.T) {
+func TestAppDevWebTold(t *testing.T) {
 	if !strings.Contains(appDevInstructions, "hi dev web") || !strings.Contains(appDevUsage, "hi dev web") {
 		t.Fatal("the box isn't told of hi dev web")
 	}
@@ -140,7 +140,7 @@ func TestTeamDevWebTold(t *testing.T) {
 // An agent asked for a login learns that hi's sign-in does it: the
 // instructions every agent reads say so, the skill's description is what
 // loads it, and its body says how the user turns it on.
-func TestTeamDevSignInTold(t *testing.T) {
+func TestAppDevSignInTold(t *testing.T) {
 	if !strings.Contains(appDevInstructions, "**Login:**") || !strings.Contains(appDevInstructions, "Sign-in panel") {
 		t.Fatal("the box isn't told hi's sign-in does logins")
 	}
@@ -175,7 +175,7 @@ func TestUserGroupsScope(t *testing.T) {
 	}
 }
 
-func TestTeamReturnToPage(t *testing.T) {
+func TestAppReturnToPage(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	write := func(slot, address string) {
 		data, _ := json.Marshal(appPreview{URL: address})

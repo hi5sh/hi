@@ -112,7 +112,7 @@ var (
 
 func appTaskDir(team string) string { return filepath.Join(appDir(team), "tasks") }
 
-func loadTeamTask(team, id string) (appTask, error) {
+func loadAppTask(team, id string) (appTask, error) {
 	var task appTask
 	if !appTaskID.MatchString(id) {
 		return task, fmt.Errorf("a shipped change is named like t-3, not %q", id)
@@ -127,14 +127,14 @@ func loadTeamTask(team, id string) (appTask, error) {
 	return task, json.Unmarshal(data, &task)
 }
 
-func saveTeamTask(team string, task appTask) error {
+func saveAppTask(team string, task appTask) error {
 	data, _ := json.MarshalIndent(task, "", "  ")
 	path := filepath.Join(appTaskDir(team), task.ID+".json")
 	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
-// loadTeamTasks lists a team's tasks, oldest first.
-func loadTeamTasks(team string) []appTask {
+// loadAppTasks lists a team's tasks, oldest first.
+func loadAppTasks(team string) []appTask {
 	entries, _ := os.ReadDir(appTaskDir(team))
 	var tasks []appTask
 	for _, entry := range entries {
@@ -142,7 +142,7 @@ func loadTeamTasks(team string) []appTask {
 		if !ok {
 			continue
 		}
-		if task, err := loadTeamTask(team, id); err == nil {
+		if task, err := loadAppTask(team, id); err == nil {
 			tasks = append(tasks, task)
 		}
 	}
@@ -259,7 +259,7 @@ type appBroker struct {
 	mcp appMCPApps
 }
 
-func newTeamBroker(team, hi string) *appBroker {
+func newAppBroker(team, hi string) *appBroker {
 	b := &appBroker{team: team, repo: filepath.Join(appDir(team), "repo"), hi: hi}
 	b.help = appHelpModel
 	b.started = time.Now()
@@ -347,18 +347,18 @@ func (b *appBroker) serve(ctx context.Context, listener net.Listener, handler ht
 
 // resume picks up tasks that were running when the broker last stopped.
 func (b *appBroker) resume() {
-	for _, task := range loadTeamTasks(b.team) {
+	for _, task := range loadAppTasks(b.team) {
 		if task.Status != "running" && task.Status != "starting" {
 			continue
 		}
 		// From hi 2.4 the lead hands out no work: what ran is let go.
 		task.Status, task.Error, task.Finished = "stopped", "hi 2.4 builds in the dev box; the lead no longer hands out tasks", time.Now().UTC()
-		saveTeamTask(b.team, task)
+		saveAppTask(b.team, task)
 	}
 	b.resumeDeepReviews()
 	b.resumeBrainstorms()
 	b.removeDevCode()
-	for _, record := range loadTeamAgys(b.team) {
+	for _, record := range loadAppAgys(b.team) {
 		if record.Status == "running" {
 			go b.watchAgy(record.ID)
 		}
@@ -377,7 +377,7 @@ func (b *appBroker) handler() http.Handler {
 		json.NewEncoder(w).Encode(value)
 	}
 	mux.HandleFunc("GET /env", func(w http.ResponseWriter, r *http.Request) {
-		secrets, err := loadTeamSecrets(b.team)
+		secrets, err := loadAppSecrets(b.team)
 		reply(w, appEnvNames(secrets), err)
 	})
 	// The lead files what the people ask for; it doesn't close tickets.
@@ -422,7 +422,7 @@ func (b *appBroker) handler() http.Handler {
 		reply(w, record, err)
 	})
 	mux.HandleFunc("GET /helper", func(w http.ResponseWriter, r *http.Request) {
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		reply(w, appHelperLine(config), err)
 	})
 	mux.HandleFunc("GET /web", func(w http.ResponseWriter, r *http.Request) {
@@ -442,7 +442,7 @@ func (b *appBroker) handler() http.Handler {
 		reply(w, appWebQuestionsText(b.team, time.Now()), nil)
 	})
 	mux.HandleFunc("GET /web/may", func(w http.ResponseWriter, r *http.Request) {
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		user := r.URL.Query().Get("user")
 		if err == nil && (!slackIDPattern.MatchString(user) || !b.appMayAsk(config, user)) {
 			err = fmt.Errorf("%s may not ask the team for work", user)
@@ -527,7 +527,7 @@ func (b *appBroker) handler() http.Handler {
 func (b *appBroker) commitSpecs() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}
@@ -598,7 +598,7 @@ var appLeadCommands = map[string]bool{"versions": true, "web": true, "alert": tr
 var appLeadOrHost = map[string]bool{"slack": true, "env": true, "helper": true, "data": true, "upstream": true, "jobs": true, "incidents": true, "advisories": true,
 	"task": true, "tasks": true, "ticket": true, "tickets": true}
 
-func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout io.Writer) error {
+func runAppLeadCommand(command string, args []string, stdin io.Reader, stdout io.Writer) error {
 	socket := os.Getenv(appSocketEnv)
 	if socket == "" {
 		return errors.New("hi app " + command + " is for an app's lead, in its box; on this machine, hi app status <name> shows an app")
@@ -628,7 +628,7 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 	case "slack":
 		return appSlackClient("hi app slack", args, stdout, call)
 	case "mcp":
-		return runTeamMCPBridge(args, stdin, stdout, client)
+		return runAppMCPBridge(args, stdin, stdout, client)
 	case "task", "tasks", "ticket", "tickets":
 		if len(args) > 0 && args[0] == "start" {
 			// Hermes tells its commands who wrote: only an owner starts work.
@@ -643,7 +643,7 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 			fmt.Fprintln(stdout, line)
 			return nil
 		}
-		request, err := parseTeamTicketArgs(args, stdin)
+		request, err := parseAppTicketArgs(args, stdin)
 		if err != nil {
 			return err
 		}
@@ -660,7 +660,7 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 		if request.Action == "files" {
 			return appSaveFetchedTicketFiles(request.Number, result, stdout)
 		}
-		printTeamTicketResult(request, result, stdout)
+		printAppTicketResult(request, result, stdout)
 		return nil
 	case "env":
 		if len(args) != 0 {
@@ -690,7 +690,7 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 		if err := call("GET", "/versions", nil, &view); err != nil {
 			return err
 		}
-		printTeamVersions(view, stdout)
+		printAppVersions(view, stdout)
 	case "data":
 		if len(args) != 0 {
 			return usageError{"usage: hi app data  (the data folders; the owners fork and copy them on the dev page)"}
@@ -699,7 +699,7 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 		if err := call("GET", "/data", nil, &folders); err != nil {
 			return err
 		}
-		printTeamDataFolders(stdout, folders)
+		printAppDataFolders(stdout, folders)
 		fmt.Fprintln(stdout, "The app sees its own as $HI_DATA_DIR, and $HI_SLOT says which it is. Production owns the data; the preview runs on a fork of it, and what it writes stays its own. The owners give the preview a new fork, or production the preview's data, from the dev box and the dev page.")
 	case "helper":
 		if len(args) != 0 {
@@ -761,13 +761,13 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 		}
 		fmt.Fprintln(stdout, strings.TrimRight(line, "\n"))
 	case "jobs", "incidents", "alert":
-		return runTeamIncidentLeadCommand(command, args, stdout, call)
+		return runAppIncidentLeadCommand(command, args, stdout, call)
 	case "advisories":
 		var view appAdvisoriesView
 		if err := call("GET", "/advisories", nil, &view); err != nil {
 			return err
 		}
-		printTeamAdvisories(view, stdout)
+		printAppAdvisories(view, stdout)
 		return nil
 	case "upstream":
 		if len(args) != 0 {
@@ -777,7 +777,7 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 		if err := call("GET", "/upstream", nil, &view); err != nil {
 			return err
 		}
-		printTeamUpstream(view, stdout)
+		printAppUpstream(view, stdout)
 	}
 	return nil
 }

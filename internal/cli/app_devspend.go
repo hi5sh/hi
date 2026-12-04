@@ -75,7 +75,7 @@ func (b *appBroker) devSpendRoutes(mux *http.ServeMux, builder func(http.Respons
 		if _, ok := builder(w, r); !ok {
 			return
 		}
-		config, err := loadTeam(b.team)
+		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
 			return

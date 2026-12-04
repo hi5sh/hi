@@ -45,8 +45,8 @@ func fakeChatGPTChoices(t *testing.T, onOpenRouter map[string]bool) *int {
 	return &signIns
 }
 
-func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
-	setupTeamTest(t)
+func TestAppWizardPutsTheLeadOnChatGPT(t *testing.T) {
+	setupAppTest(t)
 	saved := appCheckOpenRouterKey
 	appCheckOpenRouterKey = func(string) error { return nil }
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
@@ -67,13 +67,13 @@ func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
 	if err := appNew([]string{"payments"}, strings.NewReader(answers), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	lead := config.Members["lead"]
 	if lead.Agent != "hermes" || lead.Provider != "chatgpt" || lead.Model != "gpt-sol-latest" || lead.Fallback != "" ||
 		appLeadOpenRouterModel(config) != "~openai/gpt-sol-latest" {
 		t.Fatalf("%+v", lead)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if *signIns != 1 || secrets.ChatGPT == nil || secrets.ChatGPT.RefreshToken != "rt-1" {
 		t.Fatalf("%d sign-ins, %+v", *signIns, secrets.ChatGPT)
 	}
@@ -87,8 +87,8 @@ func TestTeamWizardPutsTheLeadOnChatGPT(t *testing.T) {
 	}
 }
 
-func TestTeamWizardAsksAFallbackOpenRouterLacks(t *testing.T) {
-	setupTeamTest(t)
+func TestAppWizardAsksAFallbackOpenRouterLacks(t *testing.T) {
+	setupAppTest(t)
 	fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6.1-sol": true, "~openai/gpt-sol-latest": true})
 	member := appMember{Agent: "hermes"}
 	var secrets appSecrets
@@ -113,11 +113,11 @@ func TestTeamWizardAsksAFallbackOpenRouterLacks(t *testing.T) {
 	}
 }
 
-func TestValidateTeamProviders(t *testing.T) {
-	setupTeamTest(t)
-	ok := testTeamConfig()
+func TestValidateAppProviders(t *testing.T) {
+	setupAppTest(t)
+	ok := testAppConfig()
 	ok.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol", Fallback: "openai/gpt-6.1"}
-	if err := validateTeam(ok); err != nil {
+	if err := validateApp(ok); err != nil {
 		t.Fatal(err)
 	}
 	cases := map[string]appMember{
@@ -129,21 +129,21 @@ func TestValidateTeamProviders(t *testing.T) {
 		"isn't a model name":                    {Agent: "hermes", Provider: "chatgpt", Model: "gpt-6", Fallback: "no spaces please"},
 	}
 	for want, member := range cases {
-		config := testTeamConfig()
+		config := testAppConfig()
 		role := "lead"
 		if member.Agent != "hermes" {
 			role = "reviewer"
 		}
 		config.Members[role] = member
-		if err := validateTeam(config); err == nil || !strings.Contains(err.Error(), want) {
+		if err := validateApp(config); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
 		}
 	}
 }
 
-func TestTeamLeadModelSettings(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
+func TestAppLeadModelSettings(t *testing.T) {
+	setupAppTest(t)
+	config := testAppConfig()
 	openRouter := appLeadModelSettings(config, "10.234.5.2")
 	if !strings.Contains(openRouter, "  default: ~openai/gpt-sol-latest\n  provider: custom\n  base_url: http://10.234.5.2:") || strings.Contains(openRouter, "fallback") {
 		t.Fatal(openRouter)
@@ -166,7 +166,7 @@ func TestTeamLeadModelSettings(t *testing.T) {
 	// The lead's whole config: Hermes' own fallback notices are off.
 	dir := appDir("payments")
 	os.MkdirAll(filepath.Join(dir, "lead"), 0o700)
-	if err := writeTeamLead(config, appSecrets{}, "10.234.5.2", ""); err != nil {
+	if err := writeAppLead(config, appSecrets{}, "10.234.5.2", ""); err != nil {
 		t.Fatal(err)
 	}
 	if settings := readTestFile(t, filepath.Join(dir, "lead", "config.yaml")); !strings.Contains(settings, "  live_status: verb\n  memory_notifications: \"off\"\n  suppress_warning_notifications: true\n") {
@@ -389,14 +389,14 @@ func TestChatGPTDeviceSignIn(t *testing.T) {
 	}
 }
 
-func TestPrepareTeamChatGPT(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestPrepareAppChatGPT(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	issuer := &fakeChatGPTIssuer{}
 	issuer.start(t)
 	now := time.Now().UTC()
 	fresh := appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(9*24*time.Hour), "acct-1", "team"), RefreshToken: "rt-0", SignedIn: now}
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb", ChatGPT: &fresh})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb", ChatGPT: &fresh})
 	key := filepath.Join(appKeysDir("payments"), appChatGPTKeyFile)
 	readKey := func() map[string]string {
 		var file map[string]string
@@ -408,17 +408,17 @@ func TestPrepareTeamChatGPT(t *testing.T) {
 		return file
 	}
 	// Nine days left: no refresh; the proxy gets the token.
-	if err := prepareTeamChatGPT("payments", now); err != nil || len(issuer.refreshes) != 0 || readKey()["access_token"] != fresh.AccessToken {
+	if err := prepareAppChatGPT("payments", now); err != nil || len(issuer.refreshes) != 0 || readKey()["access_token"] != fresh.AccessToken {
 		t.Fatal(err, issuer.refreshes, readKey())
 	}
 	// Two days left: refreshed, once, and the new refresh token kept.
 	soon := fresh
 	soon.AccessToken = testChatGPTToken(now.Add(48*time.Hour), "acct-1", "team")
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb", ChatGPT: &soon})
-	if err := prepareTeamChatGPT("payments", now); err != nil {
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb", ChatGPT: &soon})
+	if err := prepareAppChatGPT("payments", now); err != nil {
 		t.Fatal(err)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if len(issuer.refreshes) != 1 || issuer.refreshes[0] != "rt-0" || secrets.ChatGPT.RefreshToken != "rt-refresh_token-1" ||
 		secrets.SlackBotToken != "xoxb" || readKey()["access_token"] != secrets.ChatGPT.AccessToken || readKey()["account_id"] != "acct-1" {
 		t.Fatalf("%v %+v %v", issuer.refreshes, secrets.ChatGPT, readKey())
@@ -427,23 +427,23 @@ func TestPrepareTeamChatGPT(t *testing.T) {
 	// the lead falls back rather than calling with one that will lapse.
 	expiring := *secrets.ChatGPT
 	expiring.AccessToken = testChatGPTToken(now.Add(time.Hour), "acct-1", "team")
-	saveTeamSecrets("payments", appSecrets{ChatGPT: &expiring})
+	saveAppSecrets("payments", appSecrets{ChatGPT: &expiring})
 	issuer.refuse = true
-	prepareTeamChatGPT("payments", now)
-	secrets, _ = loadTeamSecrets("payments")
+	prepareAppChatGPT("payments", now)
+	secrets, _ = loadAppSecrets("payments")
 	if secrets.ChatGPT.Failed == "" || readKey() != nil {
 		t.Fatalf("%+v %v", secrets.ChatGPT, readKey())
 	}
 	// And it isn't tried again until someone signs in.
-	prepareTeamChatGPT("payments", now)
+	prepareAppChatGPT("payments", now)
 	if len(issuer.refreshes) != 2 {
 		t.Fatal(issuer.refreshes)
 	}
 }
 
-func TestPrepareTeamChatGPTRenewsThisMachines(t *testing.T) {
-	dir := setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestPrepareAppChatGPTRenewsThisMachines(t *testing.T) {
+	dir := setupAppTest(t)
+	newAppTestBroker(t)
 	issuer := &fakeChatGPTIssuer{}
 	issuer.start(t)
 	t.Setenv("CODEX_HOME", filepath.Join(dir, "codex"))
@@ -453,12 +453,12 @@ func TestPrepareTeamChatGPTRenewsThisMachines(t *testing.T) {
 		writeSkillTestFile(t, authPath, `{"OPENAI_API_KEY":null,"auth_mode":"chatgpt","tokens":{"access_token":"`+token+`","refresh_token":"`+refresh+`","id_token":"id-0","account_id":"acct-9"},"last_refresh":"2026-11-20T10:00:00Z"}`, 0o600)
 		return token
 	}
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
 	keyFile := filepath.Join(appKeysDir("payments"), appChatGPTKeyFile)
 
 	// Nine days left: the proxy gets the machine's token, unrenewed.
 	token := login(9*24*time.Hour, "rt-codex")
-	if err := prepareTeamChatGPT("payments", time.Now()); err != nil {
+	if err := prepareAppChatGPT("payments", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if data := readTestFile(t, keyFile); !strings.Contains(data, token) || !strings.Contains(data, "acct-9") || len(issuer.refreshes) != 0 {
@@ -468,10 +468,10 @@ func TestPrepareTeamChatGPTRenewsThisMachines(t *testing.T) {
 	// An hour left: renewed once, into Codex's file, keeping what else it holds.
 	login(time.Hour, "rt-codex")
 	now := time.Now().UTC()
-	if err := prepareTeamChatGPT("payments", now); err != nil {
+	if err := prepareAppChatGPT("payments", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareTeamChatGPT("payments", now); err != nil || len(issuer.refreshes) != 1 || issuer.refreshes[0] != "rt-codex" {
+	if err := prepareAppChatGPT("payments", now); err != nil || len(issuer.refreshes) != 1 || issuer.refreshes[0] != "rt-codex" {
 		t.Fatal(err, issuer.refreshes)
 	}
 	var auth struct {
@@ -496,30 +496,30 @@ func TestPrepareTeamChatGPTRenewsThisMachines(t *testing.T) {
 	// isn't tried again; a new codex login is.
 	issuer.refuse = true
 	token = login(time.Hour, "rt-spent")
-	if err := prepareTeamChatGPT("payments", time.Now()); err == nil || !errors.Is(err, errChatGPTSignedOut) {
+	if err := prepareAppChatGPT("payments", time.Now()); err == nil || !errors.Is(err, errChatGPTSignedOut) {
 		t.Fatal(err)
 	}
-	if err := prepareTeamChatGPT("payments", time.Now()); err != nil || len(issuer.refreshes) != 2 || !strings.Contains(readTestFile(t, keyFile), token) {
+	if err := prepareAppChatGPT("payments", time.Now()); err != nil || len(issuer.refreshes) != 2 || !strings.Contains(readTestFile(t, keyFile), token) {
 		t.Fatal(err, issuer.refreshes)
 	}
 	issuer.refuse = false
 	login(time.Hour, "rt-new-login")
-	if err := prepareTeamChatGPT("payments", time.Now()); err != nil || len(issuer.refreshes) != 3 {
+	if err := prepareAppChatGPT("payments", time.Now()); err != nil || len(issuer.refreshes) != 3 {
 		t.Fatal(err, issuer.refreshes)
 	}
 }
 
-func TestTeamTellsTheChannelOncePerRole(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppTellsTheChannelOncePerRole(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
-	saveTeam(config)
+	saveApp(config)
 	now := time.Now().UTC()
 	grant := appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: now.Add(-time.Hour)}
-	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	saveAppSecrets("payments", appSecrets{ChatGPT: &grant})
 	logPath := appNetworkLogPath("payments")
 	os.MkdirAll(filepath.Dir(logPath), 0o700)
 	appendLog := func(lines ...string) {
@@ -564,7 +564,7 @@ func TestTeamTellsTheChannelOncePerRole(t *testing.T) {
 	}
 	// Signing in again says so, and a later failure is told once more.
 	grant.SignedIn = now
-	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	saveAppSecrets("payments", appSecrets{ChatGPT: &grant})
 	b.tellSubscriptions(config, now)
 	if got := posts(); len(got) != 2 || !strings.Contains(got[1], "ChatGPT (ChatGPT Team plan) is signed in again; the lead is back on it.") {
 		t.Fatal(got)
@@ -578,54 +578,54 @@ func TestTeamTellsTheChannelOncePerRole(t *testing.T) {
 
 // In the server's ops channel the server's sign-in news says it once for
 // all apps: an app there keeps count, and posts nothing of its own.
-func TestTeamOnTheOpsChannelLeavesSigninNewsToTheServer(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppOnTheOpsChannelLeavesSigninNewsToTheServer(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	previousFeed := appServerOpsFeed
 	t.Cleanup(func() { appServerOpsFeed = previousFeed })
 	appServerOpsFeed = func() string { return "C07OPS0001" }
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Slack, config.OpsChannel = appSlackServer, "C07OPS0001"
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
-	saveTeam(config)
+	saveApp(config)
 	now := time.Now().UTC()
 	grant := appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: now.Add(-time.Hour)}
-	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	saveAppSecrets("payments", appSecrets{ChatGPT: &grant})
 	logPath := appNetworkLogPath("payments")
 	os.MkdirAll(filepath.Dir(logPath), 0o700)
 	b.tellSubscriptions(config, now)
 	os.WriteFile(logPath, []byte(now.Format(time.RFC3339)+" chatgpt-refused 401:signin\n"), 0o600)
 	b.tellSubscriptions(config, now)
 	grant.SignedIn = now
-	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	saveAppSecrets("payments", appSecrets{ChatGPT: &grant})
 	b.tellSubscriptions(config, now)
 	if len(channel.calls) != 0 {
 		t.Fatal(channel.calls)
 	}
-	if state := loadTeamSubscriptions("payments"); !state.SignedIn.Equal(now) {
+	if state := loadAppSubscriptions("payments"); !state.SignedIn.Equal(now) {
 		t.Fatalf("not kept count: %+v", state)
 	}
 }
 
-func TestTeamFallbackMessageWithoutAKey(t *testing.T) {
-	dir := setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppFallbackMessageWithoutAKey(t *testing.T) {
+	dir := setupAppTest(t)
+	newAppTestBroker(t)
 	os.WriteFile(filepath.Join(dir, "hermes", ".env"), nil, 0o600)
-	config := testTeamConfig()
+	config := testAppConfig()
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol", Fallback: "openai/gpt-6.1"}
 	if text := appFallbackMessage(config, appSecrets{}, "lead", appRefusal{provider: "chatgpt", reason: "expired"}); !strings.Contains(text, "no OpenRouter key to fall back on") || !strings.Contains(text, "codex login") || !strings.Contains(text, "/hi-payments signin chatgpt") {
 		t.Fatal(text)
 	}
 }
 
-func TestTeamMemberCommand(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppMemberCommand(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	fakeChatGPTChoices(t, map[string]bool{"openai/gpt-6-luna": true, "qwen/qwen3.8-max": true})
 	grant := appChatGPTGrant{AccessToken: testChatGPTToken(time.Now().Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: time.Now()}
-	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	saveAppSecrets("payments", appSecrets{ChatGPT: &grant})
 	var out bytes.Buffer
 	if err := appMemberCommand([]string{"payments", "lead", "--provider", "chatgpt", "--model", "gpt-7"}, nil, &out); err == nil || !strings.Contains(err.Error(), "doesn't offer \"gpt-7\"") {
 		t.Fatal(err)
@@ -636,7 +636,7 @@ func TestTeamMemberCommand(t *testing.T) {
 	if err := appMemberCommand([]string{"payments", "lead", "--provider", "chatgpt", "--model", "gpt-6-luna"}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	if lead := config.Members["lead"]; lead.Provider != "chatgpt" || lead.Model != "gpt-6-luna" || lead.Fallback != "openai/gpt-6-luna" ||
 		!strings.Contains(out.String(), "uses it from its next start") {
 		t.Fatalf("%+v\n%s", lead, out.String())
@@ -650,14 +650,14 @@ func TestTeamMemberCommand(t *testing.T) {
 	if err := appMemberCommand([]string{"payments", "lead", "--provider", "openrouter", "--model", "qwen/qwen3.8-max"}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	config, _ = loadTeam("payments")
+	config, _ = loadApp("payments")
 	if lead := config.Members["lead"]; lead.Provider != "" || lead.Fallback != "" || lead.Model != "qwen/qwen3.8-max" {
 		t.Fatalf("%+v", lead)
 	}
 }
 
-func TestTeamNewFromFileTakesAChatGPTSignIn(t *testing.T) {
-	dir := setupTeamTest(t)
+func TestAppNewFromFileTakesAChatGPTSignIn(t *testing.T) {
+	dir := setupAppTest(t)
 	t.Setenv("HI_APP_SLACK_BOT_TOKEN", "xoxb-bot")
 	t.Setenv("HI_APP_SLACK_APP_TOKEN", "xapp-app")
 	t.Setenv("CODEX_HOME", filepath.Join(dir, "no-codex"))
@@ -675,12 +675,12 @@ func TestTeamNewFromFileTakesAChatGPTSignIn(t *testing.T) {
 	}
 }
 
-func TestTeamMemberProxyArgs(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	config := testTeamConfig()
+func TestAppMemberProxyArgs(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	config := testAppConfig()
 	config.Members["coder"] = appMember{Agent: "claude", Model: "opus", Fallback: "anthropic/claude-opus-5"}
-	saveTeam(config)
+	saveApp(config)
 	args, secret, err := appMemberProxyArgs(boxMeta{Name: "payments-t-7", Agent: "claude", Team: "payments:coder"}, nil, "/secrets/claude")
 	if err != nil {
 		t.Fatal(err)
@@ -701,18 +701,18 @@ func TestTeamMemberProxyArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// With the team's own token, this machine's isn't needed.
-	saveTeamSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-team"})
-	writeTeamKeys("payments", appSecrets{ClaudeToken: "sk-ant-oat-team"})
+	saveAppSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-team"})
+	writeAppKeys("payments", appSecrets{ClaudeToken: "sk-ant-oat-team"})
 	if _, secret, err := appMemberProxyArgs(boxMeta{Name: "b", Agent: "claude", Team: "payments:coder"}, nil, ""); err != nil || secret != "/secrets/team/claude-token" ||
 		!appMemberSignedIn("payments:coder", "claude") || appMemberSignedIn("payments:reviewer", "codex") {
 		t.Fatal(secret, err)
 	}
 }
 
-func TestTeamSigninClaude(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
+func TestAppSigninClaude(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb"})
 	var out bytes.Buffer
 	if err := appSignin([]string{"payments", "claude"}, strings.NewReader("not-a-token\n"), &out); err == nil || !strings.Contains(err.Error(), "sk-ant-") {
 		t.Fatal(err)
@@ -720,7 +720,7 @@ func TestTeamSigninClaude(t *testing.T) {
 	if err := appSignin([]string{"payments", "claude"}, strings.NewReader("sk-ant-oat-team\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.ClaudeToken != "sk-ant-oat-team" || secrets.ClaudeSignedIn.IsZero() || secrets.SlackBotToken != "xoxb" ||
 		readTestFile(t, filepath.Join(appKeysDir("payments"), appClaudeKeyFile)) != "sk-ant-oat-team\n" {
 		t.Fatalf("%+v", secrets)
@@ -729,13 +729,13 @@ func TestTeamSigninClaude(t *testing.T) {
 	if err := appSignin([]string{"payments", "claude", "--machine"}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	if secrets, _ := loadTeamSecrets("payments"); secrets.ClaudeToken != "" || fileExists(filepath.Join(appKeysDir("payments"), appClaudeKeyFile)) {
+	if secrets, _ := loadAppSecrets("payments"); secrets.ClaudeToken != "" || fileExists(filepath.Join(appKeysDir("payments"), appClaudeKeyFile)) {
 		t.Fatalf("%+v", secrets)
 	}
 }
 
-func TestTeamClaudeFallback(t *testing.T) {
-	setupTeamTest(t)
+func TestAppClaudeFallback(t *testing.T) {
+	setupAppTest(t)
 	for _, c := range []struct {
 		member appMember
 		want   string
@@ -764,14 +764,14 @@ func TestTeamClaudeFallback(t *testing.T) {
 	}
 }
 
-func TestTeamTellsTheChannelAboutTheCoder(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+func TestAppTellsTheChannelAboutTheCoder(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
-	config := testTeamConfig()
+	config := testAppConfig()
 	now := time.Now().UTC()
-	saveTeamSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-team", ClaudeSignedIn: now.Add(-time.Hour)})
+	saveAppSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-team", ClaudeSignedIn: now.Add(-time.Hour)})
 	os.MkdirAll(appEventsDir("payments"), 0o700)
 	events := filepath.Join(appEventsDir("payments"), "payments-t-3.log")
 	appendEvents := func(lines ...string) {
@@ -809,7 +809,7 @@ func TestTeamTellsTheChannelAboutTheCoder(t *testing.T) {
 		t.Fatal(spent)
 	}
 	// A new token: told, and a later failure is told once more.
-	saveTeamSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-new", ClaudeSignedIn: now})
+	saveAppSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-new", ClaudeSignedIn: now})
 	b.tellSubscriptions(config, now)
 	appendEvents("fallback coder claude limit anthropic/claude-opus-5.5 nokey")
 	b.tellSubscriptions(config, now)
@@ -820,7 +820,7 @@ func TestTeamTellsTheChannelAboutTheCoder(t *testing.T) {
 }
 
 func TestAgentEffortReachesEachAgent(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	// The agents' commands, as hi agent builds them in a box.
 	home := t.TempDir()
 	options, err := parseBoxOptions("agent", []string{"--effort", "max", "--team", "payments:coder"})
@@ -853,12 +853,12 @@ func TestAgentEffortReachesEachAgent(t *testing.T) {
 		t.Fatal(command, err)
 	}
 	// A team's members: medium unless team.json says, and the lead too.
-	config := testTeamConfig()
-	if err := validateTeam(config); err != nil {
+	config := testAppConfig()
+	if err := validateApp(config); err != nil {
 		t.Fatal(err)
 	}
 	config.Members["reviewer"] = appMember{Agent: "codex", Effort: "extreme"}
-	if err := validateTeam(config); err == nil || !strings.Contains(err.Error(), "the effort is") {
+	if err := validateApp(config); err == nil || !strings.Contains(err.Error(), "the effort is") {
 		t.Fatal(err)
 	}
 	if appEffort(appMember{}) != "medium" || appEffort(appMember{Effort: "high"}) != "high" ||
@@ -868,8 +868,8 @@ func TestAgentEffortReachesEachAgent(t *testing.T) {
 	}
 	dir := appDir("payments")
 	os.MkdirAll(filepath.Join(dir, "lead"), 0o700)
-	saveTeam(testTeamConfig())
-	if err := writeTeamLead(testTeamConfig(), appSecrets{}, "10.234.5.2", ""); err != nil {
+	saveApp(testAppConfig())
+	if err := writeAppLead(testAppConfig(), appSecrets{}, "10.234.5.2", ""); err != nil {
 		t.Fatal(err)
 	}
 	if settings := readTestFile(t, filepath.Join(dir, "lead", "config.yaml")); !strings.Contains(settings, "  reasoning_effort: medium\n  local_stream_stale_timeout: 120\n") {
@@ -877,10 +877,10 @@ func TestAgentEffortReachesEachAgent(t *testing.T) {
 	}
 }
 
-func TestTeamCodexMemberThroughTheProxy(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	config := testTeamConfig()
+func TestAppCodexMemberThroughTheProxy(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	config := testAppConfig()
 	// This machine's Codex is on an API key and the team has no ChatGPT
 	// sign-in: the reviewer keeps auth.json in its box, as before.
 	if appCodexViaProxy("payments") || appUsesChatGPT(config) {
@@ -888,7 +888,7 @@ func TestTeamCodexMemberThroughTheProxy(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	grant := appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: now}
-	saveTeamSecrets("payments", appSecrets{ChatGPT: &grant})
+	saveAppSecrets("payments", appSecrets{ChatGPT: &grant})
 	if !appCodexViaProxy("payments:reviewer") || strings.Join(appChatGPTRoles(config), ",") != "reviewer" {
 		t.Fatal(appChatGPTRoles(config))
 	}
@@ -925,7 +925,7 @@ func TestTeamCodexMemberThroughTheProxy(t *testing.T) {
 }
 
 func TestClaudeTasksAreToldToUseReadAndEdit(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	bin := filepath.Join(t.TempDir(), "agents", "bin")
 	writeSkillTestFile(t, filepath.Join(bin, "claude"), "#!/bin/sh\n", 0o755)
 	writeSkillTestFile(t, filepath.Join(bin, "codex"), "#!/bin/sh\n", 0o755)
@@ -943,9 +943,9 @@ func TestClaudeTasksAreToldToUseReadAndEdit(t *testing.T) {
 	}
 }
 
-func TestTeamMemoryModel(t *testing.T) {
-	setupTeamTest(t)
-	config := testTeamConfig()
+func TestAppMemoryModel(t *testing.T) {
+	setupAppTest(t)
+	config := testAppConfig()
 	// A lead on ChatGPT: the memory keeps to the server's model (hi's
 	// default here), not the lead's.
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
@@ -956,11 +956,11 @@ func TestTeamMemoryModel(t *testing.T) {
 	if got := appMemoryModel(config); got != "google/gemini-3.8-flash" {
 		t.Fatal(got)
 	}
-	if err := validateTeam(config); err != nil {
+	if err := validateApp(config); err != nil {
 		t.Fatal(err)
 	}
 	config.MemoryModel = "gpt-6.1-sol"
-	if err := validateTeam(config); err == nil || !strings.Contains(err.Error(), "an OpenRouter model") {
+	if err := validateApp(config); err == nil || !strings.Contains(err.Error(), "an OpenRouter model") {
 		t.Fatal(err)
 	}
 }

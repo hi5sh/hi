@@ -109,7 +109,7 @@ func adminNeedsOf(name string) adminNeedsView {
 		if draft, err := loadAdminDraft(name); err == nil {
 			code := draft.Answers
 			needs = append(needs, adminNeedsOfAnswers(code.appConfig, code.GitHub != "", code.GitLab != "")...)
-		} else if config, err := loadTeam(name); err == nil {
+		} else if config, err := loadApp(name); err == nil {
 			needs = append(needs, adminNeedsOfAnswers(config, false, false)...)
 		}
 	}

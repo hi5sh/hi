@@ -67,7 +67,7 @@ func appPreviewForkPath(team string) string {
 	return filepath.Join(appDir(team), "run", "preview-fork.json")
 }
 
-func loadTeamPreviewFork(team string) (appPreviewFork, bool) {
+func loadAppPreviewFork(team string) (appPreviewFork, bool) {
 	var fork appPreviewFork
 	data, err := os.ReadFile(appPreviewForkPath(team))
 	if err != nil || json.Unmarshal(data, &fork) != nil {
@@ -76,14 +76,14 @@ func loadTeamPreviewFork(team string) (appPreviewFork, bool) {
 	return fork, true
 }
 
-func saveTeamPreviewFork(team string, fork appPreviewFork) error {
+func saveAppPreviewFork(team string, fork appPreviewFork) error {
 	return writeJSONFile(appPreviewForkPath(team), fork, 0o600)
 }
 
 // appPreviewOverlay says the preview's box mounts its data as an overlay
 // on a fork.
 func appPreviewOverlay(team string) bool {
-	fork, ok := loadTeamPreviewFork(team)
+	fork, ok := loadAppPreviewFork(team)
 	if !ok || fork.Full {
 		return false
 	}
@@ -177,7 +177,7 @@ func appDatabaseFile(path string) bool {
 	return strings.HasPrefix(string(head), "SQLite format 3\x00") || len(head) >= 12 && string(head[8:12]) == "DUCK"
 }
 
-var errTeamForkNoLinks = errors.New("hardlinks don't work here")
+var errAppForkNoLinks = errors.New("hardlinks don't work here")
 
 // appForkInto forks src: every file is hardlinked into base, except the
 // databases and what changed since recent, which are copied into own in
@@ -226,7 +226,7 @@ func appForkInto(src, base, own string, databases map[string]bool, recent time.T
 		}
 		if err := os.Link(path, filepath.Join(base, rel)); err != nil {
 			if errors.Is(err, syscall.EXDEV) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOTSUP) {
-				return errTeamForkNoLinks
+				return errAppForkNoLinks
 			}
 			return err
 		}
@@ -329,7 +329,7 @@ func (b *appBroker) forkPreviewLocked() (appDataCopy, error) {
 	}
 
 	b.previewMu.Lock()
-	target, hadTarget := loadTeamSlot(b.team, appSlotPreview)
+	target, hadTarget := loadAppSlot(b.team, appSlotPreview)
 	if hadTarget {
 		b.removeApp(target.Container)
 	}
@@ -343,14 +343,14 @@ func (b *appBroker) forkPreviewLocked() (appDataCopy, error) {
 		appRemoveAll(base)
 		appRemoveAll(own)
 		b.previewMu.Unlock()
-		if errors.Is(err, errTeamForkNoLinks) {
+		if errors.Is(err, errAppForkNoLinks) {
 			return b.copyWholeLocked(result, "hardlinks don't work in the app's folder")
 		}
 		b.restartPreview(target, hadTarget, &result)
 		return result, fmt.Errorf("forking production's data: %w", err)
 	}
 	fork.At = time.Now().UTC()
-	if versions, err := loadTeamVersions(b.team); err == nil {
+	if versions, err := loadAppVersions(b.team); err == nil {
 		fork.Version = versions.Production
 	}
 
@@ -372,7 +372,7 @@ func (b *appBroker) forkPreviewLocked() (appDataCopy, error) {
 	}
 	appRemoveAll(appPreviewBaseDir(b.team))
 	appRemoveAll(appPreviewWorkDir(b.team))
-	err = errors.Join(os.Rename(own, data), os.Rename(base, appPreviewBaseDir(b.team)), os.MkdirAll(appPreviewWorkDir(b.team), 0o700), saveTeamPreviewFork(b.team, fork))
+	err = errors.Join(os.Rename(own, data), os.Rename(base, appPreviewBaseDir(b.team)), os.MkdirAll(appPreviewWorkDir(b.team), 0o700), saveAppPreviewFork(b.team, fork))
 	if err != nil {
 		// Whatever the preview's folder holds now, it starts on it alone.
 		os.Remove(appPreviewForkPath(b.team))
@@ -397,13 +397,13 @@ func (b *appBroker) forkPreviewLocked() (appDataCopy, error) {
 // empty fork. An owner copies the preview's data to production, or gives
 // the preview production's by hand.
 func appPreviewGathered(team string) bool {
-	if _, ok := loadTeamPreviewFork(team); ok {
+	if _, ok := loadAppPreviewFork(team); ok {
 		return false
 	}
 	if _, files, _ := appDataUsage(appSlotDataDir(team, appSlotPreview)); files == 0 {
 		return false
 	}
-	versions, err := loadTeamVersions(team)
+	versions, err := loadAppVersions(team)
 	if err != nil {
 		return false
 	}
@@ -427,7 +427,7 @@ const appForkStale = time.Hour
 // new work, unless the fork is under appForkStale old, and says so. A
 // preview that gathered data production lacks keeps it.
 func (b *appBroker) forkForNewWork() string {
-	if fork, ok := loadTeamPreviewFork(b.team); ok && time.Since(fork.At) < appForkStale {
+	if fork, ok := loadAppPreviewFork(b.team); ok && time.Since(fork.At) < appForkStale {
 		return ""
 	}
 	if appPreviewGathered(b.team) {
@@ -453,14 +453,14 @@ func (b *appBroker) forkForNewWork() string {
 // for where an overlay can't be had, and records why.
 func (b *appBroker) copyWholeLocked(result appDataCopy, why string) (appDataCopy, error) {
 	fork := appPreviewFork{At: time.Now().UTC(), Bytes: result.Bytes, Files: result.Files, Copied: result.Files, CopiedBytes: result.Bytes, Full: true, Why: why}
-	if versions, err := loadTeamVersions(b.team); err == nil {
+	if versions, err := loadAppVersions(b.team); err == nil {
 		fork.Version = versions.Production
 	}
 	// Only once the copy is in place does the preview stop being an
 	// overlay: a copy that fails (no room on the disk) leaves the fork it
 	// had, whole, and the preview starts again on it.
 	copied, err := b.copyDataLockedThen(appSlotProduction, appSlotPreview, func() {
-		saveTeamPreviewFork(b.team, fork)
+		saveAppPreviewFork(b.team, fork)
 		appRemoveAll(appPreviewBaseDir(b.team))
 		appRemoveAll(appPreviewWorkDir(b.team))
 	})
@@ -478,7 +478,7 @@ func (b *appBroker) emptyPreviewLocked() (appDataCopy, error) {
 	result := appDataCopy{From: "", To: appSlotPreview}
 	b.previewMu.Lock()
 	defer b.previewMu.Unlock()
-	target, hadTarget := loadTeamSlot(b.team, appSlotPreview)
+	target, hadTarget := loadAppSlot(b.team, appSlotPreview)
 	if hadTarget {
 		b.removeApp(target.Container)
 	}
@@ -506,7 +506,7 @@ func (b *appBroker) emptyPreviewLocked() (appDataCopy, error) {
 // pauseSlot pauses a slot's box while its data is read, and returns what
 // unpauses it.
 func (b *appBroker) pauseSlot(slot string) func() {
-	if state, ok := loadTeamSlot(b.team, slot); ok && b.running(state.Container) {
+	if state, ok := loadAppSlot(b.team, slot); ok && b.running(state.Container) {
 		if _, err := b.engineOutput("pause", state.Container); err == nil {
 			return func() { b.engineOutput("unpause", state.Container) }
 		}
@@ -539,7 +539,7 @@ func (b *appBroker) restartPreviewLocked(target appPreview, had bool, result *ap
 // that production never got (appPreviewGathered), or without an overlay,
 // where a fork is a whole copy.
 func (b *appBroker) previewAfterRelease() (appDataCopy, bool, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDataCopy{}, false, err
 	}
@@ -562,7 +562,7 @@ func (b *appBroker) previewAfterRelease() (appDataCopy, bool, error) {
 // deleted left out.
 func appMergeOverlay(base, upper, dst string) error {
 	if _, err := appForkInto(base, dst, dst+".unused", nil, time.Now().Add(time.Hour)); err != nil {
-		if !errors.Is(err, errTeamForkNoLinks) {
+		if !errors.Is(err, errAppForkNoLinks) {
 			return err
 		}
 		appRemoveAll(dst)

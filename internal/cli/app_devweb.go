@@ -160,7 +160,7 @@ func (address *appDevWebAddress) probe(ctx context.Context) {
 
 // devWeb is hi dev web: the addresses, looked at from the machine.
 func (b *appBroker) devWeb(ctx context.Context) (appDevWebView, error) {
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDevWebView{}, err
 	}
@@ -168,13 +168,13 @@ func (b *appBroker) devWeb(ctx context.Context) (appDevWebView, error) {
 	if config.Users != nil {
 		view.SignIn = appUsersText(config)
 	}
-	if slot, ok := loadTeamSlot(b.team, appSlotProduction); ok && slot.URL != "" {
+	if slot, ok := loadAppSlot(b.team, appSlotProduction); ok && slot.URL != "" {
 		view.Addresses = append(view.Addresses, appDevWebAddress{Name: "production", URL: slot.URL, Label: slot.Label})
 	}
-	if slot, ok := loadTeamSlot(b.team, appSlotPreview); ok && slot.URL != "" {
+	if slot, ok := loadAppSlot(b.team, appSlotPreview); ok && slot.URL != "" {
 		view.Addresses = append(view.Addresses, appDevWebAddress{Name: "preview", URL: slot.URL, Label: slot.Label})
 	}
-	if page, ok := loadTeamDevPage(b.team); ok && page.URL != "" {
+	if page, ok := loadAppDevPage(b.team); ok && page.URL != "" {
 		// Its link's key stays out: the agent has no use for an owner's way in.
 		view.Addresses = append(view.Addresses, appDevWebAddress{Name: "dev page", URL: appDevWebStripKey(appAddressLink(page.URL, appDevPagePrefix, nil))})
 	}
@@ -219,7 +219,7 @@ func (b *appBroker) devFrameBlocked(slot, to string) error {
 	if origin == "" || origin != strings.TrimSuffix(to, "/") || len(origin) > 300 {
 		return fmt.Errorf("%q isn't an origin", to)
 	}
-	state, ok := loadTeamSlot(b.team, slot)
+	state, ok := loadAppSlot(b.team, slot)
 	if !ok {
 		return fmt.Errorf("the %s has no address", slot)
 	}
@@ -227,7 +227,7 @@ func (b *appBroker) devFrameBlocked(slot, to string) error {
 	return nil
 }
 
-func printTeamDevWeb(view appDevWebView, now time.Time, w io.Writer) {
+func printAppDevWeb(view appDevWebView, now time.Time, w io.Writer) {
 	fmt.Fprintln(w, "The owners and developers see you on the dev page: its Chat is this session, and its")
 	fmt.Fprintln(w, "Terminal the same one. Its right-hand panel's Preview shows the preview or production")
 	fmt.Fprintln(w, "inside the page, in a frame; ↗ there opens it in a tab of its own.")

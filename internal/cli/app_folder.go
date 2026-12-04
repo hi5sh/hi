@@ -12,9 +12,9 @@ import (
 
 // The folder and the repository hi app new makes, from a template.
 
-// createTeamFolder makes the folder, the repository, and the lead's first
+// createAppFolder makes the folder, the repository, and the lead's first
 // files.
-func createTeamFolder(config *appConfig, secrets appSecrets, clone string, empty bool, adopt *appAdoption, stdout io.Writer) error {
+func createAppFolder(config *appConfig, secrets appSecrets, clone string, empty bool, adopt *appAdoption, stdout io.Writer) error {
 	dir := appDir(config.Name)
 	// A new team's addresses are internal only (hi_app_internal.md).
 	if config.Public == nil {
@@ -25,7 +25,7 @@ func createTeamFolder(config *appConfig, secrets appSecrets, clone string, empty
 			return err
 		}
 	}
-	if err := saveTeamSecrets(config.Name, secrets); err != nil {
+	if err := saveAppSecrets(config.Name, secrets); err != nil {
 		return err
 	}
 	// In case the folder is inside a repository or a synced folder.
@@ -70,7 +70,7 @@ func createTeamFolder(config *appConfig, secrets appSecrets, clone string, empty
 		if boxGit(repo, "rev-parse", "--verify", "-q", "HEAD") == "" {
 			return errors.New("the repository has no commits yet; push a first commit, or let the app start a new one")
 		}
-	} else if err := newTeamRepo(*config, repo, empty); err != nil {
+	} else if err := newAppRepo(*config, repo, empty); err != nil {
 		return err
 	}
 	// A cloned or empty project still takes a template's roles.
@@ -85,7 +85,7 @@ func createTeamFolder(config *appConfig, secrets appSecrets, clone string, empty
 			return err
 		}
 	}
-	if err := saveTeam(*config); err != nil {
+	if err := saveApp(*config); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "slack-manifest.json"), []byte(appManifest(*config)+"\n"), 0o600); err != nil {
@@ -148,7 +148,7 @@ func appIsTemplate(catalog *templateCatalog, name string) bool {
 	return false
 }
 
-func newTeamRepo(config appConfig, repo string, empty bool) error {
+func newAppRepo(config appConfig, repo string, empty bool) error {
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		return err
 	}

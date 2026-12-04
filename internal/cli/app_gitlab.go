@@ -115,7 +115,7 @@ func appConnectGitLab(config *appConfig, name string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "The project is on GitLab in a new private project: https://%s/%s\n", host, path)
 	}
 	config.Remote = url
-	if err := saveTeam(*config); err != nil {
+	if err := saveApp(*config); err != nil {
 		return err
 	}
 	fmt.Fprintln(stdout, "The app pushes every merge there, with this machine's GitLab sign-in (glab).")

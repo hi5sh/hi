@@ -23,7 +23,7 @@ func testPNG(t *testing.T) []byte {
 	return buffer.Bytes()
 }
 
-func TestTeamLeadAPIPictures(t *testing.T) {
+func TestAppLeadAPIPictures(t *testing.T) {
 	var got []any
 	socket := filepath.Join(shortTempDir(t), "lead.sock")
 	listener, err := net.Listen("unix", socket)
@@ -49,9 +49,9 @@ func TestTeamLeadAPIPictures(t *testing.T) {
 }
 
 // The helper's Geist, from the app's own /__hi/, as the dev page has it.
-func TestTeamHelperServesGeist(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppHelperServesGeist(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	server := webTestServer(t, b.appBroker, appSlotPreview, "U07CLEO01", "Cleo")
 	defer server.Close()
 	for _, name := range []string{"geist.woff2", "geist-mono.woff2"} {
@@ -67,9 +67,9 @@ func TestTeamHelperServesGeist(t *testing.T) {
 	}
 }
 
-func TestTeamHelperServesSnap(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppHelperServesSnap(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	server := webTestServer(t, b.appBroker, appSlotPreview, "U07CLEO01", "Cleo")
 	defer server.Close()
 	response, err := http.Get(server.URL + "/__hi/snap.js")

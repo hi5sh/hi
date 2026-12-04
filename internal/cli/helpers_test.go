@@ -24,9 +24,9 @@ func appTestDevSettings(team string) map[string]string {
 	return values
 }
 
-// writeTeamAppFiles writes a slot's settings folder and gives the folder
+// writeAppFiles writes a slot's settings folder and gives the folder
 // of its file settings, which its box mounts at /hi-files.
-func writeTeamAppFiles(team, slot string) (string, error) {
+func writeAppFiles(team, slot string) (string, error) {
 	dir, _, err := writeAppSlotSettings(team, slot)
 	if err != nil {
 		return "", err

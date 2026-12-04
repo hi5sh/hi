@@ -117,7 +117,7 @@ type appChannelSource interface {
 	members(channel string) ([]string, error)
 }
 
-type liveTeamChannel struct {
+type liveAppChannel struct {
 	api   *slack.Client
 	token string
 	// mu guards names and bots: the channel's watch and the broker's
@@ -135,13 +135,13 @@ type liveTeamChannel struct {
 	app string
 }
 
-func newLiveTeamChannel(botToken string) *liveTeamChannel {
-	return &liveTeamChannel{api: newSlackClient(botToken), token: botToken, names: map[string]string{}, bots: map[string]bool{}}
+func newLiveAppChannel(botToken string) *liveAppChannel {
+	return &liveAppChannel{api: newSlackClient(botToken), token: botToken, names: map[string]string{}, bots: map[string]bool{}}
 }
 
 // appLiveChannel is an app's Slack, as its bot.
-func appLiveChannel(config appConfig, botToken string) *liveTeamChannel {
-	l := newLiveTeamChannel(botToken)
+func appLiveChannel(config appConfig, botToken string) *liveAppChannel {
+	l := newLiveAppChannel(botToken)
 	l.app = config.Name
 	if appUsesServerSlack(config) {
 		l.dmApp = config.Name
@@ -152,18 +152,18 @@ func appLiveChannel(config appConfig, botToken string) *liveTeamChannel {
 // opsOf says whether channel is the app's ops channel, and the server's
 // ops feed; read at each post, as either can change while the broker
 // runs.
-func (l *liveTeamChannel) opsOf(channel string) (ops, feed bool) {
+func (l *liveAppChannel) opsOf(channel string) (ops, feed bool) {
 	if l.app == "" {
 		return false, false
 	}
-	config, err := loadTeam(l.app)
+	config, err := loadApp(l.app)
 	if err != nil || config.OpsChannel == "" || config.OpsChannel == config.Channel || channel != config.OpsChannel {
 		return false, false
 	}
 	return true, appOnOpsFeed(config)
 }
 
-func (l *liveTeamChannel) history(channel, oldest string) ([]slack.Message, error) {
+func (l *liveAppChannel) history(channel, oldest string) ([]slack.Message, error) {
 	var all []slack.Message
 	cursor := ""
 	for page := 0; page < 20; page++ {
@@ -180,7 +180,7 @@ func (l *liveTeamChannel) history(channel, oldest string) ([]slack.Message, erro
 	return all, nil
 }
 
-func (l *liveTeamChannel) replies(channel, thread, oldest string) ([]slack.Message, error) {
+func (l *liveAppChannel) replies(channel, thread, oldest string) ([]slack.Message, error) {
 	var all []slack.Message
 	cursor := ""
 	for page := 0; page < 20; page++ {
@@ -197,7 +197,7 @@ func (l *liveTeamChannel) replies(channel, thread, oldest string) ([]slack.Messa
 	return all, nil
 }
 
-func (l *liveTeamChannel) userName(id string) string {
+func (l *liveAppChannel) userName(id string) string {
 	l.mu.Lock()
 	name, ok := l.names[id]
 	l.mu.Unlock()
@@ -217,17 +217,17 @@ func (l *liveTeamChannel) userName(id string) string {
 }
 
 // isBot says whether an ID userName has looked up is a bot's.
-func (l *liveTeamChannel) isBot(id string) bool {
+func (l *liveAppChannel) isBot(id string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.bots[id]
 }
 
-func (l *liveTeamChannel) download(url string, w io.Writer) error {
+func (l *liveAppChannel) download(url string, w io.Writer) error {
 	return newSlackFileClient(l.token).GetFile(url, w)
 }
 
-func (l *liveTeamChannel) post(channel, text string) (string, error) {
+func (l *liveAppChannel) post(channel, text string) (string, error) {
 	if ops, feed := l.opsOf(channel); ops {
 		return appPostOps(appOpsPoster{
 			post: func(text string) (string, error) { return l.postRaw(channel, text) },
@@ -240,12 +240,12 @@ func (l *liveTeamChannel) post(channel, text string) (string, error) {
 	return l.postRaw(channel, text)
 }
 
-func (l *liveTeamChannel) postRaw(channel, text string) (string, error) {
+func (l *liveAppChannel) postRaw(channel, text string) (string, error) {
 	_, ts, err := l.api.PostMessage(channel, slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl())
 	return ts, err
 }
 
-func (l *liveTeamChannel) postIn(channel, thread, text string) (string, error) {
+func (l *liveAppChannel) postIn(channel, thread, text string) (string, error) {
 	_, ts, err := l.api.PostMessage(channel, slack.MsgOptionText(text, false), slack.MsgOptionTS(thread), slack.MsgOptionDisableLinkUnfurl())
 	return ts, err
 }
@@ -263,7 +263,7 @@ func appUploadName(path string) string {
 	return name
 }
 
-func (l *liveTeamChannel) upload(channel, thread, path, title string) error {
+func (l *liveAppChannel) upload(channel, thread, path, title string) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -273,7 +273,7 @@ func (l *liveTeamChannel) upload(channel, thread, path, title string) error {
 	return err
 }
 
-func (l *liveTeamChannel) update(channel, ts, text string) error {
+func (l *liveAppChannel) update(channel, ts, text string) error {
 	_, _, _, err := l.api.UpdateMessage(channel, ts, slack.MsgOptionText(text, false))
 	return err
 }
@@ -287,7 +287,7 @@ type appSlackButton struct {
 	Confirm string
 }
 
-func (l *liveTeamChannel) postButtons(channel, text string, buttons []appSlackButton) (string, error) {
+func (l *liveAppChannel) postButtons(channel, text string, buttons []appSlackButton) (string, error) {
 	_, feed := l.opsOf(channel)
 	if feed {
 		text = appOpsHead(l.app, text)
@@ -299,7 +299,7 @@ func (l *liveTeamChannel) postButtons(channel, text string, buttons []appSlackBu
 	return ts, err
 }
 
-func (l *liveTeamChannel) redraw(channel, ts, text string, buttons []appSlackButton) error {
+func (l *liveAppChannel) redraw(channel, ts, text string, buttons []appSlackButton) error {
 	if _, feed := l.opsOf(channel); feed {
 		text = appOpsHead(l.app, text)
 	}
@@ -324,7 +324,7 @@ func slackButtonBlocks(text string, buttons []appSlackButton) slack.MsgOption {
 	return slack.MsgOptionBlocks(slack.NewSectionBlock(slackText(text), nil, nil), slack.NewActionBlock("", elements...))
 }
 
-func (l *liveTeamChannel) settle(channel, ts, text string) error {
+func (l *liveAppChannel) settle(channel, ts, text string) error {
 	if _, feed := l.opsOf(channel); feed {
 		text = appOpsHead(l.app, text)
 	}
@@ -332,7 +332,7 @@ func (l *liveTeamChannel) settle(channel, ts, text string) error {
 	return err
 }
 
-func (l *liveTeamChannel) dm(user, text string) (string, string, error) {
+func (l *liveAppChannel) dm(user, text string) (string, string, error) {
 	im, _, _, err := l.api.OpenConversation(&slack.OpenConversationParameters{Users: []string{user}, ReturnIM: true})
 	if err != nil {
 		return "", "", err
@@ -344,7 +344,7 @@ func (l *liveTeamChannel) dm(user, text string) (string, string, error) {
 	return im.ID, ts, err
 }
 
-func (l *liveTeamChannel) inChannel(channel, user string) bool {
+func (l *liveAppChannel) inChannel(channel, user string) bool {
 	cursor := ""
 	for page := 0; page < 50; page++ {
 		members, next, err := l.api.GetUsersInConversation(&slack.GetUsersInConversationParameters{ChannelID: channel, Cursor: cursor, Limit: 1000})
@@ -362,7 +362,7 @@ func (l *liveTeamChannel) inChannel(channel, user string) bool {
 	return false
 }
 
-func (l *liveTeamChannel) members(channel string) ([]string, error) {
+func (l *liveAppChannel) members(channel string) ([]string, error) {
 	var all []string
 	cursor := ""
 	for page := 0; page < 50; page++ {
@@ -383,7 +383,7 @@ func (l *liveTeamChannel) members(channel string) ([]string, error) {
 	return all, nil
 }
 
-func (l *liveTeamChannel) permalink(channel, ts string) (string, error) {
+func (l *liveAppChannel) permalink(channel, ts string) (string, error) {
 	return l.api.GetPermalink(&slack.PermalinkParameters{Channel: channel, Ts: ts})
 }
 
@@ -418,7 +418,7 @@ func appWatchChannel(done <-chan struct{}, team, channel string, source appChann
 func appPollChannel(team, channel string, source appChannelSource, now time.Time) error {
 	appChannelMu.Lock()
 	defer appChannelMu.Unlock()
-	config, _ := loadTeam(team)
+	config, _ := loadApp(team)
 	dir := appChannelLogDir(team, config, channel)
 	if err := os.MkdirAll(filepath.Join(dir, "files"), 0o700); err != nil {
 		return err
@@ -736,9 +736,9 @@ func appTSBefore(a, b string) bool {
 // ---------------------------------------------------------------------------
 // hi app channel: reading the log
 
-// runTeamChannel prints the log: in the lead's box from /team/channel, on
+// runAppChannel prints the log: in the lead's box from /team/channel, on
 // the host for a team by name.
-func runTeamChannel(args []string, stdout io.Writer) error {
+func runAppChannel(args []string, stdout io.Writer) error {
 	dir, seenPath := "", ""
 	var since time.Duration = 24 * time.Hour
 	newOnly, ids := false, false
@@ -749,14 +749,14 @@ func runTeamChannel(args []string, stdout io.Writer) error {
 		case args[i] == "--ids":
 			ids = true
 		case args[i] == "--since" && i+1 < len(args):
-			duration, err := parseTeamSince(args[i+1])
+			duration, err := parseAppSince(args[i+1])
 			if err != nil {
 				return err
 			}
 			since = duration
 			i++
 		case !strings.HasPrefix(args[i], "-") && dir == "":
-			if _, err := loadTeam(args[i]); err != nil {
+			if _, err := loadApp(args[i]); err != nil {
 				return err
 			}
 			dir = appChannelDir(args[i])
@@ -781,7 +781,7 @@ func runTeamChannel(args []string, stdout io.Writer) error {
 			after = strings.TrimSpace(string(data))
 		}
 	}
-	messages, err := readTeamChannel(dir, after)
+	messages, err := readAppChannel(dir, after)
 	if err != nil {
 		return err
 	}
@@ -795,7 +795,7 @@ func runTeamChannel(args []string, stdout io.Writer) error {
 			}
 		}
 	}
-	printTeamChannel(shown, dir, ids, stdout)
+	printAppChannel(shown, dir, ids, stdout)
 	if newOnly && len(messages) > 0 {
 		latest := after
 		for _, message := range messages {
@@ -811,7 +811,7 @@ func runTeamChannel(args []string, stdout io.Writer) error {
 	return nil
 }
 
-func parseTeamSince(text string) (time.Duration, error) {
+func parseAppSince(text string) (time.Duration, error) {
 	if days, ok := strings.CutSuffix(text, "d"); ok {
 		if n, err := strconv.Atoi(days); err == nil && n > 0 {
 			return time.Duration(n) * 24 * time.Hour, nil
@@ -824,8 +824,8 @@ func parseTeamSince(text string) (time.Duration, error) {
 	return duration, nil
 }
 
-// readTeamChannel reads the messages logged after Slack timestamp after.
-func readTeamChannel(dir, after string) ([]appChannelMessage, error) {
+// readAppChannel reads the messages logged after Slack timestamp after.
+func readAppChannel(dir, after string) ([]appChannelMessage, error) {
 	days, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	if err != nil {
 		return nil, err
@@ -852,7 +852,7 @@ func readTeamChannel(dir, after string) ([]appChannelMessage, error) {
 	return messages, nil
 }
 
-func printTeamChannel(messages []appChannelMessage, dir string, ids bool, w io.Writer) {
+func printAppChannel(messages []appChannelMessage, dir string, ids bool, w io.Writer) {
 	names := map[string]string{}
 	for _, message := range messages {
 		names[message.TS] = message.Name
@@ -882,12 +882,12 @@ func printTeamChannel(messages []appChannelMessage, dir string, ids bool, w io.W
 			if file.Path != "" {
 				where = filepath.Join(dir, file.Path)
 			}
-			fmt.Fprintf(w, "       [file: %s, %s, %s: %s]\n", file.Name, firstNonEmpty(file.Type, "unknown type"), formatTeamSize(file.Size), where)
+			fmt.Fprintf(w, "       [file: %s, %s, %s: %s]\n", file.Name, firstNonEmpty(file.Type, "unknown type"), formatAppSize(file.Size), where)
 		}
 	}
 }
 
-func formatTeamSize(size int) string {
+func formatAppSize(size int) string {
 	switch {
 	case size >= 1<<30:
 		return fmt.Sprintf("%.1f GB", float64(size)/(1<<30))

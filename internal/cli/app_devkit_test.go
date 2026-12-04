@@ -15,11 +15,11 @@ import (
 
 // A deep review from the box: no Slack yes, a budget within the cap, and
 // the report into the box's home instead of a DM and the lead.
-func TestTeamDevDeepReview(t *testing.T) {
-	root := setupTeamTest(t)
+func TestAppDevDeepReview(t *testing.T) {
+	root := setupAppTest(t)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	appDeepReviewPoll = 10 * time.Millisecond
 	t.Cleanup(func() { appDeepReviewPoll = 30 * time.Second })
@@ -68,7 +68,7 @@ func TestTeamDevDeepReview(t *testing.T) {
 
 	appTestReviewState(t, review{ID: "r-1", Root: b.repo, State: "done", Created: time.Now().UTC(), Areas: []string{"security"}}, "# Review r-1\n\nNo findings.\n")
 	for range 300 {
-		if reviews := loadTeamDeepReviews("payments"); len(reviews) == 1 && reviews[0].Told {
+		if reviews := loadAppDeepReviews("payments"); len(reviews) == 1 && reviews[0].Told {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -86,11 +86,11 @@ func TestTeamDevDeepReview(t *testing.T) {
 
 // A brainstorm from the box: its ideas go into the box's home, where the
 // agent that asked writes the proposal.
-func TestTeamDevBrainstorm(t *testing.T) {
-	root := setupTeamTest(t)
+func TestAppDevBrainstorm(t *testing.T) {
+	root := setupAppTest(t)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
-	b := newTeamTestBroker(t)
-	channel := &fakeTeamChannel{}
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	appBrainstormPoll = 10 * time.Millisecond
 	t.Cleanup(func() { appBrainstormPoll = 30 * time.Second })
@@ -120,7 +120,7 @@ func TestTeamDevBrainstorm(t *testing.T) {
 	appTestBrainstormState(t, brainstorm{ID: "b-1", Root: b.repo, State: "done", Created: time.Now().UTC(), Ended: time.Now().UTC(), Question: "Charts?",
 		Runs: []brainstormRun{{ID: "codex", Kind: "idea", Name: "codex", Agent: "codex", State: "done"}}})
 	for range 300 {
-		if all := loadTeamBrainstorms("payments"); len(all) == 1 && all[0].Told {
+		if all := loadAppBrainstorms("payments"); len(all) == 1 && all[0].Told {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -132,10 +132,10 @@ func TestTeamDevBrainstorm(t *testing.T) {
 }
 
 // The box sets the preview's own values and sees only names.
-func TestTeamDevSettings(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{Env: map[string]string{"QUOTES_KEY": "real"}})
+func TestAppDevSettings(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{Env: map[string]string{"QUOTES_KEY": "real"}})
 	for _, bad := range []appDevSettingRequest{{Key: "1X", Value: "v"}, {Key: "PORT", Value: "1"}, {Key: "X"}, {Key: "X", Value: "a\nb"}, {Key: "NOPE", Unset: true}} {
 		if _, err := b.devSetting(bad); err == nil {
 			t.Errorf("%+v was set", bad)
@@ -144,7 +144,7 @@ func TestTeamDevSettings(t *testing.T) {
 	if _, err := b.devSetting(appDevSettingRequest{Key: "QUOTES_KEY", Value: "test"}); err != nil {
 		t.Fatal(err)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.EnvProduction["QUOTES_KEY"] != "real" || secrets.EnvPreview["QUOTES_KEY"] != "test" {
 		t.Fatalf("%+v", secrets)
 	}
@@ -157,16 +157,16 @@ func TestTeamDevSettings(t *testing.T) {
 	if _, err := b.devSetting(appDevSettingRequest{Key: "QUOTES_KEY", Unset: true}); err != nil {
 		t.Fatal(err)
 	}
-	if secrets, _ = loadTeamSecrets("payments"); secrets.EnvProduction["QUOTES_KEY"] != "real" || secrets.EnvPreview["QUOTES_KEY"] != "" {
+	if secrets, _ = loadAppSecrets("payments"); secrets.EnvProduction["QUOTES_KEY"] != "real" || secrets.EnvPreview["QUOTES_KEY"] != "" {
 		t.Fatalf("%+v", secrets)
 	}
 }
 
-func TestTeamDevIncidentsAndData(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppDevIncidentsAndData(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.MkdirAll(appIncidentsDir("payments"), 0o700)
-	saveTeamIncident("payments", appIncident{ID: "i-1", Kind: "job", Title: "The nightly import failed", Detail: "exit 1", Status: "open", Opened: time.Now()})
+	saveAppIncident("payments", appIncident{ID: "i-1", Kind: "job", Title: "The nightly import failed", Detail: "exit 1", Status: "open", Opened: time.Now()})
 	handler := b.devHandler()
 	get := func(path string) string {
 		recorder := httptest.NewRecorder()
@@ -186,7 +186,7 @@ func TestTeamDevIncidentsAndData(t *testing.T) {
 
 // hi dev review: the other agent, in a copy of the branch, with the
 // review's rules; the report is printed and kept.
-func TestTeamDevReview(t *testing.T) {
+func TestAppDevReview(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("CLAUDECODE", "1")

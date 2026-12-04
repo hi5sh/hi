@@ -146,7 +146,7 @@ func adminMoveCheck(app, machine string) (adminMoveCheckView, error) {
 	if !appNamePattern.MatchString(app) {
 		return adminMoveCheckView{}, fmt.Errorf("no app %q on this machine", app)
 	}
-	if _, err := loadTeam(app); err != nil {
+	if _, err := loadApp(app); err != nil {
 		return adminMoveCheckView{}, fmt.Errorf("no app %q on this machine", app)
 	}
 	target, err := newAppMoveTarget(strings.TrimSpace(machine))

@@ -11,10 +11,10 @@ import (
 )
 
 func TestAppMigrateMovesAnAppFromBefore267(t *testing.T) {
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	parent := filepath.Join(dir, "projects")
 	folder := filepath.Join(parent, "team-payments")
-	data, _ := json.Marshal(testTeamConfig())
+	data, _ := json.Marshal(testAppConfig())
 	writeSkillTestFile(t, filepath.Join(folder, legacyAppConfigFile), string(data), 0o600)
 	if err := appRegister("payments", folder); err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestAppMigrateMovesAnAppFromBefore267(t *testing.T) {
 	t.Cleanup(func() { appSystemctl, appRemoveLegacyBoxes = savedSystemctl, savedBoxes })
 
 	// Any command that loads the app renames team.json first.
-	if _, err := loadTeam("payments"); err != nil || !fileExists(filepath.Join(folder, appConfigFile)) || fileExists(filepath.Join(folder, legacyAppConfigFile)) {
+	if _, err := loadApp("payments"); err != nil || !fileExists(filepath.Join(folder, appConfigFile)) || fileExists(filepath.Join(folder, legacyAppConfigFile)) {
 		t.Fatal(err)
 	}
 	if !appLegacy("payments") {
@@ -69,9 +69,9 @@ func TestAppMigrateMovesAnAppFromBefore267(t *testing.T) {
 }
 
 func TestAppMigrateKeepsATakenFolder(t *testing.T) {
-	dir := setupTeamTest(t)
+	dir := setupAppTest(t)
 	folder := filepath.Join(dir, "projects", "team-payments")
-	data, _ := json.Marshal(testTeamConfig())
+	data, _ := json.Marshal(testAppConfig())
 	writeSkillTestFile(t, filepath.Join(folder, appConfigFile), string(data), 0o600)
 	os.MkdirAll(filepath.Join(dir, "projects", "app-payments"), 0o700)
 	appRegister("payments", folder)

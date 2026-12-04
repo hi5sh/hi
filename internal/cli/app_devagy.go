@@ -64,7 +64,7 @@ func appAgyTokenCheck(data []byte) (string, error) {
 // appAgyToken is an app's agy sign-in as agy keeps it, or "" when the app
 // has none.
 func appAgyToken(team string) (string, error) {
-	secrets, err := loadTeamSecrets(team)
+	secrets, err := loadAppSecrets(team)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil // no secrets: no sign-in either
 	} else if err != nil || secrets.Agy == nil {
@@ -82,16 +82,16 @@ func appAgyToken(team string) (string, error) {
 
 // appDevAgyHosts are the sites agy needs, when the app has a sign-in.
 func appDevAgyHosts(team string) []string {
-	if secrets, err := loadTeamSecrets(team); err != nil || secrets.Agy == nil {
+	if secrets, err := loadAppSecrets(team); err != nil || secrets.Agy == nil {
 		return nil
 	}
 	return agentHosts["agy"]
 }
 
-// prepareTeamDevAgy puts agy in the dev box, with the app's sign-in, or
+// prepareAppDevAgy puts agy in the dev box, with the app's sign-in, or
 // takes hi's sign-in away when the app has none. It says whether the box
 // has agy.
-func prepareTeamDevAgy(team string) (bool, error) {
+func prepareAppDevAgy(team string) (bool, error) {
 	home := appDevHome(team)
 	state := filepath.Join(home, filepath.FromSlash(appDevAgyHome))
 	token, err := appAgyToken(team)
@@ -262,7 +262,7 @@ func appSigninAgy(config appConfig, args []string, stdout io.Writer) error {
 	default:
 		return usage
 	}
-	if err := updateTeamSecrets(config.Name, func(secrets *appSecrets) error {
+	if err := updateAppSecrets(config.Name, func(secrets *appSecrets) error {
 		secrets.Agy = sign
 		return nil
 	}); err != nil {

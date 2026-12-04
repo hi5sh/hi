@@ -31,13 +31,13 @@ func TestDevViewLogs(t *testing.T) {
 	b, _ := appTestDevPage(t)
 	os.MkdirAll(filepath.Join(appDevDir("payments"), "net"), 0o700)
 	os.WriteFile(filepath.Join(appDevDir("payments"), "net", "network.log"), nil, 0o600)
-	saveTeamSecrets("payments", appSecrets{
+	saveAppSecrets("payments", appSecrets{
 		Env:           map[string]string{"API_TOKEN": "sk-live-1234567890", "MODE": "fast"},
 		EnvProduction: map[string]string{"DB_URL": "postgres://app:hunter2hunter2@db/app"},
 		Files:         map[string]string{"KEY_PEM": base64.StdEncoding.EncodeToString([]byte("-----BEGIN KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END KEY-----\n"))},
 	})
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
-	if err := saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Container: "hi-box-app-payments-app-v11"}); err != nil {
+	if err := saveAppSlot("payments", appPreview{Slot: appSlotProduction, Container: "hi-box-app-payments-app-v11"}); err != nil {
 		t.Fatal(err)
 	}
 	asked := appTestViewLogs(t, map[string]string{"hi-box-app-payments-app-v11": "start in fast mode\ncalling with sk-live-1234567890\nconnected to postgres://app:hunter2hunter2@db/app\nkey MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\njob competition-research: 3 of 40\n"})

@@ -22,9 +22,9 @@ func appTestOld(t *testing.T, slot, name string) {
 	}
 }
 
-// readTeamTestPreview is a file as the preview's box sees it: its own,
+// readAppTestPreview is a file as the preview's box sees it: its own,
 // or else its fork's.
-func readTeamTestPreview(name string) string {
+func readAppTestPreview(name string) string {
 	if data, err := os.ReadFile(filepath.Join(appSlotDataDir("payments", appSlotPreview), name)); err == nil {
 		return string(data)
 	}
@@ -38,9 +38,9 @@ func appTestSameFile(a, b string) bool {
 	return err1 == nil && err2 == nil && os.SameFile(first, second)
 }
 
-func TestTeamForkPreview(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppForkPreview(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{ID: "snap0001", Kind: kind, Label: label}, nil
 	}
@@ -52,13 +52,13 @@ func TestTeamForkPreview(t *testing.T) {
 	if _, err := b.preview(appPreviewRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	writeTeamTestData(t, appSlotProduction, map[string]string{
+	writeAppTestData(t, appSlotProduction, map[string]string{
 		"app.db":              "SQLite format 3\x00 the releases",
 		"attachments/old.pdf": "a release from 2019",
 		"attachments/new.pdf": "a release from today",
 		"notes/kept.txt":      "written once",
 	})
-	writeTeamTestData(t, appSlotPreview, map[string]string{"tried.txt": "tried in the preview"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"tried.txt": "tried in the preview"})
 	for _, name := range []string{"app.db", "attachments/old.pdf", "notes/kept.txt"} {
 		appTestOld(t, appSlotProduction, name)
 	}
@@ -86,9 +86,9 @@ func TestTeamForkPreview(t *testing.T) {
 		}
 	}
 	// Production writing to its database changes nothing in the preview.
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "SQLite format 3\x00 entered since"})
-	if readTeamTestPreview("app.db") != "SQLite format 3\x00 the releases" || readTeamTestPreview("tried.txt") != "" {
-		t.Fatal(readTeamTestPreview("app.db"))
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "SQLite format 3\x00 entered since"})
+	if readAppTestPreview("app.db") != "SQLite format 3\x00 the releases" || readAppTestPreview("tried.txt") != "" {
+		t.Fatal(readAppTestPreview("app.db"))
 	}
 	if kept, _ := os.ReadFile(filepath.Join(result.Kept, "tried.txt")); string(kept) != "tried in the preview" {
 		t.Fatal(result.Kept)
@@ -97,7 +97,7 @@ func TestTeamForkPreview(t *testing.T) {
 		t.Fatal("no overlay")
 	}
 	// The preview started again on the same address.
-	if state, ok := loadTeamSlot("payments", appSlotPreview); !ok || !b.running(state.Container) {
+	if state, ok := loadAppSlot("payments", appSlotPreview); !ok || !b.running(state.Container) {
 		t.Fatal("the preview didn't start again")
 	}
 
@@ -112,19 +112,19 @@ func TestTeamForkPreview(t *testing.T) {
 
 	// hi app data says what the preview runs on.
 	var out bytes.Buffer
-	printTeamDataFolders(&out, appDataFolders("payments", b.running))
+	printAppDataFolders(&out, appDataFolders("payments", b.running))
 	if !strings.Contains(out.String(), "a fork of production v1 from") || !strings.Contains(out.String(), "of its own") {
 		t.Fatal(out.String())
 	}
 	out.Reset()
-	printTeamDataCopy(&out, result)
+	printAppDataCopy(&out, result)
 	if !strings.Contains(out.String(), "2 file(s)") || !strings.Contains(out.String(), "the rest linked") {
 		t.Fatal(out.String())
 	}
 
 	// The next preview deploy stops the box on the overlay before the new
 	// one starts: two boxes never write to it.
-	before, _ := loadTeamSlot("payments", appSlotPreview)
+	before, _ := loadAppSlot("payments", appSlotPreview)
 	appTestMerge(t, b, "Add a search")
 	after, err := b.preview(appPreviewRequest{})
 	if err != nil {
@@ -135,13 +135,13 @@ func TestTeamForkPreview(t *testing.T) {
 	}
 }
 
-func TestTeamForkWhereLinksDontWork(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppForkWhereLinksDontWork(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appOverlayEngine = func() bool { return false }
 	appTestMerge(t, b, "Add a news feed")
 	b.release(appReleaseRequest{host: "Olga", Notes: "News."})
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production"})
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "production"})
 	result, err := b.copyData(appDataCopyRequest{From: "production", To: "preview"})
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestTeamForkWhereLinksDontWork(t *testing.T) {
 	if result.Fork == nil || !result.Fork.Full || !strings.Contains(result.Fork.Why, "Podman") || appPreviewOverlay("payments") {
 		t.Fatalf("%+v", result.Fork)
 	}
-	if readTeamTestData(appSlotPreview, "app.db") != "production" {
+	if readAppTestData(appSlotPreview, "app.db") != "production" {
 		t.Fatal("the preview has no whole copy")
 	}
 	// Nor does a release fork, which would copy it all each time.
@@ -161,21 +161,21 @@ func TestTeamForkWhereLinksDontWork(t *testing.T) {
 // A whole copy that fails leaves the fork the preview had: its lower
 // layer, and the record that says it is an overlay. Without them, a later
 // copy of the preview to production would copy only the upper layer.
-func TestTeamWholeCopyThatFailsKeepsTheFork(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppWholeCopyThatFailsKeepsTheFork(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestRunnable(b)
 	appTestMerge(t, b, "Add a news feed")
 	b.release(appReleaseRequest{host: "Olga", Notes: "News."})
 	if _, err := b.preview(appPreviewRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production", "old.pdf": "from 2019"})
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "production", "old.pdf": "from 2019"})
 	appTestOld(t, appSlotProduction, "old.pdf")
 	if _, err := b.copyData(appDataCopyRequest{From: "production", To: "preview"}); err != nil || !appPreviewOverlay("payments") {
 		t.Fatal("no fork to start from:", err)
 	}
-	before, _ := loadTeamPreviewFork("payments")
+	before, _ := loadAppPreviewFork("payments")
 	defer func(free func(string) int64) { appFreeBytes = free }(appFreeBytes)
 	appFreeBytes = func(string) int64 { return 1 << 20 }
 	b.mu.Lock()
@@ -184,7 +184,7 @@ func TestTeamWholeCopyThatFailsKeepsTheFork(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "free") {
 		t.Fatal(err)
 	}
-	after, _ := loadTeamPreviewFork("payments")
+	after, _ := loadAppPreviewFork("payments")
 	if after.Full || !after.At.Equal(before.At) || !appPreviewOverlay("payments") {
 		t.Fatalf("the fork's record changed: %+v", after)
 	}
@@ -193,55 +193,55 @@ func TestTeamWholeCopyThatFailsKeepsTheFork(t *testing.T) {
 	}
 }
 
-func TestTeamPreviewAfterRelease(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppPreviewAfterRelease(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{ID: "snap0001", Kind: kind, Label: label}, nil
 	}
 	appTestRunnable(b)
 
 	// Production without data leaves what the preview gathered alone.
-	writeTeamTestData(t, appSlotPreview, map[string]string{"app.db": "gathered in the preview"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"app.db": "gathered in the preview"})
 	appTestMerge(t, b, "Add a news feed")
 	result, err := b.release(appReleaseRequest{host: "Olga", Notes: "News."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Preview != nil || readTeamTestPreview("app.db") != "gathered in the preview" {
+	if result.Preview != nil || readAppTestPreview("app.db") != "gathered in the preview" {
 		t.Fatal(result.Preview)
 	}
 
 	// The app made an empty database in production as it started: the
 	// preview still keeps what it gathered, at a release and for new
 	// work, so copying it to production copies it (team mech-rms).
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production's empty one"})
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "production's empty one"})
 	appTestMerge(t, b, "Add a search")
 	result, err = b.release(appReleaseRequest{host: "Olga", Notes: "Search."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Preview != nil || readTeamTestPreview("app.db") != "gathered in the preview" || !appPreviewGathered("payments") {
+	if result.Preview != nil || readAppTestPreview("app.db") != "gathered in the preview" || !appPreviewGathered("payments") {
 		t.Fatalf("%+v", result.Preview)
 	}
-	if text := b.forkForNewWork(); text != "" || readTeamTestPreview("app.db") != "gathered in the preview" {
+	if text := b.forkForNewWork(); text != "" || readAppTestPreview("app.db") != "gathered in the preview" {
 		t.Fatal(text)
 	}
 	if _, err := b.copyData(appDataCopyRequest{From: "preview", To: "production", owner: "Olga"}); err != nil {
 		t.Fatal(err)
 	}
-	if readTeamTestData(appSlotProduction, "app.db") != "gathered in the preview" || appPreviewGathered("payments") {
-		t.Fatal(readTeamTestData(appSlotProduction, "app.db"))
+	if readAppTestData(appSlotProduction, "app.db") != "gathered in the preview" || appPreviewGathered("payments") {
+		t.Fatal(readAppTestData(appSlotProduction, "app.db"))
 	}
 
 	// Once production has it, the preview gets a new fork at a release.
-	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production's"})
+	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "production's"})
 	appTestMerge(t, b, "Add a filter")
 	result, err = b.release(appReleaseRequest{host: "Olga", Notes: "Filter."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Preview == nil || result.Preview.Fork == nil || readTeamTestPreview("app.db") != "production's" {
+	if result.Preview == nil || result.Preview.Fork == nil || readAppTestPreview("app.db") != "production's" {
 		t.Fatalf("%+v", result.Preview)
 	}
 
@@ -250,13 +250,13 @@ func TestTeamPreviewAfterRelease(t *testing.T) {
 	if err := appDataCommand([]string{"payments", "preview", "empty"}, strings.NewReader(""), &mode); err != nil || !strings.Contains(mode.String(), "empty") {
 		t.Fatal(err, mode.String())
 	}
-	writeTeamTestData(t, appSlotPreview, map[string]string{"tried.txt": "tried"})
+	writeAppTestData(t, appSlotPreview, map[string]string{"tried.txt": "tried"})
 	appTestMerge(t, b, "Add a chart")
 	result, err = b.release(appReleaseRequest{host: "Olga", Notes: "Chart."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Preview == nil || result.Preview.Fork != nil || readTeamTestPreview("app.db") != "" || readTeamTestPreview("tried.txt") != "" || appPreviewOverlay("payments") {
+	if result.Preview == nil || result.Preview.Fork != nil || readAppTestPreview("app.db") != "" || readAppTestPreview("tried.txt") != "" || appPreviewOverlay("payments") {
 		t.Fatalf("%+v", result.Preview)
 	}
 	folders := appDataFolders("payments", b.running)
@@ -266,21 +266,21 @@ func TestTeamPreviewAfterRelease(t *testing.T) {
 	if err := appDataCommand([]string{"payments", "preview", "fork"}, strings.NewReader(""), &mode); err != nil {
 		t.Fatal(err)
 	}
-	if config, _ := loadTeam("payments"); config.PreviewData != "" {
+	if config, _ := loadApp("payments"); config.PreviewData != "" {
 		t.Fatal(config.PreviewData)
 	}
 }
 
-func TestTeamCopyForkedPreviewToProduction(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppCopyForkedPreviewToProduction(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	b.takeSnapshot = func(kind, label string) (appSnapshot, error) {
 		return appSnapshot{ID: "snap0001", Kind: kind, Label: label}, nil
 	}
 	appTestRunnable(b)
 	appTestMerge(t, b, "Add a news feed")
 	b.release(appReleaseRequest{host: "Olga", Notes: "News."})
-	writeTeamTestData(t, appSlotProduction, map[string]string{
+	writeAppTestData(t, appSlotProduction, map[string]string{
 		"app.db": "production", "pdfs/a.pdf": "a", "pdfs/b.pdf": "b", "old/x.txt": "x",
 	})
 	for _, name := range []string{"pdfs/a.pdf", "pdfs/b.pdf", "old/x.txt"} {
@@ -291,7 +291,7 @@ func TestTeamCopyForkedPreviewToProduction(t *testing.T) {
 	}
 	// What the preview's box did, as the overlay writes it: a.pdf changed,
 	// b.pdf deleted, old/ deleted and made again, a new file.
-	writeTeamTestData(t, appSlotPreview, map[string]string{
+	writeAppTestData(t, appSlotPreview, map[string]string{
 		"pdfs/a.pdf": "a, changed in the preview", "pdfs/.wh.b.pdf": "", "old/.wh..wh..opq": "", "old/y.txt": "y", "new.txt": "new",
 	})
 	result, err := b.copyData(appDataCopyRequest{From: "preview", To: "production", owner: "Olga"})
@@ -299,7 +299,7 @@ func TestTeamCopyForkedPreviewToProduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"app.db": "production", "pdfs/a.pdf": "a, changed in the preview", "pdfs/b.pdf": "", "old/x.txt": "", "old/y.txt": "y", "new.txt": "new"} {
-		if got := readTeamTestData(appSlotProduction, name); got != want {
+		if got := readAppTestData(appSlotProduction, name); got != want {
 			t.Fatalf("%s: %q, not %q", name, got, want)
 		}
 	}
@@ -315,7 +315,7 @@ func TestTeamCopyForkedPreviewToProduction(t *testing.T) {
 	}
 }
 
-func TestTeamForkDatabases(t *testing.T) {
+func TestAppForkDatabases(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, content string) {
 		os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700)
@@ -338,10 +338,10 @@ func TestTeamForkDatabases(t *testing.T) {
 	}
 }
 
-func TestTeamEnvPerSlot(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{})
+func TestAppEnvPerSlot(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{})
 	var out bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -398,9 +398,9 @@ func TestTeamEnvPerSlot(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(dir, "settings", "MAIL_URL")); string(data) != "smtp://other" {
 		t.Fatalf("%q", data)
 	}
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.OnSettingsChange = "restart"
-	saveTeam(config)
+	saveApp(config)
 	stamp = appSettingsStamp("payments")
 	run("--preview", "MAIL_URL=smtp://another")
 	if appSettingsStamp("payments") == stamp {
@@ -408,9 +408,9 @@ func TestTeamEnvPerSlot(t *testing.T) {
 	}
 }
 
-func TestTeamPreviewModelLimit(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
+func TestAppPreviewModelLimit(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
 	calls := 0
 	openrouter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -419,7 +419,7 @@ func TestTeamPreviewModelLimit(t *testing.T) {
 	}))
 	defer openrouter.Close()
 	ask := func(slot string) (int, string) {
-		proxy := httptest.NewServer(newTeamModelsProxy("payments", openrouter.URL, slot))
+		proxy := httptest.NewServer(newAppModelsProxy("payments", openrouter.URL, slot))
 		defer proxy.Close()
 		response, err := http.Post(proxy.URL+"/api/v1/chat/completions", "application/json", strings.NewReader("{}"))
 		if err != nil {
@@ -435,7 +435,7 @@ func TestTeamPreviewModelLimit(t *testing.T) {
 			t.Fatal(code)
 		}
 	}
-	if spend := loadTeamPreviewSpend("payments"); spend.USD != 5 || spend.Calls != 2 {
+	if spend := loadAppPreviewSpend("payments"); spend.USD != 5 || spend.Calls != 2 {
 		t.Fatalf("%+v", spend)
 	}
 	code, body := ask(appSlotPreview)
@@ -443,7 +443,7 @@ func TestTeamPreviewModelLimit(t *testing.T) {
 		t.Fatal(code, body, calls)
 	}
 	// Production's calls aren't limited or counted against the preview.
-	if code, _ := ask(appSlotProduction); code != 200 || loadTeamPreviewSpend("payments").Calls != 2 {
+	if code, _ := ask(appSlotProduction); code != 200 || loadAppPreviewSpend("payments").Calls != 2 {
 		t.Fatal(code)
 	}
 	// Every call's cost is in the team's spend log, for hi watch.
@@ -466,12 +466,12 @@ func TestTeamPreviewModelLimit(t *testing.T) {
 	}
 	// Yesterday's spending doesn't count today.
 	os.WriteFile(appPreviewSpendPath("payments"), []byte(`{"day":"2020-01-01","usd":100,"calls":9}`), 0o600)
-	if spend := loadTeamPreviewSpend("payments"); spend.USD != 0 {
+	if spend := loadAppPreviewSpend("payments"); spend.USD != 0 {
 		t.Fatalf("%+v", spend)
 	}
 }
 
-func TestTeamAnswerCost(t *testing.T) {
+func TestAppAnswerCost(t *testing.T) {
 	streamed := "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"cost\":0.0042}}\n\ndata: [DONE]\n\n"
 	for answer, want := range map[string]float64{
 		streamed:                    0.0042,
@@ -485,9 +485,9 @@ func TestTeamAnswerCost(t *testing.T) {
 	}
 }
 
-// TestTeamForkInPodman runs a real box on a fork: it reads the fork,
+// TestAppForkInPodman runs a real box on a fork: it reads the fork,
 // writes and deletes, and the merge back sees what the box saw.
-func TestTeamForkInPodman(t *testing.T) {
+func TestAppForkInPodman(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a box")
 	}

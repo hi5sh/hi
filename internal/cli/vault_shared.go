@@ -74,7 +74,7 @@ func appEnvFromScope(slot string) string { return slot }
 func appSharedUsers() map[string][]string {
 	users := map[string][]string{}
 	for _, app := range machineAppNames() {
-		config, err := loadTeam(app)
+		config, err := loadApp(app)
 		if err != nil {
 			continue
 		}
@@ -360,7 +360,7 @@ func vaultSharedGrantApps(name string, apps []string, take, coming bool, who str
 		if !appNamePattern.MatchString(app) {
 			return "", fmt.Errorf("%q isn't an app's name", app)
 		}
-		if _, err := loadTeam(app); err != nil && !take && !coming && !fileExists(appMoveIncoming(app)) {
+		if _, err := loadApp(app); err != nil && !take && !coming && !fileExists(appMoveIncoming(app)) {
 			return "", fmt.Errorf("no app %s on this machine (for one about to move here: --coming)", app)
 		}
 	}
@@ -470,7 +470,7 @@ func appSharedExportFile(name string) string {
 func vaultExportShared(name string) (func(), error) {
 	path := appSharedExportFile(name)
 	done := func() { os.Remove(path) }
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil || (len(config.EnvFrom) == 0 && config.OpenRouterFrom == "" && config.ClaudeFrom == "" && config.FirecrawlFrom == "") || !vaultExists() {
 		return done, nil
 	}

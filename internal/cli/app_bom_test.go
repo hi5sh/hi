@@ -36,9 +36,9 @@ func appTestBomTools() appBomMachine {
 	}
 }
 
-func TestTeamBomListsWhatProductionRuns(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppBomListsWhatProductionRuns(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	os.WriteFile(filepath.Join(b.repo, "bun.lock"), []byte(`{"lockfileVersion": 1, "packages": {"react": ["react@19.3.0", "", {}, "sha512-a"], "@biomejs/biome": ["@biomejs/biome@2.5.15", "", {}, "sha512-b"],},}`), 0o644)
 	os.MkdirAll(filepath.Join(b.repo, "tools"), 0o755)
 	os.WriteFile(filepath.Join(b.repo, "tools", "uv.lock"), []byte("version = 1\n\n[[package]]\nname = \"httpx\"\nversion = \"0.28.1\"\n\n[package.dependencies]\nname = \"x\"\n"), 0o644)
@@ -46,7 +46,7 @@ func TestTeamBomListsWhatProductionRuns(t *testing.T) {
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "lockfiles").Run()
 	commit := boxGit(b.repo, "rev-parse", "HEAD")
-	saveTeamVersions("payments", appVersions{Production: 4, Releases: []appRelease{{Version: 4, Commit: commit}}})
+	saveAppVersions("payments", appVersions{Production: 4, Releases: []appRelease{{Version: 4, Commit: commit}}})
 
 	path, version, err := appProductionBom("payments", appTestBomTools())
 	if err != nil || version != "v4" || path != appBomPath("payments", "v4") {
@@ -104,11 +104,11 @@ func TestTeamBomListsWhatProductionRuns(t *testing.T) {
 // After hi app rebuild production's box runs the old image for a few
 // minutes, and another app's until hi app up: the bill lists what the box
 // runs, and moves when the box does.
-func TestTeamBomFollowsTheImageProductionRuns(t *testing.T) {
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+func TestAppBomFollowsTheImageProductionRuns(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	exec.Command("git", "-C", b.repo, "commit", "-q", "--allow-empty", "-m", "x").Run()
-	saveTeamVersions("payments", appVersions{Production: 4, Releases: []appRelease{{Version: 4, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
+	saveAppVersions("payments", appVersions{Production: 4, Releases: []appRelease{{Version: 4, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
 	tools := appTestBomTools()
 	list := tools.image
 	tools.image = func(image string) (appImageList, error) {
@@ -147,7 +147,7 @@ func TestTeamBomFollowsTheImageProductionRuns(t *testing.T) {
 	}
 }
 
-func TestTeamBomParsers(t *testing.T) {
+func TestAppBomParsers(t *testing.T) {
 	for in, want := range map[[2]string]string{{"ubuntu", "24.04"}: "Ubuntu:24.04:LTS", {"ubuntu", "26.04"}: "Ubuntu:26.04:LTS", {"ubuntu", "25.10"}: "Ubuntu:25.10", {"debian", "12.7"}: "Debian:12", {"alpine", "3.20.3"}: "Alpine:v3.20"} {
 		if got := appOSVEcosystem(in[0], in[1]); got != want {
 			t.Errorf("%v: %s", in, got)
@@ -253,10 +253,10 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	}, kev: []string{"CVE-2026-2222"}, epss: map[string]string{"CVE-2026-3333": "0.42", "CVE-2026-4444": "0.001"}}
 	fake.start(t)
 
-	setupTeamTest(t)
-	b := newTeamTestBroker(t)
+	setupAppTest(t)
+	b := newAppTestBroker(t)
 	appTestWakes(b.appBroker)
-	channel := &fakeTeamChannel{}
+	channel := &fakeAppChannel{}
 	b.channel = channel
 	records := captureAppRecords(t)
 	savedMachine, savedTools := appWatchMachine, appBomTools
@@ -266,7 +266,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	os.WriteFile(filepath.Join(b.repo, "bun.lock"), []byte(`{"packages": {"react": ["react@19.3.0", "", {}, "sha512-a"], "@biomejs/biome": ["@biomejs/biome@2.5.15", "", {}, "sha512-b"],},}`), 0o644)
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "lockfile").Run()
-	saveTeamVersions("payments", appVersions{Production: 2, Releases: []appRelease{{Version: 2, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
+	saveAppVersions("payments", appVersions{Production: 2, Releases: []appRelease{{Version: 2, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
 
 	// The first check hands the watcher production's bill, and it is
 	// matched apart; every advisory loud enough is an incident here, in
@@ -291,7 +291,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	if strings.Join(rules, " ") != "advisory:GHSA-r3ac-t000-0001:react advisory:UBUNTU-CVE-2026-3333:openssl" {
 		t.Fatal(rules)
 	}
-	incidents := loadTeamIncidents("payments")
+	incidents := loadAppIncidents("payments")
 	sort.Slice(incidents, func(i, j int) bool { return strings.Contains(incidents[i].Title, "react") })
 	if len(incidents) != 2 || !strings.Contains(incidents[0].Title, "react 19.3.0, which has GHSA-r3ac-t000-0001, known to be exploited") || !strings.Contains(incidents[0].Detail, "The lead proposes the upgrade") {
 		t.Fatalf("%+v", incidents)
@@ -303,7 +303,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	// The next check: an exploited one in the app's own packages freezes
 	// the team.
 	b.sendHeartbeat("")
-	if stop := loadTeamWatchStop("payments"); !stop.Frozen || stop.By != "watch" || !strings.Contains(stop.Because, "react 19.3.0") {
+	if stop := loadAppWatchStop("payments"); !stop.Frozen || stop.By != "watch" || !strings.Contains(stop.Because, "react 19.3.0") {
 		t.Fatalf("%+v", stop)
 	}
 	var out strings.Builder
@@ -331,7 +331,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	}
 	b.sendHeartbeat("")
 	b.sendHeartbeat("")
-	if incident, _ := loadTeamIncident("payments", incidents[0].ID); incident.Status != "closed" {
+	if incident, _ := loadAppIncident("payments", incidents[0].ID); incident.Status != "closed" {
 		t.Fatalf("%+v", incident)
 	}
 	vex, _ := os.ReadFile(filepath.Join(appBomDir("payments"), "vex.cdx.json"))
@@ -344,7 +344,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	record.Modified = "2026-10-20T00:00:00Z"
 	fake.vulns["npm react 19.3.0"] = record
 	fake.mu.Unlock()
-	if _, _, err := w.matchTeam("payments", time.Now()); err != nil {
+	if _, _, err := w.matchApp("payments", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	w.mu.Lock()
@@ -375,8 +375,8 @@ func TestWatchSumsUpAnImagesAdvisories(t *testing.T) {
 	if len(listed) != 2 || len(counts) != 1 || counts[0].Total != 3000 || counts[0].Fixable != 1000 {
 		t.Fatalf("%d listed, %+v", len(listed), counts)
 	}
-	w := &appWatcher{state: watchState{Teams: map[string]*watchTeam{}, Incidents: map[string]*watchIncident{}}}
-	team := &watchTeam{Team: "payments", BomVersion: "v4", Advisories: advisories}
+	w := &appWatcher{state: watchState{Teams: map[string]*watchApp{}, Incidents: map[string]*watchIncident{}}}
+	team := &watchApp{Team: "payments", BomVersion: "v4", Advisories: advisories}
 	report := w.reportLocked(team, time.Now())
 	if strings.Count(report, "\n") > 5 || !strings.Contains(report, "1 open as incidents; besides those, 1 with a fix") ||
 		!strings.Contains(report, "hi's base image: 1 open as incidents, and 3000 advisories for its OS packages, 1000 of them with a fix") ||
@@ -420,14 +420,14 @@ func TestAdvisoryMerge(t *testing.T) {
 func TestWatchRetriesAnUnfinishedMatch(t *testing.T) {
 	dir := t.TempDir()
 	tried := time.Now().Add(-time.Minute)
-	w := &appWatcher{dir: filepath.Join(dir, "watch"), state: watchState{Teams: map[string]*watchTeam{
+	w := &appWatcher{dir: filepath.Join(dir, "watch"), state: watchState{Teams: map[string]*watchApp{
 		"demo":    {Team: "demo", Bom: "sha256:new", MatchTried: tried},
 		"billing": {Team: "billing", Bom: "sha256:a", Matched: tried, MatchTried: tried},
 	}}}
 	if err := w.saveLocked(); err != nil {
 		t.Fatal(err)
 	}
-	opened := openTeamWatcher(dir)
+	opened := openAppWatcher(dir)
 	if !opened.state.Teams["demo"].MatchTried.IsZero() || !opened.state.Teams["billing"].MatchTried.Equal(tried) {
 		t.Fatalf("%+v %+v", opened.state.Teams["demo"], opened.state.Teams["billing"])
 	}

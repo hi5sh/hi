@@ -214,7 +214,7 @@ var appBomTools = appBomMachine{
 // appProductionImage is the ID of the image production's box runs, or
 // "" when it has no box.
 func appProductionImage(team string) string {
-	state, ok := loadTeamSlot(team, appSlotProduction)
+	state, ok := loadAppSlot(team, appSlotProduction)
 	if !ok || state.Container == "" {
 		return ""
 	}
@@ -478,7 +478,7 @@ func appToolsKernel(tools appBomMachine) appKernel {
 
 // appMakeBom makes the bill for a commit of the team's app.
 func appMakeBom(team, version, commit string, tools appBomMachine) (cdxBom, error) {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return cdxBom{}, err
 	}
@@ -591,7 +591,7 @@ func appWriteBom(team, version, commit string, tools appBomMachine) (string, err
 // machine runs another kernel (after an upgrade and a reboot), or hi
 // makes bills another way (appBomRevision), and its version.
 func appProductionBom(team string, tools appBomMachine) (string, string, error) {
-	versions, err := loadTeamVersions(team)
+	versions, err := loadAppVersions(team)
 	if err != nil || versions.Production == 0 {
 		return "", "", errors.New("nothing is released")
 	}
@@ -679,7 +679,7 @@ func appAdvisoriesIgnoredPath(team string) string {
 	return filepath.Join(appDir(team), "advisories-ignored.json")
 }
 
-func loadTeamAdvisoriesIgnored(team string) []appAdvisoryIgnore {
+func loadAppAdvisoriesIgnored(team string) []appAdvisoryIgnore {
 	var ignored []appAdvisoryIgnore
 	if data, err := os.ReadFile(appAdvisoriesIgnoredPath(team)); err == nil {
 		json.Unmarshal(data, &ignored)
@@ -687,7 +687,7 @@ func loadTeamAdvisoriesIgnored(team string) []appAdvisoryIgnore {
 	return ignored
 }
 
-func saveTeamAdvisoriesIgnored(team string, ignored []appAdvisoryIgnore) error {
+func saveAppAdvisoriesIgnored(team string, ignored []appAdvisoryIgnore) error {
 	if err := writeJSONFile(appAdvisoriesIgnoredPath(team), ignored, 0o600); err != nil {
 		return err
 	}
@@ -709,7 +709,7 @@ func appBomCommand(args []string, stdout io.Writer) error {
 		return usageError{"usage: hi app bom <name> [v<n>|preview]"}
 	}
 	team := args[0]
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
 	var path string
@@ -718,7 +718,7 @@ func appBomCommand(args []string, stdout io.Writer) error {
 	case len(args) == 1:
 		path, _, err = appProductionBom(team, appBomTools)
 	case args[1] == "preview":
-		state, ok := loadTeamSlot(team, appSlotPreview)
+		state, ok := loadAppSlot(team, appSlotPreview)
 		if !ok || state.Commit == "" {
 			return errors.New("the preview isn't running")
 		}
@@ -747,10 +747,10 @@ func appAdvisoriesCommand(args []string, stdout io.Writer) error {
 	if len(args) != 1 {
 		return usageError{"usage: hi app advisories <name>"}
 	}
-	if _, err := loadTeam(args[0]); err != nil {
+	if _, err := loadApp(args[0]); err != nil {
 		return err
 	}
-	printTeamAdvisories(appAdvisoriesReport(args[0]), stdout)
+	printAppAdvisories(appAdvisoriesReport(args[0]), stdout)
 	return nil
 }
 
@@ -763,19 +763,19 @@ type appAdvisoriesView struct {
 }
 
 func appAdvisoriesReport(team string) appAdvisoriesView {
-	state := loadTeamWatchState(team)
+	state := loadAppWatchState(team)
 	// The team's own watcher matches them (app_watch_local.go).
 	view := appAdvisoriesView{Watched: true, At: state.AdvisoriesAt, Advisories: state.Advisories, Counts: state.AdvisoryCounts}
 	if view.Advisories == nil {
 		view.Advisories = []apiAdvisory{}
 	}
-	if versions, err := loadTeamVersions(team); err == nil && versions.Production > 0 {
+	if versions, err := loadAppVersions(team); err == nil && versions.Production > 0 {
 		view.Bom = fmt.Sprintf("v%d", versions.Production)
 	}
 	return view
 }
 
-func printTeamAdvisories(view appAdvisoriesView, w io.Writer) {
+func printAppAdvisories(view appAdvisoriesView, w io.Writer) {
 	switch {
 	case !view.Watched:
 		fmt.Fprintln(w, "No advisories: this machine isn't connected to a hi server (hi server join), which matches production's packages against them every night.")
@@ -859,10 +859,10 @@ func appAdvisoryCommand(args []string, stdout io.Writer) error {
 		return usage
 	}
 	team, action, id := words[0], words[1], words[2]
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
-	ignored := loadTeamAdvisoriesIgnored(team)
+	ignored := loadAppAdvisoriesIgnored(team)
 	if action == "unignore" {
 		var kept []appAdvisoryIgnore
 		for _, ignore := range ignored {
@@ -873,7 +873,7 @@ func appAdvisoryCommand(args []string, stdout io.Writer) error {
 		if len(kept) == len(ignored) {
 			return fmt.Errorf("%s isn't ignored", id)
 		}
-		if err := saveTeamAdvisoriesIgnored(team, kept); err != nil {
+		if err := saveAppAdvisoriesIgnored(team, kept); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "%s is raised again if it matches production.\n", id)
@@ -883,7 +883,7 @@ func appAdvisoryCommand(args []string, stdout io.Writer) error {
 		return errors.New(`say why it doesn't apply: --because "<why>"; it is kept with the app, and the server shows it`)
 	}
 	var matches []apiAdvisory
-	for _, advisory := range loadTeamWatchState(team).Advisories {
+	for _, advisory := range loadAppWatchState(team).Advisories {
 		if advisory.ID == id && (pkg == "" || advisory.Package == pkg) {
 			matches = append(matches, advisory)
 		}
@@ -907,7 +907,7 @@ func appAdvisoryCommand(args []string, stdout io.Writer) error {
 		}
 	}
 	kept = append(kept, appAdvisoryIgnore{ID: match.ID, Package: match.Package, Because: strings.TrimSpace(because), By: currentUserName(), At: time.Now().UTC(), Modified: match.Modified})
-	if err := saveTeamAdvisoriesIgnored(team, kept); err != nil {
+	if err := saveAppAdvisoriesIgnored(team, kept); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s no longer counts for %s, as long as the advisory stays as it is; the server hears of it with the next heartbeat, within a minute.\n", match.ID, match.Package)

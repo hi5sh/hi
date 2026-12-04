@@ -13,7 +13,7 @@ import (
 
 func setupServerModelsTest(t *testing.T) string {
 	t.Helper()
-	setupTeamTest(t)
+	setupAppTest(t)
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "config.json"), []byte("{}"), 0o600)
 	saved := adminOrgDir
@@ -28,8 +28,8 @@ func TestServerModelsDefaultsAndChoices(t *testing.T) {
 	if models.Memory != (serverModelChoice{Model: "google/gemini-4-hydrogen", Thinking: "medium"}) || models.SlackFiles.Model != "google/gemini-3.8-flash" {
 		t.Fatalf("defaults %+v", models)
 	}
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
+	config := testAppConfig()
+	writeAppForAdmin(t, config)
 	if label := appMemoryLabel(config); label != "google/gemini-4-hydrogen medium" {
 		t.Fatalf("label %q", label)
 	}
@@ -51,7 +51,7 @@ func TestServerModelsDefaultsAndChoices(t *testing.T) {
 	if _, err := adminSetHiModel(adminOrgChange{Action: "app", Name: config.Name, Model: "qwen/qwen3.8-max", Thinking: ""}, "Olga"); err != nil {
 		t.Fatal(err)
 	}
-	own := mustLoadTeam(t, config.Name)
+	own := mustLoadApp(t, config.Name)
 	if appMemoryModel(own) != "qwen/qwen3.8-max" || appMemoryThinking(own) != "" || appMemoryLabel(own) != "qwen/qwen3.8-max -" {
 		t.Fatalf("own: %s %q", appMemoryModel(own), appMemoryThinking(own))
 	}
@@ -62,7 +62,7 @@ func TestServerModelsDefaultsAndChoices(t *testing.T) {
 	if _, err := adminSetHiModel(adminOrgChange{Action: "default", Name: config.Name}, "Olga"); err != nil {
 		t.Fatal(err)
 	}
-	if appMemoryModel(mustLoadTeam(t, config.Name)) != "google/gemini-3.8-flash" {
+	if appMemoryModel(mustLoadApp(t, config.Name)) != "google/gemini-3.8-flash" {
 		t.Fatal("not back to the server's")
 	}
 	// Only the server's owner and admins change them.
@@ -71,7 +71,7 @@ func TestServerModelsDefaultsAndChoices(t *testing.T) {
 	}
 }
 
-func TestStartTeamMemoryThinking(t *testing.T) {
+func TestStartAppMemoryThinking(t *testing.T) {
 	setupServerModelsTest(t)
 	var ran []string
 	saved := boxCommand
@@ -80,9 +80,9 @@ func TestStartTeamMemoryThinking(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { boxCommand = saved })
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
-	if err := startTeamMemory(boxEngine{name: "podman", bin: "podman"}, config, "10.9.0.2"); err != nil {
+	config := testAppConfig()
+	writeAppForAdmin(t, config)
+	if err := startAppMemory(boxEngine{name: "podman", bin: "podman"}, config, "10.9.0.2"); err != nil {
 		t.Fatal(err)
 	}
 	run := strings.Join(ran, "\n")
@@ -114,9 +114,9 @@ func TestAdminPageSetsHiModels(t *testing.T) {
 // the engine doesn't answer.
 func TestMemoryBoxStartsAgainWhenItIsGone(t *testing.T) {
 	setupServerModelsTest(t)
-	config := testTeamConfig()
-	writeTeamForAdmin(t, config)
-	want := appMemoryLabel(mustLoadTeam(t, config.Name))
+	config := testAppConfig()
+	writeAppForAdmin(t, config)
+	want := appMemoryLabel(mustLoadApp(t, config.Name))
 	inspect := func(stdout, stderr io.Writer) error { return nil }
 	var ran []string
 	saved := boxCommand

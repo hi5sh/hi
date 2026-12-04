@@ -19,17 +19,17 @@ func TestAppRestoreFromBucket(t *testing.T) {
 	if _, err := exec.LookPath("restic"); err != nil {
 		t.Skip("restic isn't installed")
 	}
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if _, err := initVault(vaultSlotFile); err != nil {
 		t.Fatal(err)
 	}
-	dir := writeTeamFolderForSnapshots(t)
+	dir := writeAppFolderForSnapshots(t)
 	bucket := filepath.Join(t.TempDir(), "bucket")
-	config, _ := loadTeam("payments")
+	config, _ := loadApp("payments")
 	config.Backups = &appBackups{Offsite: bucket}
-	saveTeam(config)
+	saveApp(config)
 	if _, err := appTakeSnapshot("payments", appSnapshotDaily, "", appNoPause); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestAppRestoreFromBucket(t *testing.T) {
 	if !strings.Contains(out.String(), "set them again") {
 		t.Fatal(out.String())
 	}
-	if _, err := loadTeam("payments"); err != nil {
+	if _, err := loadApp("payments"); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(target, "app", "entries.json")); string(data) != "[1]" {

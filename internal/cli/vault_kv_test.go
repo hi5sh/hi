@@ -266,7 +266,7 @@ func (b *fakeBao) checkJWT(token string) bool {
 // connected as corp/, which hi logs in to.
 func vaultConnTestSetup(t *testing.T) (*fakeBao, *[]string) {
 	t.Helper()
-	setupTeamTest(t)
+	setupAppTest(t)
 	vaultTest(t)
 	initVault(vaultSlotFile)
 	vaultSharedTestApp(t, "payments")

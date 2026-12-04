@@ -15,9 +15,9 @@ import (
 	"time"
 )
 
-func newTeamKeysTest(t *testing.T) {
+func newAppKeysTest(t *testing.T) {
 	t.Helper()
-	setupTeamTest(t)
+	setupAppTest(t)
 	saved := appCheckOpenRouterKey
 	appCheckOpenRouterKey = func(key string) error {
 		if key == "sk-or-bad" {
@@ -36,9 +36,9 @@ func newTeamKeysTest(t *testing.T) {
 	}
 }
 
-func TestTeamKey(t *testing.T) {
-	newTeamKeysTest(t)
-	if secrets, _ := loadTeamSecrets("payments"); secrets.OpenRouterAPIKey != "sk-or-team" {
+func TestAppKey(t *testing.T) {
+	newAppKeysTest(t)
+	if secrets, _ := loadAppSecrets("payments"); secrets.OpenRouterAPIKey != "sk-or-team" {
 		t.Fatalf("hi app new --from keeps the app's key: %+v", secrets)
 	}
 	if key, _ := appOpenRouterKey("payments"); key != "sk-or-team" {
@@ -70,12 +70,12 @@ func TestTeamKey(t *testing.T) {
 	}
 }
 
-func TestTeamKeySlack(t *testing.T) {
-	newTeamKeysTest(t)
+func TestAppKeySlack(t *testing.T) {
+	newAppKeysTest(t)
 	saved := appSystemctl
 	appSystemctl = func(args ...string) (string, error) { return "inactive", nil }
 	defer func() { appSystemctl = saved }()
-	before, _ := loadTeamSecrets("payments")
+	before, _ := loadAppSecrets("payments")
 	var out bytes.Buffer
 	// A token that isn't a bot token isn't taken.
 	if err := appKey([]string{"payments", "slack"}, strings.NewReader("\nxapp-wrong\n"), &out); err == nil || !strings.Contains(err.Error(), "starts with xoxb-") {
@@ -85,7 +85,7 @@ func TestTeamKeySlack(t *testing.T) {
 	if err := appKey([]string{"payments", "slack"}, strings.NewReader("\nxoxb-new-bot\n"), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
-	after, _ := loadTeamSecrets("payments")
+	after, _ := loadAppSecrets("payments")
 	if after.SlackBotToken != "xoxb-new-bot" || after.SlackAppToken != before.SlackAppToken ||
 		!strings.Contains(out.String(), "hi app up payments") || strings.Contains(out.String(), "xoxb-new-bot") {
 		t.Fatalf("%+v %q", after, out.String())
@@ -96,18 +96,18 @@ func TestTeamKeySlack(t *testing.T) {
 	}
 	// Slack refusing it, in the end, changes nothing.
 	saved2 := appSlack
-	appSlack = fakeTeamSlack{badBot: true}
+	appSlack = fakeAppSlack{badBot: true}
 	defer func() { appSlack = saved2 }()
 	if err := appKey([]string{"payments", "slack"}, strings.NewReader("\nxoxb-refused\n"), &out); err == nil {
 		t.Fatal("a refused token was taken")
 	}
-	if kept, _ := loadTeamSecrets("payments"); kept.SlackBotToken != "xoxb-new-bot" {
+	if kept, _ := loadAppSecrets("payments"); kept.SlackBotToken != "xoxb-new-bot" {
 		t.Fatal(kept.SlackBotToken)
 	}
 }
 
-func TestTeamEnv(t *testing.T) {
-	newTeamKeysTest(t)
+func TestAppEnv(t *testing.T) {
+	newAppKeysTest(t)
 	var out bytes.Buffer
 	if err := appEnv([]string{"payments"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "no settings") {
 		t.Fatal(err, out.String())
@@ -117,7 +117,7 @@ func TestTeamEnv(t *testing.T) {
 	if err := appEnv([]string{"payments", "WEATHER_API_KEY=w-123", "MAPS_KEY"}, strings.NewReader("m-456\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	if secrets.Env["WEATHER_API_KEY"] != "w-123" || secrets.Env["MAPS_KEY"] != "m-456" || secrets.SlackBotToken != "xoxb-bot" {
 		t.Fatalf("%+v", secrets)
 	}
@@ -143,7 +143,7 @@ func TestTeamEnv(t *testing.T) {
 			t.Fatal(mode, err)
 		}
 	}
-	if config, _ := loadTeam("payments"); config.OnSettingsChange != "" || !strings.Contains(out.String(), "sends the app SIGHUP") {
+	if config, _ := loadApp("payments"); config.OnSettingsChange != "" || !strings.Contains(out.String(), "sends the app SIGHUP") {
 		t.Fatal(config.OnSettingsChange, out.String())
 	}
 	for _, bad := range []string{"SIGKILL", "reboot", ""} {
@@ -185,7 +185,7 @@ func TestTeamEnv(t *testing.T) {
 	if _, ok := own["WEATHER_API_KEY"]; ok || own["PORT"] != "8080" || own[appSettingsDirEnv] != appBoxSettingsDir {
 		t.Fatalf("the engine is given %v", own)
 	}
-	file, err := writeTeamAppEnvFile("payments", own)
+	file, err := writeAppEnvFile("payments", own)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestOnSettingsChange(t *testing.T) {
 // A change reaches a running box's settings files within the broker's
 // minute; an app that asked for a signal gets it, once.
 func TestSettingsSync(t *testing.T) {
-	newTeamKeysTest(t)
+	newAppKeysTest(t)
 	var out bytes.Buffer
 	b := &appBroker{team: "payments"}
 	var signalled []string
@@ -256,7 +256,7 @@ func TestSettingsSync(t *testing.T) {
 		signalled = append(signalled, container+" "+signal)
 		return nil
 	}
-	saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Container: "hi-app-payments-production-1"})
+	saveAppSlot("payments", appPreview{Slot: appSlotProduction, Container: "hi-app-payments-production-1"})
 	appEnv([]string{"payments", "--on-change", "SIGHUP"}, strings.NewReader(""), &out)
 	appEnv([]string{"payments", "--production", "MARKET_KEY=k-1"}, strings.NewReader(""), &out)
 	b.syncSettings(io.Discard)
@@ -288,8 +288,8 @@ func TestSettingsSync(t *testing.T) {
 
 // A file setting, such as a certificate with its key: hi keeps it, and
 // the app's box gets it read-only, with its path in the variable.
-func TestTeamEnvFile(t *testing.T) {
-	newTeamKeysTest(t)
+func TestAppEnvFile(t *testing.T) {
+	newAppKeysTest(t)
 	pem := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n"
 	cert := filepath.Join(t.TempDir(), "user-X509-cert.pem")
 	os.WriteFile(cert, []byte(pem), 0o600)
@@ -329,7 +329,7 @@ func TestTeamEnvFile(t *testing.T) {
 		if env["MONGODB_CERT"] != "/hi-files/MONGODB_CERT" {
 			t.Fatalf("%s: %v", slot, env)
 		}
-		dir, err := writeTeamAppFiles("payments", slot)
+		dir, err := writeAppFiles("payments", slot)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -338,7 +338,7 @@ func TestTeamEnvFile(t *testing.T) {
 		if string(data) != want || info.Mode().Perm() != 0o400 {
 			t.Fatalf("%s: %q %v", slot, data, info.Mode())
 		}
-		file, _ := writeTeamAppEnvFile("payments", appBoxOwnEnv("payments", slot, 8080))
+		file, _ := writeAppEnvFile("payments", appBoxOwnEnv("payments", slot, 8080))
 		envText, _ := os.ReadFile(file)
 		os.Remove(file)
 		if strings.Contains(string(envText), "MIIB") || strings.Contains(string(envText), "the preview's") {
@@ -354,7 +354,7 @@ func TestTeamEnvFile(t *testing.T) {
 	if err := appEnv([]string{"payments", "--unset", "MONGODB_CERT"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	dir, _ := writeTeamAppFiles("payments", appSlotProduction)
+	dir, _ := writeAppFiles("payments", appSlotProduction)
 	if _, err := os.Stat(filepath.Join(dir, "MONGODB_CERT")); err == nil {
 		t.Fatal("a removed file is still there")
 	}
@@ -365,8 +365,8 @@ func TestTeamEnvFile(t *testing.T) {
 
 // The dev box gets its own settings and none of the app's, so its agents
 // never hold production's keys.
-func TestTeamEnvDev(t *testing.T) {
-	newTeamKeysTest(t)
+func TestAppEnvDev(t *testing.T) {
+	newAppKeysTest(t)
 	prod := filepath.Join(t.TempDir(), "prod.pem")
 	dev := filepath.Join(t.TempDir(), "dev.pem")
 	os.WriteFile(prod, []byte("production's key"), 0o600)
@@ -390,7 +390,7 @@ func TestTeamEnvDev(t *testing.T) {
 	if got["MONGODB_CERT"] != "/hi-files/MONGODB_CERT" || got["MONGODB_URI"] != "mongodb+srv://test.example.com/" || got["DEBUG"] != "1" || len(got) != 3 {
 		t.Fatal(got)
 	}
-	dir, err := writeTeamAppFiles("payments", appSlotDev)
+	dir, err := writeAppFiles("payments", appSlotDev)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,9 +401,9 @@ func TestTeamEnvDev(t *testing.T) {
 	if env := appBoxEnv("payments", appSlotProduction, 8080); env["MONGODB_URI"] != "mongodb+srv://prod.example.com/" || env["DEBUG"] != "" {
 		t.Fatal(env)
 	}
-	secrets, _ := loadTeamSecrets("payments")
+	secrets, _ := loadAppSecrets("payments")
 	secrets.EnvDev, secrets.FilesDev = nil, nil
-	saveTeamSecrets("payments", secrets)
+	saveAppSecrets("payments", secrets)
 	afterApp := appSettingsStamp("payments")
 	appEnv([]string{"payments", "--dev", "DEBUG=2"}, strings.NewReader(""), &out)
 	if appSettingsStamp("payments") != afterApp || afterApp != before {
@@ -417,25 +417,25 @@ func TestTeamEnvDev(t *testing.T) {
 	}
 	// --dev --unset takes the dev box's alone; --unset takes it everywhere.
 	appEnv([]string{"payments", "--dev", "--unset", "MONGODB_CERT"}, strings.NewReader(""), &out)
-	if s, _ := loadTeamSecrets("payments"); s.FilesDev["MONGODB_CERT"] != "" || s.Files["MONGODB_CERT"] == "" {
+	if s, _ := loadAppSecrets("payments"); s.FilesDev["MONGODB_CERT"] != "" || s.Files["MONGODB_CERT"] == "" {
 		t.Fatal(s.FilesDev, s.Files)
 	}
 	appEnv([]string{"payments", "--dev", "--file", "MONGODB_CERT=" + dev}, strings.NewReader(""), &out)
 	appEnv([]string{"payments", "--unset", "MONGODB_CERT"}, strings.NewReader(""), &out)
-	if s, _ := loadTeamSecrets("payments"); len(s.FilesDev)+len(s.Files) != 0 {
+	if s, _ := loadAppSecrets("payments"); len(s.FilesDev)+len(s.Files) != 0 {
 		t.Fatal(s.FilesDev, s.Files)
 	}
 }
 
-func TestTeamModelsProxy(t *testing.T) {
-	newTeamKeysTest(t)
+func TestAppModelsProxy(t *testing.T) {
+	newAppKeysTest(t)
 	var seen []string
 	openrouter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.URL.Path+" "+r.Header.Get("Authorization"))
 		io.WriteString(w, "ok")
 	}))
 	defer openrouter.Close()
-	proxy := httptest.NewServer(newTeamModelsProxy("payments", openrouter.URL, appSlotProduction))
+	proxy := httptest.NewServer(newAppModelsProxy("payments", openrouter.URL, appSlotProduction))
 	defer proxy.Close()
 	ask := func(path string) int {
 		request, _ := http.NewRequest("POST", proxy.URL+path, strings.NewReader("{}"))
@@ -461,7 +461,7 @@ func TestTeamModelsProxy(t *testing.T) {
 	}
 }
 
-func TestBoxOpenRouterInjectorTeamKeyFirst(t *testing.T) {
+func TestBoxOpenRouterInjectorAppKeyFirst(t *testing.T) {
 	dir := t.TempDir()
 	team, hermes := filepath.Join(dir, "team.env"), filepath.Join(dir, "hermes.env")
 	writeSkillTestFile(t, hermes, "OPENROUTER_API_KEY=sk-or-machine\n", 0o600)
@@ -490,7 +490,7 @@ func TestBoxOpenRouterInjectorTeamKeyFirst(t *testing.T) {
 	}
 }
 
-func TestRunTeamAppRelaysModels(t *testing.T) {
+func TestRunAppRelaysModels(t *testing.T) {
 	socket := filepath.Join(t.TempDir(), "models.sock")
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -504,7 +504,7 @@ func TestRunTeamAppRelaysModels(t *testing.T) {
 	free.Close()
 
 	done := make(chan int, 1)
-	go func() { done <- runTeamApp([]string{socket, port, "sleep 3; exit 3"}, io.Discard) }()
+	go func() { done <- runAppFirst([]string{socket, port, "sleep 3; exit 3"}, io.Discard) }()
 	var body []byte
 	for start := time.Now(); time.Since(start) < 2*time.Second; time.Sleep(50 * time.Millisecond) {
 		response, err := http.Get("http://127.0.0.1:" + port + "/api/v1/models")
@@ -525,7 +525,7 @@ func TestRunTeamAppRelaysModels(t *testing.T) {
 // An app with a key of its own doesn't need this machine's: hi app new and
 // hi app up check the app's key, and only refuse when there is none at all.
 func TestAppWithItsOwnKeyNeedsNoMachineKey(t *testing.T) {
-	setupTeamTest(t)
+	setupAppTest(t)
 	saved := appCheckOpenRouterKey
 	appCheckOpenRouterKey = func(string) error { return nil }
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
@@ -546,7 +546,7 @@ func TestAppWithItsOwnKeyNeedsNoMachineKey(t *testing.T) {
 	if err := appHasOpenRouterKey("payments"); err != nil {
 		t.Fatal(err)
 	}
-	saveTeamSecrets("payments", appSecrets{})
+	saveAppSecrets("payments", appSecrets{})
 	if err := appHasOpenRouterKey("payments"); err == nil {
 		t.Fatal("up with no key anywhere")
 	}
@@ -554,42 +554,42 @@ func TestAppWithItsOwnKeyNeedsNoMachineKey(t *testing.T) {
 
 // A command that loaded the secrets, then waited at a prompt, writes only
 // what it changed: the service's ChatGPT refresh meanwhile stays.
-func TestTeamSecretsKeepWhatChangedMeanwhile(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", ChatGPT: &appChatGPTGrant{RefreshToken: "rt-old"}})
-	stale, err := loadTeamSecrets("payments")
+func TestAppSecretsKeepWhatChangedMeanwhile(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", ChatGPT: &appChatGPTGrant{RefreshToken: "rt-old"}})
+	stale, err := loadAppSecrets("payments")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The service refreshes the grant while the command waits.
-	updateTeamSecrets("payments", func(s *appSecrets) error {
+	updateAppSecrets("payments", func(s *appSecrets) error {
 		s.ChatGPT = &appChatGPTGrant{RefreshToken: "rt-new"}
 		return nil
 	})
 	stale.OpenRouterAPIKey = "sk-or-new"
-	if err := saveTeamSecrets("payments", stale); err != nil {
+	if err := saveAppSecrets("payments", stale); err != nil {
 		t.Fatal(err)
 	}
-	now, _ := loadTeamSecrets("payments")
+	now, _ := loadAppSecrets("payments")
 	if now.ChatGPT == nil || now.ChatGPT.RefreshToken != "rt-new" || now.OpenRouterAPIKey != "sk-or-new" || now.SlackBotToken != "xoxb-1" {
 		t.Fatalf("secrets: %+v %+v", now, now.ChatGPT)
 	}
 }
 
 // app.json is never left empty: a value JSON can't hold is refused.
-func TestTeamSaveRefusesWhatJSONCantHold(t *testing.T) {
-	setupTeamTest(t)
-	newTeamTestBroker(t)
-	config, err := loadTeam("payments")
+func TestAppSaveRefusesWhatJSONCantHold(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	config, err := loadApp("payments")
 	if err != nil {
 		t.Fatal(err)
 	}
 	config.PreviewModelUSD = math.Inf(1)
-	if err := saveTeam(config); err == nil {
+	if err := saveApp(config); err == nil {
 		t.Fatal("saved inf")
 	}
-	if _, err := loadTeam("payments"); err != nil {
+	if _, err := loadApp("payments"); err != nil {
 		t.Fatalf("app.json after: %v", err)
 	}
 }

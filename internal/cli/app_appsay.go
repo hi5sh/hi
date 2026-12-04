@@ -108,7 +108,7 @@ func (b *appBroker) appSay(slot string, r *http.Request) (appAppSayAnswer, int) 
 	case thread != "" && !appSlackTSPattern.MatchString(thread):
 		return refuse(http.StatusBadRequest, "thread is a message's ts, such as 1792845304.432739, not %q", thread)
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "%v", err)
 	}

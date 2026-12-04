@@ -24,8 +24,8 @@ import (
 // for a token, and a line left behind for each answer. Without a terminal
 // (a script, the tests) each is a line to answer, as before.
 
-// errTeamSetupStopped is ctrl+c in a question: nothing was set up.
-var errTeamSetupStopped = errors.New("setup stopped; nothing was set up")
+// errAppSetupStopped is ctrl+c in a question: nothing was set up.
+var errAppSetupStopped = errors.New("setup stopped; nothing was set up")
 
 // appStyled says whether the setup asks with hi install's fields.
 func appStyled(stdin io.Reader, stdout io.Writer) bool {
@@ -60,7 +60,7 @@ func appFieldAsk(stdin io.Reader, stdout io.Writer, question string, secret bool
 		}
 		if err := ui.run(field); err != nil {
 			if errors.Is(err, errMenuBack) {
-				return "", errTeamSetupStopped
+				return "", errAppSetupStopped
 			}
 			return "", err
 		}
@@ -122,7 +122,7 @@ func appChoose(stdin io.Reader, stdout io.Writer, question string, options []app
 	choice, err := runListSelectAt(stdin, stdout, title, shown, start)
 	if err != nil {
 		if errors.Is(err, errMenuBack) {
-			return "", errTeamSetupStopped
+			return "", errAppSetupStopped
 		}
 		return "", err
 	}

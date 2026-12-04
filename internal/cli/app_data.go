@@ -91,14 +91,14 @@ func appDataFolders(team string, running func(string) bool) []appDataFolder {
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
 		folder := appDataFolder{Slot: slot, Dir: appSlotDataDir(team, slot)}
 		folder.Bytes, folder.Files, folder.Changed = appDataUsage(folder.Dir)
-		if state, ok := loadTeamSlot(team, slot); ok && running != nil {
+		if state, ok := loadAppSlot(team, slot); ok && running != nil {
 			folder.Running = running(state.Container)
 		}
 		if slot == appSlotPreview {
-			if fork, ok := loadTeamPreviewFork(team); ok {
+			if fork, ok := loadAppPreviewFork(team); ok {
 				folder.Fork = &fork
 			}
-			if config, err := loadTeam(team); err == nil {
+			if config, err := loadApp(team); err == nil {
 				folder.Empty = config.PreviewData == appPreviewEmpty
 			}
 		}
@@ -114,7 +114,7 @@ func appSlotName(slot string) string {
 	return "the preview"
 }
 
-func printTeamDataFolders(w io.Writer, folders []appDataFolder) {
+func printAppDataFolders(w io.Writer, folders []appDataFolder) {
 	for _, folder := range folders {
 		// The dev box gets no paths: the machine's mean nothing there.
 		label := folder.Slot
@@ -191,7 +191,7 @@ func (b *appBroker) copyData(request appDataCopyRequest) (appDataCopy, error) {
 	if err := appCheckDataSlots(request.From, request.To); err != nil {
 		return appDataCopy{}, err
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return appDataCopy{}, err
 	}
@@ -210,7 +210,7 @@ func (b *appBroker) copyData(request appDataCopyRequest) (appDataCopy, error) {
 		return appDataCopy{}, errors.New("production's data is the owners': they copy the preview's on the dev page")
 	}
 	b.mu.Lock()
-	versions, err := loadTeamVersions(b.team)
+	versions, err := loadAppVersions(b.team)
 	if err == nil && versions.Production == 0 {
 		err = errors.New("nothing is released to production yet; release with --data preview to start production with the preview's data")
 	}
@@ -231,7 +231,7 @@ func (b *appBroker) copyData(request appDataCopyRequest) (appDataCopy, error) {
 	}
 	result.Snapshot = snapshot.ID
 	versions.History = append(versions.History, appVersionEvent{What: appEventDataFromPreview, Approval: &approval, At: time.Now().UTC(), Snapshot: snapshot.ID, PreviewData: true})
-	saveErr := saveTeamVersions(b.team, versions)
+	saveErr := saveAppVersions(b.team, versions)
 	b.mu.Unlock()
 	if saveErr != nil {
 		result.Warning = "the copy isn't in versions.json: " + saveErr.Error()
@@ -290,12 +290,12 @@ func (b *appBroker) copyDataLockedThen(from, to string, swapped func()) (appData
 	b.previewMu.Lock()
 	defer b.previewMu.Unlock()
 	unpause := func() {}
-	if state, ok := loadTeamSlot(b.team, from); ok && b.running(state.Container) {
+	if state, ok := loadAppSlot(b.team, from); ok && b.running(state.Container) {
 		if _, err := b.engineOutput("pause", state.Container); err == nil {
 			unpause = func() { b.engineOutput("unpause", state.Container) }
 		}
 	}
-	target, hadTarget := loadTeamSlot(b.team, to)
+	target, hadTarget := loadAppSlot(b.team, to)
 	if hadTarget {
 		b.removeApp(target.Container)
 	}
@@ -377,7 +377,7 @@ func appDataCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return usage
 	}
 	team := words[0]
-	if _, err := loadTeam(team); err != nil {
+	if _, err := loadApp(team); err != nil {
 		return err
 	}
 	engineRunning := func(container string) bool {
@@ -391,7 +391,7 @@ func appDataCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	var from, to string
 	switch {
 	case len(words) == 1:
-		printTeamDataFolders(stdout, appDataFolders(team, engineRunning))
+		printAppDataFolders(stdout, appDataFolders(team, engineRunning))
 		return nil
 	case len(words) == 3 && words[1] == "preview":
 		return appPreviewDataMode(team, words[2], stdout)
@@ -435,7 +435,7 @@ func appDataCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	printTeamDataCopy(stdout, result)
+	printAppDataCopy(stdout, result)
 	return nil
 }
 
@@ -443,7 +443,7 @@ func appDataCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 // a preview starts on a fork of production's data at every release, or
 // empty, for an app whose people's data previews shouldn't show.
 func appPreviewDataMode(team, mode string, stdout io.Writer) error {
-	config, err := loadTeam(team)
+	config, err := loadApp(team)
 	if err != nil {
 		return err
 	}
@@ -455,7 +455,7 @@ func appPreviewDataMode(team, mode string, stdout io.Writer) error {
 	default:
 		return usageError{"usage: hi app data <name> preview empty | preview fork"}
 	}
-	if err := saveTeam(config); err != nil {
+	if err := saveApp(config); err != nil {
 		return err
 	}
 	if mode == "empty" {
@@ -466,7 +466,7 @@ func appPreviewDataMode(team, mode string, stdout io.Writer) error {
 	return nil
 }
 
-func printTeamDataCopy(w io.Writer, result appDataCopy) {
+func printAppDataCopy(w io.Writer, result appDataCopy) {
 	if fork := result.Fork; fork != nil && !fork.Full {
 		fmt.Fprintf(w, "The preview runs on a new fork of production's data (%s in %d file(s)); %d file(s), %s, were copied in full (the databases and the files being written), the rest linked.",
 			appDataSize(fork.Bytes), fork.Files, fork.Copied, appDataSize(fork.CopiedBytes))

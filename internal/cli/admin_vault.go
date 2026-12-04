@@ -511,7 +511,7 @@ func adminVaultSettingsPath(path string) (adminVaultSettings, bool) {
 	if !ok {
 		return adminVaultSettings{}, false
 	}
-	if _, err := loadTeam(app); err != nil {
+	if _, err := loadApp(app); err != nil {
 		return adminVaultSettings{}, false
 	}
 	return adminVaultSettings{app: app, flags: flags}, true

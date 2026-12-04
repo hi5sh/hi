@@ -180,11 +180,11 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 	if !appNamePattern.MatchString(name) {
 		return adminAppSettings{}, fmt.Errorf("no app %q on this machine", name)
 	}
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return adminAppSettings{}, fmt.Errorf("no app %q on this machine", name)
 	}
-	secrets, _ := loadTeamSecrets(name)
+	secrets, _ := loadAppSecrets(name)
 	view := adminAppSettings{Name: name, People: []adminAppPerson{}, Members: []adminMemberSetting{}, Env: []adminEnvName{},
 		Channel: config.Channel, OpsChannel: config.OpsChannel, Handle: appBotHandle(config), Slash: appSlashCommand(name),
 		Manifest: appManifest(config), HasBot: secrets.SlackBotToken != "", HasApp: secrets.SlackAppToken != "",
@@ -245,7 +245,7 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 		view.MachineClaude = true
 	}
 	view.StageLimit = appPreviewModelLimit(name)
-	spend := loadTeamPreviewSpend(name)
+	spend := loadAppPreviewSpend(name)
 	view.StageSpent, view.StageCalls = spend.USD, spend.Calls
 	view.MemoryDev, view.MemoryApp = appBoxMemory(config, appBoxDev), appBoxMemory(config, appBoxApp)
 	view.MemoryOwn = len(config.BoxMemory) > 0
@@ -332,7 +332,7 @@ var adminRunHi = func(hi, by string, stdin string, args ...string) (string, erro
 // adminSetLevel gives someone a level in an app, as hi app owners and
 // hi app access do: an owner is an owner only.
 func (s *adminServer) adminSetLevel(admin adminPerson, app, person, level string) (string, error) {
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil {
 		return "", err
 	}
@@ -395,7 +395,7 @@ var adminLevelWords = map[string]string{"owner": "an owner", "pro": "a developer
 // what it printed, and what the app's channel hears.
 func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingChange) (map[string]any, error) {
 	app := change.App
-	config, err := loadTeam(app)
+	config, err := loadApp(app)
 	if err != nil || !appNamePattern.MatchString(app) {
 		return nil, fmt.Errorf("no app %q on this machine", app)
 	}
@@ -699,13 +699,13 @@ func adminMachineKeysOf() adminMachineKeys {
 	machine := adminNewMachineOf("x")
 	keys := adminMachineKeys{OpenRouter: machine.OpenRouter, Claude: machine.Claude, ChatGPT: machine.ChatGPT, CodexKey: machine.CodexKey, Apps: []adminAppKeysInUse{}}
 	for _, app := range adminAppNames() {
-		config, err := loadTeam(app)
+		config, err := loadApp(app)
 		if err != nil {
 			continue
 		}
-		secrets, _ := loadTeamSecrets(app)
+		secrets, _ := loadAppSecrets(app)
 		use := adminAppKeysInUse{App: app, OpenRouter: map[bool]string{true: "own", false: "machine"}[secrets.OpenRouterAPIKey != ""]}
-		if config, err := loadTeam(app); err == nil && config.OpenRouterFrom != "" {
+		if config, err := loadApp(app); err == nil && config.OpenRouterFrom != "" {
 			use.OpenRouter = config.OpenRouterFrom
 		}
 		for _, member := range config.Members {
@@ -804,7 +804,7 @@ func (s *adminServer) settingsRoutes(mux *http.ServeMux, reply func(http.Respons
 			level := request.Levels[app]
 			who := request.Person
 			if known {
-				if config, err := loadTeam(app); err == nil {
+				if config, err := loadApp(app); err == nil {
 					who = firstNonEmpty(machinePersonIn(config, person), machineWhoIn(app, person))
 				}
 			}

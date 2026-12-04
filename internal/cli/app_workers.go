@@ -75,7 +75,7 @@ type appWorkersHolder struct {
 	Since time.Time `json:"since"`
 }
 
-func readTeamWorkersYield(dir string, now time.Time) (appWorkersYield, bool) {
+func readAppWorkersYield(dir string, now time.Time) (appWorkersYield, bool) {
 	var yield appWorkersYield
 	data, err := os.ReadFile(filepath.Join(dir, "yield"))
 	if err != nil || json.Unmarshal(data, &yield) != nil || yield.Box == "" || now.After(yield.Until) {
@@ -84,7 +84,7 @@ func readTeamWorkersYield(dir string, now time.Time) (appWorkersYield, bool) {
 	return yield, true
 }
 
-func readTeamWorkersHolder(dir string) appWorkersHolder {
+func readAppWorkersHolder(dir string) appWorkersHolder {
 	var holder appWorkersHolder
 	if data, err := os.ReadFile(filepath.Join(dir, "holder")); err == nil {
 		json.Unmarshal(data, &holder)
@@ -146,7 +146,7 @@ func appWorkersRelay(dir, box, workersFile string, grace time.Duration, done <-c
 	var yielding time.Time
 	for {
 		now := time.Now()
-		yield, ok := readTeamWorkersYield(dir, now)
+		yield, ok := readAppWorkersYield(dir, now)
 		yielded := ok && yield.Box == box
 		switch {
 		case !holding && !yielded && appTryLock(file):
@@ -239,7 +239,7 @@ type appWorkersView struct {
 // appWorkersReport says which box runs a slot's workers, or nil when the
 // slot's box doesn't run.
 func appWorkersReport(team, slot string, running func(string) bool, now time.Time) *appWorkersView {
-	state, ok := loadTeamSlot(team, slot)
+	state, ok := loadAppSlot(team, slot)
 	if !ok || state.Container == "" || !running(state.Container) {
 		return nil
 	}
@@ -249,8 +249,8 @@ func appWorkersReport(team, slot string, running func(string) bool, now time.Tim
 		return view
 	}
 	dir := appSlotWorkersDir(team, slot)
-	holder := readTeamWorkersHolder(dir)
-	if yield, ok := readTeamWorkersYield(dir, now); ok && yield.Box == state.Container {
+	holder := readAppWorkersHolder(dir)
+	if yield, ok := readAppWorkersYield(dir, now); ok && yield.Box == state.Container {
 		view.State, view.Since, view.Grace = "handover", yield.At, yield.Grace
 		return view
 	}
@@ -262,7 +262,7 @@ func appWorkersReport(team, slot string, running func(string) bool, now time.Tim
 	return view
 }
 
-func printTeamWorkers(view *appWorkersView, now time.Time, w io.Writer) {
+func printAppWorkers(view *appWorkersView, now time.Time, w io.Writer) {
 	if view == nil {
 		return
 	}
@@ -294,7 +294,7 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 	waits := view != nil && view.State == "waits"
 
 	b.jobsLock()
-	jobs := loadTeamJobsState(b.team)
+	jobs := loadAppJobsState(b.team)
 	open := jobs.WorkersIncident
 	if !waits {
 		// The incident is kept until the workers run again: during a
@@ -307,7 +307,7 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 		}
 		var err error
 		if changed {
-			err = saveTeamJobsState(b.team, jobs)
+			err = saveAppJobsState(b.team, jobs)
 		}
 		b.jobsUnlock()
 		if open != "" && runs && b.incidentOpen(open) {
@@ -317,7 +317,7 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 	}
 	if jobs.WorkersWait.IsZero() || jobs.WorkersWait.Before(b.started) {
 		jobs.WorkersWait = now.UTC()
-		err := saveTeamJobsState(b.team, jobs)
+		err := saveAppJobsState(b.team, jobs)
 		b.jobsUnlock()
 		return err
 	}
@@ -347,9 +347,9 @@ func (b *appBroker) checkWorkers(now time.Time) error {
 	}
 	b.jobsLock()
 	defer b.jobsUnlock()
-	jobs = loadTeamJobsState(b.team)
+	jobs = loadAppJobsState(b.team)
 	jobs.WorkersIncident = incident.ID
-	return saveTeamJobsState(b.team, jobs)
+	return saveAppJobsState(b.team, jobs)
 }
 
 // ---------------------------------------------------------------------------
@@ -397,11 +397,11 @@ func (b *appBroker) checkWorkersRule() error {
 	if fileExists(path) {
 		return nil
 	}
-	config, err := loadTeam(b.team)
+	config, err := loadApp(b.team)
 	if err != nil {
 		return err
 	}
-	reported := len(readTeamJobs(b.team, appSlotProduction)) > 0 || len(readTeamJobs(b.team, appSlotPreview)) > 0
+	reported := len(readAppJobs(b.team, appSlotProduction)) > 0 || len(readAppJobs(b.team, appSlotPreview)) > 0
 	follows := strings.TrimSpace(boxGit(b.repo, "grep", "-l", "HI_WORKERS_FILE", config.Branch, "--", ".", ":!*.md")) != ""
 	if reported && !follows {
 		if b.wakeLead == nil {

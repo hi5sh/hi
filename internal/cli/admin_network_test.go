@@ -124,7 +124,7 @@ func TestAdminOverviewSaysWhenTheAppIsntOnNetBird(t *testing.T) {
 // sign-in is its gate there; developers reach the dev page and SSH too.
 func TestAdminITAskDomain(t *testing.T) {
 	setupAdminTest(t)
-	config := testTeamConfig()
+	config := testAppConfig()
 	ask := adminITAsk(config)
 	if strings.Contains(ask, "443") || !strings.Contains(ask, "group of its owners and developers to hi-payments, TCP 8888 and 22 (") {
 		t.Fatal(ask)

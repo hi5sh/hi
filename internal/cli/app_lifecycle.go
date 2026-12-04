@@ -52,7 +52,7 @@ func appUnitPath(name string) string {
 }
 
 func appUp(name string, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func appUp(name string, stdout io.Writer) error {
 		}
 	}
 	fmt.Fprintf(stdout, "App %s is starting. It answers in its Slack channel in a minute or so.\n", name)
-	if secrets, err := loadTeamSecrets(name); err == nil && !appUsesServerSlack(config) {
+	if secrets, err := loadAppSecrets(name); err == nil && !appUsesServerSlack(config) {
 		if missing := appMissingScopes(secrets.SlackBotToken); len(missing) > 0 {
 			fmt.Fprintf(stdout, "\nWarning: %s. The bot token stays the same.\n\n", appScopesAdvice(missing))
 		}
@@ -169,7 +169,7 @@ func appAdopt(folder string, stdout io.Writer) (string, error) {
 }
 
 func appDown(name string, stdout io.Writer) error {
-	if _, err := loadTeam(name); err != nil {
+	if _, err := loadApp(name); err != nil {
 		return err
 	}
 	if appLegacy(name) {
@@ -184,7 +184,7 @@ func appDown(name string, stdout io.Writer) error {
 	appStopDevBox(name)
 	// The org server stops watching for its heartbeat until hi app up.
 	(&appBroker{team: name}).sendHeartbeat("down")
-	if config, err := loadTeam(name); err == nil {
+	if config, err := loadApp(name); err == nil {
 		appHeartbeatDown(config, stdout)
 	}
 	fmt.Fprintf(stdout, "App %s is stopped. Its folder stays; hi app up %s starts it again.\n", name, name)
@@ -198,7 +198,7 @@ func appDown(name string, stdout io.Writer) error {
 // image is the machine's, so it names the other teams still on the old
 // one.
 func appRebuild(name string, stdout, stderr io.Writer) error {
-	if _, err := loadTeam(name); err != nil {
+	if _, err := loadApp(name); err != nil {
 		return err
 	}
 	if err := appRebuildImage(stdout, stderr); err != nil {
@@ -233,8 +233,8 @@ var appRebuildImage = func(stdout, stderr io.Writer) error {
 // appStopDevBox stops a team's dev box; tests replace it.
 var appStopDevBox = func(name string) {
 	if engine, _, err := detectBoxEngine(); err == nil {
-		stopTeamDev(engine, name)
-		stopTeamPeers(engine, name)
+		stopAppDev(engine, name)
+		stopAppPeers(engine, name)
 	}
 }
 
@@ -246,7 +246,7 @@ var appRemoveContainers = func(name string, boxes []string) {
 		return
 	}
 	for _, slot := range []string{appSlotPreview, appSlotProduction} {
-		if state, ok := loadTeamSlot(name, slot); ok && state.Expose != "" {
+		if state, ok := loadAppSlot(name, slot); ok && state.Expose != "" {
 			netExposeStop([]string{state.Expose}, io.Discard)
 		}
 	}
@@ -261,10 +261,10 @@ var appRemoveContainers = func(name string, boxes []string) {
 		}
 	}
 	engine.output("rm", "-f", appMemoryContainer(name))
-	stopTeamResolver(name)
+	stopAppResolver(name)
 	teardownBox(engine, boxMeta{Name: "app-" + name})
-	stopTeamDev(engine, name)
-	stopTeamPeers(engine, name)
+	stopAppDev(engine, name)
+	stopAppPeers(engine, name)
 	for _, box := range boxes {
 		if meta, err := loadBoxMeta(box); err == nil {
 			removeBox(engine, meta, true, io.Discard)
@@ -318,13 +318,13 @@ func appRemove(args []string, stdin io.Reader, stdout io.Writer) error {
 	link := filepath.Join(appsDir(), name)
 	_, linkErr := os.Lstat(link)
 	folder := ""
-	if config, err := loadTeam(name); err == nil {
+	if config, err := loadApp(name); err == nil {
 		folder = appDir(config.Name)
 	} else if linkErr != nil && !fileExists(appUnitPath(name)) {
 		return err
 	}
 	var boxes []string
-	for _, task := range loadTeamTasks(name) {
+	for _, task := range loadAppTasks(name) {
 		if task.Box != "" && fileExists(boxStateFile(task.Box)) {
 			boxes = append(boxes, task.Box)
 		}
@@ -345,7 +345,7 @@ func appRemove(args []string, stdin io.Reader, stdout io.Writer) error {
 		count := len(listed)
 		fmt.Fprintf(stdout, "  its settings      in the server's vault, with their history's values\n")
 		fmt.Fprintf(stdout, "  its snapshot key, and %d snapshots  %s\n", count, snapshots)
-		if config, err := loadTeam(name); err == nil && config.backups().Offsite != "" {
+		if config, err := loadApp(name); err == nil && config.backups().Offsite != "" {
 			fmt.Fprintf(stdout, "  (its offsite copy in %s stays)\n", config.backups().Offsite)
 		}
 	}
@@ -482,7 +482,7 @@ func appLeadBoxes() []string {
 	}
 	var lines []string
 	for _, entry := range entries {
-		config, err := loadTeam(entry.Name())
+		config, err := loadApp(entry.Name())
 		if err != nil {
 			continue
 		}
@@ -504,7 +504,7 @@ func appPick(stdin io.Reader, stdout io.Writer, title string) (string, error) {
 	}
 	var names, options []string
 	for _, entry := range entries {
-		config, err := loadTeam(entry.Name())
+		config, err := loadApp(entry.Name())
 		if err != nil {
 			continue
 		}
@@ -532,7 +532,7 @@ func appList(stdout io.Writer) error {
 		if !appNamePattern.MatchString(entry.Name()) || slices.Contains(appReservedNames, entry.Name()) {
 			continue // settings.json, or hi's own folder (web): not an app
 		}
-		config, err := loadTeam(entry.Name())
+		config, err := loadApp(entry.Name())
 		if err != nil {
 			fmt.Fprintf(table, "%s\t%s\n", entry.Name(), err)
 			continue
@@ -551,7 +551,7 @@ func appList(stdout io.Writer) error {
 }
 
 func appStatus(name string, stdout io.Writer) error {
-	config, err := loadTeam(name)
+	config, err := loadApp(name)
 	if err != nil {
 		return err
 	}
@@ -565,7 +565,7 @@ func appStatus(name string, stdout io.Writer) error {
 	}
 	if view, err := appVersionsReport(name); err == nil {
 		fmt.Fprintln(stdout)
-		printTeamVersions(view, stdout)
+		printAppVersions(view, stdout)
 	}
 	if line := appSnapshotLine(name); line != "" {
 		fmt.Fprintln(stdout, "\n"+line)
@@ -591,7 +591,7 @@ func appLogs(args []string, stdout, stderr io.Writer) error {
 	if len(words) != 1 {
 		return usageError{"usage: hi app logs <name> [-f]"}
 	}
-	if _, err := loadTeam(words[0]); err != nil {
+	if _, err := loadApp(words[0]); err != nil {
 		return err
 	}
 	// Only what hi app __serve and the lead print: not Podman's events, nor
