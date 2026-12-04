@@ -21,8 +21,6 @@ import (
 	"sync"
 	"syscall"
 	"time"
-
-	"github.com/slack-go/slack"
 )
 
 // appEmailPattern is an email address as hi keeps it: lowercased, and
@@ -198,7 +196,7 @@ func appCheckEmail(text string) (string, error) {
 // workspace, and their name; "" when there's none, or the app lacks
 // users:read.email. Tests replace it.
 var appSlackUserByEmail = func(botToken, email string) (id, name string) {
-	user, err := slack.New(botToken).GetUserByEmail(email)
+	user, err := newSlackClient(botToken).GetUserByEmail(email)
 	if err != nil || user == nil || user.Deleted || user.IsBot {
 		return "", ""
 	}
@@ -208,7 +206,7 @@ var appSlackUserByEmail = func(botToken, email string) (id, name string) {
 // appSlackUserEmail is a member's email, and their name; "" without
 // users:read.email. Tests replace it.
 var appSlackUserEmail = func(botToken, id string) (email, name string) {
-	user, err := slack.New(botToken).GetUserInfo(id)
+	user, err := newSlackClient(botToken).GetUserInfo(id)
 	if err != nil || user == nil {
 		return "", ""
 	}

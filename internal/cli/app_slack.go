@@ -70,7 +70,7 @@ var appSlackInvite = func(token, channel string, people []string) error {
 	if len(people) == 0 {
 		return nil
 	}
-	_, err := slack.New(token).InviteUsersToConversation(channel, people...)
+	_, err := newSlackClient(token).InviteUsersToConversation(channel, people...)
 	if err != nil && strings.Contains(err.Error(), "already_in_channel") {
 		return nil
 	}
@@ -104,7 +104,7 @@ func appSlackChannelName(text string) (string, error) {
 // appSlackMakeChannel makes a channel with the server's bot and invites
 // people to it; tests replace it.
 var appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
-	api := slack.New(token)
+	api := newSlackClient(token)
 	channel, err := api.CreateConversation(slack.CreateConversationParams{ChannelName: name, IsPrivate: private})
 	if err != nil && strings.Contains(err.Error(), "name_taken") {
 		return "", fmt.Errorf("#%s is taken in Slack: type another name, or invite @%s to #%s and pick it", name, appServerBotHandle, name)

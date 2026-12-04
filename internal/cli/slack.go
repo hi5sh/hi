@@ -1119,7 +1119,7 @@ func (s *orgServer) startSlack(ctx context.Context) error {
 			fmt.Fprintf(s.log, "slack: %v\n", err)
 		}
 	}
-	client := slack.New(config.BotToken, slack.OptionAppLevelToken(config.AppToken))
+	client := newSlackClient(config.BotToken, slack.OptionAppLevelToken(config.AppToken))
 	s.slack = newSlackBridge(s, *config, client)
 	s.slack.client = client
 	if was.OpsChannel != "" && was.Channel != config.Channel {
@@ -1243,14 +1243,14 @@ var slackSetupCheck = func(config slackConfig) (team, user string, err error) {
 	if !strings.HasPrefix(config.Channel, "C") && !strings.HasPrefix(config.Channel, "G") {
 		return "", "", errors.New("use the channel's ID, such as C0123456789, not its name; it is at the bottom of the channel's details")
 	}
-	client := slack.New(config.BotToken)
+	client := newSlackClient(config.BotToken)
 	auth, err := client.AuthTest()
 	if err != nil {
 		return "", "", fmt.Errorf("Slack rejected the bot token: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, _, err := slack.New(config.BotToken, slack.OptionAppLevelToken(config.AppToken)).StartSocketModeContext(ctx); err != nil {
+	if _, _, err := newSlackClient(config.BotToken, slack.OptionAppLevelToken(config.AppToken)).StartSocketModeContext(ctx); err != nil {
 		return "", "", fmt.Errorf("Slack rejected the app-level token (it needs connections:write): %w", err)
 	}
 	if _, _, err := client.PostMessage(config.Channel, slack.MsgOptionText(
@@ -1716,7 +1716,7 @@ func orgSlackOpsCommand(dirFlag string, args []string, stdout io.Writer) error {
 // slackWhoAmI is the bot token's workspace and the bot's name. Tests
 // replace it.
 var slackWhoAmI = func(botToken string) (team, user string, err error) {
-	auth, err := slack.New(botToken).AuthTest()
+	auth, err := newSlackClient(botToken).AuthTest()
 	if err != nil {
 		return "", "", err
 	}

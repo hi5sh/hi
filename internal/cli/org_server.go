@@ -187,8 +187,14 @@ type orgServer struct {
 	state     serverState
 	keys      map[string]string
 	providers map[string]computeProvider
-	nonces    map[string]time.Time
-	log       io.Writer
+	// nonces are the requests seen in the last minutes, by device and
+	// nonce, so none is taken twice. strangers counts the ones from keys
+	// the server doesn't know, which are capped: anyone who reaches the
+	// listener can sign with a key they just made.
+	nonces      map[string]serverNonce
+	strangers   int
+	noncesSwept time.Time
+	log         io.Writer
 	// fallback bounds replacements for sold-out hardware.
 	fallback priceBound
 	// slack is the Slack bridge, or nil when Slack isn't set up.
@@ -283,7 +289,7 @@ func openServer(dir string, log io.Writer) (*orgServer, error) {
 		dir:       dir,
 		keys:      map[string]string{},
 		providers: map[string]computeProvider{},
-		nonces:    map[string]time.Time{},
+		nonces:    map[string]serverNonce{},
 		log:       log,
 
 		fallback: priceBound{factor: serverFallbackFactor, extra: serverFallbackExtra},
@@ -507,16 +513,37 @@ func (s *orgServer) verifyRequest(request *http.Request, limit int64) (ed25519.P
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for seen, expires := range s.nonces {
-		if now.After(expires) {
-			delete(s.nonces, seen)
+	if now.Sub(s.noncesSwept) > time.Minute || now.Before(s.noncesSwept) {
+		for seen, kept := range s.nonces {
+			if now.After(kept.expires) {
+				delete(s.nonces, seen)
+				if kept.stranger {
+					s.strangers--
+				}
+			}
 		}
+		s.noncesSwept = now
 	}
-	if _, used := s.nonces[nonce]; used {
+	// By device: two devices may pick the same nonce.
+	fingerprint := keyFingerprint(public)
+	key := fingerprint + " " + nonce
+	if kept, used := s.nonces[key]; used && !now.After(kept.expires) {
 		return nil, nil, errors.New("replayed request")
 	}
-	s.nonces[nonce] = now.Add(2 * serverClockSkew)
+	_, known := s.state.Devices[fingerprint]
+	if !known {
+		if s.strangers >= serverMaxStrangerNonces {
+			return nil, nil, errors.New("the server has too many requests from machines it doesn't know; try again in a few minutes")
+		}
+		s.strangers++
+	}
+	s.nonces[key] = serverNonce{expires: now.Add(2 * serverClockSkew), stranger: !known}
 	return ed25519.PublicKey(public), body, nil
+}
+
+type serverNonce struct {
+	expires  time.Time
+	stranger bool
 }
 
 // ---------------------------------------------------------------------------
@@ -669,8 +696,13 @@ func (s *orgServer) deviceLimited(limit int64, next deviceHandler) http.HandlerF
 	}
 }
 
-// serverMaxPendingEnrolls is how many asks to join wait at one time.
-var serverMaxPendingEnrolls = 100
+// serverMaxPendingEnrolls is how many asks to join wait at one time, and
+// serverMaxStrangerNonces how many requests from unknown keys the server
+// remembers at once (about 20 minutes of them).
+var (
+	serverMaxPendingEnrolls = 100
+	serverMaxStrangerNonces = 5000
+)
 
 func (s *orgServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	public, body, err := s.verifyRequest(r, serverMaxBody)

@@ -8136,3 +8136,17 @@ left on the admin page, both "seen" minutes ago.
   v2.6.384. A test holds `hi app help` and the command reference to it.
 - [x] The test found `hi app job` in neither: the command an app's
   code runs to say how far a long job is. It is in both now.
+
+### v2.6.387 — A Slack call that hangs ends, and unknown keys are capped
+
+- [x] Each call hi makes to Slack ends within 30 seconds. The Slack
+  library's own client waits for ever, and one call with no answer
+  held the server's queue of approvals and warnings, or the reader of
+  every app's Slack events. hi makes its Slack clients in one place
+  now; a test fails when another place makes one.
+- [x] A file's download or upload has 10 minutes.
+- [x] The server remembers at most 5,000 recent requests signed by
+  keys it doesn't know. Anyone who reaches its listener can sign with a
+  key they just made, and each one stayed in memory for 20 minutes.
+  A device the server knows is not held up.
+- [x] Two devices that pick the same nonce no longer read as a replay.

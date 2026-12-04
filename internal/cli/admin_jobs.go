@@ -343,18 +343,18 @@ var adminPostLine = func(token, channel, thread, text string) (string, error) {
 	if thread != "" {
 		options = append(options, slack.MsgOptionTS(thread))
 	}
-	_, ts, err := slack.New(token).PostMessage(channel, options...)
+	_, ts, err := newSlackClient(token).PostMessage(channel, options...)
 	return ts, err
 }
 
 // adminPost and adminDM are Slack's, as a bot; tests replace them.
 var adminPost = func(token, channel, text string) error {
-	_, _, err := slack.New(token).PostMessage(channel, slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl())
+	_, _, err := newSlackClient(token).PostMessage(channel, slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl())
 	return err
 }
 
 var adminDM = func(token, user, text string) error {
-	api := slack.New(token)
+	api := newSlackClient(token)
 	im, _, _, err := api.OpenConversation(&slack.OpenConversationParameters{Users: []string{user}, ReturnIM: true})
 	if err != nil {
 		return err

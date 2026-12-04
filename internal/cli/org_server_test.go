@@ -1020,3 +1020,46 @@ func TestReconcileForgetsRequestsThatEndedLongAgo(t *testing.T) {
 		t.Fatalf("kept %v, want %v", kept, want)
 	}
 }
+
+// Anyone who reaches the listener can sign a request with a key they just
+// made. The server remembers only so many of those at once, and a device
+// it knows is not held up by them.
+func TestServerCapsRequestsFromUnknownKeys(t *testing.T) {
+	ts := newTestServer(t)
+	ts.connectAs(t, "alice", "staff")
+	known, err := loadDeviceKey(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := serverMaxStrangerNonces
+	// alice's device was unknown when it asked to join: that one counts.
+	ts.server.mu.Lock()
+	before := len(ts.server.nonces)
+	serverMaxStrangerNonces = ts.server.strangers + 3
+	ts.server.mu.Unlock()
+	t.Cleanup(func() { serverMaxStrangerNonces = saved })
+	verify := func(key ed25519.PrivateKey) error {
+		request := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+		signRequest(request, key, nil)
+		_, _, err := ts.server.verifyRequest(request, 1<<20)
+		return err
+	}
+	_, stranger, _ := ed25519.GenerateKey(nil)
+	for i := 0; i < 3; i++ {
+		if err := verify(stranger); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := verify(stranger); err == nil || !strings.Contains(err.Error(), "machines it doesn't know") {
+		t.Fatalf("the fourth from an unknown key: %v", err)
+	}
+	if err := verify(known); err != nil {
+		t.Fatalf("a known device was held up: %v", err)
+	}
+	ts.server.mu.Lock()
+	size := len(ts.server.nonces)
+	ts.server.mu.Unlock()
+	if size != before+3+1 { // the three, and the known device's one
+		t.Fatalf("%d nonces kept, %d before", size, before)
+	}
+}

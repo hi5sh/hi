@@ -1076,7 +1076,7 @@ type adminSlackPerson struct {
 // adminSlackChannels are the channels the bot is in; adminSlackPeople the
 // workspace's people, without bots. Tests replace them.
 var adminSlackChannels = func(botToken string) ([]adminSlackChannel, error) {
-	api := slack.New(botToken)
+	api := newSlackClient(botToken)
 	var channels []adminSlackChannel
 	cursor := ""
 	for page := 0; page < 20; page++ {
@@ -1097,7 +1097,7 @@ var adminSlackChannels = func(botToken string) ([]adminSlackChannel, error) {
 }
 
 var adminSlackPeople = func(botToken string) ([]adminSlackPerson, error) {
-	users, err := slack.New(botToken).GetUsers()
+	users, err := newSlackClient(botToken).GetUsers()
 	if err != nil {
 		return nil, err
 	}

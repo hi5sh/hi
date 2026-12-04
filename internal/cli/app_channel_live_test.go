@@ -5,7 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,5 +86,42 @@ func TestSlackAPICallEnds(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the call didn't end")
+	}
+}
+
+// The same for every call made through slack-go's client: hi makes its
+// clients in one place, with a limit on each call. One that hung held the
+// server's queue of approvals, or the reader of every app's events.
+func TestEverySlackClientCallEnds(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-release }))
+	defer server.Close()
+	defer close(release)
+	savedTimeout := slackAPITimeout
+	slackAPITimeout = 200 * time.Millisecond
+	defer func() { slackAPITimeout = savedTimeout }()
+	done := make(chan error, 1)
+	go func() {
+		_, err := newSlackClient("xoxb-test", slack.OptionAPIURL(server.URL+"/")).AuthTest()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("no error from a call with no answer")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call didn't end")
+	}
+	// No other place makes one.
+	files, _ := filepath.Glob("*.go")
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		data, _ := os.ReadFile(file)
+		if n := strings.Count(string(data), "slack.New("); n > 0 && file != "slack_ingest.go" {
+			t.Errorf("%s makes a Slack client itself (%d): use newSlackClient", file, n)
+		}
 	}
 }

@@ -136,7 +136,7 @@ type liveTeamChannel struct {
 }
 
 func newLiveTeamChannel(botToken string) *liveTeamChannel {
-	return &liveTeamChannel{api: slack.New(botToken), token: botToken, names: map[string]string{}, bots: map[string]bool{}}
+	return &liveTeamChannel{api: newSlackClient(botToken), token: botToken, names: map[string]string{}, bots: map[string]bool{}}
 }
 
 // appLiveChannel is an app's Slack, as its bot.
@@ -223,7 +223,9 @@ func (l *liveTeamChannel) isBot(id string) bool {
 	return l.bots[id]
 }
 
-func (l *liveTeamChannel) download(url string, w io.Writer) error { return l.api.GetFile(url, w) }
+func (l *liveTeamChannel) download(url string, w io.Writer) error {
+	return newSlackFileClient(l.token).GetFile(url, w)
+}
 
 func (l *liveTeamChannel) post(channel, text string) (string, error) {
 	if ops, feed := l.opsOf(channel); ops {
@@ -266,7 +268,7 @@ func (l *liveTeamChannel) upload(channel, thread, path, title string) error {
 	if err != nil {
 		return err
 	}
-	_, err = l.api.UploadFileV2(slack.UploadFileV2Parameters{Channel: channel, ThreadTimestamp: thread, File: path, FileSize: int(info.Size()),
+	_, err = newSlackFileClient(l.token).UploadFileV2(slack.UploadFileV2Parameters{Channel: channel, ThreadTimestamp: thread, File: path, FileSize: int(info.Size()),
 		Filename: appUploadName(path), Title: title})
 	return err
 }

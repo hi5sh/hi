@@ -1067,7 +1067,7 @@ var appSlack appSlackChecker = liveTeamSlack{}
 type liveTeamSlack struct{}
 
 func (liveTeamSlack) botIdentity(botToken string) (string, string, error) {
-	response, err := slack.New(botToken).AuthTest()
+	response, err := newSlackClient(botToken).AuthTest()
 	if err != nil {
 		return "", "", err
 	}
@@ -1177,12 +1177,12 @@ func scopesOnly(missing []string) bool {
 func (liveTeamSlack) checkAppToken(appToken string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	_, _, err := slack.New("", slack.OptionAppLevelToken(appToken)).StartSocketModeContext(ctx)
+	_, _, err := newSlackClient("", slack.OptionAppLevelToken(appToken)).StartSocketModeContext(ctx)
 	return err
 }
 
 func (liveTeamSlack) channel(botToken, channel string) (string, bool, error) {
-	info, err := slack.New(botToken).GetConversationInfo(&slack.GetConversationInfoInput{ChannelID: channel})
+	info, err := newSlackClient(botToken).GetConversationInfo(&slack.GetConversationInfoInput{ChannelID: channel})
 	if err != nil {
 		return "", false, err
 	}

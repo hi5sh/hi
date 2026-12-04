@@ -355,11 +355,28 @@ func (l *liveTeamChannel) info(channel string) (string, bool, error) {
 	return info.Name, info.IsPrivate, nil
 }
 
+// newSlackClient is the one place hi makes a Slack client: each call it
+// makes ends within slackAPITimeout. slack-go's own client has no limit,
+// and a call that hung held whatever made it: the server's one queue of
+// approvals and warnings, the Socket Mode reader (every app's events), or
+// a channel's ingest lock.
+func newSlackClient(token string, options ...slack.Option) *slack.Client {
+	return slack.New(token, append([]slack.Option{slack.OptionHTTPClient(&http.Client{Timeout: slackAPITimeout})}, options...)...)
+}
+
+// newSlackFileClient is for a file's download or upload, which takes as
+// long as the file is large.
+func newSlackFileClient(token string) *slack.Client {
+	return slack.New(token, slack.OptionHTTPClient(&http.Client{Timeout: slackFileTimeout}))
+}
+
 // slackAPIBase is Slack's Web API, and slackAPITimeout how long one call
 // to it may take; a test has its own of both.
 var (
 	slackAPIBase    = "https://slack.com/api/"
 	slackAPITimeout = 30 * time.Second
+	// slackFileTimeout is for a whole file, up or down.
+	slackFileTimeout = 10 * time.Minute
 )
 
 // slackAPICall is one Slack Web API call with the bot's token, for what
