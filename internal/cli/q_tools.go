@@ -12,18 +12,21 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"mvdan.cc/sh/v3/syntax"
 )
 
 const (
-	qMaxLookups     = 8
-	qToolOutput     = 8 << 10
-	qReadLines      = 200
-	qListEntries    = 200
-	qToolRunTimeout = 10 * time.Second
+	qMaxLookups  = 8
+	qToolOutput  = 8 << 10
+	qReadLines   = 200
+	qListEntries = 200
 )
+
+// qToolRunTimeout is how long a command the model asked for may run.
+var qToolRunTimeout = 10 * time.Second
 
 // qLookupTools let the model look before it proposes. All are read-only;
 // hi runs them, never the provider.
@@ -321,6 +324,7 @@ func qHelpTool(ctx context.Context, command string) string {
 		process := exec.CommandContext(ctx, name, args...)
 		process.Env = append(os.Environ(), "PAGER=cat", "MANPAGER=cat", "MANWIDTH=100", "NO_COLOR=1")
 		process.Stdin = nil
+		qStopWithChildren(process)
 		output, _ := process.CombinedOutput()
 		return strings.TrimSpace(string(output))
 	}
@@ -483,6 +487,7 @@ func qRunTool(ctx context.Context, command string) string {
 	process.Stdout = &output
 	process.Stderr = &output
 	process.Env = append(os.Environ(), "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1")
+	qStopWithChildren(process)
 	err := process.Run()
 	text := qClip(redactQText(output.String()))
 	switch {
@@ -509,4 +514,19 @@ func qIf(condition bool, text string) string {
 		return text
 	}
 	return ""
+}
+
+// qStopWithChildren has a command's timeout stop what it started too. In
+// tail -f x | grep y, killing the shell alone leaves tail and grep
+// holding the output open, and the wait for it never ends.
+func qStopWithChildren(process *exec.Cmd) {
+	process.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	process.Cancel = func() error {
+		if process.Process == nil {
+			return nil
+		}
+		return syscall.Kill(-process.Process.Pid, syscall.SIGKILL)
+	}
+	// And if one of them left the group: don't wait on the output for ever.
+	process.WaitDelay = 2 * time.Second
 }

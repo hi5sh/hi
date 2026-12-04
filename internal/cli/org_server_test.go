@@ -859,3 +859,71 @@ func TestServerLiveActivityIsTheMembers(t *testing.T) {
 		t.Fatalf("al's activity: %q", texts)
 	}
 }
+
+// The provider keys load again when the vault opens, while the server
+// answers: the two don't write and read the providers at once (the race
+// detector fails this test if they do).
+func TestServerKeysLoadWhileTheServerAnswers(t *testing.T) {
+	ts := newTestServer(t)
+	if err := writeSecretFile(serverKeysSecret(ts.dir), []byte(`{"runpod": "rp-test"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			ts.server.providerSnapshot()
+			ts.server.provider("runpod")
+		}
+	}()
+	for range 200 {
+		if err := ts.server.loadKeys(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-done
+	if _, err := ts.server.provider("runpod"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A new request whose short ID is taken gets another: it doesn't write
+// over the request that has it.
+func TestServerRequestIDTakenIsMadeAgain(t *testing.T) {
+	ts := newTestServer(t)
+	s := ts.server
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := &serverRequest{ID: "r-0a0b0c", Kind: "compute", State: "pending", User: "alice"}
+	second := &serverRequest{ID: "r-0a0b0c", Kind: "compute", State: "pending", User: "bob"}
+	s.keepRequestLocked(first)
+	s.keepRequestLocked(second)
+	if s.state.Requests["r-0a0b0c"] != first || second.ID == first.ID || !strings.HasPrefix(second.ID, "r-") || s.state.Requests[second.ID] != second {
+		t.Fatal(first.ID, second.ID)
+	}
+}
+
+// What a server says to give ssh is a port and a few settings: nothing
+// that runs a program on this device.
+func TestManagedSSHOptionsFromTheServer(t *testing.T) {
+	good := []string{"-p", "2222", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ServerAliveInterval=30"}
+	if err := managedSSHOptionsKnown(good, "root@10.0.0.9"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{
+		{"-o", "ProxyCommand=touch x"},
+		{"-o", "LocalCommand=touch x"},
+		{"-o", "proxycommand=touch x"},
+		{"-oProxyCommand=touch x", "x"},
+		{"-F", "/tmp/config"},
+		{"-p", "22;x"},
+		{"-p"},
+	} {
+		if err := managedSSHOptionsKnown(bad, "root@10.0.0.9"); err == nil {
+			t.Errorf("%q was passed on", bad)
+		}
+	}
+	if err := managedSSHOptionsKnown(nil, "-oProxyCommand=x"); err == nil {
+		t.Error("a destination that is an option was passed on")
+	}
+}

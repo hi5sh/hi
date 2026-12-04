@@ -289,6 +289,17 @@ func appDevEditPath(p string) (string, error) {
 	return filepath.FromSlash(clean), nil
 }
 
+// appDevNotInGit refuses a folder that is a .git, or in one: an upload
+// and a new folder write there no more than the editor does.
+func appDevNotInGit(dir string) error {
+	for _, part := range strings.Split(path.Clean("/"+filepath.ToSlash(dir)), "/") {
+		if part == ".git" {
+			return fmt.Errorf("hi doesn't write in .git: %s", dir)
+		}
+	}
+	return nil
+}
+
 // appDevFileState is what the editor knows of a file on disk: its content's
 // SHA-256, to tell when it changed under it.
 type appDevFileState struct {
@@ -382,6 +393,9 @@ func uploadDevFiles(r *http.Request, root *os.Root, dir string, overwrite bool) 
 	if err != nil {
 		return nil, err
 	}
+	if err := appDevNotInGit(dir); err != nil {
+		return nil, err
+	}
 	folder := appDevFilePath(dir)
 	if info, err := root.Stat(folder); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("%s isn't a folder", dir)
@@ -438,6 +452,9 @@ func makeDevFolder(root *os.Root, dir, name string) (string, error) {
 	}
 	name, err := appDevUploadName(name)
 	if err != nil {
+		return name, err
+	}
+	if err := appDevNotInGit(dir); err != nil {
 		return name, err
 	}
 	folder := appDevFilePath(dir)

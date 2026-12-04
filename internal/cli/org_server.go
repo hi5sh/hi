@@ -346,9 +346,11 @@ func (s *orgServer) loadKeys() error {
 	if err := json.Unmarshal(data, &keys); err != nil {
 		return fmt.Errorf("read the provider keys: %w", err)
 	}
+	// One lock for the keys and the providers: this also runs when the
+	// vault opens, while the server answers requests that read both.
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.keys = keys
-	s.mu.Unlock()
 	for name, key := range keys {
 		s.enableProvider(name, key)
 	}
@@ -357,6 +359,7 @@ func (s *orgServer) loadKeys() error {
 
 // enableProvider puts the key where the driver reads it and registers the
 // driver. The key never leaves this process except to the provider.
+// The caller holds s.mu.
 func (s *orgServer) enableProvider(name, key string) {
 	factory, ok := serverProviderFactories[name]
 	if !ok {
@@ -411,6 +414,20 @@ func (s *orgServer) audit(actor, action, subject, detail string) {
 		}
 		fmt.Fprintln(s.log, line)
 	}
+}
+
+// keepRequestLocked adds a new request to the state. Its ID is short, for
+// people to type, so two can come out the same: one that is taken is
+// made again, never written over the request that has it.
+func (s *orgServer) keepRequestLocked(request *serverRequest) {
+	prefix, _, _ := strings.Cut(request.ID, "-")
+	for {
+		if _, taken := s.state.Requests[request.ID]; !taken {
+			break
+		}
+		request.ID = newServerID(prefix)
+	}
+	s.state.Requests[request.ID] = request
 }
 
 func newServerID(prefix string) string {
@@ -692,7 +709,7 @@ func (s *orgServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	if enroll.Agent {
 		request.Agent, request.Owner = enroll.User, enroll.Owner
 	}
-	s.state.Requests[request.ID] = request
+	s.keepRequestLocked(request)
 	if err := s.saveLocked(); err != nil {
 		writeAPIError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -885,7 +902,7 @@ func (s *orgServer) handleCreateRequest(w http.ResponseWriter, _ *http.Request, 
 	if autoApproved == "" {
 		request.Waits = policyWaits(policy, budget.Group, budget, hardware.rate, hours)
 	}
-	s.state.Requests[request.ID] = request
+	s.keepRequestLocked(request)
 	err = s.saveLocked()
 	copy := *request
 	s.mu.Unlock()
@@ -970,7 +987,7 @@ func (s *orgServer) handleExtend(w http.ResponseWriter, r *http.Request, device 
 	if autoApproved == "" {
 		request.Waits = policyWaits(policy, budget.Group, budget, lease.Rate, total)
 	}
-	s.state.Requests[request.ID] = request
+	s.keepRequestLocked(request)
 	err = s.saveLocked()
 	copy := *request
 	s.mu.Unlock()

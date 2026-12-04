@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -391,7 +393,46 @@ func (p *managedProvider) ssh(name string) (sshTarget, error) {
 	if err := p.call(http.MethodGet, "/v1/instances/"+url.PathEscape(name)+"/ssh", nil, &target); err != nil {
 		return sshTarget{}, err
 	}
+	if err := managedSSHOptionsKnown(target.Options, target.Destination); err != nil {
+		return sshTarget{}, err
+	}
 	return sshTarget{options: target.Options, destination: target.Destination, hint: target.Hint, warning: target.Warning}, nil
+}
+
+// managedSSHSettings are the ssh settings a server may choose for this
+// device. None of them runs a program here.
+var managedSSHSettings = []string{"StrictHostKeyChecking", "UserKnownHostsFile", "LogLevel", "ServerAliveInterval", "ServerAliveCountMax", "ConnectTimeout"}
+
+// managedSSHOptionsKnown checks what a server said to give ssh: a port
+// and those settings, and a destination that is no option. ssh runs
+// what -o ProxyCommand names, so a server's word isn't passed on as is.
+func managedSSHOptionsKnown(options []string, destination string) error {
+	refuse := func(what string) error {
+		return fmt.Errorf("the server gave ssh %q, which hi doesn't pass on; update hi, or tell the server's admin", what)
+	}
+	if destination == "" || strings.HasPrefix(destination, "-") {
+		return refuse(destination)
+	}
+	for i := 0; i < len(options); i += 2 {
+		if i+1 >= len(options) {
+			return refuse(options[i])
+		}
+		flag, value := options[i], options[i+1]
+		switch flag {
+		case "-p":
+			if _, err := strconv.ParseUint(value, 10, 16); err != nil {
+				return refuse(flag + " " + value)
+			}
+		case "-o":
+			name, _, ok := strings.Cut(value, "=")
+			if !ok || !slices.Contains(managedSSHSettings, name) {
+				return refuse(flag + " " + value)
+			}
+		default:
+			return refuse(flag)
+		}
+	}
+	return nil
 }
 
 func (p *managedProvider) logs(name string, follow bool, lines int, stdin io.Reader, stdout, stderr io.Writer) error {

@@ -127,7 +127,7 @@ func (s *orgServer) handleServeName(w http.ResponseWriter, _ *http.Request, devi
 			Hostname: device.Hostname, Created: computeNow(), Name: input.Name, Reason: input.Reason,
 			Model: input.Model, Endpoint: input.URL,
 		}
-		s.state.Requests[request.ID] = request
+		s.keepRequestLocked(request)
 		served.Request = request.ID
 	}
 	s.state.Served[input.Name] = served

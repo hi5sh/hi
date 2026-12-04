@@ -8762,3 +8762,24 @@ Found in the code review of 2026-12. Each has a test, but the clone.
   template had dropped.
 - [x] `hi app new --clone` gives git the address after `--`, so one
   that starts with a dash is not read as an option.
+
+### v2.6.369 — Seven fixes for the server, hi q and the dev page
+
+Found in the code review of 2026-12. Each has a test, but the vault's.
+
+- [x] The server reads its provider keys under its lock. They load
+  again when the vault opens; a request at that moment could crash the
+  server ("concurrent map writes").
+- [x] A new request never takes the ID of another. IDs are short, for
+  people to type; two the same wrote one request over the other.
+- [x] A device passes on to ssh only a port and a few settings from
+  its server. A server could name a program for ssh to run
+  (`-o ProxyCommand=`).
+- [x] A command `hi q` runs for the model stops with what it started
+  when its time is up. `tail -f x | grep y` held `hi q` for ever.
+- [x] Firecrawl Local answers a request with `"formats": null`. It
+  crashed the request.
+- [x] The dev page's upload and New folder don't write in `.git`, at
+  any depth, as the editor doesn't.
+- [x] What waits for the vault to open runs, also when the vault
+  opens at the same moment.

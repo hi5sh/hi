@@ -140,13 +140,16 @@ func (h *vaultHold) opened(key []byte, how string) {
 
 // whenOpen runs f now if the store is open, else once it opens.
 func (h *vaultHold) whenOpen(f func()) {
-	if h.key() != nil {
-		f()
+	// One lock for the look and the wait: the vault can open between
+	// the two, and then nothing would ever run f.
+	h.mu.Lock()
+	if h.dataKey == nil {
+		h.onOpen = append(h.onOpen, f)
+		h.mu.Unlock()
 		return
 	}
-	h.mu.Lock()
-	h.onOpen = append(h.onOpen, f)
 	h.mu.Unlock()
+	f()
 }
 
 // key is the data key held, or nil.

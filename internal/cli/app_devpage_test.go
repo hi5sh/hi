@@ -620,6 +620,13 @@ func TestTeamDevFiles(t *testing.T) {
 			t.Fatalf("made %q", name)
 		}
 	}
+	// Not in .git, at any depth, as the editor.
+	os.MkdirAll(filepath.Join(repo, ".git", "hooks"), 0o755)
+	for _, in := range []string{"path=.git", "path=.git/hooks", "path=docs/../.git/hooks"} {
+		if code, _ := folder(in, "x"); code == 200 {
+			t.Fatalf("made a folder with %s", in)
+		}
+	}
 	if code, _ := folder("path=escape.txt", "x"); code == 200 {
 		t.Fatal("made a folder through a link out of the tree")
 	}

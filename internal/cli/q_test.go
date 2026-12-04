@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAssessCommand(t *testing.T) {
@@ -1075,5 +1076,22 @@ func TestRunRefusesAPatternThatMatchesCredentials(t *testing.T) {
 	}
 	if why, _ := qRunRefusal("cat note?.txt"); why != "" {
 		t.Errorf("cat note?.txt: %q", why)
+	}
+}
+
+// A command that times out stops with what it started: the wait for a
+// pipeline's output ended only when its last child did.
+func TestRunToolStopsACommandsChildren(t *testing.T) {
+	requireLinux(t)
+	previous := qToolRunTimeout
+	qToolRunTimeout = 300 * time.Millisecond
+	defer func() { qToolRunTimeout = previous }()
+	start := time.Now()
+	got := qRunTool(context.Background(), "echo first; sleep 30 | cat")
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("took %s", took)
+	}
+	if !strings.Contains(got, "first") || !strings.Contains(got, "stopped after") {
+		t.Fatal(got)
 	}
 }

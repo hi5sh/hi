@@ -235,4 +235,8 @@ func TestAppFirecrawlLocalFirst(t *testing.T) {
 	if view.Apps[0].LocalReads != 3 {
 		t.Fatalf("%+v", view.Apps)
 	}
+	// No list of formats is no formats, not a crash.
+	if code, answer := appWebCall(t, relay, "/v2/scrape", `{"url":"https://shop.example.com/p/9","formats":null}`); code != 200 {
+		t.Fatal("formats null:", code, answer)
+	}
 }

@@ -123,7 +123,8 @@ func appWebTryLocal(ctx context.Context, path string, body map[string]any, confi
 		case "location", "maxAge", "proxy", "storeInCache", "zeroDataRetention", "lockdown":
 		case "formats":
 			var formats []any
-			for _, format := range value.([]any) {
+			list, _ := value.([]any) // null, or not a list: no formats
+			for _, format := range list {
 				if format != "product" {
 					if object, ok := format.(map[string]any); !ok || object["type"] != "product" {
 						formats = append(formats, format)
