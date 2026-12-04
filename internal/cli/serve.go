@@ -255,7 +255,7 @@ func serveListCommand(args []string, stdout, stderr io.Writer) error {
 			up[item.provider+"/"+item.instance.name] = item
 		}
 	}
-	forgot := false
+	var forgot []string
 	for name, model := range served {
 		if model.Provider == "local" {
 			rows = append(rows, row{servedModel: model, State: localState(model).text, Stops: model.Deadline})
@@ -268,8 +268,7 @@ func serveListCommand(args []string, stdout, stderr io.Writer) error {
 			continue
 		}
 		if !ok {
-			delete(served, name)
-			forgot = true
+			forgot = append(forgot, name)
 			continue
 		}
 		r := row{servedModel: model, State: "running"}
@@ -281,8 +280,18 @@ func serveListCommand(args []string, stdout, stderr io.Writer) error {
 		}
 		rows = append(rows, r)
 	}
-	if forgot {
-		if err := writeServed(served); err != nil {
+	if len(forgot) > 0 {
+		// Only the ones seen gone, and only if still as they were read: a
+		// model another hi started meanwhile stays.
+		err := changeServed(func(now map[string]servedModel) bool {
+			for _, name := range forgot {
+				if now[name].Started.Equal(served[name].Started) {
+					delete(now, name)
+				}
+			}
+			return true
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -369,14 +378,36 @@ func writeServed(served map[string]servedModel) error {
 	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
+// changeServed changes serving.json in one step that no other hi on this
+// machine can be in the middle of: read, change, write, under a lock on a
+// file beside it (as changeComputeRecords).
+func changeServed(change func(served map[string]servedModel) bool) error {
+	path, err := servedPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	unlock, err := appFlock(path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	served, err := loadServed()
+	if err != nil {
+		return err
+	}
+	if !change(served) {
+		return nil
+	}
+	return writeServed(served)
+}
+
 // recordServed notes a model hi serve started; a failure to write it only
 // leaves the model out of hi serve ls.
 func recordServed(model servedModel, stderr io.Writer) {
-	served, err := loadServed()
-	if err == nil {
-		served[model.Name] = model
-		err = writeServed(served)
-	}
+	err := updateServed(model)
 	if err != nil {
 		fmt.Fprintf(stderr, "hi: warning: hi serve ls won't show %s: %v\n", model.Name, err)
 	}

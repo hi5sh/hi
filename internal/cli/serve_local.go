@@ -646,7 +646,7 @@ func serveLocalCommand(request localRequest, stdin io.Reader, stdout, stderr io.
 		return err
 	}
 	served[name] = record
-	if err := writeServed(served); err != nil {
+	if err := updateServed(record); err != nil {
 		return err
 	}
 	if err := startLocal(record, stdout); err != nil {
@@ -670,12 +670,10 @@ func serveLocalCommand(request localRequest, stdin io.Reader, stdout, stderr io.
 
 // updateServed writes one record back.
 func updateServed(record servedModel) error {
-	served, err := loadServed()
-	if err != nil {
-		return err
-	}
-	served[record.Name] = record
-	return writeServed(served)
+	return changeServed(func(served map[string]servedModel) bool {
+		served[record.Name] = record
+		return true
+	})
 }
 
 // portsFree reports a port free on 127.0.0.1 and, for a shared server,
@@ -746,14 +744,17 @@ func startLocal(record servedModel, stdout io.Writer) error {
 		return err
 	}
 	box, front := "hi-serve-"+record.Name+".service", "hi-serve-"+record.Name+"-front.service"
+	// The timer of --max before the server: a server whose timer couldn't
+	// be made never starts, so none runs past a limit nothing enforces.
+	if !record.Deadline.IsZero() {
+		if err := writeMaxTimer(record); err != nil {
+			stopLocalUnits(record)
+			return fmt.Errorf("the timer that stops it at its limit (--max): %w; it wasn't started", err)
+		}
+	}
 	if _, err := serveSystemctl("start", box, front); err != nil {
 		stopLocalUnits(record)
 		return fmt.Errorf("%w\nPodman makes the units from the files in %s; it is kept, stopped: hi serve logs %s", err, serveQuadletDir(), record.Name)
-	}
-	if !record.Deadline.IsZero() {
-		if err := writeMaxTimer(record); err != nil {
-			return err
-		}
 	}
 	if err := waitForLocal(record, stdout); err != nil {
 		var tail strings.Builder
@@ -1088,16 +1089,16 @@ func localStop(record servedModel, stdout, stderr io.Writer) error {
 	if err := stopLocalUnits(record); err != nil {
 		return err
 	}
-	served, err := loadServed()
+	err := changeServed(func(served map[string]servedModel) bool {
+		current, ok := served[record.Name]
+		current.Deadline = time.Time{}
+		if ok {
+			served[record.Name] = current
+		}
+		return ok
+	})
 	if err != nil {
 		return err
-	}
-	if current, ok := served[record.Name]; ok {
-		current.Deadline = time.Time{}
-		served[record.Name] = current
-		if err := writeServed(served); err != nil {
-			return err
-		}
 	}
 	tellOrg(record, "down", stderr)
 	fmt.Fprintf(stdout, "Stopped %s, and kept it: hi serve start %s starts it again on port %d, and hi serve rm %s forgets it.\n",
@@ -1165,7 +1166,7 @@ func serveStartCommand(args []string, stdout, stderr io.Writer) error {
 	}
 	record.Started = computeNow()
 	served[record.Name] = record
-	if err := writeServed(served); err != nil {
+	if err := updateServed(record); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "  start      hi-serve-%s on %s:%d\n", record.Name, portPlaces(record.Address), record.Port)
@@ -1230,7 +1231,10 @@ func serveRemoveCommand(args []string, stdout, stderr io.Writer) error {
 	tellOrg(record, "rm", stderr)
 	os.RemoveAll(serveKeysDir(record.Name))
 	delete(served, record.Name)
-	if err := writeServed(served); err != nil {
+	if err := changeServed(func(served map[string]servedModel) bool {
+		delete(served, record.Name)
+		return true
+	}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Removed %s. Its model stays in %s; hi serve models rm %s deletes it.\n", record.Name,

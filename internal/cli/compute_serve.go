@@ -196,16 +196,20 @@ func computeServeCommand(args []string, stdin io.Reader, stdout, stderr io.Write
 	served := servedModel{Name: instance, Provider: provider.name(), Model: recipe.alias, Repo: recipe.repo,
 		Quant: recipe.quant, Port: *localPort, Started: computeNow()}
 	recordServed(served, stderr)
+	// From here the machine is there and bills: a step that fails says so.
+	stillBills := func(cause error) error {
+		return fmt.Errorf("%w\n%s is still running at %s, and bills until it stops: hi serve stop %s", cause, instance, provider.name(), instance)
+	}
 
 	if apiServed {
 		fmt.Fprintf(stdout, "Serving %s:%s on %s; the model downloads while the server starts.\n",
 			recipe.repo, recipe.quant, instance)
 		if err := waitForServer(instance, stdout, func() (string, error) { return server.serverState(instance) }); err != nil {
-			return err
+			return stillBills(err)
 		}
 		url, err := server.serverURL(instance)
 		if err != nil {
-			return err
+			return stillBills(err)
 		}
 		served.URL, served.Port = url, 0
 		recordServed(served, stderr)
@@ -222,16 +226,16 @@ func computeServeCommand(args []string, stdin io.Reader, stdout, stderr io.Write
 
 	target, err := reach(provider, instance, stderr)
 	if err != nil {
-		return err
+		return stillBills(err)
 	}
 	defer reportActivity(provider, instance, "serve")()
 	fmt.Fprintf(stdout, "Starting %s:%s on %s (a fresh machine needs a few minutes to build and download).\n",
 		recipe.repo, recipe.quant, instance)
 	if err := startRemoteServer(target, recipe, stderr); err != nil {
-		return err
+		return stillBills(err)
 	}
 	if err := waitForServer(instance, stdout, func() (string, error) { return sshServerState(target) }); err != nil {
-		return err
+		return stillBills(err)
 	}
 
 	fmt.Fprintf(stdout, "\nOpenAI-compatible API: http://127.0.0.1:%d/v1   model: %s\n", *localPort, recipe.alias)

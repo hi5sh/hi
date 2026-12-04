@@ -548,3 +548,25 @@ func TestServeFrontStreams(t *testing.T) {
 		t.Fatalf("the first chunk didn't arrive before the answer ended: %q %v", line, err)
 	}
 }
+
+// A local server whose --max timer can't be made isn't started: nothing
+// then runs past a limit that nothing enforces.
+func TestServeLocalDoesNotStartWithoutItsMaxTimer(t *testing.T) {
+	f := newFakeLocal(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	serveSystemctl = func(args ...string) (string, error) {
+		if len(args) == 3 && args[0] == "enable" && strings.HasSuffix(args[2], "-max.timer") {
+			return "", errors.New("Failed to enable unit: Access denied")
+		}
+		return f.systemctl(args...)
+	}
+	record := servedModel{Name: "qwen", Provider: "local", Model: "qwen3.8-flash-next", Port: f.port, Deadline: computeNow().Add(2 * time.Hour)}
+	err := startLocal(record, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "--max") || !strings.Contains(err.Error(), "it wasn't started") {
+		t.Fatal(err)
+	}
+	system, _ := f.calls()
+	if strings.Contains(system, "start hi-serve-qwen.service") {
+		t.Fatalf("the server started with no timer to stop it:\n%s", system)
+	}
+}

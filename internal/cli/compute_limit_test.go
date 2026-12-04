@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ type startingProvider struct {
 	mu        sync.Mutex
 	made      bool   // the machine exists
 	makeFails bool   // create fails; made says whether it made it first
+	noAnswer  bool   // create gets no answer: made or not, nobody knows
 	stopFails int    // how many stops fail before one works
 	stops     int    // stops asked for
 	seen      []bool // whether a record existed when create ran
@@ -34,6 +36,9 @@ func (p *startingProvider) create(request upRequest, stdout, stderr io.Writer) e
 	records, _ := loadComputeRecords()
 	_, ok := records[request.name]
 	p.seen = append(p.seen, ok && records[request.name].Starting && !records[request.name].Deadline.IsZero())
+	if p.noAnswer {
+		return computeUnsure{errors.New("RunPod API: context deadline exceeded")}
+	}
 	if p.makeFails {
 		return errors.New("the pod didn't start in time")
 	}
@@ -187,5 +192,68 @@ func TestServeListKeepsWhatItCouldntList(t *testing.T) {
 	serveListCommand(nil, io.Discard, io.Discard)
 	if served, _ := loadServed(); len(served) != 0 {
 		t.Fatal("kept a server its provider listed without")
+	}
+}
+
+// A create that got no answer may have made the machine, and the
+// provider's list can lag: the record stays, with its limit, so the
+// watcher still stops what may bill.
+func TestComputeRecordKeptWhenCreateGetsNoAnswer(t *testing.T) {
+	computeLimitTest(t)
+	request := upRequest{name: "gpu-1", hardware: computeHardware{name: "rtx-4090", rate: "$0.69/hr", paid: true}, max: time.Hour}
+	provider := &startingProvider{noAnswer: true}
+	var said strings.Builder
+	if err := startInstance(provider, request, true, false, strings.NewReader(""), io.Discard, &said); err == nil {
+		t.Fatal("the start didn't fail")
+	}
+	records, _ := loadComputeRecords()
+	if record, ok := records["gpu-1"]; !ok || !record.Starting || record.Deadline.IsZero() {
+		t.Fatalf("a machine that may bill has no record: %v", records)
+	}
+	if !strings.Contains(said.String(), "hi compute stop gpu-1") {
+		t.Fatalf("it doesn't say how to stop it: %q", said.String())
+	}
+}
+
+// Many hi commands at once each keep their record: none writes the list
+// without another's.
+func TestComputeRecordsSurviveWritersAtOnce(t *testing.T) {
+	computeLimitTest(t)
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			name := fmt.Sprintf("gpu-%d", i)
+			if err := saveComputeRecord(computeRecord{Name: name, Provider: "runpod"}); err != nil {
+				t.Error(err)
+			}
+			if i%4 == 0 {
+				removeComputeRecord(name)
+			}
+		}()
+	}
+	wg.Wait()
+	records, err := loadComputeRecords()
+	if err != nil || len(records) != 30 {
+		t.Fatalf("%d records of 30: %v", len(records), err)
+	}
+	served := map[string]bool{}
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := updateServed(servedModel{Name: fmt.Sprintf("model-%d", i), Provider: "local"}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	all, err := loadServed()
+	for name := range all {
+		served[name] = true
+	}
+	if err != nil || len(served) != 40 {
+		t.Fatalf("%d served models of 40: %v", len(served), err)
 	}
 }

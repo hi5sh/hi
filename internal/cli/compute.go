@@ -723,7 +723,10 @@ func startInstance(
 		}
 	}
 	if err := provider.create(request, stdout, stderr); err != nil {
-		if listed, ok := computeInstanceListed(provider, request.name); ok && !listed {
+		// A provider that didn't answer may have made it all the same, and
+		// its list can lag: only a clear refusal means nothing was made.
+		var unsure computeUnsure
+		if listed, ok := computeInstanceListed(provider, request.name); ok && !listed && !errors.As(err, &unsure) {
 			removeComputeRecord(request.name) // nothing was made; its watcher ends with it
 		} else if !deadline.IsZero() {
 			fmt.Fprintf(stderr, "hi: %s may still be starting, or failed after it was made; hi stops it at %s, or stop it now with `hi compute stop %s`\n",
@@ -1864,26 +1867,52 @@ func writeComputeRecords(records map[string]computeRecord) error {
 	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
-func saveComputeRecord(record computeRecord) error {
+// changeComputeRecords changes instances.json in one step that no other
+// hi on this machine can be in the middle of: read, change, write, under
+// a lock on a file beside it. Without it two hi compute commands at once
+// could each write the list without the other's record, and a machine
+// whose record is lost has no watcher to stop it at its limit.
+func changeComputeRecords(change func(records map[string]computeRecord) bool) error {
+	path, err := computeStatePath()
+	if err != nil {
+		return err
+	}
+	unlock, err := appFlock(path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	records, err := loadComputeRecords()
 	if err != nil {
 		return err
 	}
-	records[record.Name] = record
+	if !change(records) {
+		return nil
+	}
 	return writeComputeRecords(records)
 }
 
-func removeComputeRecord(name string) error {
-	records, err := loadComputeRecords()
-	if err != nil {
-		return err
-	}
-	if _, ok := records[name]; !ok {
-		return nil
-	}
-	delete(records, name)
-	return writeComputeRecords(records)
+func saveComputeRecord(record computeRecord) error {
+	return changeComputeRecords(func(records map[string]computeRecord) bool {
+		records[record.Name] = record
+		return true
+	})
 }
+
+func removeComputeRecord(name string) error {
+	return changeComputeRecords(func(records map[string]computeRecord) bool {
+		_, ok := records[name]
+		delete(records, name)
+		return ok
+	})
+}
+
+// computeUnsure is a provider's failure that doesn't say whether the
+// machine was made: no answer in time, a connection that dropped, a 5xx.
+// A record of such a start is kept, with its limit.
+type computeUnsure struct{ error }
+
+func (e computeUnsure) Unwrap() error { return e.error }
 
 // ---------------------------------------------------------------------------
 // helpers

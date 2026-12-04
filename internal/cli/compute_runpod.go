@@ -246,12 +246,16 @@ func runpodRequest(token, method, path string, body, result any) error {
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
-		return fmt.Errorf("RunPod API: %w", err)
+		// No answer: RunPod may have done it all the same.
+		return computeUnsure{fmt.Errorf("RunPod API: %w", err)}
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
 	if err != nil {
-		return err
+		return computeUnsure{err}
+	}
+	if response.StatusCode >= 500 {
+		return computeUnsure{runpodError(response.StatusCode, data)}
 	}
 	if response.StatusCode >= 300 {
 		return runpodError(response.StatusCode, data)

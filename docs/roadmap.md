@@ -8701,3 +8701,23 @@ Found in the code review of 2026-12. Each has a test.
   leaves none on the other machine.
 - [x] A move that goes back removes the secrets from the copy on the
   other machine. The copy stays for the next try.
+
+### v2.6.366 — Four fixes for machines that bill
+
+Found in the code review of 2026-12. Each has a test, but the message
+of the third.
+
+- [x] hi's list of rented machines (`instances.json`) and of served
+  models (`serving.json`) change under a lock. Two hi commands at once
+  could each write the list without the other's record, and a machine
+  with no record has no watcher to stop it at its `--max`.
+- [x] `hi compute up`: when the provider gives no answer to the
+  create (a timeout, a dropped connection, a 5xx), hi keeps the record
+  and its limit. The machine may be there, and the provider's list can
+  be late. Before, hi dropped the record.
+- [x] `hi serve` on a rented machine: a step that fails after the
+  machine is there says that it still runs and bills, and how to stop
+  it.
+- [x] `hi serve` on this machine with `--max`: hi makes the timer
+  before it starts the server. A server whose timer cannot be made
+  does not start.
