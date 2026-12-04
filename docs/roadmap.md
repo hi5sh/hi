@@ -8843,3 +8843,22 @@ Found in the code review of 2026-12.
 - [x] Two changes to different names in one map are both kept: two
   people's links, two boxes' memory limits in `app.json`.
 - [x] A restore of an app's data leaves `app.json.lock` in place.
+
+### v2.6.374 — Locks across processes, process numbers, budgets
+
+Found in the code review of 2026-12.
+
+- [x] The sites an app's dev box may reach (`access.json`): the app's
+  service and `hi app dev <app> allow` wait for each other. The lock
+  was for one process; an ask or a check could be lost.
+- [x] An app's backup status (`status.json`): the app's service, a
+  command and the server's backup queue wait for each other.
+- [x] An app's pushed branches: the service's fetch and
+  `hi app branches --fetch` wait for each other.
+- [x] `hi net expose stop` and `hi compute stop` send a signal to a
+  recorded process only when it is still hi's own. After a restart of
+  the machine the number can be another program's, and hi stopped it.
+  `hi net expose ls` drops such a record.
+- [x] `hi dev deep-review` and `hi dev brainstorm` with `--budget`:
+  the Claude runs that go at one time share what is left. Each got
+  all of it, so three runs could spend the budget three times.

@@ -1499,7 +1499,9 @@ func stopInstance(provider computeProvider, name string, stdout, stderr io.Write
 	if err != nil {
 		return err
 	}
-	if record, ok := records[name]; ok && record.WatcherPID > 0 && record.WatcherPID != os.Getpid() {
+	// The watcher, if that process is still it: after a restart of the
+	// machine the number can be another program's.
+	if record, ok := records[name]; ok && record.WatcherPID > 0 && record.WatcherPID != os.Getpid() && processRuns(record.WatcherPID, "compute", "__watch") {
 		if process, err := os.FindProcess(record.WatcherPID); err == nil {
 			_ = process.Signal(syscall.SIGTERM)
 		}

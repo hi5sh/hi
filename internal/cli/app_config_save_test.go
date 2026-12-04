@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Two writers of app.json that each read it, change a setting of their
@@ -178,5 +179,85 @@ func TestSaveSlackConfigKeepsAnotherWritersChange(t *testing.T) {
 	saveSlackConfig(dir, *link)
 	if got, _ := loadSlackConfig(dir); !got.Off || got.Links["U7"] != "" || got.Links["U8"] != "per" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// The lock for access.json holds for another process too: a second lock
+// on its file waits until the first lets go.
+func TestDevAccessLockHoldsAcrossProcesses(t *testing.T) {
+	requireLinux(t)
+	setupTeamTest(t)
+	os.MkdirAll(appsDir(), 0o700)
+	appDevAccessMu.Lock()
+	got := make(chan func(), 1)
+	go func() {
+		unlock, err := appFlock(filepath.Join(appsDir(), ".dev-access.lock"))
+		if err != nil {
+			t.Error(err)
+		}
+		got <- unlock
+	}()
+	select {
+	case <-got:
+		t.Fatal("another holder got the lock while it was held")
+	case <-time.After(150 * time.Millisecond):
+	}
+	appDevAccessMu.Unlock()
+	select {
+	case unlock := <-got:
+		unlock()
+	case <-time.After(5 * time.Second):
+		t.Fatal("the lock was never let go")
+	}
+}
+
+// The lock for an app's pushed branches holds for another process too:
+// the broker's fetch and hi app branches --fetch, a command.
+func TestPushedLockHoldsAcrossProcesses(t *testing.T) {
+	requireLinux(t)
+	setupTeamTest(t)
+	writeTeamForAdmin(t, testTeamConfig())
+	os.MkdirAll(filepath.Dir(appPushedStatePath("payments")), 0o700)
+	unlock := appPushedLock("payments")
+	got := make(chan func(), 1)
+	go func() {
+		other, err := appFlock(appPushedStatePath("payments") + ".lock")
+		if err != nil {
+			t.Error(err)
+		}
+		got <- other
+	}()
+	select {
+	case <-got:
+		t.Fatal("another holder got the lock while it was held")
+	case <-time.After(150 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case other := <-got:
+		other()
+	case <-time.After(5 * time.Second):
+		t.Fatal("the lock was never let go")
+	}
+}
+
+// Runs that go at one time share what is left of a budget: each got all
+// of it, so three runs could spend it three times.
+func TestBudgetShare(t *testing.T) {
+	for _, c := range []struct {
+		budget, spent float64
+		atOnce        int
+		want          float64
+	}{
+		{30, 0, 3, 10},
+		{30, 12, 2, 9},
+		{30, 0, 1, 30},
+		{30, 0, 0, 30},
+		{30, 30, 2, 0.01},
+		{30, 45, 2, 0.01},
+	} {
+		if got := budgetShare(c.budget, c.spent, c.atOnce); got != c.want {
+			t.Errorf("budgetShare(%v, %v, %d) = %v, want %v", c.budget, c.spent, c.atOnce, got, c.want)
+		}
 	}
 }

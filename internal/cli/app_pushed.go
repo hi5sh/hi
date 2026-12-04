@@ -131,6 +131,20 @@ var appForgeGit = func(repo, remote string, args ...string) (string, error) {
 // broker's and hi app branches --fetch.
 var appPushedLocks sync.Map
 
+// appPushedLock takes an app's lock, in this process and, through a lock
+// on a file, in the others; it returns what lets it go.
+func appPushedLock(team string) func() {
+	lock, _ := appPushedLocks.LoadOrStore(team, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	unlock, err := appFlock(appPushedStatePath(team) + ".lock")
+	return func() {
+		if err == nil {
+			unlock()
+		}
+		lock.(*sync.Mutex).Unlock()
+	}
+}
+
 // fetchTeamPushed looks at the remote's branches and, when they changed
 // since the last time, fetches them and keeps pushed/<branch> in step.
 // It returns the state saved, and what the ops channel should hear, if
@@ -138,9 +152,7 @@ var appPushedLocks sync.Map
 // fetch until appPushedTold records that the channel has it, so a fetch
 // whose caller posts nothing, or a post that fails, loses no warning.
 func fetchTeamPushed(config appConfig, force bool) (appPushedState, string, error) {
-	lock, _ := appPushedLocks.LoadOrStore(config.Name, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
+	defer appPushedLock(config.Name)()
 	state := loadTeamPushedState(config.Name)
 	if config.Remote == "" {
 		return state, "", errors.New("this app's project has no remote: nobody can push to it")
@@ -190,9 +202,7 @@ func appPushedTold(team string, state appPushedState) error {
 	if state.untold == "" {
 		return nil
 	}
-	lock, _ := appPushedLocks.LoadOrStore(team, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
+	defer appPushedLock(team)()
 	saved := loadTeamPushedState(team)
 	saved.Told = state.untold
 	return saveTeamPushedState(team, saved)

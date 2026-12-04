@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,10 @@ func TestNetExposeStopAllLeavesAnAppsOwn(t *testing.T) {
 		t.Skip("no sleep to stand in for the exposure:", err)
 	}
 	t.Cleanup(func() { process.Process.Kill(); process.Wait() })
+	// It stands in for hi's own process, and reads as one.
+	savedArguments := processArguments
+	processArguments = func(int) []string { return []string{"hi", "net", "expose", "4100"} }
+	t.Cleanup(func() { processArguments = savedArguments })
 	os.MkdirAll(filepath.Join(appDir("payments"), "run"), 0o700)
 	if err := saveTeamSlot("payments", appPreview{Slot: appSlotProduction, Expose: "hi-payments-4100"}); err != nil {
 		t.Fatal(err)
@@ -41,5 +46,34 @@ func TestNetExposeStopAllLeavesAnAppsOwn(t *testing.T) {
 	}
 	if err := process.Process.Signal(syscall.Signal(0)); err != nil {
 		t.Fatal("the app's exposure was stopped:", err)
+	}
+}
+
+// An exposure's record whose process number is another program's now,
+// after a restart of the machine, is no exposure: hi doesn't list it,
+// and hi net expose stop sends that program no signal.
+func TestNetExposeRecordOfAnotherProgramsProcess(t *testing.T) {
+	requireLinux(t)
+	setupTeamTest(t)
+	process := exec.Command("sleep", "60")
+	if err := process.Start(); err != nil {
+		t.Skip("no sleep to stand in for the other program:", err)
+	}
+	t.Cleanup(func() { process.Process.Kill(); process.Wait() })
+	os.MkdirAll(netExposeDir(), 0o700)
+	state, _ := json.Marshal(netExposeState{Name: "hi-old-8080", URL: "https://old.corp.example", Port: 8080, PID: process.Process.Pid})
+	path := filepath.Join(netExposeDir(), "hi-old-8080.json")
+	writeTestFile(t, path, string(state), 0o600)
+	if err := netExposeStop([]string{"hi-old-8080"}, io.Discard); err == nil {
+		t.Fatal("stopped another program as an exposure")
+	}
+	if err := process.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatal("the other program was stopped:", err)
+	}
+	if fileExists(path) {
+		t.Fatal("the record of an exposure that is gone stayed")
+	}
+	if !processRuns(process.Process.Pid, "sleep", "60") || processRuns(process.Process.Pid, "60", "sleep") || processRuns(0) {
+		t.Fatal("processRuns reads the other program's arguments wrong")
 	}
 }

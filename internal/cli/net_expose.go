@@ -980,7 +980,9 @@ func netExposeStates() map[string]netExposeState {
 		if err != nil || json.Unmarshal(data, &state) != nil {
 			continue
 		}
-		if process, err := os.FindProcess(state.PID); err != nil || process.Signal(syscall.Signal(0)) != nil {
+		// Gone, or its number is another program's now (after a restart
+		// of the machine): no exposure, and nothing to stop.
+		if !processRuns(state.PID, "net", "expose") {
 			os.Remove(path)
 			continue
 		}

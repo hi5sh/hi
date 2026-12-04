@@ -232,6 +232,11 @@ func loadTeamSnapshotStatus(team string) appSnapshotStatus {
 func updateTeamSnapshotStatus(team string, change func(*appSnapshotStatus)) {
 	appSnapshotStatusMu.Lock()
 	defer appSnapshotStatusMu.Unlock()
+	// And for the other processes that write it: the app's service, a
+	// command, the server's backup queue.
+	if unlock, err := appFlock(filepath.Join(appSnapshotsDir(team), "status.json.lock")); err == nil {
+		defer unlock()
+	}
 	status := loadTeamSnapshotStatus(team)
 	change(&status)
 	data, _ := json.MarshalIndent(status, "", "  ")

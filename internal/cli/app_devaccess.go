@@ -99,7 +99,32 @@ const (
 	appDevRefusedFor = 7 * 24 * time.Hour
 )
 
-var appDevAccessMu sync.Mutex
+var appDevAccessMu appDevAccessLock
+
+// appDevAccessLock is for every read-change-save of an access.json: in
+// this process, and, through a lock on a file, in the others. The app's
+// own service and hi app dev <app> allow, a command, both change it; with
+// a lock for one process only, one of two changes at a time was lost.
+type appDevAccessLock struct {
+	mu     sync.Mutex
+	unlock func()
+}
+
+func (l *appDevAccessLock) Lock() {
+	l.mu.Lock()
+	// One file for the machine's apps: the changes are short.
+	if unlock, err := appFlock(filepath.Join(appsDir(), ".dev-access.lock")); err == nil {
+		l.unlock = unlock
+	}
+}
+
+func (l *appDevAccessLock) Unlock() {
+	if l.unlock != nil {
+		l.unlock()
+		l.unlock = nil
+	}
+	l.mu.Unlock()
+}
 
 func appDevAccessPath(team string) string {
 	return filepath.Join(appDevDir(team), "access.json")

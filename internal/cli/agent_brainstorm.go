@@ -794,7 +794,14 @@ func startBrainstormRun(bs *brainstorm, run *brainstormRun, log io.Writer) error
 		box.mounts = append(box.mounts, brainstormStateFile(bs.ID, "ideas")+":/brainstorm:ro")
 	}
 	if _, metered := agentBilling(run.Agent); metered && run.Agent == "claude" && bs.Budget > 0 {
-		box.budgetUSD = max(bs.Budget-brainstormSpent(*bs), 0.01)
+		// A share of what is left, as a review's runs get (budgetShare).
+		atOnce := 0
+		for _, other := range bs.Runs {
+			if _, metered := agentBilling(other.Agent); metered && other.Agent == "claude" && other.Kind == run.Kind && (other.State == "waiting" || other.State == "running") {
+				atOnce++
+			}
+		}
+		box.budgetUSD = budgetShare(bs.Budget, brainstormSpent(*bs), atOnce)
 	}
 	// A box or branch left from an earlier attempt at this run goes first.
 	if meta, err := loadBoxMeta(box.name); err == nil {

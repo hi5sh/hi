@@ -27,6 +27,9 @@ type fakeTeamRestic struct {
 }
 
 func (f *fakeTeamRestic) install(t *testing.T) {
+	// A test before this one may have left a snapshot's after step
+	// running, which reads appRestic: let it end first (CI saw the race).
+	appAfterSnapshots.Wait()
 	saved := appRestic
 	appRestic = func(env []string, dir string, args ...string) (string, error) {
 		f.mu.Lock()

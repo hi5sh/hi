@@ -1060,6 +1060,13 @@ func describeReviewRun(run reviewRun) string {
 	return text
 }
 
+// budgetShare is one run's part of a budget when atOnce runs go at one
+// time: what is left, in equal parts. What a run doesn't spend is there
+// for the runs after it.
+func budgetShare(budget, spent float64, atOnce int) float64 {
+	return max((budget-spent)/float64(max(atOnce, 1)), 0.01)
+}
+
 // startReviewRun starts one run's box on the reviewed commit.
 func startReviewRun(rv *review, run *reviewRun, log io.Writer) error {
 	task, err := reviewTask(*rv, *run)
@@ -1071,7 +1078,15 @@ func startReviewRun(rv *review, run *reviewRun, log io.Writer) error {
 	box.name = reviewBoxName(*rv, *run)
 	box.branch = "hi-review/" + rv.ID + "/" + run.ID
 	if _, metered := agentBilling(run.Agent); metered && run.Agent == "claude" && rv.Budget > 0 {
-		box.budgetUSD = max(rv.Budget-reviewSpent(*rv), 0.01)
+		// A share of what is left: the runs that go at one time each got
+		// all of it, and spent the budget once each.
+		atOnce := 0
+		for _, other := range rv.Runs {
+			if _, metered := agentBilling(other.Agent); metered && other.Agent == "claude" && other.Kind == run.Kind && (other.State == "waiting" || other.State == "running") {
+				atOnce++
+			}
+		}
+		box.budgetUSD = budgetShare(rv.Budget, reviewSpent(*rv), min(atOnce, rv.Parallel))
 	}
 	// A box or branch left from an earlier attempt at this run goes first.
 	if meta, err := loadBoxMeta(box.name); err == nil {
