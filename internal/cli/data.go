@@ -82,18 +82,11 @@ hi server data add <hf-org>.`)
 // talking to the server
 
 func dataClient() (*serverClient, *serverConnection, error) {
-	connection, err := loadServerConnection()
-	if err != nil {
-		return nil, nil, err
+	client, connection, err := joinedServerClient()
+	if err == nil && client == nil {
+		err = errors.New("hi data needs a server; connect this device with `hi server join <server>`")
 	}
-	if connection == nil {
-		return nil, nil, errors.New("hi data needs a server; connect this device with `hi server join <server>`")
-	}
-	key, err := loadDeviceKey(false)
-	if err != nil {
-		return nil, nil, err
-	}
-	return newServerClient(connection.URL, key), connection, nil
+	return client, connection, err
 }
 
 func fetchDataCatalog(client *serverClient) (apiDataCatalog, error) {

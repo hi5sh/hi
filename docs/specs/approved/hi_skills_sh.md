@@ -5,7 +5,7 @@ Status: Approved (2026-10-07). Release 1 built and tested on 2026-10-07
 
 Dependencies: `hi skill` (v0.7.1, which this replaces and keeps working),
 `hi init` (layers name skills), `hi agent` bundles
-([hi_agent_bundles.md](../ideas/hi_agent_bundles.md), which this changes), `hi server`
+([hi_agent_bundles.md](hi_agent_bundles.md), which this changes), `hi server`
 template sources (team skills, release 3), [skills.sh](https://skills.sh),
 and `git`.
 
@@ -319,7 +319,7 @@ be there), so the requirements stay with hi:
 ```
 
 `needs` has the closed keys of
-[hi_agent_bundles.md](../ideas/hi_agent_bundles.md#needs): `layer`, `apt`,
+[hi_agent_bundles.md](hi_agent_bundles.md#needs): `layer`, `apt`,
 `pip` (`name==version`, extras allowed), `npm` (`name@version`),
 `browsers` (`chromium` from Playwright, `chrome` from
 `agent-browser install`), `env`, `network` (`mode`, `hosts`, `reason`), and

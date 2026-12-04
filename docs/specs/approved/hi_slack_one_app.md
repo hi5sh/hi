@@ -1,6 +1,10 @@
 # One Slack app for the server and all its apps
 
-Status: Approved (2026-11-28).
+Status: Approved (2026-11-28). Release 2 built in v2.6.284 (apps move to
+the server's Slack app) and v2.6.285 (new apps start on it). Release 3 is
+not built: the code for an app's own Slack app is still there (`hi app
+manifest`, `hi app key slack`, `hi app slack shared`), and goes when
+every app on every machine has moved.
 
 Dependencies: [hi_server.md](hi_server.md) (the server's Slack
 app, Socket Mode, `/hi`, App Home), [hi_app.md](hi_app.md)

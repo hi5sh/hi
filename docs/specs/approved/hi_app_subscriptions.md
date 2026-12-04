@@ -1,11 +1,11 @@
-# `hi team` subscriptions specification
+# `hi app` subscriptions specification
 
 Status: Approved (2026-10-23). Built in releases (see [Releases](#releases)).
 
-Dependencies: [hi_app.md](../approved/hi_app.md) (the lead, the members'
-boxes), [hi_app_keys.md](../approved/hi_app_keys.md) (the team's own
+Dependencies: [hi_app.md](hi_app.md) (the lead, the members'
+boxes), [hi_app_keys.md](hi_app_keys.md) (the team's own
 OpenRouter key, the "Enter: this machine's" pattern),
-[hi_box.md](../approved/hi_box.md) (the proxy's placeholder injection).
+[hi_box.md](hi_box.md) (the proxy's placeholder injection).
 
 ## Goal
 
@@ -182,7 +182,7 @@ Every role fails over, with the same model, on OpenRouter:
 hi remembers it per role in the team folder and never says it again for
 that role, failing back and over again included. Signing the
 subscription in again clears it, so a later failure is told once more.
-`hi team status` always shows which roles are on their fallback.
+`hi app status` always shows which roles are on their fallback.
 
 ## Signing in again
 
@@ -210,8 +210,8 @@ gets "Ask an owner: …". The code is never posted in the channel.
 On the machine, the same:
 
 ```sh
-hi team signin <name> chatgpt   # prints the link and the code
-hi team signin <name> claude    # asks for a setup token
+hi app signin <name> chatgpt   # prints the link and the code
+hi app signin <name> claude    # asks for a setup token
 ```
 
 A team on this machine's sign-in can't be signed in again by hi: the
@@ -242,16 +242,16 @@ Models are offered from the account (ChatGPT's list, Claude's aliases,
 OpenRouter's list). Step 6 (Models) is still asked: OpenRouter is every
 role's fallback, and the memory, the helper chat, and the app use it.
 
-`hi team new --from <file>` takes `provider` and `fallback` per member,
+`hi app new --from <file>` takes `provider` and `fallback` per member,
 and the sign-ins from `HI_TEAM_CHATGPT_AUTH` (a path to an `auth.json`)
 and `HI_TEAM_CLAUDE_TOKEN`.
 
 ## Commands
 
 ```sh
-hi team signin <name> chatgpt   # sign the team in to ChatGPT again (device code)
-hi team signin <name> claude    # paste a new setup token
-hi team member <name> <role> --provider chatgpt [--model M] [--fallback M]
+hi app signin <name> chatgpt   # sign the team in to ChatGPT again (device code)
+hi app signin <name> claude    # paste a new setup token
+hi app member <name> <role> --provider chatgpt [--model M] [--fallback M]
 ```
 
 In Slack, owners only: `/hi-<team> signin chatgpt` and `/hi-<team> signin
@@ -284,7 +284,7 @@ helper, and the app, and shows a role on its fallback.
   writes it.
 - A 401 or a plan-limit 429 fails over with the fallback model; a short
   rate limit doesn't. The warning is posted once per role, not again after
-  failing back and over, and again after `hi team signin`.
+  failing back and over, and again after `hi app signin`.
 - With no OpenRouter key, the error passes through and the warning says
   so.
 - `/hi-<team> signin chatgpt` from an owner DMs only them the link and
@@ -304,10 +304,10 @@ helper, and the app, and shows a role on its fallback.
 ## Releases
 
 1. **The lead on ChatGPT.** The `provider` field; the team's ChatGPT
-   sign-in (the wizard, `hi team signin <name> chatgpt`), refreshed by the
+   sign-in (the wizard, `hi app signin <name> chatgpt`), refreshed by the
    team's server; the proxy's ChatGPT route; the lead's Hermes on a named
    provider; the lead's failover to OpenRouter, told once; the billing
-   label; `hi team member`.
+   label; `hi app member`.
 2. **The reviewer through the proxy.** Codex on a custom provider at the
    proxy, the team's ChatGPT sign-in, no `auth.json` in the box; its
    failover.
@@ -342,16 +342,16 @@ Release 1, v1.8.0, as above, except:
 - Hermes' notice on each switch is turned off with
   `display.suppress_warning_notifications`, which mutes Hermes' other
   warnings in Slack too.
-- Until release 4, the channel's message names `hi team signin` for an
+- Until release 4, the channel's message names `hi app signin` for an
   admin on the machine.
 
 Release 4, v1.11.0, as above, except:
 
 - Claude's page is on the team's app, under `/__hi/signin/`, where the
   helper is served: production's address, else the preview's. With
-  neither, the owner is told to have an admin run `hi team signin`.
+  neither, the owner is told to have an admin run `hi app signin`.
 - One ChatGPT device code waits at a time; a second asks to wait.
-- The lead can run the plugin's command too (`hi team web signin`); the
+- The lead can run the plugin's command too (`hi app web signin`); the
   code or page still goes only to the owner named, in a DM that says to
   ignore it if they didn't ask.
 

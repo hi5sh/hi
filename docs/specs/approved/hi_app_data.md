@@ -1,4 +1,4 @@
-# `hi team` data across preview and production specification
+# `hi app` data across preview and production specification
 
 Status: Approved (2026-10-18). Built in v0.86.0.
 The copy to the preview and the rules for which data goes where are
@@ -69,7 +69,7 @@ It needs an owner's yes, and a snapshot of production comes first.
 ### `$HI_SLOT`
 
 Every app box gets `HI_SLOT`, set to `preview` or `production`. Users can't
-set it with `hi team env`, as with `HI_DATA_DIR`.
+set it with `hi app env`, as with `HI_DATA_DIR`.
 
 The lead's skill, the brief, and the project's `AGENTS.md` say:
 
@@ -78,14 +78,14 @@ The lead's skill, the brief, and the project's `AGENTS.md` say:
 > outside the app (sends mail, posts, places orders) runs only when
 > `HI_SLOT` is `production`. In a preview it does nothing, or a small sample
 > such as the last few days, and the preview gets production's data with
-> hi team data copy production preview.
+> hi app data copy production preview.
 
-### `hi team data`
+### `hi app data`
 
 ```text
-hi team data <name>                          the data folders: size, files, last change, and
+hi app data <name>                          the data folders: size, files, last change, and
                                              whether each box runs
-hi team data <name> copy <from> <to>         one slot's data folder becomes a copy of the other's:
+hi app data <name> copy <from> <to>         one slot's data folder becomes a copy of the other's:
                                              preview production, or production preview
     [--yes]                                  don't ask first
 ```
@@ -93,9 +93,9 @@ hi team data <name> copy <from> <to>         one slot's data folder becomes a co
 In the lead's box:
 
 ```text
-hi team data                                 the same listing
-hi team data copy production preview         the preview gets a copy of production's data; no yes needed
-hi team data copy preview production --approval <id>
+hi app data                                 the same listing
+hi app data copy production preview         the preview gets a copy of production's data; no yes needed
+hi app data copy preview production --approval <id>
                                              production gets a copy of the preview's data; an owner's yes
 ```
 
@@ -123,9 +123,9 @@ while it is copied from (seconds per gigabyte).
 
 ### Releasing with the preview's data
 
-`hi team release --approval <id> --notes <file> --data preview` releases
+`hi app release --approval <id> --notes <file> --data preview` releases
 and gives production a copy of the preview's data in one step, under the
-same yes. hi team release --ask adds a line when production has no data
+same yes. hi app release --ask adds a line when production has no data
 yet and the preview has some:
 
 > Production starts with no data of its own; the preview has 1.6 GB. Say
@@ -141,7 +141,7 @@ The lead uses `--data preview` only when the owner's yes says so.
   needs, the lead says so in the ask and offers to take it along.
 - Asked "will the release use the same database?", it answers with this:
   separate folders, and how to copy.
-- `hi team data` lists the folders, so the lead can say how much there is.
+- `hi app data` lists the folders, so the lead can say how much there is.
 
 ## Not in this
 

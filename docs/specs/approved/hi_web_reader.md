@@ -1,10 +1,12 @@
 # The web reader for apps
 
-Status: Draft
+Status: Built. Release 1 (Firecrawl through the box relay) in v2.6.351, with
+`hi app firecrawl` in v2.6.352, the admin page in v2.6.354 and Firecrawl
+Local in v2.6.356. The other sources in this spec are not built.
 
 Dependencies: the box relay (`$OPENROUTER_BASE_URL`, `$HI_SAY_URL`), the
 vault's shared keys (`hi server vault shared`), the dev box's sites
-(`hi dev allow`), and agent bundles. Related: [hi_web.md](hi_web.md), the
+(`hi dev allow`), and agent bundles. Related: [hi_web.md](../ideas/hi_web.md), the
 browser for agents on people's machines, whose signed-in sessions (`--as`)
 this spec reuses for supplier sites.
 
@@ -147,7 +149,7 @@ cloud.
 ### Local's limits
 
 - Version 0.1.1, first released 2026-11-11; AGPL-3.0. hi runs it unmodified
-  as a separate program, as [hi_web.md](hi_web.md) does with Lightpanda,
+  as a separate program, as [hi_web.md](../ideas/hi_web.md) does with Lightpanda,
   and builds it from crates.io in the web box's image (`cargo install
   firecrawl-local`): there are no release binaries.
 - Formats: `markdown`, `html`, `rawHtml`, `links`, and `screenshot` with
@@ -202,7 +204,7 @@ in the vault and given to the app.
 ### Signed-in sites
 
 Supplier prices are often behind a trade account. These are read with
-[hi_web.md](hi_web.md)'s sessions: a person signs in once, the server keeps
+[hi_web.md](../ideas/hi_web.md)'s sessions: a person signs in once, the server keeps
 the session, and reads with it in its **own** browser (the `web` bundle's
 Chrome in a box on the server). The session and the password never go to
 the service or into an app's box.
@@ -372,7 +374,7 @@ path works. A person can mark a site "local works" or "needs the cloud", or
    - Not built: `$HI_WEB_URL` and `hi web read`; Firecrawl's API is
      enough so far.
 4. **Connectors.** Keepa, eBay, and one Shopping search source.
-5. **Signed-in sites,** on [hi_web.md](hi_web.md)'s sessions, in the
+5. **Signed-in sites,** on [hi_web.md](../ideas/hi_web.md)'s sessions, in the
    server's own browser.
 6. **Watches.** "Tell me when this changes": a schedule per URL, a
    comparison of the extracted fields, and a message through `$HI_SAY_URL`

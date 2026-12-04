@@ -12,7 +12,7 @@ script), and, for the preview check, [hi_web.md](../ideas/hi_web.md).
 Make the JavaScript side of hi as fast and as predictable as uv made the
 Python side.
 
-hi's boxes, the `web` template, and every hi team that builds a web app run
+hi's boxes, the `web` template, and every hi app that builds a web app run
 JavaScript through npm and Node.js. Each preview of a task's branch runs
 `npm ci` first, and each `make check` runs four separate tools. Until the
 base image moved to Node.js 24 from nodejs.org, the box had Ubuntu's Node.js
@@ -131,7 +131,7 @@ tool Bun starts that ships as a Node script, and Bun runs it as Node when
 Node isn't installed.
 
 A new team's project starts from it (slice 4): nearly every team builds
-a web app, so `hi team new` writes the hidden `team-app` layer on the
+a web app, so `hi app new` writes the hidden `team-app` layer on the
 host, where `hi` is, since members' boxes have none. `team-app` is `app`
 with a welcome page instead of the notes. Someone signed in through Slack
 gets a message box in the middle of the page, "What should your app do?":
@@ -147,7 +147,7 @@ purpose to `README.md`, and the lead's `docs/specs/`, and leaves out the
 `hi` skill, which is about a tool the members don't have. The lead's
 instructions say to build on it and to choose another stack only when the
 people need something it can't do. While the project is still that blank
-app (no commit but hi team new's outside the lead's specs), `hi team up`
+app (no commit but hi app new's outside the lead's specs), `hi app up`
 puts it on the preview when none is up, so the people's own links from
 `/hi` work at once; after the first merge, the lead makes the previews.
 `empty` in the wizard, or
@@ -196,13 +196,13 @@ Bun runs a package's install script only when the package is in
 1.4.3, such as esbuild and sharp); every other package's script is
 blocked, even with an empty `trustedDependencies`. So a name new in
 `trustedDependencies` is what lets new code run on every machine that
-installs the app, and `hi team merge` refuses it without an owner's yes:
-`hi team merge t-4 --approval <id>`, a yes of its own, never one that
+installs the app, and `hi app merge` refuses it without an owner's yes:
+`hi app merge t-4 --approval <id>`, a yes of its own, never one that
 approved something else. The lead asks in plain words: "t-4 needs sharp,
 which runs its own code when it's installed, to resize the photos. May
 it?"
 
-After a merge, `hi team merge` prints what changed in the packages, and the
+After a merge, `hi app merge` prints what changed in the packages, and the
 lead tells the people in plain words what each new package is for.
 
 `bun audit --audit-level=high` runs in the `web` template's `make check`,
@@ -231,7 +231,7 @@ to run in its box.
 
 1. Bun in the base image and in `hi install`; `web` on Bun as package
    manager and runner; previews that use `bun.lock` (v0.61.0).
-2. The dependency review in `hi team merge`, and `bun audit` in
+2. The dependency review in `hi app merge`, and `bun audit` in
    `make check` (v0.63.0).
 3. The `app` template (v0.64.0).
 4. A new team's project starts as a blank web app (v0.66.0), on the

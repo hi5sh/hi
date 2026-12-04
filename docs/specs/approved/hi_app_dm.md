@@ -1,4 +1,4 @@
-# `hi team`: talking to the lead in a DM
+# `hi app`: talking to the lead in a DM
 
 Status: Approved (2026-10-15), built in v0.62.0. Follows
 [hi_app_helper_signin.md](hi_app_helper_signin.md), whose DM so far only
@@ -17,7 +17,7 @@ each release says who asked for what it holds.
   askers, the members of the channel. The same rule as `/hi-<team>`.
 - Anyone else who writes to the bot gets nothing; Hermes' gate would let
   the whole workspace in when the team has no askers, so the plugin in the
-  lead's home asks hi (`hi team web may --user U…`) before Hermes reads a
+  lead's home asks hi (`hi app web may --user U…`) before Hermes reads a
   DM, and drops it otherwise. Answers are kept for a few minutes.
 - Group DMs count as DMs: everyone in them must be allowed for the lead to
   answer; in practice, write one to one.
@@ -57,7 +57,7 @@ each release says who asked for what it holds.
   this was posted in the channel, which made it chatty: every small
   change for dev was a message there. A small fix the lead starts outside
   a thread goes to the owners the same way.
-- **Before a release**, `hi team release --ask [--in <id>] [--notes
+- **Before a release**, `hi app release --ask [--in <id>] [--notes
   <file>]` posts one summary: each piece of work dev has that production
   hasn't (its first task's title, with the tasks that continued it, such
   as a fix after a review), who asked for it and where (a DM, the app,
@@ -71,11 +71,11 @@ each release says who asked for what it holds.
   Anna (t-12, t-14), Bo (t-13)", from the tasks' approvals, wherever they
   were given: the channel, the app's chat, or a DM.
 
-## From the machine: `hi team say`
+## From the machine: `hi app say`
 
 The person who runs hi on the machine may talk to the lead without Slack:
-`hi team say <name> <text|-> [--wait]`. hi posts it in the channel
-(":desktop_computer: *admin on the machine* to the lead, with hi team
+`hi app say <name> <text|-> [--wait]`. hi posts it in the channel
+(":desktop_computer: *admin on the machine* to the lead, with hi app
 say:" and the text quoted), so the team sees it; the lead answers through
 Hermes' API server, as it does the app's chat, in a conversation per
 message, and hi posts the answer in that message's thread. `--wait`
@@ -83,7 +83,7 @@ prints the answer too.
 
 Nobody in Slack sees that conversation until it ends, and a reply in the
 thread is a conversation of its own, and the answer ends the lead's turn.
-So hi asks the lead to start the work the message asks for (hi team
+So hi asks the lead to start the work the message asks for (hi app
 task, with a short brief), then answer briefly with what it started,
 and to leave reading the code to the member a task goes to.
 When there is no answer after 2 minutes, hi posts "The lead is still
@@ -114,9 +114,9 @@ counted instead.
 
 ## The Slack app
 
-`hi team manifest <name>` gains `im:history`, `im:read`, and `message.im`, and the
+`hi app manifest <name>` gains `im:history`, `im:read`, and `message.im`, and the
 Messages tab is no longer read-only. Update the manifest and reinstall;
-`hi team up` says which scopes are missing.
+`hi app up` says which scopes are missing.
 
 ## Tests
 

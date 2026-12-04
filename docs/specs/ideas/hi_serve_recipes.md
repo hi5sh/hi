@@ -5,7 +5,7 @@ Status: Draft (2026-11-02)
 Dependencies: [hi_serve.md](../approved/hi_serve.md) (the frame: kinds,
 recipes, where, the served box, its front and units, teams first),
 [hi_box.md](../approved/hi_box.md) (network modes and the proxy's
-allowlist), [hi_agent_bundles.md](hi_agent_bundles.md) (bundles as data
+allowlist), [hi_agent_bundles.md](../approved/hi_agent_bundles.md) (bundles as data
 files from hi, the org's template sources, and your own folder),
 [hi_server.md](../approved/hi_server.md#template-sources) (template sources),
 [hi_app_helper_signin.md](../approved/hi_app_helper_signin.md) (key links),
@@ -48,7 +48,7 @@ hi serve ls
 | You want | Use |
 |---|---|
 | A ready-made server running from a recipe: a model, a site from a folder, a share, a database | `hi serve` |
-| An app your team builds and ships, with preview, production, and its own data | `hi team`; the team's data stays in the team, with its snapshots |
+| An app your team builds and ships, with preview, production, and its own data | `hi app`; the team's data stays in the team, with its snapshots |
 | A port that already runs, made reachable, also publicly | `hi net expose` |
 | A box to work in, or an agent in a box | `hi box`, `hi agent` |
 | The team's datasets and models on Hugging Face | `hi data` |

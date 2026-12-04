@@ -1,12 +1,12 @@
-# `hi team`: one session per member for each piece of work
+# `hi app`: one session per member for each piece of work
 
 Status: Approved (2026-10-24). Built in v1.13.0 and v1.14.1.
 
 Dependencies: [hi_app_rounds.md](hi_app_rounds.md) (two review rounds,
-keywords once, shorter briefs), [hi_app.md](../approved/hi_app.md) (the
-broker's review loop, `--on`), [hi_agent.md](../approved/hi_agent.md)
+keywords once, shorter briefs), [hi_app.md](hi_app.md) (the
+broker's review loop, `--on`), [hi_agent.md](hi_agent.md)
 (the member's box, `claude -p` and `codex exec`, the report),
-[hi_app_subscriptions.md](../approved/hi_app_subscriptions.md) (the
+[hi_app_subscriptions.md](hi_app_subscriptions.md) (the
 proxy that signs members in, OpenRouter as the fallback).
 
 ## Goal
@@ -72,7 +72,7 @@ The broker stays in the middle, though the members speak to each other.
 It counts the rounds and stops at two
 ([hi_app_rounds.md](hi_app_rounds.md#4-two-rounds-then-the-people-decide)),
 keeps each turn in the task's files, and the lead sees every handover in
-hi team show and hi team wait. Two agents in a loop with no one counting
+hi app show and hi app wait. Two agents in a loop with no one counting
 is what went wrong on OMXS30; the broker is the one counting.
 
 Tasks stay what the lead and the people see: t-176 is still "the coder's
@@ -102,7 +102,7 @@ there. Release 1 measures this before it ships.
 
 ### When a chain ends
 
-Its sessions are kept for 7 days after its merge or discard, for hi team
+Its sessions are kept for 7 days after its merge or discard, for hi app
 show and for looking back at what went wrong, then deleted.
 
 ## What doesn't change

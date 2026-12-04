@@ -1,12 +1,12 @@
-# `hi team`: one box runs the app's workers, handed over at every deploy
+# `hi app`: one box runs the app's workers, handed over at every deploy
 
 Status: Approved (2026-10-22). Built in v1.3.0.
 
-Dependencies: [hi_app.md](../approved/hi_app.md) (the broker, deploys
-that start a new box beside the old one), [hi_app_jobs.md](../approved/hi_app_jobs.md)
-(the app's long work, reported as jobs), [hi_app_data.md](../approved/hi_app_data.md)
-and [hi_app_data_fork.md](../approved/hi_app_data_fork.md) (`$HI_SLOT`,
-`$HI_DATA_DIR`, the preview's fork), [hi_app_keys.md](../approved/hi_app_keys.md)
+Dependencies: [hi_app.md](hi_app.md) (the broker, deploys
+that start a new box beside the old one), [hi_app_jobs.md](hi_app_jobs.md)
+(the app's long work, reported as jobs), [hi_app_data.md](hi_app_data.md)
+and [hi_app_data_fork.md](hi_app_data_fork.md) (`$HI_SLOT`,
+`$HI_DATA_DIR`, the preview's fork), [hi_app_keys.md](hi_app_keys.md)
 (`hi team __app`, the relay that starts an app's box).
 
 Code: `team_workers.go`.
@@ -88,7 +88,7 @@ lock.
 ### The handover
 
 When hi puts a new version on a slot whose box is running (a release, a
-rollback, a restart after a settings change or an update, `hi team jobs
+rollback, a restart after a settings change or an update, `hi app jobs
 restart`):
 
 1. hi asks the old box to yield: it writes the old box's name to
@@ -98,7 +98,7 @@ restart`):
    and writes no more. When it has, it says so by creating
    `$HI_WORKERS_FILE.stopped`, and the relay lets go of the lock at once.
    Otherwise the relay lets go after the grace, 30 seconds unless the app
-   sets `HI_WORKERS_GRACE` (`hi team env`, at most 300).
+   sets `HI_WORKERS_GRACE` (`hi app env`, at most 300).
 3. hi waits for the lock to be free (it tries it on the host), for the
    grace and 10 seconds more.
 4. hi starts the new box. Its relay takes the lock, which is free; the
@@ -133,7 +133,7 @@ minute, and never runs them twice. The pages still never go down.
 
 ### What hi shows
 
-- `hi team jobs` says which box holds each slot's workers, and since
+- `hi app jobs` says which box holds each slot's workers, and since
   when, or that a handover is under way: "production's workers: handing
   over from v16 to v17, 12 s of 30".
 - A new box that has waited more than five minutes for the lock is an
@@ -201,7 +201,7 @@ The open questions of the draft, as approved:
   arguments; a box started by an older hi runs its relay without them.
   `run/<slot>-workers/` holds `lock`, `holder` (the box that took it, and
   when), and `yield` (`{"box", "at", "until", "grace"}`) during a deploy.
-- `hi team jobs restart` removes the box before starting a new one, as
+- `hi app jobs restart` removes the box before starting a new one, as
   before, so there is nothing to hand over; a preview on a fork stops its
   box first too.
 - The slot's state records `workers: true` for a box started with the
@@ -210,7 +210,7 @@ The open questions of the draft, as approved:
   its install command found, and before the box starts: the workers stop
   for the grace and the new box's start, not for the copy. The yield
   ends 40 minutes after the new box's start limit at the latest.
-- `hi team jobs` (on the machine and in the lead's box) starts with one
+- `hi app jobs` (on the machine and in the lead's box) starts with one
   line: which box runs the workers and since when, a handover under way,
   a box that waits, or a box from before the lock.
 - The incident (kind `workers`) is production's only, after five

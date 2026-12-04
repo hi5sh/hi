@@ -1,10 +1,10 @@
-# `hi team`: apps agents can use
+# `hi app`: apps agents can use
 
 Status: Approved (2026-10-26), built in v2.5.32.
 
-Dependencies: [hi_app_docs.md](../approved/hi_app_docs.md) (`/docs` on
-every app, from `docs/user`), [hi_app_internal.md](../approved/hi_app_internal.md)
-(the relays to each address), [hi_app_data_fork.md](../approved/hi_app_data_fork.md)
+Dependencies: [hi_app_docs.md](hi_app_docs.md) (`/docs` on
+every app, from `docs/user`), [hi_app_internal.md](hi_app_internal.md)
+(the relays to each address), [hi_app_data_fork.md](hi_app_data_fork.md)
 (the preview's own copy of production's data).
 
 ## Goal
@@ -57,7 +57,7 @@ hi makes the last three for every team's app, old and new, as it makes
 ## The lead uses the app
 
 - **Two MCP servers in the lead's Hermes**: `app`, production, and
-  `app_preview`, the preview. Each is `hi team mcp production|preview` in
+  `app_preview`, the preview. Each is `hi app mcp production|preview` in
   the lead's box: a bridge from Hermes (stdio) to the app's `/mcp`, over a
   socket the team's service gives the lead's box for each address.
 - **Production, only tools that read.** The bridge lists and calls only
@@ -68,7 +68,7 @@ hi makes the last three for every team's app, old and new, as it makes
   the preview), the bridge tells Hermes, which lists them again.
 - **The skill says when**: to answer from the app's data, to see what a
   person sees, and to try a report on the preview before filing it; and
-  that the preview may show a branch being tried (`hi team versions`).
+  that the preview may show a branch being tried (`hi app versions`).
 - **Every call is logged** in the team's service's log, with its tool and
   address, and every refusal.
 

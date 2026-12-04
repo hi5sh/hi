@@ -5,19 +5,19 @@ pointing them, `--https`, and Stage in the dev page, the Slack links, the
 lead's words, and the help. Not yet: `--cert` (TLS ended by hi), the
 setup's check that each name resolves, and Stage in the guides' older
 pages and in commands' own messages. Names are the machine admin's to
-set, with `hi team addresses`, not the dev page's.
+set, with `hi app addresses`, not the dev page's.
 
-Dependencies: [hi_app_internal.md](../approved/hi_app_internal.md) (the
+Dependencies: [hi_app_internal.md](hi_app_internal.md) (the
 team's NetBird peer, its ports, internal and public addresses),
-`hi team addresses` (team_addresses.go), the https names on the machine's
-domain (team_https.go), [hi_app_sso.md](../approved/hi_app_sso.md)
+`hi app addresses` (team_addresses.go), the https names on the machine's
+domain (team_https.go), [hi_app_sso.md](hi_app_sso.md)
 (return addresses).
 
 ## Goal
 
 A team has three addresses: production, the preview, and the dev page.
 On the team's NetBird peer they are three ports, 80, 8080, and 8888, and
-`hi team addresses` names them one of three ways:
+`hi app addresses` names them one of three ways:
 
 | Way | Production | Preview | Dev page |
 |---|---|---|---|
@@ -56,17 +56,17 @@ names, keeping their DNS, and how TLS is ended.
 ### One setting: the names
 
 ```bash
-hi team addresses demo names demo.example.com
+hi app addresses demo names demo.example.com
 ```
 
 gives production `demo.example.com`, Stage `stage.demo.example.com`, and the
 dev page `dev.demo.example.com`: the IT team's proposal. Any other names:
 
 ```bash
-hi team addresses demo names production=demo.example.com stage=staging.example.com dev=demo-dev.example.com
+hi app addresses demo names production=demo.example.com stage=staging.example.com dev=demo-dev.example.com
 ```
 
-hi team new asks it as a fourth choice: "a name for each, which your IT
+hi app new asks it as a fourth choice: "a name for each, which your IT
 team keeps". `team.json` keeps them:
 
 ```json
@@ -87,7 +87,7 @@ hi serves both at once, so the IT team picks and nothing in hi changes:
    80, 8080, 8888. The ports stay open, as now; the names are only for
    links.
 
-`hi team addresses demo` prints what to ask the IT team for, both ways,
+`hi app addresses demo` prints what to ask the IT team for, both ways,
 with the team's NetBird address:
 
 ```text
@@ -117,7 +117,7 @@ Everything that says or checks an address's name takes them from one
 place, `teamInternalURL`: the owners' and contributors' links in their
 DMs, the dev page's Addresses, the dev page's terminal origin
 check, the app's address file, and the return addresses to register for
-sign-in (`hi team sso`).
+sign-in (`hi app sso`).
 
 ### One port, and the network's rules
 
@@ -126,14 +126,14 @@ whoever reaches one reaches the other. The dev page still asks for a
 person's own link, so this is less, not nothing. An IT team that wants
 the network to keep people off the dev page points its name at port 8888
 (the second way), and gives only the owners' and developers' group that
-port, as now. `hi team addresses` says so when the names are on one port.
+port, as now. `hi app addresses` says so when the names are on one port.
 
 ## Stage
 
 What hi calls the preview, people call Stage from now on: the dev page's
 tabs and buttons, the helper, the DMs, the lead's words, the guides, and
 the default name `stage.<production's name>`. Commands take `stage` and
-`preview` both (`hi team data demo stage empty`, `--stage`), and the
+`preview` both (`hi app data demo stage empty`, `--stage`), and the
 help says stage.
 
 Inside hi it stays `preview`: the slot's files, the API, the containers'
@@ -161,7 +161,7 @@ machine's domain gets `demo-stage`.
 - With A records on one port, should hi also answer port 443 with plain
   http's redirect, or leave 443 closed unless `--cert`?
 - Should the dev page be able to set the names, or is it the machine
-  admin's, as `hi team addresses` is now? This draft says the admin's:
+  admin's, as `hi app addresses` is now? This draft says the admin's:
   it changes where people reach everything.
 - Does the IT team point the names with A records or a proxy, and
   where does TLS end? Both work; the answer decides what to test first.

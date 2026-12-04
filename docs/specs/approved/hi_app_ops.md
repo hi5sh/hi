@@ -1,13 +1,13 @@
-# `hi team ops`: a team that watches itself, and a channel for its operations
+# `hi app ops`: a team that watches itself, and a channel for its operations
 
 Status: Approved (2026-10-29), the first draft's open questions answered
 the same day. Release 1 built in v2.6.29, release 2 in v2.6.31, release 3 in v2.6.32 and v2.6.33, release 4 in v2.6.34. Replaces most of
 [hi_watch.md](hi_watch.md).
 
-Dependencies: [hi_app.md](../approved/hi_app.md) (the wizard, the broker,
-`__serve`, the lead), [hi_app_jobs.md](../approved/hi_app_jobs.md)
-(incidents), [hi_watch.md](../approved/hi_watch.md) (the rules, bills,
-advisories, freeze, which move here), [hi_app_dev_access.md](../approved/hi_app_dev_access.md)
+Dependencies: [hi_app.md](hi_app.md) (the wizard, the broker,
+`__serve`, the lead), [hi_app_jobs.md](hi_app_jobs.md)
+(incidents), [hi_watch.md](hi_watch.md) (the rules, bills,
+advisories, freeze, which move here), [hi_app_dev_access.md](hi_app_dev_access.md)
 (levels: owners, Pro Devs, Vibe Devs, contributors).
 
 ## Goal
@@ -66,7 +66,7 @@ Said plainly, so it's a choice:
 - **Keys made by the server, and revoke and cut off from it**, which
   needed the server to own the team's OpenRouter key and a NetBird admin
   token. A team's OpenRouter key is only the one entered in the wizard
-  (or later with `hi team key`), if any. An incident that calls for a
+  (or later with `hi app key`), if any. An incident that calls for a
   revoke or a cut off says what to do and where (the key's page at
   OpenRouter, the peer in NetBird), for an admin to do by hand.
 - **One view of every team.** `hi server watch` showed all teams' health
@@ -97,7 +97,7 @@ channel takes everything, as today.
   what it is in plain words and that the owners have it in ops. Its SOUL.md
   and the incident prompts say which channel is which.
 - **Who's in ops** is the owners' choice in Slack. hi recommends a
-  private channel, and `hi team status` warns when someone below Pro Dev
+  private channel, and `hi app status` warns when someone below Pro Dev
   is in it (hi already lists the channel's members for access); it never
   removes anyone.
 - **Approvals** are asked where the matter lives: a trust approval or a
@@ -130,13 +130,13 @@ or change them.
   broker matches production's bill against OSV once a night and when a
   bill changes, with KEV and EPSS fetched once a day, cached on the
   machine and shared by its teams (the dependency review already asks
-  OSV from the machine). Tiers, `hi team advisory … ignore`, VEX, and
+  OSV from the machine). Tiers, `hi app advisory … ignore`, VEX, and
   the weekly look at what runs are as before.
-- **Freeze and pause** are local: `hi team freeze|unfreeze|pause|unpause
+- **Freeze and pause** are local: `hi app freeze|unfreeze|pause|unpause
   <team> --why "…"` on the machine, or `/hi-<team> freeze …` by an owner.
   They do what the server's freeze and pause did. The two automatic
   freezes (a KEV advisory in the app's own packages, a burst to a
-  watched host) stay, and `hi team watch <team> --auto-freeze off` turns
+  watched host) stay, and `hi app watch <team> --auto-freeze off` turns
   them off.
 
 ## Heartbeats: when a team or a machine stops
@@ -171,7 +171,7 @@ Every [1m]
   heartbeat for a team that has stopped.
 - It stops when the team's service stops, so the service hears of a dead
   machine, a broker in a restart loop, and a team someone took down.
-- `hi team down` and `hi update --restart` stop it too. A restart is
+- `hi app down` and `hi update --restart` stop it too. A restart is
   shorter than a period; for a down, hi says in ops and on the command
   line that the check will alert and should be paused at the service.
 - The wizard also prints production's public address, to give the same
@@ -194,7 +194,7 @@ hi heartbeat off
 - A systemd user timer (`hi-heartbeat.timer`), with lingering on, as
   teams' services have, so it runs with nobody logged in. Every 5
   minutes by default, 1 minute to an hour.
-- The first `hi team new` on a machine without one asks for it, after
+- The first `hi app new` on a machine without one asks for it, after
   the team's own; `hi server` setup asks the same. It replaces the hi
   server's dead-man's switch (`hi server watch --deadman`), which was this
   for the server's machine.
@@ -202,27 +202,27 @@ hi heartbeat off
   it means little, and `hi heartbeat` says so, but sends it if asked.
 - Kept in `~/.config/hi/heartbeat.json` (0600).
 
-`hi team status` says when a team has no heartbeat, and `hi heartbeat`
+`hi app status` says when a team has no heartbeat, and `hi heartbeat`
 when its machine has none, once a day each: nobody would hear that it
 stopped.
 
 ## Commands
 
 ```text
-hi team ops <name>                     the main and ops channels
-hi team ops <name> <channel ID>|off    set the ops channel, or send all to main again
-hi team heartbeat <name> <url> [--every 1m]|off   the team's heartbeat
-hi team heartbeat <name> test          one ping now, and what the service answered
+hi app ops <name>                     the main and ops channels
+hi app ops <name> <channel ID>|off    set the ops channel, or send all to main again
+hi app heartbeat <name> <url> [--every 1m]|off   the team's heartbeat
+hi app heartbeat <name> test          one ping now, and what the service answered
 hi heartbeat <url> [--every 5m]|off|test          the machine's heartbeat
-hi team watch <name>                   the watcher's view: parts, rules, open incidents
-hi team watch <name> --auto-freeze on|off
-hi team freeze|unfreeze|pause|unpause <name> --why "…"
-hi team bom <name> [version]           as before
-hi team advisories <name>              as before
-hi team advisory <name> ignore <id> --because "…"
+hi app watch <name>                   the watcher's view: parts, rules, open incidents
+hi app watch <name> --auto-freeze on|off
+hi app freeze|unfreeze|pause|unpause <name> --why "…"
+hi app bom <name> [version]           as before
+hi app advisories <name>              as before
+hi app advisory <name> ignore <id> --because "…"
 ```
 
-`hi team new`'s answers file takes `ops_channel`, `heartbeat_url`,
+`hi app new`'s answers file takes `ops_channel`, `heartbeat_url`,
 `heartbeat_every`, and `machine_heartbeat_url`.
 
 ## The hi server afterwards
@@ -234,27 +234,27 @@ hi team advisory <name> ignore <id> --because "…"
   the rules, the advisory matching, the copies of teams' logs, freeze and
   pause in the heartbeat's answer, the OpenRouter keys it made, revoke,
   rekey, cut off, ntfy pushes, `hi server watch`, `/hi teams` and
-  `/hi team freeze…`.
+  `/hi app freeze…`.
 - **Migration**: from this release a team sends no heartbeat. A server on
   the new hi answers the old endpoint with 410 and a line naming
-  `hi team watch`; it closes its open watch incidents with a note, and
+  `hi app watch`; it closes its open watch incidents with a note, and
   keeps `watch/` as it was, read by nothing, for an admin to delete.
   (From v2.6.360 the old endpoint is gone and the server says nothing
   about `watch/`: hi before v2.6.203 is not supported any more.) A
   server on an old hi sees the team stop: the release notes say to
   update the server first.
 - **Keys the server made** stay normal OpenRouter keys on the teams that
-  have them and keep working; nothing makes new ones (`hi team key …
+  have them and keep working; nothing makes new ones (`hi app key …
   --from-server` goes).
 
 ## Releases
 
 1. **The ops channel.** `ops_channel`, the wizard step,
-   `hi team ops`, the routing in the table above, the lead in both
+   `hi app ops`, the routing in the table above, the lead in both
    channels with its SOUL.md and prompts. Useful on its own, with the
    server's watcher still running.
 2. **Heartbeats.** The team's and the machine's, their wizard steps,
-   `hi team heartbeat`, `hi heartbeat`, the warnings. Before the server
+   `hi app heartbeat`, `hi heartbeat`, the warnings. Before the server
    stops watching, so there's no week without anyone noticing a dead
    machine.
 3. **The watcher on the machine.** The rules, advisories, freeze and pause
@@ -273,11 +273,11 @@ hi team advisory <name> ignore <id> --because "…"
   channel, in main.
 - The lead's gateway allows both channels; an incident's prompt names
   the ops thread.
-- `hi team status` warns about a Vibe Dev in ops, and never removes one.
+- `hi app status` warns about a Vibe Dev in ops, and never removes one.
 - A team's heartbeat URL gets a GET at its interval while `__serve` runs,
-  none after `hi team down`; the URL never appears in a log or a post.
+  none after `hi app down`; the URL never appears in a log or a post.
 - The machine's timer pings at its interval with no team running;
-  `hi heartbeat off` removes the timer; the first `hi team new` asks for
+  `hi heartbeat off` removes the timer; the first `hi app new` asks for
   it only when there is none.
 - Each moved rule opens one incident from fixture logs as its server
   version did; a box can't write any file the rules read, except Hermes'
@@ -325,16 +325,16 @@ own once this is built.
   (releases 3 and 4)"; its rules, bills and advisories are referenced
   from here; its As built stays as the record.
 - **hi_app.md**: `ops_channel` and `heartbeat_url` in team.json and the
-  wizard; the lead in two channels; `hi team ops`,
-  `hi team heartbeat`.
+  wizard; the lead in two channels; `hi app ops`,
+  `hi app heartbeat`.
 - **hi_app_jobs.md**: incidents post in the ops channel when there is
   one; production's stop adds the line in main.
 - **hi_app_dev_access.md**: site asks and access changes post in ops;
-  `hi team status` warns about members below Pro Dev in ops.
+  `hi app status` warns about members below Pro Dev in ops.
 - **hi_server.md**: watch removed; its machine's heartbeat is
   `hi heartbeat`; the server makes no OpenRouter keys.
 - **hi_app_keys.md**: `--from-server` removed; a team's key is the one
-  entered in the wizard or with `hi team key`.
+  entered in the wizard or with `hi app key`.
 - **docs/roadmap.md**: the four releases, as planned work.
 
 ## As built (release 1, v2.6.29)
@@ -343,9 +343,9 @@ Code: `team_ops.go`, and the posts it moved.
 
 - `team.json` has `ops_channel`; the wizard asks for it after the main
   channel (Enter: none), checks the app is in it, and refuses the main
-  channel's own ID. `hi team ops <team> <ID>|off` sets it later, checked
+  channel's own ID. `hi app ops <team> <ID>|off` sets it later, checked
   in Slack, and restarts a running team so the lead hears it; the app
-  stays up. (`hi team channel` was taken: it is the lead's command for
+  stays up. (`hi app channel` was taken: it is the lead's command for
   the channel's log.)
 - **Ops gets**: incidents (`openIncident` and everything in their
   threads), hi's notices about jobs and workers, sign-ins that stopped
@@ -369,10 +369,10 @@ Code: `team_ops.go`, and the posts it moved.
   incident's reminder sees the owners' answers there and a task filed
   from an ops thread gets that thread's files. The lead's channel-watch
   job still reads only the main channel's log.
-- Not built yet: `hi team status` warning about members below Pro Dev in
+- Not built yet: `hi app status` warning about members below Pro Dev in
   the ops channel.
 - v2.6.31: an owner's answer to a site ask (from the dev page or
-  `hi team dev <team> allow`) is said in the ask's thread, where hi posted
+  `hi app dev <team> allow`) is said in the ask's thread, where hi posted
   it: the ask keeps its channel and thread.
 
 ## As built (release 2, v2.6.31)
@@ -385,10 +385,10 @@ team's, the wizard's step).
   and nothing prints or logs the URL.
 - **A team's**: the URL in `secrets.json` (`heartbeat_url`), the interval
   in `team.json` (`heartbeat_every`, 30s to 1h, empty for 1m). The
-  broker's loop reads both before each beat, so `hi team heartbeat`
+  broker's loop reads both before each beat, so `hi app heartbeat`
   changes a running team without a restart. The last beat and its error
-  are in `run/heartbeat.json`, and `hi team status` shows the host, the
-  interval, and the last beat, or that there is none. `hi team down`
+  are in `run/heartbeat.json`, and `hi app status` shows the host, the
+  interval, and the last beat, or that there is none. `hi app down`
   says on the command line and in the ops channel that the check will
   alert. Setting one pings once first, and refuses a URL whose first
   ping fails.
@@ -427,10 +427,10 @@ split likewise).
 - **Advisories** are matched in the background once a day and after a
   release, from the team's machine (OSV's API, KEV, EPSS, as the server
   did), with their caches per team.
-- **Freeze and pause** from the machine: `hi team freeze|unfreeze|pause|
+- **Freeze and pause** from the machine: `hi app freeze|unfreeze|pause|
   unpause <team> --why "…"` writes `run/watch-want.json`, which the
   broker takes at its next beat and carries out as before. Freeze and
-  pause need a why. `hi team watch <team> --auto-freeze on|off` writes
+  pause need a why. `hi app watch <team> --auto-freeze on|off` writes
   the watcher's `config.json`, read at each beat. Their messages and the
   lead's skill name the machine, not the server. `/hi-<team> freeze` in
   Slack isn't built.
@@ -439,12 +439,12 @@ split likewise).
   holds"), and the watcher opens what still holds. The network logs are
   read from where the server had them.
 - **The server** answers a heartbeat with 410 and closes what it had open
-  for that team. `hi team key … --from-server` says the server no longer
+  for that team. `hi app key … --from-server` says the server no longer
   makes keys; revoke, rekey, and cut off can no longer reach a team, and
-  their code goes in release 4. `hi team up` warns about a team with no
+  their code goes in release 4. `hi app up` warns about a team with no
   heartbeat instead of one with no hi server.
 - v2.6.33: **only unplanned restarts count.** A stop systemd asks for
-  (SIGTERM: an update, `hi team up`, `hi team ops`, `hi team down`, a
+  (SIGTERM: an update, `hi app up`, `hi app ops`, `hi app down`, a
   clean reboot) leaves `run/serve-stopped`; the next start reads and
   removes it and is noted `planned` in `run/serve-starts.log`, otherwise
   `unplanned` (a crash, a kill, a lost machine). The rule counts the
@@ -459,10 +459,10 @@ split likewise).
   server's heartbeat, bill, and key endpoints (one handler now answers
   `/v1/watch/` with 410 for a team from before 2.6.32), its minute's check
   for silent teams, its Slack posts and views, ntfy pushes, the dead-man's
-  switch, `hi server watch`, `/hi teams` and `/hi team …` (which now say
+  switch, `hi server watch`, `/hi teams` and `/hi app …` (which now say
   where things went), and `server_watch_cutoff.go`: the OpenRouter keys
   the server made, revoke, rekey, cut off, and the NetBird token.
-  `hi team key … --from-server` says the server makes no keys.
+  `hi app key … --from-server` says the server makes no keys.
 - **Its tests** drive the watcher directly, as a team's broker does: the
   health, network, and advisory rules as before, and that it keeps its
   place in the logs without copying them.

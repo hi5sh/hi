@@ -1,4 +1,4 @@
-# hi team: internal by default
+# hi app: internal by default
 
 Status: Approved (2026-10-25). Ships as v2.5.0; one peer with ports
 since v2.5.1.
@@ -51,7 +51,7 @@ today.
   peer's port 443, with a wildcard certificate from Let's Encrypt
   (DNS-01); the service passes each name to its address's relay.
 - **Joining.** The peer joins with a one-off NetBird setup key, asked for
-  at `hi team new` and with `hi team dev <team> netbird <file>`, which hi
+  at `hi app new` and with `hi app dev <team> netbird <file>`, which hi
   deletes once it has; its identity stays in the team's folder and out of
   the snapshots.
 - **Access.** In NetBird's Access Control, a policy from the people's
@@ -64,8 +64,8 @@ today.
 
 - **Addresses** on the dev page lists each one: its internal link, and
   whether it is public too, with its public link, its protection (the
-  link's key), the name that stays (`hi team domain`), and the addresses
-  it allows (`hi team allow-ip`).
+  link's key), the name that stays (`hi app domain`), and the addresses
+  it allows (`hi app allow-ip`).
 - **Make public** and **Internal only** are an owner's click, logged with
   their name, as the other actions on the page. Making one public runs
   `hi net expose` as today; internal only stops it.

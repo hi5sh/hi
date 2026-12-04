@@ -1,7 +1,8 @@
 # `hi agent` bundles and task files
 
-Status: Draft (proposal, 2026-10-07). Release 1 built on
-2026-10-07; release 2 built on 2026-10-08 (see [As built](#as-built-release-2)).
+Status: Built. Release 1 built on 2026-10-07 and release 2 on 2026-10-08,
+in v0.31.0 (see [As built](#as-built-release-2)). Written as a proposal on
+2026-10-07.
 
 Dependencies: `hi agent` (release 1, v0.28.0), `hi box` (the proxy, the
 base image, Dockerfile builds), `hi init` and `hi server` template sources
@@ -132,7 +133,7 @@ without git.
 
 ## Bundles and skills (release 2)
 
-Changed on 2026-10-07 by [hi_skills_sh.md](../approved/hi_skills_sh.md#bundles),
+Changed on 2026-10-07 by [hi_skills_sh.md](hi_skills_sh.md#bundles),
 and done in this repository on 2026-10-08: bundles list skills from
 skills.sh by source and commit, each with its `needs`, instead of
 hand-written skills with their own `requires.json`. The hand-written
@@ -153,7 +154,7 @@ The skills themselves come from their own repositories, at the commit the
 bundle names. The template loader already skips top-level folders without
 a `layer.json`, so a `bundles/` folder in a team source is ignored by
 `hi init`. Team sources are served and signed as
-[hi_init.md](../approved/hi_init.md#where-templates-and-skills-live)
+[hi_init.md](hi_init.md#where-templates-and-skills-live)
 describes; a team bundle may also name the team source's own
 `skills/<name>`, to decide when team bundles are built.
 
@@ -170,7 +171,7 @@ names clash, local wins over the team's, and the team's over built-in.
 
 Pinned on 2026-10-08 with `hi skill update --bundles`; the list and how
 the needs were found are in
-[hi_skills_sh.md](../approved/hi_skills_sh.md#bundles).
+[hi_skills_sh.md](hi_skills_sh.md#bundles).
 
 | Bundle   | Skills                                                  | Network |
 |----------|---------------------------------------------------------|---------|

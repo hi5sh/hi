@@ -1,11 +1,11 @@
-# `hi team`: review rounds that end, and briefs that say what's new
+# `hi app`: review rounds that end, and briefs that say what's new
 
 Status: Approved (2026-10-24). Built in v1.12.0.
 
-Dependencies: [hi_app.md](../approved/hi_app.md) (the broker's review
+Dependencies: [hi_app.md](hi_app.md) (the broker's review
 loop, `--small`, `--on`, approvals),
-[hi_app_roles.md](../approved/hi_app_roles.md) (ROLE.md and LEARNED.md in
-every brief), [hi_app_subscriptions.md](../approved/hi_app_subscriptions.md)
+[hi_app_roles.md](hi_app_roles.md) (ROLE.md and LEARNED.md in
+every brief), [hi_app_subscriptions.md](hi_app_subscriptions.md)
 (effort per role).
 
 ## Goal
@@ -93,7 +93,7 @@ lead's text, the people's words, the brief a continuation repeats), with
 When hi takes one out, the task's hints say so to the lead: "hi took
 'ultrathink' out of this brief: a person's thinking keyword reaches the
 first task after they write it, once. How hard each member thinks is its
-effort (hi team member)." The lead's skill says the same, so it stops
+effort (hi app member)." The lead's skill says the same, so it stops
 adding the word itself.
 
 Effort per role (`medium` by default) stays how hard members think on
@@ -145,7 +145,7 @@ The reviewer's brief gains three rules:
   list.
 
 When an approved review has "Verify on the preview:" lines, hi's message
-to the lead lists them, with the next step: hi team preview t-N, check
+to the lead lists them, with the next step: hi app preview t-N, check
 each there, and merge, or continue the task with what it saw.
 
 ### 4. Two rounds, then the people decide
@@ -204,7 +204,7 @@ or now with a yes.
 
 ## Releases
 
-One release, v1.12.0. It needs `hi team restart` (or `hi update
+One release, v1.12.0. It needs `hi app restart` (or `hi update
 --restart`) for the new skill, soul steps, and broker.
 
 ## How we'll know
@@ -232,7 +232,7 @@ Found on orbit's first task under v1.12.0 (t-194, a title fix):
   "Verify on the preview:" lines too. It now lists only the coder's
   changes: not "Verify on the preview:", "Later:", "Alert:", or
   "Learned:" lines.
-- A review whose notes are all for the lead starts no fix round; hi team
+- A review whose notes are all for the lead starts no fix round; hi app
   wait says the notes are the lead's.
 - The reviewer's rules gain one: a check that fails without this work too
   (a new advisory for a package the work didn't touch, a flaky test) is an
@@ -247,7 +247,7 @@ for. The lead then sent the review's "Verify on the preview:" lines to the
 coder as three more tasks (t-203, t-205, t-207), each with a review, until
 08:16: 22 minutes of checking work that was finished.
 
-- **Preview checks go to the people.** hi team wait, the soul's step 5,
+- **Preview checks go to the people.** hi app wait, the soul's step 5,
   the skill, and the reviewer's rules say: merge, put it on the preview,
   and pass what the review lists to verify to the people, as what to try.
   A task starts when they find something wrong.
@@ -257,7 +257,7 @@ coder as three more tasks (t-203, t-205, t-207), each with a review, until
 - **Quick work merges before its review.** Work whose first task was a
   small fix, or whose change outside `docs/` since the team's branch is
   at most 100 lines added and removed, may merge while its review runs.
-  hi team wait ends when the coder is done, and says so. When that review
+  hi app wait ends when the coder is done, and says so. When that review
   then asks for changes, hi wakes the lead in the work's thread to fix
   them in dev with a small fix. Dev isn't production: a release still
   needs an owner's yes.

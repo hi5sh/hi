@@ -921,13 +921,11 @@ func (s *orgServer) listenPeers(handler http.Handler) {
 		return
 	}
 	for via, socket := range want {
-		os.Remove(socket)
-		listener, err := net.Listen("unix", socket)
+		listener, err := listenUnix(socket)
 		if err != nil {
 			fmt.Fprintf(s.log, "hi server: %s: %v\n", socket, err)
 			continue
 		}
-		os.Chmod(socket, 0o600)
 		s.openClient(via, listener, handler)
 	}
 }

@@ -9,13 +9,11 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"sort"
@@ -247,9 +245,7 @@ func (b *appBroker) devViewRoutes(mux *http.ServeMux, reply func(http.ResponseWr
 
 // appDevSocketClient talks to the broker over the dev box's socket.
 func appDevSocketClient(socket string) *http.Client {
-	return &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}}
+	return unixHTTPClient(socket, 0)
 }
 
 // appDevViewClient is hi dev logs, jobs, mcp, and tools.

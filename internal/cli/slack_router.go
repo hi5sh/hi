@@ -163,12 +163,10 @@ func openSlackAppHub(app string, log interface{ Write([]byte) (int, error) }) (*
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	os.Remove(path)
-	listener, err := net.Listen("unix", path)
+	listener, err := listenUnix(path)
 	if err != nil {
 		return nil, err
 	}
-	os.Chmod(path, 0o600)
 	hub := &slackAppHub{app: app, listener: listener, acks: map[string]chan json.RawMessage{}}
 	go hub.accept(log)
 	return hub, nil

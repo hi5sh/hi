@@ -1,4 +1,4 @@
-# `hi team dev` specification
+# `hi app dev` specification
 
 Status: Approved (2026-10-24). Release 1 ships as v2.0.0.
 
@@ -52,8 +52,8 @@ hi builds less, not more.
   reports, which the lead turns into tickets. Nobody else starts work.
   The askers list goes.
 - **IT admins** change who the owners are on the machine:
-  `hi team owners <team> add|remove <@user>` (today owners are only set by
-  `hi team new`, or by editing team.json). Removing an owner ends their
+  `hi app owners <team> add|remove <@user>` (today owners are only set by
+  `hi app new`, or by editing team.json). Removing an owner ends their
   links and their SSH access.
 
 ## The dev box
@@ -89,10 +89,10 @@ box: replaced on a new hi, its state in the team's folder.
   owners' group reach it. An owner then runs `ssh <team>-dev` and
   `herdr`, or adds the box to their own herdr over SSH, so the team's
   agents sit next to their local ones.
-  - Owners give their public key once: `hi team owners <team> key <@user>
+  - Owners give their public key once: `hi app owners <team> key <@user>
     <key>`, or on the page.
-- **Joining NetBird.** `hi team new` asks for a NetBird setup key for the
-  dev box; for an existing team, `hi team dev <team> netbird` asks. The
+- **Joining NetBird.** `hi app new` asks for a NetBird setup key for the
+  dev box; for an existing team, `hi app dev <team> netbird` asks. The
   admin makes it in the NetBird dashboard (Add Peer → Server; one-off,
   not ephemeral) with an auto-group such as `hi-<team>-dev`, and adds a
   policy that lets the owners' group reach that group on SSH; hi prints
@@ -126,12 +126,12 @@ relay, and opened only with an owner's key.
 
 - **Left, tickets,** from the team's forge (below), each with its agent's
   state from `herdr agent list`. "Start" on a ticket makes its branch,
-  worktree and herdr workspace (`hi team dev start <ticket>`).
+  worktree and herdr workspace (`hi app dev start <ticket>`).
 - **Middle, herdr** in the browser.
 - **Right, the system:** what hi already knows, live: production's and
   dev's versions, the preview's source, health, the last snapshot and
   offsite copy, jobs and workers, open incidents. Keys and settings
-  (`hi team env`) on a tab, names only, values editable but never shown.
+  (`hi app env`) on a tab, names only, values editable but never shown.
   **Release** is here: an owner's click is the yes, logged as the
   release's approval.
 
@@ -144,7 +144,7 @@ The forge is where the team's repository lives, read from its remote:
   GitLab's own CLI (`GITLAB_HOST` for a self-hosted one).
 - **Neither:** hi's own `tickets/` in the team's folder.
 
-`hi team ticket list|show|add|comment|close` is the one interface; the
+`hi app ticket list|show|add|comment|close` is the one interface; the
 lead, the page and the agents all use it. `gh` and `glab` are shaped
 alike (`issue list|create|close`, `gh issue comment` and `glab issue
 note`), but their flags and JSON differ, so hi maps each to one ticket:
@@ -161,7 +161,7 @@ in the box. Most of them reuse what the Slack paradigm built:
 | Skill | What it does | Built on |
 |---|---|---|
 | tickets | list, pick, comment on and close tickets; start one | the forge wrapper |
-| say | post to the channel or a thread, as the owner's agent | `hi team say`, POST /say |
+| say | post to the channel or a thread, as the owner's agent | `hi app say`, POST /say |
 | preview | put the branch on the preview, with a fresh fork of production's data | `preview`, `freshDataForWork` (v1.14.2) |
 | ship | merge the ticket into dev | `mergeWork` |
 | release notes | draft what's new for the release, for the owner to release on the page | `teamReleaseAnnouncement` |
@@ -170,7 +170,7 @@ in the box. Most of them reuse what the Slack paradigm built:
 | status | versions, jobs, workers, incidents, snapshots, the app's logs | GET /versions, /tasks, jobs.json, incidents/ |
 | incident | look into an open incident with what hi recorded | incidents/ |
 | data | fork production's data to the preview, query the preview's database | POST /data/copy |
-| settings | the names of the app's settings; set the preview's | `hi team env` |
+| settings | the names of the app's settings; set the preview's | `hi app env` |
 
 With them goes the team's `AGENTS.md` (and `CLAUDE.md`), written from
 what the lead's soul and skill learned: specs first, docs with the code,
@@ -205,8 +205,8 @@ production.
 
 ## What changes in hi
 
-- **New:** the dev box (herdr, the agents, sshd, NetBird), `hi team dev`
-  (the page and `start`), `/hi-<team> dev`, `hi team owners`, `hi team
+- **New:** the dev box (herdr, the agents, sshd, NetBird), `hi app dev`
+  (the page and `start`), `/hi-<team> dev`, `hi app owners`, `hi app
   ticket` with the gh, glab and local backends, the `dev` role on the
   broker, the dev kit.
 - **Slimmer:** the lead's soul and skill; the channel's posts.
@@ -241,7 +241,7 @@ mixed into the dev box's releases would make both harder to review.
 | Incidents, jobs, workers, health, snapshots, offsite copies | The system panel, the lead's watch |
 | Per-person keys and DM links, the relay | `/hi-<team> dev` |
 | The proxy's token swap, boxes, `hi agent --session` | The dev box, the review skill |
-| `hi team say`, the helper, feedback | Skills, the lead's new role |
+| `hi app say`, the helper, feedback | Skills, the lead's new role |
 
 ## Release 4 plan (2026-10-25)
 
@@ -290,7 +290,7 @@ And the box takes over what the lead handed to a coder:
 | Approvals by message id, say: go-aheads, the helper's approvals | team_approval.go, team_say.go's approval, team_helper.go's |
 | The askers list | team.go, team_people.go, the lead's .env (Slack users: everyone in the channel) |
 | The lead's development steps | its soul and hi-team skill (team_serve.go), the soul's old-to-new updates for them |
-| `hi team progress`, `hi team logs <task>`, the tasks in `hi team status` | team.go |
+| `hi app progress`, `hi app logs <task>`, the tasks in `hi app status` | team.go |
 
 ### What stays
 
@@ -301,16 +301,16 @@ And the box takes over what the lead handed to a coder:
   new versions; it notes, asks, and closes incidents, and restarts the
   app once on its own.
 - **Its new work:** helping people in the channel, the helper, and DMs;
-  filing what they ask for as tickets (`hi team ticket` in its box); and
+  filing what they ask for as tickets (`hi app ticket` in its box); and
   answering what's the status of something from the tickets and versions.
-- `hi team release`, `rollback`, `data`, `helper`, `env` on the machine,
+- `hi app release`, `rollback`, `data`, `helper`, `env` on the machine,
   for an admin, without a yes.
 
 ### Steps
 
 1. The page's new actions, `hi dev upstream`, `hi dev propose`, and the
    survey skill (adds only).
-2. The lead's new soul and skill, and `hi team ticket` in its box.
+2. The lead's new soul and skill, and `hi app ticket` in its box.
 3. The removal, with tests that put work into dev the way the box does.
 4. The guide: the pages about the Slack loop rewritten for the dev box.
 
@@ -342,9 +342,9 @@ dev box has been used for a while.
 ## Releases
 
 1. **The dev box over SSH:** the box with herdr, Claude Code and Codex,
-   NetBird and sshd, `hi team owners` with keys. Owners can work in it
+   NetBird and sshd, `hi app owners` with keys. Owners can work in it
    from their own terminal and herdr from day one.
-2. **Tickets and the kit:** `hi team ticket` over gh, glab or local; the
+2. **Tickets and the kit:** `hi app ticket` over gh, glab or local; the
    `dev` role; the first skills (tickets, say, preview, ship, status,
    review).
 3. **The page:** `/hi-<team> dev`, herdr in the browser, the system panel,
@@ -354,7 +354,7 @@ dev box has been used for a while.
 ## Decisions
 
 - Owners are the developers; the rest of the channel files ideas and bug
-  reports; IT admins change owners with `hi team owners` (2026-10-24).
+  reports; IT admins change owners with `hi app owners` (2026-10-24).
 - Tickets live in the forge the repository is on, through `gh` or
   `glab`, else in hi (2026-10-24).
 - herdr runs and keeps the agents in the dev box; owners pick the agent
@@ -369,7 +369,7 @@ dev box has been used for a while.
 - Start lean: the Slack loop is frozen now and removed in release 4; a
   defined process comes later, in a spec of its own (2026-10-24).
 
-- The dev box's NetBird key comes from the admin at `hi team new`, not
+- The dev box's NetBird key comes from the admin at `hi app new`, not
   from an API token on the machine (2026-10-24).
 
 - Owners log in with sshd and their own keys, not NetBird's SSH: herdr's
@@ -431,8 +431,8 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   `/box/home`, hardened as other boxes, 8 GB. Its main process is sshd
   (port 2222, the owners' keys only, from `dev/ssh/authorized_keys`, read
   only in the box), then `herdr server`. The team's service starts it if
-  it isn't running and leaves it when it restarts; `hi team down` and
-  `hi team rm` stop it; snapshots pause it with the lead.
+  it isn't running and leaves it when it restarts; `hi app down` and
+  `hi app rm` stop it; snapshots pause it with the lead.
 - **The project** is the box's own clone in `dev/repo` (`/box/repo`),
   with the team's repository as `origin`, read-only.
 - **The agents:** Claude Code (the host's, mounted) and Codex
@@ -447,8 +447,8 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   the box's sshd. It joins once with `dev/netbird-setup-key`, keeps its
   identity in `dev/netbird`, and hi removes the key once the peer exists.
   Neither is in snapshots.
-- **Commands:** `hi team dev <team> [restart | netbird [<file>] |
-  new-host-key]`, `hi team owners <team> [add | remove | key]`; `hi team
+- **Commands:** `hi app dev <team> [restart | netbird [<file>] |
+  new-host-key]`, `hi app owners <team> [add | remove | key]`; `hi app
   new` asks for the setup key at the end.
 - **Checked on orbit (2026-10-24):** the box built and started; Claude
   Code and Codex each answered one call through the proxy on the team's
@@ -469,7 +469,7 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   the dev box" in the release), pushes to the team's remote, and puts dev
   on the preview. A conflict aborts the merge and says how to rebase; new
   `trustedDependencies` and exploited advisories are refused.
-- **Tickets:** `hi team ticket` and `hi dev ticket` (list, show, add,
+- **Tickets:** `hi app ticket` and `hi dev ticket` (list, show, add,
   comment, close) over `gh` for github.com, `glab` for gitlab.com or a
   GitLab of one's own (`GITLAB_HOST`), from the team's remote; hi's own
   `tickets/` otherwise. gh and glab run on the machine.
@@ -480,7 +480,7 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   `~/.codex/AGENTS.md`, replaced on each start, the owner's text below it
   kept. A running box gets them when the service starts.
 - **Fixes:** the setup key goes as soon as the peer has joined; a lock
-  keeps the service and `hi team dev` from starting the box at once;
+  keeps the service and `hi app dev` from starting the box at once;
   tests' leftover background work no longer writes to the machine's teams.
 - **Not yet:** the review skill (a second opinion by the other agent),
   deep review and brainstorm as skills, data and settings skills: release
@@ -521,7 +521,7 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
 
 - **Its address** is an exposure of its own, `team-<team>-dev`, renewed
   before it ends with the same key (a name that stays,
-  `<team>-dev.<domain>`, with `hi team domain`). Everything is under
+  `<team>-dev.<domain>`, with `hi app domain`). Everything is under
   `/__hi/dev/`, which the relay routes, always, to a socket of the
   service's (`dev.sock` in the web folder, which no box mounts), with the
   person's key from their link as `X-Hi-User`; the address itself goes to
@@ -555,7 +555,7 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   each agent's state (`herdr workspace list`, `herdr agent list`). A
   ticket whose branch starts with its number shows its workspace's state
   and Open (`herdr workspace focus`); otherwise Start, with Claude, Codex,
-  or a shell: `hi team dev <team> start <ticket> [--agent ...]` does the
+  or a shell: `hi app dev <team> start <ticket> [--agent ...]` does the
   same on the machine. Start fetches dev into the box's clone, makes
   `<number>-<words of the title>` from `origin/<branch>` with
   `herdr worktree create`, and types the agent into its pane with a
@@ -577,7 +577,7 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   Set dev back to production, Copy the preview's data to production, the
   helper on or off for each address, each open incident with Restart and
   Close, and the jobs' rules, added and removed. Each is an owner's click,
-  logged as "<name> on the dev page". On the machine, `hi team release`,
+  logged as "<name> on the dev page". On the machine, `hi app release`,
   `rollback`, `data`, `helper`, and `env` need no yes.
 - **The box** took what the lead handed a coder: `hi dev upstream` (where
   dev stands, and upstream's refs into the clone), `hi dev propose` (a
@@ -585,8 +585,8 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   and hi-dev-upstream skills. The box's instructions say when a project
   was adopted, and carry the map and drawing rules the briefs had.
 - **The lead** helps people in the channel, the helper, and DMs, files
-  what they ask for as tickets (`hi team ticket` in its box, without
-  close), answers status questions from the tickets and `hi team
+  what they ask for as tickets (`hi app ticket` in its box, without
+  close), answers status questions from the tickets and `hi app
   versions`, and watches incidents, jobs, upstream, and backups; it
   restarts the app once per incident, and asks the owners for the rest.
   Its soul and hi-team skill are new; a SOUL.md that still has the lead
@@ -598,7 +598,7 @@ On gpu1, in a rootless Podman box (Alpine) with NetBird 0.80.0:
   them (task, review, wait, show, tasks, merge, stop, preview, release
   --ask, rollback, discard, propose, data copy, helper on/off,
   brainstorm, review --project), review rounds, member sessions, quick
-  merges, progress cards and `hi team progress`, DEV lines and the told
+  merges, progress cards and `hi app progress`, DEV lines and the told
   threads, handoffs, approvals by message id (channel, DM, app's chat,
   `say:`), the askers list (everyone in the channel may talk with the
   lead), the members' roles (`/team/roles`), the survey and upstream
@@ -619,8 +619,8 @@ with the lead in the app, goes. It overlapped with Feedback, which the
 lead files as a ticket, and with the channel and DMs, where people talk
 with the lead. The helper is help and feedback for everyone; `/hi-<team>`
 sends only owners a link, to the dev page; the app's chat routes, its
-copies in DMs, and `hi team web post` are gone (old chats still show with
-`hi team web show w-3`). A new app's welcome page points at Feedback.
+copies in DMs, and `hi app web post` are gone (old chats still show with
+`hi app web show w-3`). A new app's welcome page points at Feedback.
 
 ### v2.6.24: a database from the dev box
 
@@ -646,15 +646,15 @@ one, which a database's driver doesn't speak, and the box had no DNS for
 - The agents ask for the database's name with `hi dev allow`, as for a
   site.
 - The dev box gets its own settings, never the app's
-  (`hi team env <team> --dev KEY=VALUE` or `--dev --file KEY=<path>`), so
+  (`hi app env <team> --dev KEY=VALUE` or `--dev --file KEY=<path>`), so
   production's keys stay out of the agents' reach: owners give it a test
   database's user. Files are read-only at `/hi-files`. The environment
   reaches the box from a 0600 file, no longer on the engine's command
   line.
 - A dev box started before v2.6.24 keeps no DNS until it starts again
-  (`hi team dev <team> restart`), which an owner does when the agents are
+  (`hi app dev <team> restart`), which an owner does when the agents are
   idle.
-- v2.6.25: `hi team dev <team> allow [<site> [--why …] | --remove <site>]`
+- v2.6.25: `hi app dev <team> allow [<site> [--why …] | --remove <site>]`
   on the machine does what the dev page's **Allow** and **Remove** do,
   with the same refusals for names inside the network; the allow is the
   admin's (`$USER on the machine`).

@@ -80,14 +80,14 @@ The lead offers a brainstorm; the people decide.
   Otherwise it never starts one on its own: when it judges a question
   really hard, it asks first, naming who would take part: "Want me to
   start a brainstorm on this with Codex, Claude, and Gemini?" Codex,
-  Claude, and Gemini are the default list; `hi team brainstorm agents`
+  Claude, and Gemini are the default list; `hi app brainstorm agents`
   says which are ready on the machine. The people may add or drop agents
   in their answer.
 - **A yes.** From anyone who may ask for work, in the channel, a DM, or
   the app's chat, counted once like any approval. The lead runs:
 
   ```text
-  hi team brainstorm --approval <id> --question <file> [--agents codex,claude,gemini] [--web]
+  hi app brainstorm --approval <id> --question <file> [--agents codex,claude,gemini] [--web]
   ```
 
   The broker runs `hi agent brainstorm --no-proposal` on dev, at most one

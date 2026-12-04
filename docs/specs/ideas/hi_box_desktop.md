@@ -6,7 +6,7 @@ recorded under [Findings](#findings).
 
 Dependencies: `hi box` and its egress proxy
 ([hi_box.md](../approved/hi_box.md)), bundles
-([hi_agent_bundles.md](hi_agent_bundles.md)), and for remote use, box URLs
+([hi_agent_bundles.md](../approved/hi_agent_bundles.md)), and for remote use, box URLs
 and `--remote` (hi_box.md releases 3 and 4).
 
 ## Goal

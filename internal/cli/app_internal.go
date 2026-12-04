@@ -294,12 +294,10 @@ func (b *appBroker) listenInternal(ctx context.Context, log io.Writer) ([]func()
 	// The addresses over https, which the peer's 443 reaches when the
 	// machine has a domain, each at its own name (app_https.go).
 	socket := appInternalSocket(b.team, appHTTPSAddress)
-	os.Remove(socket)
-	listener, err := net.Listen("unix", socket)
+	listener, err := listenUnix(socket)
 	if err != nil {
 		return nil, err
 	}
-	os.Chmod(socket, 0o600)
 	serves = append(serves, func() error {
 		return b.serve(ctx, serveHTTPS(listener, &b.httpsCerts), appHTTPSHandler(b.team, relays))
 	})

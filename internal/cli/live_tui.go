@@ -541,18 +541,11 @@ func computeLiveCommand(args []string, stdin io.Reader, stdout, stderr io.Writer
 
 // connectedClient is this device's signed connection to its org server.
 func connectedClient() (*serverClient, error) {
-	connection, err := loadServerConnection()
-	if err != nil {
-		return nil, err
+	client, _, err := joinedServerClient()
+	if err == nil && client == nil {
+		err = errors.New("not connected to a hi server; see `hi server join`")
 	}
-	if connection == nil {
-		return nil, errors.New("not connected to a hi server; see `hi server join`")
-	}
-	key, err := loadDeviceKey(false)
-	if err != nil {
-		return nil, err
-	}
-	return newServerClient(connection.URL, key), nil
+	return client, err
 }
 
 // reportActivity tells the server that a managed instance is being used

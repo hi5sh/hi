@@ -31,18 +31,11 @@ var serveNetBirdAddress = netbirdAddress
 
 // serveOrgClient reaches the org server this device joined; tests replace it.
 var serveOrgClient = func() (*serverClient, error) {
-	connection, err := loadServerConnection()
-	if err != nil {
-		return nil, err
+	client, _, err := joinedServerClient()
+	if err == nil && client == nil {
+		err = errors.New("--org needs a hi server; connect this device with `hi server join <server>`")
 	}
-	if connection == nil {
-		return nil, errors.New("--org needs a hi server; connect this device with `hi server join <server>`")
-	}
-	key, err := loadDeviceKey(false)
-	if err != nil {
-		return nil, err
-	}
-	return newServerClient(connection.URL, key), nil
+	return client, err
 }
 
 // servesShared reports whether the front also listens with a key.

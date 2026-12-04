@@ -2022,16 +2022,10 @@ func (s *orgServer) serve(ctx context.Context, listen string) error {
 		addresses = append(addresses, "its NetBird peer "+peer.Name)
 	}
 	socket := filepath.Join(s.dir, "admin.sock")
-	os.Remove(socket)
-	adminListener, err := net.Listen("unix", socket)
+	adminListener, err := listenUnix(socket)
 	if err != nil {
 		s.shutdownClients(context.Background())
 		return fmt.Errorf("open the admin socket: %w", err)
-	}
-	if err := os.Chmod(socket, 0o600); err != nil {
-		s.shutdownClients(context.Background())
-		adminListener.Close()
-		return err
 	}
 	s.runCtx = ctx
 	admin := &http.Server{Handler: s.adminHandler(), ReadHeaderTimeout: 10 * time.Second}
@@ -2491,15 +2485,7 @@ func adminClient(dir string) (*http.Client, error) {
 		return nil, fmt.Errorf("the server is not running in %s; start it with `hi server run`.\n"+
 			"This runs on the server box. On a device, see `hi server status`; ask your IT team for the rest", dir)
 	}
-	return &http.Client{
-		Timeout: 2 * time.Minute,
-		// One client a call: a kept-alive connection would stay open
-		// for good in a process that runs for days, such as the page.
-		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, "unix", socket)
-		}},
-	}, nil
+	return unixHTTPCallClient(socket, 2*time.Minute), nil
 }
 
 func adminCall(dirFlag, method, path string, body, result any) error {

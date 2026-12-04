@@ -1,7 +1,7 @@
-# `hi team` helper: feedback for anyone, the chat for people signed in
+# `hi app` helper: feedback for anyone, the chat for people signed in
 
 Status: Approved (2026-10-15), built in v0.60.0; production's tabs in
-v0.74.0. Changes [hi_app_helper.md](../approved/hi_app_helper.md):
+v0.74.0. Changes [hi_app_helper.md](hi_app_helper.md):
 who is talking is no longer claimed in "Who are you?".
 
 ## Goal
@@ -44,7 +44,7 @@ The panel is titled "Help", with two tabs: **Ask** and **Feedback**.
   points them to the Feedback tab, which takes the question along.
 - The conversation lives in the browser tab; the last turns go with each
   question. hi keeps the questions and answers in `web/questions.jsonl`, so
-  the lead sees where people get stuck (`hi team web questions`).
+  the lead sees where people get stuck (`hi app web questions`).
 - Limits, for the budget: 60 questions a day per address, 400 a day for
   the team; the panel says so when one is reached.
 
@@ -64,7 +64,7 @@ The panel is titled "Help", with two tabs: **Ask** and **Feedback**.
   to talk the lead into. The feedback lines in `channel/` are new to the
   lead, unlike web chats, so its channel-watch job reads them and keeps
   what matters. When someone says in Slack "@lead do f-12", the lead runs
-  `hi team web show f-12`, attaches the files to the task, and the work
+  `hi app web show f-12`, attaches the files to the task, and the work
   needs a yes as usual.
 - The panel says "Sent to the team as f-12. Thank you."
 - **Answers.** A reply in the feedback's thread that starts with `>` is
@@ -82,7 +82,7 @@ The panel is titled "Help", with two tabs: **Ask** and **Feedback**.
   and the app never sees it. hi keeps a hash of the key with the
   feedback, and `GET /__hi/api/feedback` returns only that browser's.
   A cookie belongs to one address: unless the apps have names that stay
-  (`hi team domain`), answers reach the browser only while the address
+  (`hi app domain`), answers reach the browser only while the address
   it sent from lasts, a day for production.
 - A limit against spam: 30 feedback items a day per address, then the
   panel says so.
@@ -104,7 +104,7 @@ commands in the Slack adapter's listener itself, wherever they are typed
    Hermes, which isn't a model call. hi installs a small Hermes plugin in
    the lead's home, `hi-team`, which registers `/hi`. Its handler takes
    the Slack user ID from the command's payload, which Slack sets, so it
-   can't be typed, and runs `hi team web link --user U07ANNA` against the
+   can't be typed, and runs `hi app web link --user U07ANNA` against the
    broker.
 3. The broker checks that the person may ask for work: an owner or asker,
    or, with no askers, a member of the channel. Then it makes a key for them,
@@ -149,7 +149,7 @@ is the anyone's panel with one more tab:
   while another tab is open puts a dot on the tab; the panel opens on it
   when the lead wrote since it was last seen.
 - The lead's first note in a chat from production adds that what they ask
-  for goes into dev, that it sends the preview link with `hi team web
+  for goes into dev, that it sends the preview link with `hi app web
   post` when it is ready, naming the version, and that a release needs an
   owner's yes, with what else in dev would go with it.
 - On a preview the panel stays the chat, as before.
@@ -160,7 +160,7 @@ the DM it sent each person and updates it, as it does its channel message
 with production's link, while the key is valid.
 
 **The DM**, for now, is only for hi: links, and the lead's later messages.
-When the lead posts in a person's web chat (`hi team web post`) and their
+When the lead posts in a person's web chat (`hi app web post`) and their
 panel isn't open, hi also sends it to their DM, with the link. The lead
 doesn't answer in DMs; Hermes is told so already (`SLACK_DISABLE_DMS`),
 and the app's Messages tab is read-only, so nobody writes into a void.
@@ -168,12 +168,12 @@ and the app's Messages tab is read-only, so nobody writes into a void.
 [hi_app_dm.md](hi_app_dm.md).)
 
 **When /hi isn't there.** "@lead send me a link" in the channel works too:
-the lead runs `hi team web link --user <their ID>`, and the link still goes
+the lead runs `hi app web link --user <their ID>`, and the link still goes
 only to that person's DM, so asking for someone else's gets them nothing.
 
 ## The Slack app
 
-`hi team manifest` gains:
+`hi app manifest` gains:
 
 - `features.slash_commands`: `/hi`, "A private link to the app's chat with
   the lead", `should_escape: false`.
@@ -183,7 +183,7 @@ only to that person's DM, so asking for someone else's gets them nothing.
   listed in `plugins.enabled`, written on every start like its settings.
 
 An existing team's app needs its manifest updated and the app reinstalled.
-`hi team up` already says which scopes the bot lacks and how to add them;
+`hi app up` already says which scopes the bot lacks and how to add them;
 until then `/hi` doesn't exist and the helper only takes feedback.
 
 Each team's app has its own command, `/hi-<team>`, so several teams in a

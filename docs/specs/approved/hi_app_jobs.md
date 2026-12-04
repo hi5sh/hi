@@ -1,12 +1,12 @@
-# `hi team jobs`: the app's long work, watched
+# `hi app jobs`: the app's long work, watched
 
 Status: Approved (2026-10-19), built in v0.93.0. Drafted 2026-10-18 after a
 production backfill sat stopped on one record for days without anyone
 knowing.
 
-Dependencies: [hi_app.md](../approved/hi_app.md) (the broker, the lead,
-approvals, preview and production), [hi_app_data.md](../approved/hi_app_data.md)
-(`$HI_DATA_DIR`, production's data), and `hi team say` (v0.86), whose
+Dependencies: [hi_app.md](hi_app.md) (the broker, the lead,
+approvals, preview and production), [hi_app_data.md](hi_app_data.md)
+(`$HI_DATA_DIR`, production's data), and `hi app say` (v0.86), whose
 path to the lead an alert reuses.
 
 ## Goal
@@ -41,7 +41,7 @@ So:
 - **Everything the lead does on its own is logged**: in the incident's
   thread as it happens, and in the incident's record in the team folder,
   so anyone can see later what it decided and why.
-- **Status questions take one step**: `hi team jobs` gives every job's
+- **Status questions take one step**: `hi app jobs` gives every job's
   state, count, rate, and last error.
 
 ## What a job reports
@@ -136,7 +136,7 @@ already checks production's address. It raises an alert when:
   memory), the jobs that were running, and the last lines of its log are
   in the alert. hi already starts a stopped production again; the
   incident is posted before it does. A box that stopped before the team
-  started (a reboot, `hi team down`) isn't one.
+  started (a reboot, `hi app down`) isn't one.
 
 ## Incidents
 
@@ -173,7 +173,7 @@ runs once, as it does when a wait missed the end of work, with what the
 lead would otherwise spend its turn finding: for a job, its file, the
 box's last log lines, and the people's rules for it. The lead answers in
 the incident's thread. A failed task's incident comes to the lead with
-the task: `hi team wait` prints it, and when no wait is there, hi's
+the task: `hi app wait` prints it, and when no wait is there, hi's
 wake-up for work that ended says it.
 
 It first finds out why, reading only: the item, the logs, the code, the
@@ -191,7 +191,7 @@ stays within the team's budget:
   that was down, a rate limit. It checks back once the job should have
   moved.
 - **Restart the app's box** when a job went silent while the box still
-  runs, once per incident: `hi team jobs restart [--preview] --incident
+  runs, once per incident: `hi app jobs restart [--preview] --incident
   <id> --because "<why>"`. A second restart needs a person's yes
   (`--approval <id>`). A box that stopped hi starts again itself.
 - **Retry a member's task** that failed for a reason outside the work (the
@@ -241,12 +241,12 @@ keeps it in its memory and in the job's spec, and the coder's next brief
 for that job carries it. The next time the case comes up, the lead
 handles it alone.
 
-The lead marks the question with `hi team incidents ask <id> "<the
+The lead marks the question with `hi app incidents ask <id> "<the
 question>"`. If nobody answers in the thread within a day, hi posts one
 reminder there, @-mentioning the owners. Nothing happens to the job
 meanwhile.
 
-A rule needs the people's message: `hi team incidents rule <job> "<the
+A rule needs the people's message: `hi app incidents rule <job> "<the
 rule>" --approval <id> [--incident <id>]`, which hi checks as it checks a
 yes for work, and keeps in `incidents/rules.json` with who gave it. Every
 wake-up for that job carries its rules.
@@ -277,7 +277,7 @@ Everything the lead does on its own in an incident is logged twice:
   who answered, the rule it produced, and how the incident closed.
 
 hi writes the record, not the lead: the lead's actions go through hi's
-commands (`hi team task`, the restart, the rule), each with `--incident
+commands (`hi app task`, the restart, the rule), each with `--incident
 <id> --because "<why>"`, and the broker appends them. A task started for
 an incident is followed: hi notes how it ended, a failure of it stays in
 the same incident, and a failed task's incident closes once the work
@@ -286,15 +286,15 @@ its own. So the record shows what was done, not only what the lead says
 it did.
 
 ```text
-hi team incidents [<name>]                 open incidents, then the last month's
-hi team incidents [<name>] <id>            one incident's timeline
-hi team incidents [<name>] --rules         every rule the people gave, by job, with who and when
-hi team incidents ask <id> "<question>"    the lead: waiting for the people (hi reminds once)
-hi team incidents note <id> "<text>"       the lead: a note of its own
-hi team incidents close <id> --because ... the lead: resolved
-hi team incidents rule <job> "<rule>" --approval <id> [--incident <id>]
-hi team jobs restart [--preview] --incident <id> --because ... [--approval <id>]
-hi team jobs forget <job> [--preview] --because ...   a job a release took out
+hi app incidents [<name>]                 open incidents, then the last month's
+hi app incidents [<name>] <id>            one incident's timeline
+hi app incidents [<name>] --rules         every rule the people gave, by job, with who and when
+hi app incidents ask <id> "<question>"    the lead: waiting for the people (hi reminds once)
+hi app incidents note <id> "<text>"       the lead: a note of its own
+hi app incidents close <id> --because ... the lead: resolved
+hi app incidents rule <job> "<rule>" --approval <id> [--incident <id>]
+hi app jobs restart [--preview] --incident <id> --because ... [--approval <id>]
+hi app jobs forget <job> [--preview] --because ...   a job a release took out
 ```
 
 On the machine the commands take the team's name and read its folder, so
@@ -307,9 +307,9 @@ daily backups keep them.
 ## Status questions
 
 ```text
-hi team jobs [<name>]           every job in production: state, done/total, rate per day, last error
-hi team jobs --preview          the preview's
-hi team jobs --json
+hi app jobs [<name>]           every job in production: state, done/total, rate per day, last error
+hi app jobs --preview          the preview's
+hi app jobs --json
 ```
 
 The rate comes from the broker's own samples of `done`, one an hour, in
@@ -324,12 +324,12 @@ Job records and samples older than a month are dropped: by then they are
 stale, and the daily backups keep the history. A job that hasn't written
 its file in a month is no longer listed.
 
-## `hi team alert`
+## `hi app alert`
 
 A smaller, separate thing, for the lead's own cron jobs and turns:
 
 ```sh
-hi team alert "production's export has been returning 500 since 14:00"
+hi app alert "production's export has been returning 500 since 14:00"
 ```
 
 It opens an incident, with the alert style in the channel, and wakes the

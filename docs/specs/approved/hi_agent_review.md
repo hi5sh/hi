@@ -10,7 +10,7 @@ Dependencies: [hi_agent.md](hi_agent.md) (runs in boxes,
 reports, cost), [hi_agent_best_of.md](hi_agent_best_of.md)
 (several runs at once, hi checking what agents claim, the run's own
 process, `watch`, `stop`, `--budget`), [hi_app.md](hi_app.md)
-(approvals, the broker, the budget), [hi_app_adopt.md](../ideas/hi_app_adopt.md)
+(approvals, the broker, the budget), [hi_app_adopt.md](hi_app_adopt.md)
 (fetching a repository with nothing run, the project's agent settings
 off), and [hi_agent_fanout.md](../ideas/hi_agent_fanout.md) (the queue, `--parallel`),
 which this can share code with but doesn't need.
@@ -103,7 +103,7 @@ when ("the two copies of the VAT rule already disagree for Norway").
      temporary index, `git write-tree`, `git commit-tree` on `HEAD`. The
      commit is kept under `refs/hi-review/<id>`, never on a branch.
      `--ref` reviews that commit instead.
-   - A URL is fetched as `hi team adopt` fetches: on the host, hooks,
+   - A URL is fetched as `hi app adopt` fetches: on the host, hooks,
      filters, and credential helpers off, file and ext transports
      refused, submodules listed and not fetched, private repositories
      through the host's `gh`, never a token in the URL. Into hi's state,
@@ -332,7 +332,7 @@ an owner decides.
   broker:
 
   ```text
-  hi team review --project --approval <id> --budget <usd> [--area …] [--since <version>] [--version <v>]
+  hi app review --project --approval <id> --budget <usd> [--area …] [--since <version>] [--version <v>]
   ```
 
   The broker accepts it as it does other approvals, with two more rules:
@@ -362,7 +362,7 @@ an owner decides.
   requirements. The full report stays in the team's folder
   (`reviews/<id>/`, read-only in the lead's box) and goes as a file in a
   DM to the owner who said yes, with its HTML page beside it. At the
-  host, `hi team review show <id>`.
+  host, `hi app review show <id>`.
 - **Deciding what matters.** The lead reads the report as advice, as the
   people should. It doesn't offer to fix everything: it says which
   findings it thinks matter for this team and why, which it thinks don't
@@ -374,7 +374,7 @@ an owner decides.
   that carries the finding's section from `report.md` as it is, the
   usual review. The task records the finding's fingerprint, so the next
   review's comparison says "not seen since t-14".
-- **Stopping.** An owner says stop; the lead runs `hi team review stop
+- **Stopping.** An owner says stop; the lead runs `hi app review stop
   <id>`.
 
 ## Security
@@ -420,7 +420,7 @@ that read it.
 ## Decisions
 
 1. **The name.** Decided (2026-10-18): `hi agent review`, beside
-   `best-of` and `fanout`, since it is runs of agents; and `hi team
+   `best-of` and `fanout`, since it is runs of agents; and `hi app
    review --project` in a team, beside the review of one task. In hi,
    "audit" means the audit log (`hi server audit`, `/hi audit`).
 2. **The default size.** Decided (2026-10-18): security and
@@ -468,10 +468,10 @@ From the proposal, left out:
    adjudication by another agent, `report.json`, and `report.md` with the
    handover, assumptions, and findings that stand alone; `--context`, the
    confirmation, `--budget`, `--max`, `ls`, `show`, `watch`, `stop`, `rm`.
-2. URLs (sharing the fetch with `hi team adopt`), `performance`,
+2. URLs (sharing the fetch with `hi app adopt`), `performance`,
    `maintainability`, briefs as areas, `--since`, `--path`, `--compare`,
    `--sarif`, and `show --html`.
-3. The team: SOUL.md, `hi team review --project`, the owner's yes with a
+3. The team: SOUL.md, `hi app review --project`, the owner's yes with a
    budget, the team's context, the summary and the DM, weighing findings
    with the people, fingerprints in fix tasks.
 4. Reproduction.
@@ -674,10 +674,10 @@ v0.88.0, 2026-10-18. Code: `agent_review_source.go` (URLs, briefs,
 
 v0.89.0, 2026-10-18. Code: `team_review.go`; tests: `team_review_test.go`.
 
-- **The lead's commands.** `hi team review --project --approval <id>
+- **The lead's commands.** `hi app review --project --approval <id>
   --budget <usd> [--area a,b] [--since <v2|ref>] [--version v3]
-  [--context <notes.md>]`, and `hi team review list`, `show <id>`, and
-  `stop <id>`, through the broker. `hi team review <task>` is unchanged.
+  [--context <notes.md>]`, and `hi app review list`, `show <id>`, and
+  `stop <id>`, through the broker. `hi app review <task>` is unchanged.
   `--context` is the lead's notes from the people, read in its box.
 - **The yes.** An owner's, as for a release: `review` joins the
   approvals only owners give, so a yes in a DM is refused and the lead
@@ -716,7 +716,7 @@ v0.89.0, 2026-10-18. Code: `team_review.go`; tests: `team_review_test.go`.
   recommendations note), to say which findings matter here and which
   don't and why, to ask about assumptions, not to offer to fix everything,
   to remember what the people decide, and how to fix one.
-- **Fixes.** `hi team task … --finding r-4:F-1` (repeatable) records the
+- **Fixes.** `hi app task … --finding r-4:F-1` (repeatable) records the
   finding's review, ID, title, and fingerprint on the task, and adds its
   section from `report.md` under "From the deep review" unless the brief
   already has it.

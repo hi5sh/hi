@@ -1,4 +1,4 @@
-# `hi team` specification
+# `hi app` specification
 
 Status: Approved (2026-10-10). The first slice is built (v0.37.0); since
 then dev and production, keys, snapshots, rollback, the helper, and domains
@@ -13,13 +13,13 @@ optionally `hi server` (Slack approvals, budgets, `hi server ai`).
 
 ## Goal
 
-A hi team is a virtual team of agents that lives in one Slack channel and
+A hi app is a virtual team of agents that lives in one Slack channel and
 builds and runs one project for the people in it: an app, a tool, a data
 pipeline, an integration.
 
 ```sh
-hi team new payments     # a wizard: Slack app, channel, people, members, keys
-hi team up payments      # one line: the team starts and stays up
+hi app new payments     # a wizard: Slack app, channel, people, members, keys
+hi app up payments      # one line: the team starts and stays up
 ```
 
 The people in the channel may not read code. They may be admins who are
@@ -35,7 +35,7 @@ team does the rest.
 - **No docker compose.** A team is hi boxes, started and kept up by hi.
 
 Wording: in hi's docs, "your team" is always the people (and "your team's
-hi server" their server). "A hi team" or "the payments team" is always the
+hi server" their server). "A hi app" or "the payments team" is always the
 virtual one.
 
 ## Members
@@ -76,7 +76,7 @@ bundle, and standing instructions.
   (`claude --resume`), not from a process that stays up.
 - **Work waits for a yes.** A new task (not `--on`, which continues one)
   names the message that approved it: `--approval <id>`, the id from
-  `hi team channel --ids`. The broker accepts it only if that message is
+  `hi app channel --ids`. The broker accepts it only if that message is
   in the channel's log (from Slack, through the host, so the lead can't
   write one), from an owner or asker (anyone when the team has no askers),
   within a week, and after a message of the lead's in the same thread: a
@@ -88,7 +88,7 @@ bundle, and standing instructions.
   DM's top level, is a Hermes session of its own, so work agreed and
   merged in one thread is missing from another's conversation, and
   memory recall may not bring it back. Before proposing new work, the
-  lead runs `hi team versions` and reads `docs/map.md`, says what dev
+  lead runs `hi app versions` and reads `docs/map.md`, says what dev
   already has, and proposes only what's missing (SOUL.md and the hi-team
   skill). On team helpdesk the DM's top level ended at its own Ask / Plan
   proposal; the yes, t-87, and its merge were in a thread of that DM,
@@ -101,9 +101,9 @@ bundle, and standing instructions.
   the bot's token (`conversations.history` and `conversations.replies`
   every two minutes, threads up to two weeks old, shared files up to 50 MB)
   into `channel/`, mounted read-only in the lead's box. The lead reads it
-  with `hi team channel [--since 2h]`, and a Hermes cron job,
+  with `hi app channel [--since 2h]`, and a Hermes cron job,
   `channel-watch`, runs every 15 minutes: its script prints what's new
-  (`hi team channel --new`) or wakes nothing, and the lead keeps what
+  (`hi app channel --new`) or wakes nothing, and the lead keeps what
   matters in its memory and posts nothing.
 - **Memory.** Hermes' built-in memory is a small notepad (a few thousand
   characters), enough for the essentials but not for everything said in a
@@ -125,7 +125,7 @@ bundle, and standing instructions.
 - In the channel the lead speaks of members by role ("I've asked the
   researcher to compare the two payment providers"), so the channel reads
   like a team at work.
-- `hi team add <team> <role>` and `hi team rm <team> <role>` hire and drop
+- `hi app add <team> <role>` and `hi app rm <team> <role>` hire and drop
   members without running the wizard again.
 
 The default roster is lead, coder, reviewer, and devops; the researcher and
@@ -192,9 +192,9 @@ Two versions of the project, named the same way everywhere:
 - **Dev** is the team's branch (`main`). Every merge goes there; previews
   run it. What the people try there may be thrown away.
 - **Production** is the `production` branch. Only the broker moves it, and
-  only on an owner's yes (`hi team release --approval <id> --notes <file>`):
+  only on an owner's yes (`hi app release --approval <id> --notes <file>`):
   dev's latest commit becomes the next version, v1, v2, ..., tagged
-  `release-<n>` and pushed with the branch. `hi team release v2 --approval
+  `release-<n>` and pushed with the branch. `hi app release v2 --approval
   <id>` puts production back on an earlier release (the remote branch is
   force-pushed: it is the broker's alone). The numbers never repeat.
 - An approval counts once: a yes to a task doesn't also release it.
@@ -202,22 +202,22 @@ Two versions of the project, named the same way everywhere:
   "New PROD version (v16) :rocket: -> App: link - Docs: link" (or "PROD
   back on v14"), and in its thread the version before, who approved it,
   who asked for each piece, and the lead's notes for the people. A new
-  dev on the preview (`hi team preview --notes <file>`) is "New DEV
+  dev on the preview (`hi app preview --notes <file>`) is "New DEV
   version (v15 + 2 changes) :test_tube: -> App: link - Docs: link", with
   the lead's notes, or else the work merged since the last one, posted
   once per commit in the thread or DM the lead is answering (Hermes says
   which; `--in <id>` names another thread), not in the channel: each
   iteration in the channel was noise for everyone not working on it
-  (v0.99.0). When the people ask for it there, `hi team preview
+  (v0.99.0). When the people ask for it there, `hi app preview
   --channel` posts the line in the channel, once per commit, with the
   rest in its thread. Setting dev back to production is posted in the
   channel itself.
 - **From a DM.** An owner's yes in their DM with the lead releases dev
   (`--approval dm`); a rollback or production's helper still needs an
   owner's yes in the channel.
-- **Discarding.** `hi team discard <task>` drops an idea that isn't merged:
+- **Discarding.** `hi app discard <task>` drops an idea that isn't merged:
   the task, the tasks continuing it or that it continues, their reviews,
-  boxes, and branches. `hi team discard dev --approval <id>` (anyone who
+  boxes, and branches. `hi app discard dev --approval <id>` (anyone who
   may ask for work) sets dev's code back to production's, as a new commit
   that keeps the lead's specs; the merged tasks since production are marked
   discarded and listed in the commit and the channel.
@@ -225,9 +225,9 @@ Two versions of the project, named the same way everywhere:
   discarded, counted once by its latest task. A new task past five is
   refused, with the list, until one is merged or discarded; continuing the
   latest task of an idea (`--on`) adds none.
-- **Always named.** `hi team versions` and `hi team status` say
+- **Always named.** `hi app versions` and `hi app status` say
   "production v3" and "dev, v3 + 2 changes"; a preview says which it runs
-  (`hi team preview production` runs production), and the lead uses those
+  (`hi app preview production` runs production), and the lead uses those
   words in the channel.
 
 The record is `versions.json` in the team's folder: the releases, the
@@ -236,7 +236,7 @@ version production is on, and every move with its approval.
 ## The team folder
 
 ```text
-./team-payments/   (where hi team new ran, or --dir)
+./team-payments/   (where hi app new ran, or --dir)
   team.json          members, channel, owners, budget (no secrets)
   versions.json      the releases, the version production is on, and every move
   secrets.json       Slack tokens, keys (0600, never exported in the clear)
@@ -258,7 +258,7 @@ version production is on, and every move with its approval.
 The folder lives where the team was made, beside the user's other
 projects. `~/.local/share/hi/teams/<name>` is a link to it, so commands find
 a team by name from anywhere, and the systemd unit names only the team.
-A moved or copied folder is registered again with `hi team up <folder>`.
+A moved or copied folder is registered again with `hi app up <folder>`.
 `secrets.json` and `run/` are in the folder's `.gitignore`.
 
 The broker's socket is in the user's runtime folder
@@ -270,51 +270,51 @@ a copy of the team.
 ## Commands
 
 ```text
-hi team new <name>              the wizard
-hi team up <name>               start the team and keep it up (also after a reboot)
-hi team down <name>             stop it; the folder stays
-hi team rm <name> [--keep-folder]  stop it and remove it from this host: its service,
+hi app new <name>              the wizard
+hi app up <name>               start the team and keep it up (also after a reboot)
+hi app down <name>             stop it; the folder stays
+hi app rm <name> [--keep-folder]  stop it and remove it from this host: its service,
                                 its boxes, and (unless --keep-folder) its folder
-hi team rename <name> <new>     give the team another name, after its Slack app's (v0.78.0)
-hi team ls                      teams on this host, up or down, spend this month
-hi team status <name>           members, running tasks, preview and live versions
-hi team logs <name> [<task>] [-f]  the lead's log, or a task's
-hi team add <name> <role>       hire a member
-hi team rm <name> <role>        drop a member
-hi team snapshot <name>         take a snapshot now
-hi team snapshots <name>        list them
-hi team restore <name> <snapshot>  put data, memory, and the record back (hi_app_snapshots.md)
-hi team backups <name>          where snapshots are kept, and offsite
-hi team rollback <name> <release>  production's code and data back (hi_app_snapshots.md)
-hi team say <name> <text|-> [--wait]  tell the lead something from the machine (hi_app_dm.md)
-hi team export <name> <file>    the folder as one encrypted file
-hi team import <file>           a team from an export, on this or another host
-hi team manifest <name>         print the Slack app manifest again
-hi team github <name> <owner/repo>  a new private GitHub repository (or an empty one) for the project
-hi team remove <name>           delete the team (asks; offers a last export)
+hi app rename <name> <new>     give the team another name, after its Slack app's (v0.78.0)
+hi app ls                      teams on this host, up or down, spend this month
+hi app status <name>           members, running tasks, preview and live versions
+hi app logs <name> [<task>] [-f]  the lead's log, or a task's
+hi app add <name> <role>       hire a member
+hi app rm <name> <role>        drop a member
+hi app snapshot <name>         take a snapshot now
+hi app snapshots <name>        list them
+hi app restore <name> <snapshot>  put data, memory, and the record back (hi_app_snapshots.md)
+hi app backups <name>          where snapshots are kept, and offsite
+hi app rollback <name> <release>  production's code and data back (hi_app_snapshots.md)
+hi app say <name> <text|-> [--wait]  tell the lead something from the machine (hi_app_dm.md)
+hi app export <name> <file>    the folder as one encrypted file
+hi app import <file>           a team from an export, on this or another host
+hi app manifest <name>         print the Slack app manifest again
+hi app github <name> <owner/repo>  a new private GitHub repository (or an empty one) for the project
+hi app remove <name>           delete the team (asks; offers a last export)
 ```
 
 The lead runs these in its box, through the broker:
 
 ```text
-hi team task <role> <brief.md|-> [--approval <id> [--new] | --small | --on <task>] [--attach <file>]...
+hi app task <role> <brief.md|-> [--approval <id> [--new] | --small | --on <task>] [--attach <file>]...
                                                  start a task; --on continues a task's work on its branch
-hi team review <task> [<notes.md>]               the reviewer checks a task's latest commit again
-hi team review --project --approval <id> --budget <usd>  a deep review of the whole project, on an owner's yes to that figure (hi_agent_review.md)
-hi team wait <task>                              wait for a task and its review rounds, and print how they ended
-hi team show <task>                              its state and report, without waiting
-hi team tasks                                    the ideas not merged, each as its line of tasks, then the tasks
-hi team merge <task> [--approval <id>]           merge it, once a review approved its latest commit (an owner's yes for a new install script)
-hi team stop <task>                              stop a task's box
-hi team preview [<task>] [--port <n>]            show dev or a task's branch on the preview link
-hi team preview stop                             end the preview
-hi team preview production                       production's link, and hi's message that keeps it current
-hi team versions                                 production's version, what dev has on top, open ideas
-hi team release --ask [--notes <file>]           ask the owners in the channel: what dev has, who asked
-hi team release --approval <id> --notes <file>   dev to production as the next version (an owner's yes)
-hi team release v2 --approval <id>               production back on v2 (an owner's yes)
-hi team discard <task>                           drop an idea that isn't merged
-hi team discard dev --approval <id>              dev's code back to production's
+hi app review <task> [<notes.md>]               the reviewer checks a task's latest commit again
+hi app review --project --approval <id> --budget <usd>  a deep review of the whole project, on an owner's yes to that figure (hi_agent_review.md)
+hi app wait <task>                              wait for a task and its review rounds, and print how they ended
+hi app show <task>                              its state and report, without waiting
+hi app tasks                                    the ideas not merged, each as its line of tasks, then the tasks
+hi app merge <task> [--approval <id>]           merge it, once a review approved its latest commit (an owner's yes for a new install script)
+hi app stop <task>                              stop a task's box
+hi app preview [<task>] [--port <n>]            show dev or a task's branch on the preview link
+hi app preview stop                             end the preview
+hi app preview production                       production's link, and hi's message that keeps it current
+hi app versions                                 production's version, what dev has on top, open ideas
+hi app release --ask [--notes <file>]           ask the owners in the channel: what dev has, who asked
+hi app release --approval <id> --notes <file>   dev to production as the next version (an owner's yes)
+hi app release v2 --approval <id>               production back on v2 (an owner's yes)
+hi app discard <task>                           drop an idea that isn't merged
+hi app discard dev --approval <id>              dev's code back to production's
 ```
 
 - A team has two addresses, each with a record in `run/`: the preview
@@ -331,7 +331,7 @@ hi team discard dev --approval <id>              dev's code back to production's
   The lead never joins NetBird.
 - A preview keeps its address while it has 12 hours left; otherwise it
   gets a new one and the old ends. A preview whose address had its day is
-  stopped. One whose address ended early, stopped from outside hi team
+  stopped. One whose address ended early, stopped from outside hi app
   (`pkill`, `hi net expose stop --all`), goes back on an address with the
   same key, so a name that stays keeps the people's links, and hi posts
   the new link where it told of that version: the thread or DM, and the
@@ -348,7 +348,7 @@ hi team discard dev --approval <id>              dev's code back to production's
   broker commits the lead's changes there when a task starts and before a
   merge, and pushes them: the only commits without a review.
 - The project reaches GitHub with the host's `gh` sign-in: the setup can
-  create a private repository, and `hi team github` connects an existing
+  create a private repository, and `hi app github` connects an existing
   team. The broker pushes from the host; no GitHub credential enters a box.
 - hi rewrites the lead's hi-team skill only when its own text changes; the
   lead's edits stay until then, and are kept as `SKILL.md.lead` when hi
@@ -390,7 +390,7 @@ hi team discard dev --approval <id>              dev's code back to production's
   with the reviewer's summary and follow_ups, then reviews again, up to
   two reviews (three before v1.12.0; see
   [hi_app_rounds.md](hi_app_rounds.md)). Each step names the next (`next` in its task file), saved
-  before the step shows as finished. `hi team wait <task>` follows the
+  before the step shows as finished. `hi app wait <task>` follows the
   steps to the end and prints them, how it ended, the latest work's report,
   and the last review. `merge`, `stop`, `preview`, and `--on` given the
   first task act on its latest fix. The lead relays no notes: one task, one
@@ -413,7 +413,7 @@ hi team discard dev --approval <id>              dev's code back to production's
 
 ## The wizard
 
-`hi team new <name>` asks, one step at a time, in a terminal:
+`hi app new <name>` asks, one step at a time, in a terminal:
 
 1. **Name and purpose.** One sentence; the lead's first memory, and the
    start of its SOUL.md.
@@ -443,7 +443,7 @@ hi team discard dev --approval <id>              dev's code back to production's
    spent and says so in the channel.
 
 Each answer can also come from a flag or a file, for setting up a team
-without a terminal (`hi team new payments --from payments.json`).
+without a terminal (`hi app new payments --from payments.json`).
 
 At the end hi prints what it set up and the one line to start it.
 
@@ -464,7 +464,7 @@ At the end hi prints what it set up and the one line to start it.
   live, reachable over NetBird, or on a public address when the team allows
   it. It stays on the host until someone running the host decides to move
   it.
-- **Staying up.** `hi team up` installs a systemd user unit for the team,
+- **Staying up.** `hi app up` installs a systemd user unit for the team,
   so it starts at boot and restarts after a crash, as `hi server` does.
 
 ## Backups and rollback
@@ -487,9 +487,9 @@ A team has three kinds of state, each kept differently:
 | The app's data | `app/` | snapshots; this is the people's real work and matters most |
 
 The rest of `run/` (the lead's home, the preview's copy of the code, the
-preview's record) is rebuilt by `hi team up` and is left out. So is
+preview's record) is rebuilt by `hi app up` and is left out. So is
 `secrets.json`: a snapshot in a bucket must not hold the team's Slack
-tokens. A restore asks for them again, as `hi team new` does.
+tokens. A restore asks for them again, as `hi app new` does.
 
 **Snapshots** are taken:
 
@@ -497,7 +497,7 @@ tokens. A restore asks for them again, as `hi team new` does.
   data and memory as they were (the snapshot is named after the release);
 - **every day**, by a systemd user timer next to the team's service, kept
   rolling: 7 daily, 4 weekly, 6 monthly by default;
-- **by hand** with `hi team snapshot`.
+- **by hand** with `hi app snapshot`.
 
 **Consistency without stopping the team.** Copying the folder while the
 team runs can catch a SQLite database mid-write (Hermes' `state.db` keeps a
@@ -525,7 +525,7 @@ but would miss any database a later Hermes adds.
 Snapshots are encrypted and deduplicated (restic, or an equivalent hi
 ships), kept on the host and copied offsite to the S3-compatible bucket chosen
 in the wizard. A snapshot that fails, or an upload that fails, is posted in
-the channel for the owners and shown in `hi team status`.
+the channel for the owners and shown in `hi app status`.
 
 Not per commit: commits to `main` are already kept by git, and the app's
 data changes on its own schedule, so the snapshots that matter are before
@@ -534,7 +534,7 @@ a deploy and daily.
 The containers are never snapshotted. They are rebuilt from the base image
 and the folder.
 
-**Rollback.** `hi team rollback payments r12` puts back the release's code
+**Rollback.** `hi app rollback payments r12` puts back the release's code
 and its snapshot of data and memory, and deploys it. `--code-only` and
 `--memory-only` put back just one. In Slack the lead may propose a
 rollback ("the last release broke the export; roll back to yesterday?"),
@@ -571,7 +571,7 @@ preview and live app boxes, snapshots and rollback, and export and import.
 
 ## First slice
 
-`hi team new`, `up`, `down`, `ls`, `status`, `logs`, and `manifest`: the
+`hi app new`, `up`, `down`, `ls`, `status`, `logs`, and `manifest`: the
 lead in one channel, its memory in the folder, and the coder and reviewer
 through the broker, merging to the team's branch. Built in v0.37.0; the
 wizard asks for purpose, Slack, channel, people, members, and code, and

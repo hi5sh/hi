@@ -390,8 +390,8 @@ Existing teams move to it this way:
 
 - A team on hi's base image moves when its boxes restart: the image is
   tagged by its Containerfile's hash, so the new hi builds a new one.
-  `hi team rebuild <team>` restarts the lead, the preview and production
-  on it, and the dev box moves at `hi team dev <team> restart`.
+  `hi app rebuild <team>` restarts the lead, the preview and production
+  on it, and the dev box moves at `hi app dev <team> restart`.
 - A team from an autoresearch template keeps its copy of the Dockerfile
   in its own repository, as the project's file. `hi init --update` there
   writes `docs/upgrades/hi-dev.md` with the one-line diff for the team's

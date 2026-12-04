@@ -34,14 +34,14 @@ server as the machine. The walls of each box are good (no capabilities,
 one wall, and behind it is everything.
 
 v2.6.12 took away the worst of it on gpu1: `hi` was in the `docker` and
-`lxd` groups, either of which is root without a password, and `hi team up`
+`lxd` groups, either of which is root without a password, and `hi app up`
 now warns about them. This spec takes away the rest:
 
 - **An escape lands as the team's own account.** It holds what that team
   holds and nothing of another team's, hi's, or the admin's.
 - **Nothing changes for the people in Slack.** The lead, the apps, the dev
   box, the addresses: all the same.
-- **Admins keep their commands.** `hi team ... demo` works as now, from
+- **Admins keep their commands.** `hi app ... demo` works as now, from
   the admin's account.
 
 Out of reach for any of this: a kernel exploit is root from any account.
@@ -72,7 +72,7 @@ maps to an account that owns the team's folder.
 
 ### The account
 
-`hi team new demo` (and moving a team, below) makes a system account,
+`hi app new demo` (and moving a team, below) makes a system account,
 `hi-demo`:
 
 - no password and no login shell; not in `sudo`, `docker`, `lxd`, or any
@@ -86,7 +86,7 @@ maps to an account that owns the team's folder.
   folder. Team folders can't stay under the admin's home: `/home/hi` is
   0750, and a team account must not be let in.
 
-Making an account needs root, so `hi team new` and moving a team ask for
+Making an account needs root, so `hi app new` and moving a team ask for
 sudo, once, as `hi install` does. Everything after runs without it.
 
 ### What runs as the team
@@ -112,24 +112,24 @@ account, as they belong to `hi` now. Nothing about mounts changes.
   calls its proxy makes, never the key itself). Which of the machine's
   sign-ins each team may use is the admin's to set, as now.
 - **The org server.** Each team gets a device key of its own, registered by
-  the admin's `hi team new`, so a heartbeat speaks for that team only. The
+  the admin's `hi app new`, so a heartbeat speaks for that team only. The
   machine's key stays the admin's. The server shows which key sent what.
 - **NetBird and `hi net expose`.** The relays stay the admin's; they reach
   the apps on `127.0.0.1` ports as now.
 
 ### The admin's commands
 
-`hi team status demo`, `hi team env demo KEY`, `hi team rebuild demo` and
+`hi app status demo`, `hi app env demo KEY`, `hi app rebuild demo` and
 the rest run as `hi-demo`: hi re-runs itself with `sudo -u hi-demo`, so the
 team's folder never needs to be readable by the admin's account. On a
 machine where the admin has no sudo, nobody has made a team account
 either, and teams stay as they are.
 
-`hi team ls` lists every team, whatever account it runs as.
+`hi app ls` lists every team, whatever account it runs as.
 
 ### Moving a team
 
-`hi team up demo` on a team that runs as the admin's account says so, and
+`hi app up demo` on a team that runs as the admin's account says so, and
 moves it with `--move-to-account` (asked in a terminal):
 
 1. Make `hi-demo` (above).
@@ -162,7 +162,7 @@ added and one more: that an escape from their boxes reaches the others.
 - **Nothing changed for people.** A team moved mid-life keeps its
   addresses, its links, its data, its lead's memory, and its dev box's
   SSH host key.
-- **Admin commands.** Every `hi team` command run from the admin's account
+- **Admin commands.** Every `hi app` command run from the admin's account
   works on a moved team.
 - **Unmoved teams.** A machine with one moved team and one not runs both.
 

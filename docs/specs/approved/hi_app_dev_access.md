@@ -3,15 +3,15 @@
 Status: Approved (2026-10-28). Built in v2.6.13, except people by email,
 which waited for sign-in (below): since v2.6.133 people are added by
 email at any level and sign in by email, without SSO
-([hi_people.md](hi_people.md)). Code: team_access.go (levels, `hi team
+([hi_people.md](hi_people.md)). Code: team_access.go (levels, `hi app
 access`, People), team_devpage.go (the gate), team_report.go (Report).
 
-Dependencies: [hi_app_dev.md](../approved/hi_app_dev.md) (the dev box,
+Dependencies: [hi_app_dev.md](hi_app_dev.md) (the dev box,
 the dev page, owners, `/hi-<team> dev`, the broker's `dev` role),
-[hi_app_helper_signin.md](../approved/hi_app_helper_signin.md) (the
+[hi_app_helper_signin.md](hi_app_helper_signin.md) (the
 helper: Ask and Feedback for anyone, more for people signed in),
-[hi_app_sso.md](../approved/hi_app_sso.md) (signing in with the
-organisation's provider), [hi_app_internal.md](../approved/hi_app_internal.md)
+[hi_app_sso.md](hi_app_sso.md) (signing in with the
+organisation's provider), [hi_app_internal.md](hi_app_internal.md)
 (internal and public addresses).
 
 ## Goal
@@ -27,7 +27,7 @@ it, without anyone copying it over. So four levels:
 
 | Level | Who | What |
 |---|---|---|
-| **Owner** | An admin of the machine (`hi team owners`), as now | The development environment, production, and who is a developer |
+| **Owner** | An admin of the machine (`hi app owners`), as now | The development environment, production, and who is a developer |
 | **Developer** | An owner, from the dev page | The development environment; production stays the owners' |
 | **Contributor** | An owner, on the dev page's People table; later, people by email too | Files bug reports as tasks, from Slack or the helper, signed in |
 | **Viewer** | Anyone who can open the app; later, people an owner adds by email | Uses the app; the helper's Ask and Feedback, without signing in |
@@ -54,7 +54,7 @@ owners. Those stay an owner's click.
 **A developer can read production's data.** The box's broker role lets it
 preview any branch, and the preview runs on a fork of production's data,
 so a branch that prints it shows it, unless the preview starts empty
-(`hi team data <team> preview empty`). The page says so when an owner
+(`hi app data <team> preview empty`). The page says so when an owner
 makes someone a developer.
 
 ### What a developer has, and what stays the owners'
@@ -78,7 +78,7 @@ makes someone a developer.
 ### Who is one
 
 - **Owners decide**, on the dev page's **Users** table, or on the
-  machine with `hi team access <team> <@user> developer|contributor|none`.
+  machine with `hi app access <team> <@user> developer|contributor|none`.
   Developers and contributors are Slack members, by member ID, in
   `team.json`:
 
@@ -97,16 +97,16 @@ makes someone a developer.
 
 - **Owners can't make owners.** Owners roll production back and change
   its data and settings, so the machine's admin keeps that one
-  (`hi team owners`, as now).
+  (`hi app owners`, as now).
 - **Developers release** (since v2.6.48): Pro Devs and Vibe Devs click
   Release on the dev page as owners do. Starting production with Stage's
   data at the first release, rollbacks, and setting dev back to
   production stay the owners'.
 - **The channel hears it** when an owner changes it on the page: "Anna
-  made Bo a developer." `hi team access` on the machine prints it instead.
+  made Bo a developer." `hi app access` on the machine prints it instead.
 - **Getting in** is as for owners: `/hi-<team> dev` DMs a private link,
   for 14 days. SSH takes developers' keys as well as owners'
-  (`hi team access <team> key <@user> <key>`, or on the page). NetBird's
+  (`hi app access <team> key <@user> <key>`, or on the page). NetBird's
   policy, which the admin keeps, has to let developers reach the box; hi
   prints the step when the first developer is added.
 - **Taking it away counts at once.** hi looks the level up at every
@@ -123,10 +123,10 @@ they write runs anything: a task is text until a developer starts it.
 ### From Slack
 
 A contributor tells the lead, in the channel or a DM, and the lead files
-it as a task (`hi team task add`), with who asked and a link to the
+it as a task (`hi app task add`), with who asked and a link to the
 thread. **Being in the channel gives nobody a level** (since v2.6.15):
 the lead files tasks only for contributors, developers, and owners
-(`hi team web may --user <ID>` says whether someone is one), answers
+(`hi app web may --user <ID>` says whether someone is one), answers
 anyone's questions, and DMs only from people with a level.
 
 ### From the helper, signed in
@@ -157,17 +157,17 @@ There are two ways to be signed in:
 2. **Through the organisation's sign-in** (later, with SSO; below).
 
 An owner takes a contributor's level away with None, which ends their
-links (`hi team access <team> <@user> none`).
+links (`hi app access <team> <@user> none`).
 
 ### Later, with sign-in: people who aren't in Slack
 
-Once the app's address has sign-in (`hi team sso <team> on`), people who
+Once the app's address has sign-in (`hi app sso <team> on`), people who
 have no Slack account can be contributors or viewers. An owner adds them
 by email on the People section, or on the machine:
 
 ```text
-hi team access <team> anna@example.com contributor
-hi team access <team> bo@partner.example viewer
+hi app access <team> anna@example.com contributor
+hi app access <team> bo@partner.example viewer
 ```
 
 - **The relay says who signed in.** It hands the verified email and name
@@ -179,9 +179,9 @@ hi team access <team> bo@partner.example viewer
   in)". The helper is their only way to report: they have no Slack to
   tell the lead in. So it works where the helper is shown, and only
   there: on an address whose helper an owner turned off
-  (`hi team helper <team> preview|production off`), they can't report.
+  (`hi app helper <team> preview|production off`), they can't report.
   The People section says so when an owner adds a contributor by email
-  and the helper is off on the addresses they can open, and `hi team
+  and the helper is off on the addresses they can open, and `hi app
   access` prints the same.
 - **A viewer by email** is someone the sign-in's rules wouldn't let in,
   let in by name: a partner's address outside the organisation's domain
@@ -216,7 +216,7 @@ asks for.
   includes the terminal's WebSocket, the agents' chat, the files and
   uploads. An open terminal asks the gate again
   every 15 seconds and closes when its person no longer passes, even when
-  the change came from `hi team access` in another process.
+  the change came from `hi app access` in another process.
 - **The state is built for the level.** `api/state` leaves out what a
   developer doesn't get (keys and sign-ins, data) rather than sending it
   and hiding it in the browser, and the page hides the owners' buttons.
@@ -225,7 +225,7 @@ asks for.
 - **The helper's Report** is a route on the helper's side (`/__hi/`),
   open to a contributor's key, and later to an `X-Hi-SSO` identity an
   owner added as a contributor, and nothing else. It files through the
-  same code as `hi team task add`.
+  same code as `hi app task add`.
 
 ## Tests
 

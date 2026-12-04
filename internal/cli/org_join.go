@@ -136,6 +136,21 @@ type serverClient struct {
 	warned bool
 }
 
+// joinedServerClient is this device's signed client for the server it
+// joined, with the connection. On a device that joined none, both are nil
+// and there is no error: the caller says what it needs a server for.
+func joinedServerClient() (*serverClient, *serverConnection, error) {
+	connection, err := loadServerConnection()
+	if err != nil || connection == nil {
+		return nil, nil, err
+	}
+	key, err := loadDeviceKey(false)
+	if err != nil {
+		return nil, nil, err
+	}
+	return newServerClient(connection.URL, key), connection, nil
+}
+
 func newServerClient(url string, key ed25519.PrivateKey) *serverClient {
 	watch := &serverMoveWatch{base: http.DefaultTransport}
 	return &serverClient{url: url, key: key, watch: watch, http: &http.Client{Timeout: 30 * time.Second, Transport: watch}}
@@ -318,19 +333,14 @@ func connectStatusCommand(args []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "This machine runs the server, owned by %s.\n", people.Owner.Name)
 		}
 	}
-	connection, err := loadServerConnection()
+	client, connection, err := joinedServerClient()
 	if err != nil {
 		return err
 	}
-	if connection == nil {
+	if client == nil {
 		fmt.Fprintln(stdout, "Not connected to a hi server; hi compute uses your own keys.")
 		return nil
 	}
-	key, err := loadDeviceKey(false)
-	if err != nil {
-		return err
-	}
-	client := newServerClient(connection.URL, key)
 	if _, err := client.me(); err != nil {
 		var reply *serverReplyError
 		if errors.As(err, &reply) && reply.enroll != "" {

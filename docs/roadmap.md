@@ -589,7 +589,7 @@ Daytona, Modal Sandboxes) were studied for ideas that fit `hi compute` and
 - [ ] `--on <machine>` and `--remote`, and Antigravity CLI.
   Spec: [hi_agent.md, Releases](specs/approved/hi_agent.md#releases) (4).
 - [ ] A planner that picks bundles for a task; bundles themselves shipped
-  in v0.31.0. Spec: [hi_agent_bundles.md](specs/ideas/hi_agent_bundles.md),
+  in v0.31.0. Spec: [hi_agent_bundles.md](specs/approved/hi_agent_bundles.md),
   release 3 (draft).
 - [ ] `--desktop`: a Linux desktop in the box that the agent drives with
   `hi-desktop` and a person watches and takes over in the browser; a `cad`

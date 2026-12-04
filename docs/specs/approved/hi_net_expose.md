@@ -155,7 +155,7 @@ The skill tells agents to:
    through NetBird's management API (`/api/reverse-proxies/services`), a
    peer target at the relay's port and no auth of NetBird's own (the
    relay's lock applies), with a token from `$NETBIRD_API_TOKEN` or saved
-   by `hi team domain`. When the exposure ends, the service is switched
+   by `hi app domain`. When the exposure ends, the service is switched
    off, not removed, and only while it still points at this relay, so a
    renewal on the same name takes it over without a gap and keeps its
    certificate.

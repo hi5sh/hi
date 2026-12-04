@@ -10,12 +10,10 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -459,15 +457,7 @@ func vaultServerCallAs(who, method, path string, body, result any) error {
 	if _, err := os.Stat(socket); err != nil {
 		return errVaultNoServer
 	}
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-		// One client a call: a kept-alive connection would stay open
-		// for good in a process that runs for days, such as the page.
-		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, "unix", socket)
-		}},
-	}
+	client := unixHTTPCallClient(socket, 30*time.Second)
 	var payload io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)

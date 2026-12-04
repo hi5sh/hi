@@ -7,7 +7,7 @@ shipped in v0.26.0, tested end to end on a real Hugging Face job; release 2
 `config.json` does it).
 
 Dependencies: `hi server` (signed client API inside NetBird, server key,
-policy, audit), `hi data` ([hi_data.md](../approved/hi_data.md)), NetBird's
+policy, audit), `hi data` ([hi_data.md](hi_data.md)), NetBird's
 reverse proxy (`netbird expose`, beta, on NetBird's cloud), and `hi compute
 run` and `up`.
 
@@ -61,7 +61,7 @@ can't pass them (checked, below). The lock is hi's own **run token**.
 ## Run tokens
 
 A run token is a hi data token (signed by the server key, see
-[hi_data.md](../approved/hi_data.md#hi-data-tokens)) with three differences:
+[hi_data.md](hi_data.md#hi-data-tokens)) with three differences:
 
 - **Marked for cloud use** (`"x": true`). The instance listener accepts only
   these, and the client API refuses them, so a laptop's token is useless on

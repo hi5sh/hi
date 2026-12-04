@@ -1,4 +1,4 @@
-# `hi team` snapshots and restore specification
+# `hi app` snapshots and restore specification
 
 Status: Approved (2026-10-14). Built in v0.55.0 (see [As built](#as-built)).
 
@@ -39,14 +39,14 @@ nothing it needs later in its own folder.
 ## Commands
 
 ```text
-hi team snapshot <name>                take a snapshot now; the team keeps running
-hi team snapshots <name>               list them: when, why, how much was new, offsite or not
-hi team restore <name> <snapshot>      put the team back as it was then
-    <snapshot>                         an ID from hi team snapshots, latest, v3 (the one taken
+hi app snapshot <name>                take a snapshot now; the team keeps running
+hi app snapshots <name>               list them: when, why, how much was new, offsite or not
+hi app restore <name> <snapshot>      put the team back as it was then
+    <snapshot>                         an ID from hi app snapshots, latest, v3 (the one taken
                                        just before v3 went out), or a day: 2026-10-12 (its last)
     [--code]                           repo/ too; without it the code stays as it is
     [--yes]                            don't ask first
-hi team backups <name>                 where snapshots are kept, how long, and offsite
+hi app backups <name>                 where snapshots are kept, how long, and offsite
     [--offsite s3:https://<host>/<bucket>[/<path>] | --offsite off]
                                        copy every snapshot to an S3-compatible bucket; the keys
                                        are asked without echo (or HI_TEAM_S3_ACCESS_KEY_ID and
@@ -55,7 +55,7 @@ hi team backups <name>                 where snapshots are kept, how long, and o
     [--show-key]                       print the key the snapshots are encrypted with
 ```
 
-`hi install restic` installs restic from Ubuntu. `hi team up` warns when it
+`hi install restic` installs restic from Ubuntu. `hi app up` warns when it
 is missing; snapshots fail, and say so, until it is there.
 
 ## What a snapshot holds
@@ -63,7 +63,7 @@ is missing; snapshots fail, and say so, until it is there.
 Everything in the team's folder except:
 
 - `secrets.json`: a snapshot copied offsite must not hold the Slack tokens.
-- `run/`, which `hi team up` rebuilds, except `run/proxy/network.log`.
+- `run/`, which `hi app up` rebuilds, except `run/proxy/network.log`.
 - sockets, and PostgreSQL's `postmaster.pid`, which can keep a restored
   memory server from starting.
 
@@ -76,7 +76,7 @@ without a remote.
 A restic repository per team in `~/.local/share/hi/team-snapshots/<name>/`,
 outside the team's folder, with the key that encrypts it (`key`, 0600) and
 hi's record of the last snapshot and copy (`status.json`). They stay when
-`hi team rm` deletes the folder, and `hi team rm` says where.
+`hi app rm` deletes the folder, and `hi app rm` says where.
 
 restic encrypts and deduplicates: a daily snapshot of an idle team adds a
 few kilobytes. Team bulletin's folder (230 MB) takes about a second the first
@@ -85,7 +85,7 @@ time and under one after.
 ## Taking one without stopping the team
 
 The team's service takes the snapshot, since it holds the moving parts. The
-host's `hi team snapshot` asks the broker on its socket, and takes it itself
+host's `hi app snapshot` asks the broker on its socket, and takes it itself
 only when the team is down.
 
 1. The broker takes both its locks, so no merge, task start, release, or
@@ -104,22 +104,22 @@ snapshot is still taken.
 
 - **Daily**, from a systemd user timer next to the team's service
   (`hi-team-<name>-snapshot.timer`, around 03:00, caught up after a
-  reboot). `hi team up` turns it on, `down` and `rm` turn it off. After
+  reboot). `hi app up` turns it on, `down` and `rm` turn it off. After
   the daily snapshot hi forgets old ones: the last 7 days, 4 weeks, and 6
   months by default, everything from the last 7 days, and every snapshot
   taken before a release.
 - **Before every release**, and before production goes back to an earlier
   one, labelled with the version it is for. A snapshot that fails doesn't
   stop the release; the owners hear about it.
-- **By hand**, with `hi team snapshot`.
+- **By hand**, with `hi app snapshot`.
 - **Before a restore**, so a restore can be undone.
 
 A snapshot or an offsite copy that fails is posted in the channel for the
-owners, and shown in `hi team status` until one succeeds.
+owners, and shown in `hi app status` until one succeeds.
 
 ## Restore
 
-`hi team restore payments v3`:
+`hi app restore payments v3`:
 
 1. says what it puts back, and asks;
 2. stops the team's service and production's box;
@@ -135,7 +135,7 @@ owners, and shown in `hi team status` until one succeeds.
 `team.json` and `secrets.json` stay as they are: owners, members, the
 channel, the remote, and the bucket are settings, and going back on them
 would surprise whoever changed them. Restoring a team whose folder is gone,
-or on another machine, is `hi team import`'s job, later.
+or on another machine, is `hi app import`'s job, later.
 
 ## Offsite
 
@@ -146,7 +146,7 @@ initializes it with the local repository's chunker parameters, so copies
 deduplicate, and after each snapshot runs `restic copy` to it. The keys are
 in `secrets.json`; the URL and the retention in `team.json`. The bucket's
 snapshots use the same key as the local ones: keep a copy of it
-(`hi team backups <name> --show-key`) somewhere other than this machine,
+(`hi app backups <name> --show-key`) somewhere other than this machine,
 or the bucket can't be read if the machine is lost.
 
 ## Tests
@@ -168,12 +168,12 @@ or the bucket can't be read if the machine is lost.
 Status: Approved (2026-10-14). Built in v0.56.0.
 
 A release that damaged production's data needs its code and its data
-put back together. `hi team release v2` already puts back the code, and
+put back together. `hi app release v2` already puts back the code, and
 keeps the data, which is what a release that is merely wrong needs.
 
 ```text
-hi team rollback <name> v2 [--code-only] [--yes]   on the machine
-hi team rollback v2 --approval <id>                the lead, with an owner's yes
+hi app rollback <name> v2 [--code-only] [--yes]   on the machine
+hi app rollback v2 --approval <id>                the lead, with an owner's yes
 ```
 
 - **Which data.** Production's data as v2 left it: the snapshot taken the
@@ -183,16 +183,16 @@ hi team rollback v2 --approval <id>                the lead, with an owner's yes
   none, and rolls back its code only (`release v2`, `--code-only`).
 - **What goes back.** Production's code and `app/`. Not the lead's memory,
   the tasks, or the channel's log: a lead that forgot why it rolled back
-  would be worse off. That is `hi team restore`.
+  would be worse off. That is `hi app restore`.
 - **Undo.** The snapshot taken before the rollback is production's data as
   the newer version left it, so rolling forward to it the same way puts
   that data back. A rollback whose snapshot of now fails moves nothing.
 - **Who.** An owner's yes in the channel, checked by the broker as for a
   release; this replaces the spec's owner's button, because the yes is
   already how owners approve releases. On the machine, whoever runs
-  `hi team rollback` is trusted: it goes through a second broker socket,
+  `hi app rollback` is trusted: it goes through a second broker socket,
   `$XDG_RUNTIME_DIR/hi-team-<name>-host/broker.sock`, which no box
-  mounts. `hi team snapshot` moved there from the lead's socket.
+  mounts. `hi app snapshot` moved there from the lead's socket.
 - **Steps.** With the broker's lock held: the snapshot of now, production's
   box stopped, `app/` restored beside the folder and swapped in, the
   production branch moved, the move recorded. Then production starts on
@@ -213,7 +213,7 @@ v0.55.0, as specified, with:
   restic's tags are `hi-team`, `kind:<daily|release|manual|restore>`, and
   `label:<version or snapshot>`, on host `hi-team-<name>`.
 - A team still running a hi from before v0.55.0 answers the broker's new
-  `/snapshot` with 404; `hi team snapshot` then takes the snapshot itself,
+  `/snapshot` with 404; `hi app snapshot` then takes the snapshot itself,
   with the boxes paused but without the broker's locks.
 - Checking for the bucket's repository is given two minutes, since restic
   keeps retrying a bucket it can't reach.

@@ -1,10 +1,19 @@
-# `hi team` helper specification
+# `hi app` helper specification
 
 Status: Approved (2026-10-15). Slice 1, the chat, is built (v0.57.0); slice
 2, select mode, in v0.58.0; slice 3, files, pictures, and the lead's later
 messages, in v0.59.0. Since v0.60.0 the chat is only for people signed in
 with /hi, and anyone else gets help and feedback:
 [hi_app_helper_signin.md](hi_app_helper_signin.md).
+
+The chat left the helper in v2.4.2: the helper is help and feedback for
+everyone. These sections describe the chat as it was, and are kept for
+the record: [The chat reaches the lead](#the-chat-reaches-the-lead),
+[Everything stays in the channel](#everything-stays-in-the-channel), and
+the web chat part of [The lead's skill](#the-leads-skill). What is still
+built from this spec: how the helper reaches the page, the helper in the
+page, select mode, files and pictures (now with feedback), and
+`hi app web`, which lists the feedback and still shows an old chat.
 
 Dependencies: [hi_app.md](hi_app.md) (the broker, the lead,
 the preview and production addresses, approvals, the channel's log),
@@ -21,7 +30,7 @@ Today a person tries the preview, switches to Slack, and writes "the green
 button under the table on the suppliers page is too small". The lead
 guesses which button, the coder guesses again, and a round goes by. Lovable
 and similar tools solve this with a chat beside the app and a way to click
-on the part you mean. A hi team should have the same, for every app it
+on the part you mean. A hi app should have the same, for every app it
 builds, whatever the app is written in.
 
 ```text
@@ -389,7 +398,7 @@ would post them with the team's bot, which is the lead's own Slack user,
 and Hermes' Slack adapter drops messages from bots, its own included
 (checked in its source).
 
-- `hi team up` turns on Hermes' API server in the lead's box
+- `hi app up` turns on Hermes' API server in the lead's box
   (`API_SERVER_ENABLED=true`, on 127.0.0.1:8642 inside the box, with a
   random `API_SERVER_KEY` kept in `secrets.json`). The lead's network is
   internal, so no port can be published: the team's service starts
@@ -446,12 +455,12 @@ Referenced elements:
   production needs Slack. The full references are kept as JSON with the
   conversation.
 - **The lead's later messages.** The lead's reply ends when its turn ends,
-  but work finishes later. `hi team web post <chat> <text|-> [--attach
+  but work finishes later. `hi app web post <chat> <text|-> [--attach
   <file>]…`, run by the lead through the broker like its other commands,
   adds a message to a web chat, and hi copies it into the chat's thread.
   It is refused while the lead is answering in that chat (say it in the
   answer), and in a chat the person ended (hi names their open one).
-  `hi team web` lists the chats of the last week, and `hi team web show
+  `hi app web` lists the chats of the last week, and `hi app web show
   <chat>` shows one, with message ids, references, and files.
   The panel listens on `/__hi/api/events` (an `EventSource`, which picks
   up where it left off after a reconnect): an open panel shows the message
@@ -496,7 +505,7 @@ Referenced elements:
 
 ## Everything stays in the channel
 
-A hi team lives in its Slack channel, and its log is the team's record. Web
+A hi app lives in its Slack channel, and its log is the team's record. Web
 chat is copied there, so no conversation happens out of the people's
 sight.
 
@@ -511,7 +520,7 @@ sight.
   red when it's overdue", with the references as a short list. Every later
   message, the person's and the lead's, is a reply in that thread.
 - In `channel/`, these lines carry `"web": {"conversation": "w-12",
-  "person": "U07ANNA", "from": "person" | "lead"}`. `hi team channel --new`
+  "person": "U07ANNA", "from": "person" | "lead"}`. `hi app channel --new`
   leaves them out of `channel-watch`, since the lead was in the
   conversation.
 - **Approvals.** A web message from a person who may approve counts as an
@@ -530,12 +539,12 @@ sight.
 |---|---|---|
 | Default | on | on |
 | Turned off or on by | the lead, when the people ask | an owner, with a yes in Slack |
-| Command | `hi team helper preview off` | `hi team helper production off --approval <id>` |
+| Command | `hi app helper preview off` | `hi app helper production off --approval <id>` |
 
 - The setting is `"helper": {"production": false}` in `team.json` (an
   address not named has it on), and the team's service keeps
   `run/<slot>.helper` in line with it. On the machine,
-  `hi team helper <name> production off` needs no approval: whoever runs the
+  `hi app helper <name> production off` needs no approval: whoever runs the
   machine runs the team. The change is recorded in `versions.json`'s history
   with its approval, so the same yes can't be used twice.
   The next page load has the helper or doesn't; no release, no restart.
@@ -543,7 +552,7 @@ sight.
   we give the link to the whole finance team"). The lead asks back, the
   owner says yes, and the lead runs the command with that approval, like a
   release.
-- `hi team status` and the lead's `hi team helper` say whether each address
+- `hi app status` and the lead's `hi app helper` say whether each address
   has it; turning production's off or on is announced in the channel.
   Saying so in each release's announcement is left for later.
 - The setting belongs to the address, not to a release: rolling back to v2
@@ -579,7 +588,7 @@ run/<slot>.helper   present while the slot's helper is on
   approved task on its own) and name them in the acceptance list ("the
   status badge on the suppliers page turns red when …").
 - When work asked for in the app is on the preview, say so in that
-  conversation with `hi team web post`.
+  conversation with `hi app web post`.
 - The pictures of what they pointed at, and their files, come with the
   message; the files are in `/team/web/<chat>-files`.
 - `/__hi/` is hi's; the app never uses it.
@@ -600,12 +609,12 @@ run/<slot>.helper   present while the slot's helper is on
 - A web "yes" from an asker, after the lead's proposal in the same web
   conversation, approves a task. A web message never approves a release or
   a change to production's helper.
-- `hi team helper production off` without an owner's approval is refused.
+- `hi app helper production off` without an owner's approval is refused.
 - A message's files are saved, listed for the lead, pictures sent to it
   inline (and sent again without them when the model refuses), uploaded to
   the thread, and copied into an approved task's files. Pictures are served
   as pictures; SVG and everything else as downloads.
-- `hi team web post` reaches an open event stream at once, is copied to
+- `hi app web post` reaches an open event stream at once, is copied to
   the thread, and is refused while the lead answers in that chat or in an
   ended chat. The next turn in the chat starts with what was posted.
 - `helper/test` runs the script hi serves in happy-dom with `bun test`,
@@ -623,10 +632,10 @@ run/<slot>.helper   present while the slot's helper is on
 
 1. **Chat.** The relay's `--route`, `--inject`, and `--inject-if`; the
    helper's button, panel, identity, and conversation; the lead's API
-   server; the Slack thread; approvals from the app; `hi team helper`.
+   server; the Slack thread; approvals from the app; `hi app helper`.
 2. **Select mode.** Hover, freeze, parent and child, chips, references to
    the lead and into briefs, source hints.
-3. **After the reply.** `hi team web post`, the event stream, the dot and
+3. **After the reply.** `hi app web post`, the event stream, the dot and
    preview on the button; attaching, pasting, and dropping files (into the
    task's `/box/files`, as Slack files are); a picture of each element
    pointed at. (The new-version notice came with slice 1.)
@@ -652,6 +661,6 @@ run/<slot>.helper   present while the slot's helper is on
 
 ## Not in this
 
-- Apps outside a hi team, and members' own dev servers in their boxes.
+- Apps outside a hi app, and members' own dev servers in their boxes.
 - Chat with members other than the lead.
 - A rate limit or a separate budget for web chat; it is the lead's spend.

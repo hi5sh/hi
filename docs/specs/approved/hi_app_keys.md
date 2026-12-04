@@ -1,9 +1,9 @@
-# `hi team` keys and settings specification
+# `hi app` keys and settings specification
 
 Status: Approved (2026-10-13). Built in v0.53.0 (see [As built](#as-built)).
 
-Dependencies: [hi_app.md](../approved/hi_app.md) (the broker, the lead's
-proxy, the app boxes), [hi_box.md](../approved/hi_box.md) (the proxy's
+Dependencies: [hi_app.md](hi_app.md) (the broker, the lead's
+proxy, the app boxes), [hi_box.md](hi_box.md) (the proxy's
 placeholder injection).
 
 ## Goal
@@ -29,15 +29,15 @@ git history.
 ## Commands
 
 ```sh
-hi team new                              # also asks for an OpenRouter key (Enter: this machine's)
-hi team key <name> openrouter            # set or replace the team's OpenRouter key (asked, not an argument)
-hi team env <name>                       # list the settings' names, never their values
-hi team env <name> KEY=VALUE [KEY=VALUE...]
-hi team env <name> KEY                   # asks for the value, so it stays out of shell history
-hi team env <name> --unset KEY
+hi app new                              # also asks for an OpenRouter key (Enter: this machine's)
+hi app key <name> openrouter            # set or replace the team's OpenRouter key (asked, not an argument)
+hi app env <name>                       # list the settings' names, never their values
+hi app env <name> KEY=VALUE [KEY=VALUE...]
+hi app env <name> KEY                   # asks for the value, so it stays out of shell history
+hi app env <name> --unset KEY
 ```
 
-`hi team new --from <file>` takes the key from `HI_TEAM_OPENROUTER_API_KEY`,
+`hi app new --from <file>` takes the key from `HI_TEAM_OPENROUTER_API_KEY`,
 as it takes the Slack tokens. All of it lives in the team's `secrets.json`
 (mode 0600), beside the Slack tokens, never in `team.json`, the repo, or a
 box's files.
@@ -63,9 +63,9 @@ environment), it works in previews and production, and the real key is in
 no box. The socket is the only way in: nothing listens on the network.
 Members' boxes keep their own model access, as now.
 
-**Settings (`hi team env`).** Each setting reaches the app boxes, preview and
+**Settings (`hi app env`).** Each setting reaches the app boxes, preview and
 production, as an environment variable, and nothing else: not the lead, not
-the members, not the briefs. The lead sees the names (`hi team env` in its
+the members, not the briefs. The lead sees the names (`hi app env` in its
 box lists them), so it can tell the coder "the app gets WEATHER_API_KEY".
 A new setting applies when the app box next starts: the next preview, and
 production, which hi starts again on the same link within a minute when
@@ -80,13 +80,13 @@ code belongs behind the proxy, like OpenRouter.
 
 `hi-team` says: the app gets models through `OPENROUTER_BASE_URL` and
 `OPENROUTER_API_KEY`, and other keys as settings the people add with
-`hi team env`. When someone offers a key in the channel, the lead asks them
-to run `hi team env` (or `hi team key`) on the machine instead, and never
+`hi app env`. When someone offers a key in the channel, the lead asks them
+to run `hi app env` (or `hi app key`) on the machine instead, and never
 uses it.
 
 ## Tests
 
-- `hi team new` stores the OpenRouter key in `secrets.json`, and Enter keeps
+- `hi app new` stores the OpenRouter key in `secrets.json`, and Enter keeps
   the machine's.
 - The proxy and the models socket use the team's key when there is one,
   else the machine's, without a restart.
@@ -94,7 +94,7 @@ uses it.
   and no key; the relay in the box reaches the socket and the app's exit
   status is the box's.
 - A changed setting starts production again on the same link.
-- `hi team env` lists names only; `--unset` removes one.
+- `hi app env` lists names only; `--unset` removes one.
 
 ## Not in this
 
@@ -127,10 +127,10 @@ such a file had nowhere to go but the repository or the dev box, where
 the agents read it.
 
 ```sh
-hi team env <name> --file KEY=<path>       # both slots
-hi team env <name> --preview --file KEY=<path>
-hi team env <name> --production --file KEY=<path>
-hi team env <name> --unset KEY             # a value or a file
+hi app env <name> --file KEY=<path>       # both slots
+hi app env <name> --preview --file KEY=<path>
+hi app env <name> --production --file KEY=<path>
+hi app env <name> --unset KEY             # a value or a file
 ```
 
 - hi reads the file once (a regular file, not empty, at most 32 KB: a

@@ -1,12 +1,12 @@
-# hi team: roles that remember, and a map of the project
+# hi app: roles that remember, and a map of the project
 
 Status: Approved (2026-10-17). Continuing work (idea 6) is built in
 v0.75.0, roles and the map (ideas 1 to 4) in v0.76.0, template roles
 (idea 5) in v0.77.0. Session resume waits for evidence.
 
-Dependencies: `hi team` (the broker, briefs, the review loop, SOUL.md, the
+Dependencies: `hi app` (the broker, briefs, the review loop, SOUL.md, the
 lead's Hindsight memory), the `team-app` template (`hi init`), and
-optionally [hi_notes.md](hi_notes.md) (accepted notes across projects).
+optionally [hi_notes.md](../ideas/hi_notes.md) (accepted notes across projects).
 
 Inspiration: [OpenRig](https://openrig.dev/), an open-source tool that
 runs persistent teams of coding agents, and its author's writing on
@@ -18,13 +18,13 @@ broker as they are.
 ## Goal
 
 A coding agent (Claude Code, Codex, Hermes) is a harness for one session.
-A hi team is a harness around them for a project: it holds what outlasts
+A hi app is a harness around them for a project: it holds what outlasts
 any one session, which work is open and how its tasks connect, who
 approved what, the branches and releases, and, with this spec, what each
 role has learned. This spec is about that layer: how it's organized and
 how it remembers.
 
-Make a hi team's organization (who does what, what each role knows, and
+Make a hi app's organization (who does what, what each role knows, and
 where that knowledge lives) work better over weeks and months, mostly by
 changing files and text hi already writes. Few new commands.
 
@@ -39,7 +39,7 @@ Two failures it should prevent:
   agent that "doesn't know what it doesn't know": search only finds what
   you think to look for.
 
-## What hi team has today
+## What hi app has today
 
 What's right, and stays:
 
@@ -110,7 +110,7 @@ team-payments/
 ```
 
 - **ROLE.md** holds the role's standing instructions, written by
-  `hi team new` from defaults, and by `hi team up` for a role without one.
+  `hi app new` from defaults, and by `hi app up` for a role without one.
   The owners and the lead may edit it. What the broker relies on stays in
   its own brief text, where an edit can't remove it: the reviewer's check
   against the brief and the people's approval, tests, secrets, and the
@@ -132,7 +132,7 @@ team-payments/
   The member reads them; it doesn't write them.
 - **Members propose, the lead keeps.** The report already has
   `follow_ups`. A follow-up starting with `Learned:` is a proposal, and the
-  brief says so. `hi team wait` and `show` list a report's proposals under
+  brief says so. `hi app wait` and `show` list a report's proposals under
   "The coder proposes for /team/roles/coder/LEARNED.md". The lead, with
   `/team/roles` writable in its box, adds what's true in its own words, or
   doesn't. The lead also adds what it sees across tasks, such as the same
@@ -140,7 +140,7 @@ team-payments/
 - **Small on purpose.** LEARNED.md stays under about 3 KB, a page an agent
   reads in seconds; the broker puts at most 6 KB of it in a brief and says
   so when it cut. Instruction files help only when they are specific and
-  short (the research [hi_notes.md](hi_notes.md) cites). When it's full,
+  short (the research [hi_notes.md](../ideas/hi_notes.md) cites). When it's full,
   the lead merges lines, drops what no longer holds, or moves a line up
   (idea 2).
 
@@ -187,7 +187,7 @@ deep, a thousand miles wide". Show every important part briefly enough
 that a member recognizes when one matters, with a path to the detail.
 `AGENTS.md` is the trailhead that points there.
 
-For a hi team, that is one more file in the repository, the agents'
+For a hi app, that is one more file in the repository, the agents'
 counterpart to the people's `HELP.md`:
 
 ```markdown
@@ -239,7 +239,7 @@ something why ("a library of minds"). hi already keeps every brief and
 report in `tasks/`. That covers most of it at no cost:
 
 - The hi-team skill tells the lead: before briefing work on an area,
-  check which tasks touched it (`hi team tasks`, `hi team show t-9`) and
+  check which tasks touched it (`hi app tasks`, `hi app show t-9`) and
   give the member what they decided.
 - The map and decisions name their tasks, so a member reading them knows
   where to look (`tasks/` stays on the host, so the lead quotes it into
@@ -272,7 +272,7 @@ This reuses template layers:
   `hi init` and `--update` never write `team/` into a project. The
   built-in team-app layer keeps hi's default roles there, so the defaults
   are files, not code.
-- **A team template is one that extends team-app.** `hi team new` offers
+- **A team template is one that extends team-app.** `hi app new` offers
   those it finds (built in, `HI_TEMPLATES_DIR`, the hi server's sources)
   beside "new" and "empty" in the wizard's code question; `"template"` in
   the answers file does the same, and team.json records it. A template
@@ -281,7 +281,7 @@ This reuses template layers:
 - **Roles come from the template first, then hi.** A member's role takes
   the template's file when it has one, else hi's default. A role the
   template writes itself that no member fills is kept too, and
-  `hi team new` says so ("add a member for one in team.json to use it").
+  `hi app new` says so ("add a member for one in team.json to use it").
 - **A cloned or empty project still takes a template's roles**, without
   its files.
 
@@ -313,7 +313,7 @@ Four kinds of response, from lightest to strongest:
 | **New task while related work is unmerged.** The people want more on t-4, and the lead starts a new task. Its branch starts from `main`, without t-4's code, so the coder redoes it or the two conflict. | Nothing; it counts as another idea. | **Block** when the approval is a later yes in the same Slack thread (or web chat) as t-4's: that's almost always more of t-4. "This yes is in the thread of t-4 (suppliers page), which isn't merged yet. If it's more of that work, `--on t-4`; if it really is separate, add `--new`." The same yes may still start several tasks, when the lead splits the work. **Hint** otherwise: every new task prints the open ideas, one line each, with "if this is more of one of them, stop it and continue that one". |
 | **Continuing merged work.** `--on t-4` after t-4 is merged. | Refused: "isn't a finished task with a branch to continue". | **Redirect in words:** "t-4 is merged already: its code is in dev, where new work starts. Start a new task without --on; it needs a yes." |
 | **Continuing a review.** `--on` a review's ID. | Refused, same message. | **Redirect in words** to the work it reviewed. |
-| **Continuing discarded work.** | Refused, same message. | **Hint:** "t-4 was discarded on <date>. Start again with a new task; its brief is in `hi team show t-4`." |
+| **Continuing discarded work.** | Refused, same message. | **Hint:** "t-4 was discarded on <date>. Start again with a new task; its brief is in `hi app show t-4`." |
 | **`--on` for unrelated work.** The lead puts a different feature on t-4's branch, by mistake or to avoid asking for a yes or hitting the five-idea limit. Two ideas then merge or discard together, and the people never approved the second. | Nothing stops it: `--on` needs no yes. | Three guards. (1) The **reviewer checks scope against the approval**, not only the brief: its brief already carries how the work started, and its ROLE.md says work beyond what the people approved is "Changes needed: outside what was approved in t-4". (2) The **broker announces each continuation in the original approval's thread** ("Continuing t-4: sort the list by name"), so the people see what's being added to what they agreed. (3) SOUL.md says it plainly: `--on` is for more of the same request, never a new one. |
 | **A failed or stopped task.** `--on` a task that failed partway. | Allowed when it has a branch. | **Hint:** "t-4 failed (<reason>); its branch has 3 commits; continuing from them." Usually right, so no block. |
 
@@ -321,31 +321,31 @@ Four kinds of response, from lightest to strongest:
 
 | Case | Before v0.75.0 | Since |
 |---|---|---|
-| **An older step of an idea.** t-4 was continued by t-7; the lead, thinking "t-4", runs `--on t-4` again. The new branch starts from t-4 and leaves out t-7's commits. The idea forks, and the fork may count as a new idea. | The broker follows its own review fixes (`teamLatestWork` walks `Next`), but not continuations the lead started (`On`). | **Redirect** to the idea's latest task, as review fixes already are: "t-4 was continued by t-7; continuing t-7." If the idea has already forked (two latest tasks), **block** with both and ask which to keep (`hi team discard` the other). |
-| **The idea is still working.** `--on` while t-4, a fix of it, or a continuation of it runs. | Blocked for the review loop: "still in review; hi team wait". A continuation the lead started isn't checked, so two can run at once. | **Block** for every step of the idea, using the same latest-task walk: one piece of work per idea at a time. |
+| **An older step of an idea.** t-4 was continued by t-7; the lead, thinking "t-4", runs `--on t-4` again. The new branch starts from t-4 and leaves out t-7's commits. The idea forks, and the fork may count as a new idea. | The broker follows its own review fixes (`teamLatestWork` walks `Next`), but not continuations the lead started (`On`). | **Redirect** to the idea's latest task, as review fixes already are: "t-4 was continued by t-7; continuing t-7." If the idea has already forked (two latest tasks), **block** with both and ask which to keep (`hi app discard` the other). |
+| **The idea is still working.** `--on` while t-4, a fix of it, or a continuation of it runs. | Blocked for the review loop: "still in review; hi app wait". A continuation the lead started isn't checked, so two can run at once. | **Block** for every step of the idea, using the same latest-task walk: one piece of work per idea at a time. |
 
 #### When the code moved on
 
 | Case | Before v0.75.0 | Since |
 |---|---|---|
 | **`main` moved since the idea started.** Other work was merged, and t-4's branch is behind. | The specs are handled: `teamSpecsMoved` tells the member to merge them first. Code isn't, and the merge later fails: "doesn't merge cleanly; give the coder a new task to redo it". | **Hint in the brief** for code too: if `main` changed files the idea also changed, the continuation brief says so and asks the coder to merge `main` first and resolve. **Redirect** when a merge conflicts: the broker starts the continuation itself ("Bring t-4 up to date with main": merge it, resolve the conflicting files it names, test, change nothing else), and the reviewer checks it like any other work, as the broker starts review fixes today. The lead is told, waits for it, and merges that. |
-| **The branch is gone** (removed by hand, or a restore from before it). | Refused: "branch is gone". | **Hint:** "t-4's branch is gone; start a new task from its brief (`hi team show t-4`)." |
+| **The branch is gone** (removed by hand, or a restore from before it). | Refused: "branch is gone". | **Hint:** "t-4's branch is gone; start a new task from its brief (`hi app show t-4`)." |
 
 #### When the lead has lost track
 
 | Case | Before v0.75.0 | Since |
 |---|---|---|
-| **After a restart or compaction** the lead doesn't remember which task is which piece of work. | `hi team tasks` lists tasks; `hi team versions` lists the open ideas. | `hi team tasks` **groups by idea**, showing the chain (t-4, then fix t-6, then t-7) with each idea's thread and status. The lead's skill says to check it before any `--on`. It's a change to existing output, not a new command. |
+| **After a restart or compaction** the lead doesn't remember which task is which piece of work. | `hi app tasks` lists tasks; `hi app versions` lists the open ideas. | `hi app tasks` **groups by idea**, showing the chain (t-4, then fix t-6, then t-7) with each idea's thread and status. The lead's skill says to check it before any `--on`. It's a change to existing output, not a new command. |
 | **The five-idea limit is full** and the people ask for something new. | Refused, with the list. | Same, and the list says which ideas are oldest and which wait on the people, so the lead can ask "shall we drop the export idea from last week?" |
 
 #### Recovering from a wrong choice
 
-- **Started new instead of continuing:** `hi team discard t-8` and redo it
+- **Started new instead of continuing:** `hi app discard t-8` and redo it
   as `--on t-4`. Both exist, and the new task's brief and files carry
   over by attaching them again.
 - **Two ideas on one branch:** the reviewer should have caught it (above).
   If it's merged, it's in dev, not production: the people try it, and
-  `hi team discard dev` puts dev back on production if they want neither.
+  `hi app discard dev` puts dev back on production if they want neither.
   Splitting a branch isn't worth a command.
 - **A forked idea:** the redirect above prevents new forks; an existing
   one is resolved by discarding one side.
@@ -353,7 +353,7 @@ Four kinds of response, from lightest to strongest:
 **An idea ends at merged work** (v0.77.1). Its tasks are those connected
 through `--on` that aren't merged or discarded. Two lines that went on
 from the same merged task are two ideas, as the five-idea count already
-counted them: continuing one isn't refused as a split, `hi team tasks`
+counted them: continuing one isn't refused as a split, `hi app tasks`
 shows each line from the merged task it went on from, and discarding one
 leaves the other. Found on a team that forked work before v0.75.0.
 
@@ -361,7 +361,7 @@ What's new in code: following `On` as well as `Next` when finding an
 idea's latest task (redirect and block), the same-thread check with a
 `--new` override (an approval records its thread), one announcement line
 in the approval's thread, the catch-up after a conflicting merge, the
-grouped `hi team tasks`, and the brief and message texts. A continuation's
+grouped `hi app tasks`, and the brief and message texts. A continuation's
 brief carries what the people said when they agreed to the work, so its
 reviewer can check scope against it. The reviewer's scope check and the
 SOUL.md and skill paragraphs are text. A continuation that was discarded
@@ -388,18 +388,18 @@ Each would be a new feature or work against how hi teams are meant to work:
 1. **Continuing work** (idea 6), v0.75.0. The safety fixes (redirect an
    `--on` to the idea's latest task, one piece of work per idea at a time,
    the reviewer's scope check against the approval) and the help (the
-   same-thread block with `--new`, the thread announcement, `hi team
+   same-thread block with `--new`, the thread announcement, `hi app
    tasks` grouped by idea, the up-to-date hint, and the catch-up after a
    conflicting merge).
 2. **Roles and the map** (ideas 1 to 3), v0.76.0. `roles/<role>/ROLE.md`
-   and `LEARNED.md`, written by `hi team new` and by `hi team up` for teams
+   and `LEARNED.md`, written by `hi app new` and by `hi app up` for teams
    without them, mounted writable in the lead's box at `/team/roles`, and
    added to every brief for the role by the broker. `Learned:` follow-ups
    shown to the lead as proposals. `docs/map.md` in `team-app` and the map
    rule in every brief and a new team's `AGENTS.md`. The guidance on what
    goes where (Hindsight or files) in SOUL.md and the hi-team skill.
    Backups already include the folder.
-3. **Template roles** (idea 5). `hi team new` copies `roles/` from the
+3. **Template roles** (idea 5). `hi app new` copies `roles/` from the
    template. Private sources can ship roles.
 4. **Only on evidence:** session resume for `--on`.
 
@@ -415,7 +415,7 @@ Each would be a new feature or work against how hi teams are meant to work:
 ## Decided
 
 - **LEARNED.md doesn't expire.** At about 3 KB the lead's pruning is
-  enough; review dates belong to [hi_notes.md](hi_notes.md), across
+  enough; review dates belong to [hi_notes.md](../ideas/hi_notes.md), across
   projects.
 - **`roles/` and the map are the agents' business** for now: files in the
   team folder and the repository, readable by whoever runs the team.

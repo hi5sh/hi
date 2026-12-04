@@ -17,7 +17,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -822,9 +821,7 @@ func adminWaitUp(wait time.Duration) bool {
 
 // adminAnswers says whether the page answers on its socket.
 func adminAnswers() bool {
-	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", adminHTTPSocket())
-	}}}
+	client := unixHTTPClient(adminHTTPSocket(), 2*time.Second)
 	response, err := client.Get("http://admin/healthz")
 	if err != nil {
 		return false

@@ -285,15 +285,10 @@ func serverTemplateOwners() map[string]bool {
 // reportTemplateUse tells the server a project was made from one of its
 // templates: the template's name, nothing else.
 func reportTemplateUse(template string) {
-	connection, err := loadServerConnection()
-	if err != nil || connection == nil {
+	client, _, err := joinedServerClient()
+	if err != nil || client == nil {
 		return
 	}
-	key, err := loadDeviceKey(false)
-	if err != nil {
-		return
-	}
-	client := newServerClient(connection.URL, key)
 	client.http.Timeout = 5 * time.Second
 	client.call(http.MethodPost, "/v1/activity", apiActivity{Command: "init", Instance: template}, nil)
 }

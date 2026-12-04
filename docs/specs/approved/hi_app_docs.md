@@ -1,4 +1,4 @@
-# `hi team` docs: `/docs` on every app
+# `hi app` docs: `/docs` on every app
 
 Status: Approved (2026-10-18), built in v0.81.0; addresses that stay get
 the new routes since v0.81.1; charts drawn by pele, served from hi, since
@@ -12,7 +12,7 @@ app's guide).
 
 ## Goal
 
-Every app a hi team builds explains itself, at a fixed address, to two
+Every app a hi app builds explains itself, at a fixed address, to two
 kinds of reader:
 
 - **The people who use it**: why the app exists, who it's for, its major
@@ -142,7 +142,7 @@ protection: its key, password, or login.
 
 Each slot remembers what its relay routes (`relay` in run/<slot>.json, a
 hash of the helper's and the docs' arguments). An address on a name that
-stays (hi team domain) whose relay routes less than hi does now, such as
+stays (hi app domain) whose relay routes less than hi does now, such as
 one made before v0.81.0, moves to a new relay when the team starts on the
 new hi: the same name and, with `hi net expose --key`, the same key, so
 the links people have keep working and nobody gets new ones (since

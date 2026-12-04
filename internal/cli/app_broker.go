@@ -326,12 +326,10 @@ func (b *appBroker) listenHost(ctx context.Context, socket string) (func() error
 }
 
 func (b *appBroker) listenWith(ctx context.Context, socket string, handler http.Handler) (func() error, error) {
-	os.Remove(socket)
-	listener, err := net.Listen("unix", socket)
+	listener, err := listenUnix(socket)
 	if err != nil {
 		return nil, err
 	}
-	os.Chmod(socket, 0o600)
 	return func() error { return b.serve(ctx, listener, handler) }, nil
 }
 
@@ -809,7 +807,5 @@ const appSocketCallTimeout = 45 * time.Minute
 
 // appSocketClient calls the app's service on one of its sockets.
 func appSocketClient(socket string) *http.Client {
-	return &http.Client{Timeout: appSocketCallTimeout, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}}
+	return unixHTTPClient(socket, appSocketCallTimeout)
 }

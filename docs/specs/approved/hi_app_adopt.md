@@ -1,4 +1,4 @@
-# `hi team adopt`: a team for a project someone else wrote
+# `hi app adopt`: a team for a project someone else wrote
 
 Status: Approved (2026-10-18), built in three slices: adopting, the
 survey, and the lead's introduction (v0.90.0); keeping up with upstream
@@ -15,12 +15,12 @@ broker, dev and production, previews), [hi_app_roles.md](hi_app_roles.md)
 
 ## Goal
 
-A hi team starts from a blank app, which suits a new idea. Often the idea
+A hi app starts from a blank app, which suits a new idea. Often the idea
 already exists: someone in the channel found a project on GitHub that does
 most of what they want, and they want to try it, change it, or build on it.
 
 ```sh
-hi team adopt kanban github.com/ada/pocket-kanban
+hi app adopt kanban github.com/ada/pocket-kanban
 ```
 
 makes a team whose project is that repository. A first task reads the
@@ -35,7 +35,7 @@ yet: signing in with Google, and file uploads. Want me to fix either?"
 
 ## What there is today, and what's missing
 
-Step 7 of `hi team new` already takes a URL or a folder and clones it
+Step 7 of `hi app new` already takes a URL or a folder and clones it
 (`createTeamFolder`). That's enough for a project the team's owner wrote,
 in hi's shape. For anyone else's, it falls short:
 
@@ -77,27 +77,27 @@ repository hi can't check, is adopted.
 ## Commands
 
 ```text
-hi team adopt <name> <source> [--ref <branch|tag|commit>] [--github <owner/name>]
+hi app adopt <name> <source> [--ref <branch|tag|commit>] [--github <owner/name>]
                               [--shallow|--full] [--no-survey] [--dir <folder>]
                               [--from <answers.json>] [--yes]
                                     the wizard, with the code step answered: adopt <source>
-hi team upstream <name>             fetch upstream, and say where dev stands against it, with its new tags
+hi app upstream <name>             fetch upstream, and say where dev stands against it, with its new tags
 ```
 
 The lead runs, in its box, through the broker:
 
 ```text
-hi team upstream                    the same
-hi team task <role> <brief> --approval <id> --upstream[=<tag>]
+hi app upstream                    the same
+hi app task <role> <brief> --approval <id> --upstream[=<tag>]
                                     work that starts by merging upstream (its latest, or <tag>)
-hi team propose <task> --approval <id> --notes <file>
+hi app propose <task> --approval <id> --notes <file>
                                     offer merged work to upstream as a draft pull request (an owner's yes)
 ```
 
 - `<source>` is a GitHub URL, `owner/name`, any git URL, or a folder on
   this machine, which is copied without its git history (below). In
-  `hi team new`'s step 7, a folder stays today's clone, history and all.
-- `hi team adopt` is `hi team new` with step 7 answered and step 1
+  `hi app new`'s step 7, a folder stays today's clone, history and all.
+- `hi app adopt` is `hi app new` with step 7 answered and step 1
   offered from the repository: the purpose defaults to its GitHub
   description, which the owner keeps or rewrites. hi fetches the project
   and asks before the wizard starts, so nobody sets up a Slack app for a
@@ -105,7 +105,7 @@ hi team propose <task> --approval <id> --notes <file>
   `--from` takes `"adopt": "<source>"`, with `"ref"`, `"shallow"`, and
   `"no_survey"`; a `"clone"` address is adopted too unless
   `"push_to_source": true` says it's the owner's to push to.
-- In `hi team new`, step 7 offers it: a source that hi finds is someone
+- In `hi app new`, step 7 offers it: a source that hi finds is someone
   else's is adopted, and says so. A no there asks for the repository
   again.
 - `--github <owner/name>` puts the team's copy in a new private repository,
@@ -179,14 +179,14 @@ else the common licence the `LICENSE` file's text matches.
   "commit": "4f1c2e9…",      // upstream's commit it started from
   "licence": "MIT",
   "at": "2026-10-18T09:12:00Z",
-  "by": "alex"               // who ran hi team adopt, on the machine
+  "by": "alex"               // who ran hi app adopt, on the machine
 }
 ```
 
 and `versions.json` a release **v0**, the adoption commit (below), tagged
 `release-0`. Production stays "nothing released yet": v0 is where the
 team started, not a version anyone relies on, so it has no address, and
-production's first release is v1. Before that, `hi team discard dev`
+production's first release is v1. Before that, `hi app discard dev`
 puts dev back to v0, the project as it came; after it, back to
 production, as for any team.
 
@@ -251,7 +251,7 @@ against the brief, and that the preview starts.
 
 When the survey's work and its reviews end, hi wakes the lead once (a
 Hermes job that runs once, as for work whose wait was cut short). The
-lead merges it, runs `hi team preview`, and its answer is posted in the
+lead merges it, runs `hi app preview`, and its answer is posted in the
 thread of hi's message that the team adopted the project, in the
 people's words: what
 the app is, its preview link, what to try, what doesn't work yet, and the
@@ -266,13 +266,13 @@ start at v1.
 
 ## Keeping up with upstream
 
-- The broker fetches upstream from the host once a day (and on `hi team
+- The broker fetches upstream from the host once a day (and on `hi app
   upstream`, and before an `--upstream` task), into `refs/remotes/upstream/*`
   and `refs/tags/upstream/*`, which the members' worktrees can read, with
   the same settings as the clone; a private repository through `gh`'s
   sign-in. No box reaches upstream with credentials. `run/upstream.json`
   says when it last fetched, and why it couldn't.
-- `hi team upstream` says where dev stands: "Dev: pocket-kanban's v2.3
+- `hi app upstream` says where dev stands: "Dev: pocket-kanban's v2.3
   (4f1c2e9) + 14 commits of the team's. Upstream: 37 commits on main
   since, and 1 newer tag: v2.4." The tag that names dev's upstream commit
   comes from `git tag --points-at`, since `git describe` gives a moved
@@ -296,7 +296,7 @@ start at v1.
   Work dev already has is refused.
 - `adopted.commit` stays what was adopted; each merge of such work is
   recorded in `team.json`'s `adopted.merges`, with what it brought in,
-  from which commit, and the task, and `hi team upstream` lists them.
+  from which commit, and the task, and `hi app upstream` lists them.
 
 ## Contributing back
 
@@ -308,7 +308,7 @@ project's contributing guide first, since some projects don't take
 changes written by agents. On an owner's yes:
 
 ```text
-hi team propose t-7 --approval <id> --notes <description.md>
+hi app propose t-7 --approval <id> --notes <description.md>
 ```
 
 - **Merged work only:** what the people agreed works. Naming any task of
@@ -338,7 +338,7 @@ nothing is marked ready by hi: a person sends it.
 - **The people's language.** The lead says "the project we started from"
   or its name, never "upstream" or "fork". "We started from
   pocket-kanban's v2.3; there's a v2.4 with a calendar view. Want it?"
-- **Going back.** "Put it back the way it came" is `hi team discard dev`
+- **Going back.** "Put it back the way it came" is `hi app discard dev`
   to v0, with an approval, as today.
 - **Credit.** The user docs the survey writes end with a line that says
   where the app came from and its licence, so `/docs/user/` says it.
@@ -388,7 +388,7 @@ owner wanted the old team's code in a clean team, without its history,
 and without the old release tags on its GitHub repository.
 
 ```sh
-hi team adopt helpdesk ~/projects/team-helpdesk/repo --github example/helpdesk-v2
+hi app adopt helpdesk ~/projects/team-helpdesk/repo --github example/helpdesk-v2
 ```
 
 - **Which is a folder.** A source that starts with `/`, `./`, `../`, or
@@ -409,7 +409,7 @@ hi team adopt helpdesk ~/projects/team-helpdesk/repo --github example/helpdesk-v
   `.env` and `.env.*` (except `.env.example`, `.sample`, `.template`),
   `*.pem`, `*.key`, `*.p12`, `*.pfx`, SSH keys (`id_rsa`, `id_ed25519`, ...),
   `.netrc`, `.npmrc`, `.pypirc`, `secrets.*`, and `credentials*.json`. The
-  summary lists them; the app's settings go in with `hi team env`.
+  summary lists them; the app's settings go in with `hi app env`.
 - **Links and odd files.** A symbolic link is copied when it points
   inside the folder, and left out otherwise; sockets, devices, and pipes
   are left out. The summary lists what was left out, and why.
@@ -423,7 +423,7 @@ hi team adopt helpdesk ~/projects/team-helpdesk/repo --github example/helpdesk-v
   the dev box offers the survey.
 - **No upstream.** `adopted` in `team.json` says `"local": true`, with the
   folder's path and, from git, its commit. There is nothing to fetch, so
-  `hi team upstream`, `hi dev upstream`, and `hi dev propose` say the
+  `hi app upstream`, `hi dev upstream`, and `hi dev propose` say the
   project came from a folder, and the daily fetch skips it. The lead's
   and the dev box's words say where it came from, without upstream.
 
@@ -450,7 +450,7 @@ hi team adopt helpdesk ~/projects/team-helpdesk/repo --github example/helpdesk-v
 1. **Trying something costs a team.** Decided (2026-10-18): accepted.
    "Just try it out" still means a Slack app, a channel, and the wizard;
    `--from` answers make it quick for someone who does it often. A
-   playground team whose project can be swapped (`hi team adopt
+   playground team whose project can be swapped (`hi app adopt
    playground <url> --replace`, which snapshots the team and keeps the
    old project as a branch) is on the roadmap to explore: one project at
    a time, but bending "a new project is a new team".
@@ -466,22 +466,22 @@ hi team adopt helpdesk ~/projects/team-helpdesk/repo --github example/helpdesk-v
    brings only the latest commit.
 5. **A folder is copied, without history.** Decided (2026-10-27): `hi
    team adopt` takes a folder and copies what git would commit, leaving
-   secrets and `.git` behind, for a clean start; `hi team new`'s step 7
+   secrets and `.git` behind, for a clean start; `hi app new`'s step 7
    keeps cloning a folder with its history, for an owner's own working
    copy.
 
 ## Slices
 
-1. **v0.90.0.** `hi team adopt <name> <source>` and step 7's adoption:
+1. **v0.90.0.** `hi app adopt <name> <source>` and step 7's adoption:
    the fetch with nothing run, the summary at the terminal, the
    `upstream` remote that can't push, tags under `upstream/`, `adopted`
    in `team.json`, v0, and `--github` for a private copy. The team's
    rules in `AGENTS.md`, `docs/specs/README.md`, and the project's agent
    settings off for the members. The survey, `hi-run`, and the lead's
    introduction.
-2. **v0.91.0.** `hi team upstream`, the daily fetch and the lead woken
+2. **v0.91.0.** `hi app upstream`, the daily fetch and the lead woken
    for a new version, and `--upstream` tasks.
-3. **v0.92.0.** `hi team propose`.
+3. **v0.92.0.** `hi app propose`.
 4. **v2.6.0.** A folder on this machine, copied without its history.
 
 ## Acceptance
@@ -501,16 +501,16 @@ hi team adopt helpdesk ~/projects/team-helpdesk/repo --github example/helpdesk-v
    to try.
 7. A member's agent doesn't run hooks from the project's `.claude/`
    unless `team.json` allows it.
-8. `hi team discard dev` after work brings the project back to v0, as
+8. `hi app discard dev` after work brings the project back to v0, as
    adopted.
-9. `hi team upstream` reports the team's changes and upstream's since
+9. `hi app upstream` reports the team's changes and upstream's since
    adoption, after upstream moves.
 10. A task with `--upstream=<tag>` starts by merging it, needs a yes, and
     its review checks the merge's own changes; `team.json` records the
     merge.
-11. `hi team propose` opens a draft pull request with the change alone on
+11. `hi app propose` opens a draft pull request with the change alone on
     upstream's latest, only on an owner's yes, and leaves no worktree.
 12. Adopting a folder makes a team whose `repo/` has one commit with the
     folder's committable files, and none of its `.git`, `.env`, keys, or
-    links that point outside it; the folder is unchanged, and `hi team
+    links that point outside it; the folder is unchanged, and `hi app
     upstream` says there's nothing to fetch.

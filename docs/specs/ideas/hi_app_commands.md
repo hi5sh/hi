@@ -90,8 +90,8 @@ cost nothing.
 | `/status` | Production's version, the preview's, and what is in dev but not released |
 | `/preview` | The preview's link for this person, as `/hi-<team>` gives it |
 | `/tasks` | The team's tasks that are running or waiting, with who asked |
-| `/jobs` | The app's long work, as `hi team jobs` |
-| `/incidents` | Open incidents, as `hi team incidents` |
+| `/jobs` | The app's long work, as `hi app jobs` |
+| `/incidents` | Open incidents, as `hi app incidents` |
 
 They show only what the person could already see from Slack: no keys, no
 other people's DMs.
@@ -168,7 +168,7 @@ skill as work, like any other change to the project.
   when that list is empty) get skills; anyone may use the panel actions.
 - Every command picked is kept with the message (`"command": {"name":
   "accessibility", "from": "hi"}`), copied into the person's DM with the
-  rest of the chat, and shown in `hi team web`.
+  rest of the chat, and shown in `hi app web`.
 
 ## API
 

@@ -2,10 +2,10 @@
 
 Status: Approved (2026-11-22). Built in v2.6.236 (see [As built](#as-built-v26236)).
 
-Dependencies: [hi_app_subscriptions.md](../approved/hi_app_subscriptions.md)
+Dependencies: [hi_app_subscriptions.md](hi_app_subscriptions.md)
 (the sign-ins, the proxy's refusals and fallback, "told once"),
-[hi_server_apps.md](../approved/hi_server_apps.md) (the server's Slack
-app and its channel, the admin page), [hi_app_ops.md](../approved/hi_app_ops.md)
+[hi_server_apps.md](hi_server_apps.md) (the server's Slack
+app and its channel, the admin page), [hi_app_ops.md](hi_app_ops.md)
 (an app's ops channel).
 
 ## Goal

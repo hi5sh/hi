@@ -115,7 +115,7 @@ is how hi's built-in layers are laid out; a name may not be in both places.
 `project_templates/` keeps a source's templates together, apart from
 `skills/` and `docs/`, and needs hi 0.51.1 or newer.
 
-A layer's `team/` folder is for a hi team made from the template, never
+A layer's `team/` folder is for a hi app made from the template, never
 for the project: `team/roles/<role>/ROLE.md` (and `LEARNED.md`) give the
 team's roles their standing instructions (v0.77.0,
 [hi_app_roles.md](hi_app_roles.md#5-roles-come-from-the-template)).

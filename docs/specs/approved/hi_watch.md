@@ -10,14 +10,14 @@ below are still how the team's watcher works; the server's side, the
 pushes, and release 4 (keys, revoke, cut off) are gone. This spec stays
 the record of what was built.
 
-Dependencies: [hi_server.md](../approved/hi_server.md) (the server, its
+Dependencies: [hi_server.md](hi_server.md) (the server, its
 Slack app, client reports, the audit log, the device key),
-[hi_app.md](../approved/hi_app.md) (the broker, `__serve` under systemd),
-[hi_app_jobs.md](../approved/hi_app_jobs.md) (incidents, which this
-reuses), [hi_box.md](../approved/hi_box.md) (the egress proxy and its
-network log), [hi_app_snapshots.md](../approved/hi_app_snapshots.md)
-(releases and their snapshots), [hi_bun.md](../approved/hi_bun.md) (the
-dependency review), [hi_net.md](../approved/hi_net.md) (NetBird).
+[hi_app.md](hi_app.md) (the broker, `__serve` under systemd),
+[hi_app_jobs.md](hi_app_jobs.md) (incidents, which this
+reuses), [hi_box.md](hi_box.md) (the egress proxy and its
+network log), [hi_app_snapshots.md](hi_app_snapshots.md)
+(releases and their snapshots), [hi_bun.md](hi_bun.md) (the
+dependency review), [hi_net.md](hi_net.md) (NetBird).
 
 ## Goal
 
@@ -107,7 +107,7 @@ Two kinds of compromise, with different answers:
   cut off.
 
 A team whose machine isn't connected to a hi server has no watcher. `hi
-team up` says so once, and `hi team status` says so on every run. (See
+team up` says so once, and `hi app status` says so on every run. (See
 [Open questions](#open-questions).)
 
 ## The heartbeat
@@ -178,9 +178,9 @@ they stopped and what `serve_restarts_24h` says about why.
 
 A stop that was meant isn't an incident. When systemd stops `__serve`, it
 sends one last heartbeat with `"stopping": "restart"`, or `"down"` for
-`hi team down`. After a restart (`hi update --restart`, a reboot) the
+`hi app down`. After a restart (`hi update --restart`, a reboot) the
 server waits 10 minutes instead of 3 for the next one; after a down it
-waits for `hi team up`. A machine that loses its power sends nothing,
+waits for `hi app up`. A machine that loses its power sends nothing,
 and is an incident after 3 minutes as before.
 
 ### Watching the server
@@ -257,7 +257,7 @@ reviewer's brief for that task names the advisory.
 **Not affected.** An owner can say a match doesn't apply, with why:
 
 ```sh
-hi team advisory payments ignore GHSA-xxxx-xxxx-xxxx --because "we never parse untrusted YAML"
+hi app advisory payments ignore GHSA-xxxx-xxxx-xxxx --because "we never parse untrusted YAML"
 ```
 
 It is kept as a VEX statement in the team's folder and sent to the
@@ -355,7 +355,7 @@ freeze always pushes the owners at once.
 production, or for a burst of sends to a host on `watch-hosts.txt`.
 Nothing else. Pause,
 revoke, and cut off need an admin, from the server's watch channel
-(buttons on the incident), `/hi team freeze|pause|revoke|cutoff <team>`,
+(buttons on the incident), `/hi app freeze|pause|revoke|cutoff <team>`,
 or `hi server team … ` on the server box when Slack is down. Every step
 is in the audit log, and posted in the incident's thread and in the
 team's channel.
@@ -388,11 +388,11 @@ hi server watch --deadman <url>    the outside dead-man's switch the server ping
 hi server watch --ntfy <url> --ntfy-token <token>   where owners' pushes go
 hi server watch subscribe <team>   the link an owner opens to get the team's pushes
 /hi teams                          the same in Slack
-/hi team freeze|unfreeze|pause|unpause|revoke|cutoff <team>
+/hi app freeze|unfreeze|pause|unpause|revoke|cutoff <team>
 
-hi team bom <name> [version]       production's bill of materials, or a release's
-hi team advisories <name>          what matches production now, and what was ignored
-hi team advisory <name> ignore <id> --because "<why>"
+hi app bom <name> [version]       production's bill of materials, or a release's
+hi app advisories <name>          what matches production now, and what was ignored
+hi app advisory <name> ignore <id> --because "<why>"
 ```
 
 ## Releases
@@ -418,12 +418,12 @@ all, after these, and only reads.
 - A heartbeat signed with another device's key is refused; one from a
   team the machine doesn't own is refused.
 - Three missed heartbeats open one incident and one push; heartbeats again
-  close it with the time they stopped; `hi team down` opens none.
+  close it with the time they stopped; `hi app down` opens none.
 - The network lines a heartbeat carries are kept once, also when the
   heartbeat is retried; a backlog of 10,000 lines arrives whole, in
   order, at 2,000 a heartbeat.
 - A `stopping: restart` heartbeat and 5 minutes of silence open nothing;
-  10 minutes do. A `stopping: down` waits for `hi team up`.
+  10 minutes do. A `stopping: down` waits for `hi app up`.
 - Key usage $2 over the proxy's spend in an hour opens one incident.
 - A bill made from a fixture project names its lockfile's packages, the
   images' digests, hi's version, and its skills, and making it runs no
@@ -492,7 +492,7 @@ all, after these, and only reads.
   should every step wait for an admin at first?
 - **The server making OpenRouter keys.** Revoke needs the server to own
   each team's key (OpenRouter's provisioning keys). Today people paste
-  a key into `hi team key`.
+  a key into `hi app key`.
 - **Other teams' channels.** Should the watch channel be per server, or
   per group of teams?
 
@@ -540,7 +540,7 @@ server's).
   can write that file, so a compromised lead could hide a dead gateway;
   the other parts are read from outside the boxes.
 - **Stops**: a SIGTERM sends `"stopping": "restart"` before the lead
-  stops; `hi team down` then sends `"down"`, which wins. After a restart
+  stops; `hi app down` then sends `"down"`, which wins. After a restart
   the server waits 10 minutes, after a down until the next heartbeat,
   which also closes an incident a silence opened.
 - **Who owns a team**: the first device that sends its heartbeat. A
@@ -566,7 +566,7 @@ server's).
 
 ## As built (release 2, v1.5.0)
 
-Code: `team_bom.go` (bills, `hi team bom`, `advisories`, `advisory`),
+Code: `team_bom.go` (bills, `hi app bom`, `advisories`, `advisory`),
 `server_advisories.go` (OSV, KEV, EPSS, matching, the report), and the
 dependency review in `team_deps.go`.
 
@@ -587,7 +587,7 @@ dependency review in `team_deps.go`.
   rollback and a release from before v1.5.0 get one too. It names it by
   digest, and the server answers `need_bom` until it has it (`POST
   /v1/watch/bom`, the file's bytes, checked against the digest). A
-  preview's bill is made when asked (`hi team bom <team> preview`) and
+  preview's bill is made when asked (`hi app bom <team> preview`) and
   isn't matched.
 - **OSV's API, not osv-scanner over bulk data.** The server asks
   `api.osv.dev` (`/v1/querybatch`, then `/v1/vulns/<id>`, 16 at a time,
@@ -599,7 +599,7 @@ dependency review in `team_deps.go`.
 - **Tiers** as specified; "critical" is GitHub's severity, or Ubuntu's or
   Debian's priority. An advisory incident is told to the team only for
   the app's own packages; an image's, the agents', and hi's go to the
-  watch channel with what fixes them (for hi's base image: `hi team
+  watch channel with what fixes them (for hi's base image: `hi app
   rebuild`, which builds it again with Ubuntu's current packages and
   restarts the team on it; since v2.6.10). The bill lists the image
   production's box runs, by ID, so an app still on the old image after
@@ -623,12 +623,12 @@ dependency review in `team_deps.go`.
   the loud ones, and an image's rest as counts (`advisory_counts`); and
   the weekly report gives each image one line: how many, how many a
   newer package fixes, and how to build it again.
-- **Ignoring**: `hi team advisory <team> ignore <id> --because` on the
+- **Ignoring**: `hi app advisory <team> ignore <id> --because` on the
   machine, which takes the advisory's `modified` from the server's last
   answer; kept in `advisories-ignored.json` and as CycloneDX VEX in
   `boms/vex.cdx.json`, sent with every heartbeat, applied at once, and
   void when the advisory changes. The lead can list
-  (`hi team advisories`) but not ignore.
+  (`hi app advisories`) but not ignore.
 - **The dependency review** asks OSV directly from the team's machine for
   each package version a task adds or moves to, with KEV cached beside
   the teams. The reviewer's brief lists the advisories; a KEV one makes
@@ -647,7 +647,7 @@ and the proxy's lines in `box_proxy.go`.
   model providers are exempt from the upload rule anyway.
 - **The app's resolver** runs as a transient systemd service of its own,
   `hi-team-<name>-resolver` (Restart=always), started again by each
-  `__serve` so it runs the current hi, and stopped by `hi team rm`. It
+  `__serve` so it runs the current hi, and stopped by `hi app rm`. It
   listens on two ports on 127.0.0.1 chosen once (`run/resolver.json`),
   one per slot, so each name is logged as `resolve-production` or
   `resolve-preview` in `run/proxy/resolve.log`, and forwards each query,
@@ -700,12 +700,12 @@ and the proxy's lines in `box_proxy.go`.
   against the bill's npm, PyPI, and base image packages; a count and
   the first 30 go in the heartbeat as `undeclared`, an incident in the
   team's channel while there are any.
-- `/hi team freeze|unfreeze|pause|unpause <team> <why>` in Slack, for
+- `/hi app freeze|unfreeze|pause|unpause <team> <why>` in Slack, for
   approvers. Buttons on incidents aren't built.
 
 ## As built (release 4, v1.7.0)
 
-Code: `server_watch_cutoff.go`, and `hi team key … --from-server` in
+Code: `server_watch_cutoff.go`, and `hi app key … --from-server` in
 `team_watch_stop.go`.
 
 - **The server's keys** are in `watch/keys.json` (0600): the OpenRouter
@@ -713,7 +713,7 @@ Code: `server_watch_cutoff.go`, and `hi team key … --from-server` in
   it isn't the server's own NetBird's), and new team keys until their
   machine has them. `hi server watch --openrouter` and `--netbird` ask
   for them and check them before saving.
-- **Keys**: `hi team key <team> openrouter --from-server` asks the server
+- **Keys**: `hi app key <team> openrouter --from-server` asks the server
   (`POST /v1/watch/key`, signed by the device that sends the team's
   heartbeats); it makes a key named after the team and machine, deletes
   the server-made one it replaces, keeps the hash, and returns the key
@@ -736,7 +736,7 @@ Code: `server_watch_cutoff.go`, and `hi team key … --from-server` in
   All, so a cut off there would leave the machine reachable until one of
   those changes. **Reconnect** reverses exactly what was done.
 - **No automatic step**: revoke, rekey, cut off, and reconnect are an
-  admin's, from `hi server watch` or `/hi team …` for approvers. Each is
+  admin's, from `hi server watch` or `/hi app …` for approvers. Each is
   in the audit log and the watch channel, and revoke and cut off push
   the owners.
 - Not built: the server reading the key's usage at OpenRouter itself,

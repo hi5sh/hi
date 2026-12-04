@@ -48,7 +48,7 @@ Considered and not taken:
 |---|---|
 | `hi hub` | Says nothing about what is in it |
 | `hi admin` | Half of it is for everyone: joining, `status`, `live`, offering a machine |
-| `hi team` | Taken: a team is an app in a Slack channel, and an organization has many |
+| `hi app` | Taken: a team is an app in a Slack channel, and an organization has many |
 | `hi cluster`, `hi fleet` | Only the machines; users, policy, and templates aren't a fleet |
 
 "Server" stays as the name of the process that runs it. Prose says "the

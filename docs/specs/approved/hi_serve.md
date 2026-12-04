@@ -233,7 +233,7 @@ The same for every kind and recipe, so a new kind gets it for free.
   otherwise), with `RuntimeMaxSec` when `--max` is set.
 - **Lingering.** User units stop when you log out unless the account
   lingers. If it doesn't, `hi serve` says so with the command, `sudo
-  loginctl enable-linger <user>`, as `hi team up` and `hi heartbeat` do.
+  loginctl enable-linger <user>`, as `hi app up` and `hi heartbeat` do.
 - **Podman 4.9 or later**, so Ubuntu 24.04's own works: the units use no
   Quadlet key newer than that (Findings 9).
 - **Podman only.** Docker's daemon runs boxes as root, and Quadlet is
@@ -369,7 +369,7 @@ interrupted.
   kills it for memory, it stays stopped until `hi serve start`.
 - What teams reserve comes from their boxes' memory limits, as `hi serve
   detect` shows. A team started after the model may still need room. hi
-  doesn't stop the model for it, but `hi team up` warns when a served box
+  doesn't stop the model for it, but `hi app up` warns when a served box
   leaves too little, naming it and `hi serve stop`.
 - There is no queue and no eviction: a model that doesn't fit is refused.
 

@@ -1,15 +1,19 @@
 # `hi server snapshot` and `hi server restore`: backups of the server and its vault
 
-Status: Draft (2026-11-19), for review.
+Status: Built, under other names: the commands are `hi server backups`
+and `hi server restore`. The server backs itself up from v2.6.270; a whole
+server is restored from the bucket from v2.6.276, and rehearsed on a spare
+machine from v2.6.277. Where this text and the commands differ, the
+commands and the guide are right. Written as a draft on 2026-11-19.
 
-Dependencies: [hi_server.md](../approved/hi_server.md) (the server's state,
-its key, devices), [hi_server_vault.md](../approved/hi_server_vault.md)
+Dependencies: [hi_server.md](hi_server.md) (the server's state,
+its key, devices), [hi_server_vault.md](hi_server_vault.md)
 (the vault, its slots, the recovery key, and the sealed key beside an
-app's offsite copy), [hi_app_snapshots.md](../approved/hi_app_snapshots.md)
+app's offsite copy), [hi_app_snapshots.md](hi_app_snapshots.md)
 (restic, the timer, retention, offsite, which this follows),
-[hi_server_apps.md](../approved/hi_server_apps.md) (machines and apps
+[hi_server_apps.md](hi_server_apps.md) (machines and apps
 reach their server), and a draft it sits beside:
-[hi_server_peer.md](../approved/hi_server_peer.md) (the server's NetBird peer, whose
+[hi_server_peer.md](hi_server_peer.md) (the server's NetBird peer, whose
 identity a snapshot then holds).
 
 ## Goal
@@ -30,7 +34,7 @@ move.
   its key, and that key opens only with the recovery key or the vault.
 
 Apps are not in this: each app has its own snapshots
-([hi_app_snapshots.md](../approved/hi_app_snapshots.md)). A server restored
+([hi_app_snapshots.md](hi_app_snapshots.md)). A server restored
 on a new machine has its apps' secrets in its vault, so the apps can be
 restored after it with `hi app restore --from`.
 
@@ -46,7 +50,7 @@ The server's folder and the vault, as one restic snapshot:
 | Policy, settings, the AI's settings | `org/policy.json`, `config.json`, `ai.json` | How the server decides |
 | The audit, and the AI's usage | `org/audit.jsonl`, `ai_usage.jsonl` | What happened, and spend |
 | The vault | `vault/keys.json`, `vault/paths/`, `vault/shared.json` | Every secret: provider keys, Slack, apps' settings, snapshot keys |
-| The server's NetBird peer, with [hi_server_peer.md](../approved/hi_server_peer.md) | `org/net/peer` | The same name and address on a new machine |
+| The server's NetBird peer, with [hi_server_peer.md](hi_server_peer.md) | `org/net/peer` | The same name and address on a new machine |
 
 Not in a snapshot:
 
@@ -187,7 +191,7 @@ hi server restore --from s3:https://s3.example.com/hi-backups/server
      Without the server's own peer, the address is this machine's: each
      device runs `hi server join <new address>`, and since its key is
      known and approved, it's back at once, with its user and group. With
-     [hi_server_peer.md](../approved/hi_server_peer.md), the peer's identity comes
+     [hi_server_peer.md](hi_server_peer.md), the peer's identity comes
      back with the snapshot, at the same name and address, and devices
      don't notice;
    - **apps** on lost machines: `hi app restore <app> --from <their
@@ -310,11 +314,11 @@ that is gone.
 ## Not in this
 
 - Apps' snapshots, and an app's restore on another machine
-  ([hi_app_snapshots.md](../approved/hi_app_snapshots.md),
-  [hi_app_move.md](hi_app_move.md)).
+  ([hi_app_snapshots.md](hi_app_snapshots.md),
+  [hi_app_move.md](../ideas/hi_app_move.md)).
 - Moving a running server to another machine on purpose (`hi server move`):
   a restore from a fresh snapshot does it, with the old server stopped
   first. A command for it can follow once this and
-  [hi_server_peer.md](../approved/hi_server_peer.md) are built.
+  [hi_server_peer.md](hi_server_peer.md) are built.
 - A team store (OpenBao, Vault) the vault is connected to: the team backs
   that up itself.

@@ -1,4 +1,4 @@
-# `hi team` data: a preview runs on a fork of production
+# `hi app` data: a preview runs on a fork of production
 
 Status: Approved (2026-10-21). Built in v1.1.0 (see [As built](#as-built)).
 Replaces the copy to the preview and the data rules in
@@ -6,7 +6,7 @@ Replaces the copy to the preview and the data rules in
 
 Dependencies: [hi_app.md](hi_app.md) (the broker, previews,
 releases), [hi_app_data.md](hi_app_data.md) (`$HI_SLOT`, the
-two data folders, `hi team data`),
+two data folders, `hi app data`),
 [hi_app_snapshots.md](hi_app_snapshots.md) (pausing boxes,
 snapshots), [hi_app_keys.md](hi_app_keys.md) (settings, the
 models socket).
@@ -26,7 +26,7 @@ app does, and asks nothing of the app beyond keeping its data in
 
 ## What happened
 
-v0.86.0 gave each slot its own data folder, `$HI_SLOT`, and `hi team data
+v0.86.0 gave each slot its own data folder, `$HI_SLOT`, and `hi app data
 copy`. Three days later, team orbit's data looks like this:
 
 | | Database | Downloaded files | Last change | Box |
@@ -37,7 +37,7 @@ copy`. Three days later, team orbit's data looks like this:
 - **The preview falls behind.** Orbit's workers run only in production
   (its decision 0013, following the lead's skill), so the preview holds
   what it had when it was last copied, and less every day.
-- **Catching up costs a full copy.** `hi team data copy production
+- **Catching up costs a full copy.** `hi app data copy production
   preview` duplicates 157 GB on disk and leaves the preview unreachable
   while it copies. Most of that is PDFs that never change once downloaded.
 - **The heart of the app can't be tried in a preview.** Orbit is mostly
@@ -128,6 +128,13 @@ A fork is made with the broker's locks held, as a copy is now:
    writing as it paused (a day until v1.1.1). These are copied in full, not
    linked, so production writing to them later changes nothing in the
    preview.
+   A file of another kind that production later writes in place, without
+   making a new file (an LMDB store, an index file, a log it adds to that
+   is older than ten minutes), is still linked: what production writes
+   there shows in the preview too. The preview never changes production's
+   file, since its own writes go to the layer above. For an app that keeps
+   such files, a full copy (`hi app data <name> copy production preview`)
+   gives the preview its own.
 4. Unpause production.
 5. Start the preview's box with its data folder as an overlay:
    `run/preview-base/` below, read only, and `run/preview-data/` above,
@@ -153,7 +160,7 @@ after production deletes it, until the next fork.
   code. It starts again on a new fork, and its own writes from before are
   kept once, as `run/preview-data-before/`. The next migration then runs
   on a fresh copy of production's real data before it reaches production.
-- **When the lead or an owner asks:** `hi team data fork` in the lead's
+- **When the lead or an owner asks:** `hi app data fork` in the lead's
   box, no yes needed.
 - **Not on a plain preview deploy.** Previews deploy many times a day, and
   wiping what people entered while trying one would surprise them.
@@ -175,12 +182,12 @@ gives production back its own data from then.
 ### Settings per slot
 
 ```text
-hi team env <name> KEY=VALUE                     both slots, as now
-hi team env <name> --production KEY=VALUE        production only; a preview doesn't have it
-hi team env <name> --preview KEY=VALUE           the preview's own value, such as a test key
+hi app env <name> KEY=VALUE                     both slots, as now
+hi app env <name> --production KEY=VALUE        production only; a preview doesn't have it
+hi app env <name> --preview KEY=VALUE           the preview's own value, such as a test key
 ```
 
-`hi team env <name>` lists each setting's name and which slots have it. The
+`hi app env <name>` lists each setting's name and which slots have it. The
 lead's skill says: a key that sends mail, posts, places orders, or pays
 per call is set `--production`, or `--preview` with a test key, so a
 preview can't act with it even when the code forgets `$HI_SLOT`.
@@ -188,7 +195,7 @@ preview can't act with it even when the code forgets `$HI_SLOT`.
 ### Models
 
 The models socket counts each slot's spending. A preview's model calls
-stop for the day at a limit, $5 by default (`hi team limit <name> preview
+stop for the day at a limit, $5 by default (`hi app limit <name> preview
 <usd>`), and the box gets an answer that says so. Production has no limit
 from hi.
 
@@ -202,15 +209,15 @@ days), so a change to them can be tried, and production's run in full.
 ### Commands
 
 ```text
-hi team data <name>                              both folders: size, last change, whether each box
+hi app data <name>                              both folders: size, last change, whether each box
                                                  runs; for the preview, when it was forked and how
                                                  much it wrote itself
-hi team data <name> fork                         the preview gets a new fork of production
-hi team data <name> copy preview production      production gets the preview's data (base and its own
+hi app data <name> fork                         the preview gets a new fork of production
+hi app data <name> copy preview production      production gets the preview's data (base and its own
     [--yes]                                      writes, flattened), after a snapshot; an owner's yes
 ```
 
-`hi team data <name> copy production preview` stays as another name for
+`hi app data <name> copy production preview` stays as another name for
 `fork`.
 
 ### The lead
@@ -228,7 +235,7 @@ hi team data <name> copy preview production      production gets the preview's d
 
 Two cases where the pattern bends. Each is a setting, not a new pattern.
 
-- **People's personal data that previews shouldn't show.** `hi team data
+- **People's personal data that previews shouldn't show.** `hi app data
   <name> preview empty` makes the preview start from an empty folder (or
   the app's `make seed`) at every release instead of a fork. Back with
   `preview fork`.
@@ -237,7 +244,7 @@ Two cases where the pattern bends. Each is a setting, not a new pattern.
   address.
 
 The other way round, a preview that gathered data before production
-existed (orbit's first release), stays as it is: `hi team release
+existed (orbit's first release), stays as it is: `hi app release
 --data preview` with an owner's yes.
 
 ## Risks
@@ -301,7 +308,7 @@ v1.1.0:
 - Reflinks: the copies use Go's `copy_file_range`, which shares blocks on
   XFS and Btrfs; the base stays hardlinks everywhere. A reflinked base is
   for later.
-- `hi team data copy preview production` and `release --data preview`
+- `hi app data copy preview production` and `release --data preview`
   merge a forked preview on the host: the base linked, the preview's own
   files copied (never written through a link), and its deletions left
   out, as the overlay marks them: a 0:0 character device for a file,
@@ -309,8 +316,8 @@ v1.1.0:
   names of fuse-overlayfs.
 - The fork at a release happens after production shows the new version,
   and only with Podman and production having data. The lead hears it in
-  `hi team release`'s output; the channel doesn't.
-- `hi team data <name> preview empty` sets `preview_data` in team.json;
+  `hi app release`'s output; the channel doesn't.
+- `hi app data <name> preview empty` sets `preview_data` in team.json;
   the preview then starts on an empty folder at every release. hi doesn't
   run a seed target; the app seeds itself if it does.
 - Settings per slot are `env_production` and `env_preview` in
@@ -321,7 +328,7 @@ v1.1.0:
   until they restart. The preview's socket adds up the last `"cost"` in
   each answer (`usage.cost`, which OpenRouter always sends, last in a
   streamed one) in `run/models-preview.json`, per UTC day, and answers 429
-  in OpenRouter's error shape at the limit. `hi team limit` sets
+  in OpenRouter's error shape at the limit. `hi app limit` sets
   `preview_model_usd` in team.json.
 - Orbit's first fork keeps its 47 GB preview folder once, as
   `run/preview-data-before/`, until the next fork replaces it.
@@ -336,12 +343,12 @@ v1.1.1:
 
 v1.14.2:
 
-- **When new work goes on the preview.** `hi team preview t-N` for work
+- **When new work goes on the preview.** `hi app preview t-N` for work
   whose chain isn't the one on the preview (dev, or another piece of
   work) forks production again first, when the fork is over an hour old.
   A fix or follow-up of the work on the preview keeps its fork, and what
   people tried in it. The preview's writes from before are kept once, as
-  at a release. `hi team preview` says so to the lead.
+  at a release. `hi app preview` says so to the lead.
 - Found on orbit (2026-10-24): the preview was forked at v20's release,
   and the runs and OMXS30 history checked that morning came after it, so
   the coder found an empty preview. An owner asked for the copy by hand.

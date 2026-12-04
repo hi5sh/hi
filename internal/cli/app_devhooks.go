@@ -17,7 +17,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"regexp"
@@ -363,9 +362,7 @@ func appDevHookClient(args []string, stdin io.Reader, stdout io.Writer) {
 	socket := firstNonEmpty(os.Getenv(appDevSocketEnv), appDevSocketInBox)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}}
+	client := unixHTTPClient(socket, 0)
 	data, _ := json.Marshal(event)
 	request, err := http.NewRequestWithContext(ctx, "POST", "http://team/hook", bytes.NewReader(data))
 	if err != nil {

@@ -645,9 +645,7 @@ func appSlackEscape(text string) string {
 var errTeamLeadUnreachable = errors.New("the lead isn't reachable yet; try again in a minute")
 
 func appLeadAPI(socket, key string) func(ctx context.Context, conversation, input string, pictures []appLeadPicture, delta func(string)) (string, error) {
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}}
+	client := unixHTTPClient(socket, 0)
 	return func(ctx context.Context, conversation, input string, pictures []appLeadPicture, delta func(string)) (string, error) {
 		var message any = input
 		if len(pictures) > 0 {
@@ -742,13 +740,11 @@ func runTeamLeadAPI(args []string, stderr io.Writer) int {
 		return 2
 	}
 	socket, port := args[0], args[1]
-	os.Remove(socket)
-	listener, err := net.Listen("unix", socket)
+	listener, err := listenUnix(socket)
 	if err != nil {
 		fmt.Fprintf(stderr, "hi: %v\n", err)
 		return 1
 	}
-	os.Chmod(socket, 0o600)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {

@@ -1,10 +1,10 @@
-# `hi team sso` specification
+# `hi app sso` specification
 
 Status: Approved (2026-10-27), built in v2.7.0. Drafted 2026-10-16 for
 Google only and deferred; any OIDC provider since 2026-10-27. The ideas
 under Later are not built.
 
-Dependencies: names that stay for a team's app (`hi team domain`, v0.70.0
+Dependencies: names that stay for a team's app (`hi app domain`, v0.70.0
 and v0.71.0), the relay in `hi net expose` and its link key, and the
 helper's sign-in (`hi_app_helper_signin.md`).
 
@@ -27,19 +27,19 @@ few that matter by their issuer.
 ## Commands
 
 ```text
-hi team sso provider add <name> <issuer> [--client-id <id>] [--groups-claim <claim>]
+hi app sso provider add <name> <issuer> [--client-id <id>] [--groups-claim <claim>]
                                         # checks the issuer; asks for the client ID and secret
-hi team sso provider rm <name>          # refused while a team uses it
-hi team sso <team> on <provider> [--domain <d>[,<d>]] [--group <g>[,<g>]] [--anyone]
-hi team sso <team> off
-hi team sso                             # the providers, and which teams use which, with their rules
-hi team sso <team>                      # the team's provider, rules, and last sign-ins
+hi app sso provider rm <name>          # refused while a team uses it
+hi app sso <team> on <provider> [--domain <d>[,<d>]] [--group <g>[,<g>]] [--anyone]
+hi app sso <team> off
+hi app sso                             # the providers, and which teams use which, with their rules
+hi app sso <team>                      # the team's provider, rules, and last sign-ins
 ```
 
 A machine can keep several providers, so teams for different
 organisations each sign in with their own. A team uses one.
 
-`on` needs the team on a name that stays (`hi team domain <team> on`), and
+`on` needs the team on a name that stays (`hi app domain <team> on`), and
 prints the return address to register with the provider (below). It needs
 at least one rule, or `--anyone`, so that nobody lets in the whole world by
 leaving the rules out:
@@ -61,7 +61,7 @@ alone. `on` again with other rules replaces them.
 
 ## Adding a provider
 
-`hi team sso provider add` fetches
+`hi app sso provider add` fetches
 `<issuer>/.well-known/openid-configuration` and refuses the provider
 unless:
 
@@ -79,7 +79,7 @@ unless:
 Then it asks for the client ID (unless `--client-id` gives it) and the
 secret, or reads the secret from standard input
 (`< secret.txt`), and saves them on the machine in
-`sso-providers.json` beside the teams (mode 600), as `hi team domain`
+`sso-providers.json` beside the teams (mode 600), as `hi app domain`
 saves NetBird's token. Adding a provider again under the same name
 changes it for the teams that use it, at once: a new secret keeps their
 sessions, a new issuer or client ID ends them. GitHub has no
@@ -120,7 +120,7 @@ The relay, which already checks the link key, gets a second way in:
    an expiry, signed (HMAC-SHA256) with a key of the team's, and sends the browser on to the page
    it asked for. The app never sees the cookie, as it never sees the key's.
 4. hi logs each sign-in (time, provider, email, address) and each refusal
-   with the rule that failed, in the team's folder, and `hi team sso
+   with the rule that failed, in the team's folder, and `hi app sso
    <team>` shows the last ones.
 
 Changing the team's provider or rules, or `off`, ends the sessions: the
@@ -146,7 +146,7 @@ and the preview's, such as
 `https://timmai-preview.app.hi5.sh/__hi/auth/callback`; `on` prints them.
 Google and Entra allow no wildcards there, which is why the team needs a
 name that stays. A new team means two more addresses. That gives the client ID and secret for
-`hi team sso provider add`.
+`hi app sso provider add`.
 
 | Provider | Issuer | Notes |
 |---|---|---|

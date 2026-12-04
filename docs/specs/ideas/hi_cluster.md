@@ -49,7 +49,7 @@ RunPod.
 | A central place, users, keys | `hi server`: ed25519 device keys approved by an admin, users, groups, policy, budgets |
 | Approvals, audit, watching | Slack approvals, the audit log, `hi server live`, the reconciler that stops what has expired |
 | Finding and reaching a machine | `computeProvider` (`compute.go`) and the `managed` driver: `hardware`, `create`, `list`, `stop`, `ssh`, `logs`, `runJob`, `wait`; the `--max` watchdog |
-| The thing that runs | `hi box`: rootless Podman, the egress proxy, presets, limits; `hi agent` and `hi team` build on it |
+| The thing that runs | `hi box`: rootless Podman, the egress proxy, presets, limits; `hi agent` and `hi app` build on it |
 | A machine that reports | The machine heartbeat timer (hi_app_ops.md, release 2) |
 | Already planned | `hi agent --on <machine>` and `hi box --remote <hardware>`, "when `hi box` gains remote boxes" |
 
@@ -61,7 +61,7 @@ RunPod.
    use, for example 64 GB of RAM and 8 cores, and whether the GPU. Running
    `hi server offer` again changes the offer; a smaller one takes nothing from
    guests already running. Only a machine that runs no teams may offer
-   room (Decision 7): `hi server offer` refuses on one that does, and `hi team
+   room (Decision 7): `hi server offer` refuses on one that does, and `hi app
    up` refuses on a host that offers, naming `hi server offer off`.
 2. **An inventory.** Every device that runs `hi server offer`, and every
    machine with teams that chooses to, reports its totals, what its teams
@@ -108,7 +108,7 @@ hi box --on auto --ram 32G --gpu ...       # any host that fits
 hi agent claude "<task>" --on auto
 hi compute up --on auto --ram 64G --max 8h
 hi compute run train.py --on auto --max 6h
-hi team new demo --on gpu1                 # long-running, pinned
+hi app new demo --on gpu1                 # long-running, pinned
 hi serve llm qwen3.8-flash-next --on auto  # a host whose GPU and memory fit it
 
 # The machines
@@ -225,7 +225,7 @@ boxes, teams, the proxy, or approvals, which are the hard part here.
 3. **`--on` across commands.** `hi box`, `hi agent`, `hi compute run`, and
    `hi serve llm` (hi_serve.md, release 5) with `--detach`, `wait`, and
    `logs`.
-4. **Teams placed and moved.** `hi team new --on`, and moving a team, with
+4. **Teams placed and moved.** `hi app new --on`, and moving a team, with
    the planned export and import ("Restore a team ... on another machine").
 5. **Later.** A queue when nothing fits, drain with maintenance windows,
    multi-machine work.

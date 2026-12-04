@@ -352,12 +352,10 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 		if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {
 			return err
 		}
-		os.Remove(socket)
-		listener, err := net.Listen("unix", socket)
+		listener, err := listenUnix(socket)
 		if err != nil {
 			return err
 		}
-		os.Chmod(socket, 0o600)
 		// The app's messages to Slack come on the same socket
 		// (app_appsay.go).
 		mux := http.NewServeMux()

@@ -6,13 +6,13 @@ watch only first (question 4). The questions below stay open until each
 release is built. Release 1 built in v2.6.136, release 2 in v2.6.137,
 release 3's watch only in v2.6.138 (see "as built" under each).
 
-Dependencies: [hi_app_dev.md](../approved/hi_app_dev.md) (the dev box,
+Dependencies: [hi_app_dev.md](hi_app_dev.md) (the dev box,
 its proxy, `hi dev allow`, v2.5.38, v2.6.24, v2.6.25, v2.6.44),
-[hi_box.md](../approved/hi_box.md) (the proxy, presets, what an allowlist
-can and can't stop), [hi_people.md](../approved/hi_people.md) (the
-organisation's domains), [hi_admin.md](../approved/hi_admin.md) (the
-app's own OpenRouter key), [hi_app_addresses.md](../approved/hi_app_addresses.md)
-(the app's names), [hi_watch.md](../approved/hi_watch.md) (incidents).
+[hi_box.md](hi_box.md) (the proxy, presets, what an allowlist
+can and can't stop), [hi_people.md](hi_people.md) (the
+organisation's domains), [hi_admin.md](hi_admin.md) (the
+app's own OpenRouter key), [hi_app_addresses.md](hi_app_addresses.md)
+(the app's names), [hi_watch.md](hi_watch.md) (incidents).
 
 ## Goal
 
@@ -54,7 +54,7 @@ channel gets one more post to skim past. So:
 
 The check has to judge the right thing, so first what a site on the list
 lets happen. The proxy sees only a connection's site name, never what is
-sent (no TLS inspection, [hi_box.md](../approved/hi_box.md#network)).
+sent (no TLS inspection, [hi_box.md](hi_box.md#network)).
 
 1. **A place to send things.** Whoever runs an allowed site reads what
    the box sends it, and a URL alone can carry a key or the project's
@@ -85,7 +85,7 @@ its owner can publish there or catch what's sent there.
    (`cdn.hf.co` and the names under it). jsDelivr and unpkg serve any npm package, as
    `registry.npmjs.org` does already.
 2. **The app's own addresses.** Stage and the dev page, at the names
-   the app has ([hi_app_addresses.md](../approved/hi_app_addresses.md)),
+   the app has ([hi_app_addresses.md](hi_app_addresses.md)),
    are on the list when they are public. Production is not: an agent
    calling production's API can change production's data. It stays an
    ask, said as such ("the app's own production").
@@ -204,7 +204,7 @@ An allow from the check is smaller than an owner's:
   and the post says hi stopped allowing by itself today. An agent misled
   into trying site after site meets the owners soon.
 - **Stops on an incident.** An open incident about the dev box
-  ([hi_watch.md](../approved/hi_watch.md)), or an ask a list names, pauses
+  ([hi_watch.md](hi_watch.md)), or an ask a list names, pauses
   the check for the app until an owner turns it back on.
 - **A no is final.** A site an owner said no to is never checked again,
   and an owner's allow is never second-guessed.

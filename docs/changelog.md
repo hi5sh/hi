@@ -721,7 +721,7 @@ and image policy on the server. Podman arrived in `hi install` in v0.22.2.
   the task goes to the agent on stdin, and the report has `task_file`.
   Tested on 2026-10-07 in rootless Podman: Claude Code from an uncommitted
   brief; Codex got its task on stdin, but its sign-in had been spent (below).
-  Spec: [hi_agent_bundles.md, Task files](specs/ideas/hi_agent_bundles.md#task-files-release-1).
+  Spec: [hi_agent_bundles.md, Task files](specs/approved/hi_agent_bundles.md#task-files-release-1).
 - [x] A Codex sign-in refreshed in a box is copied back to
   `~/.codex/auth.json` when the run ends or the box is removed; before, the
   box spent the one-time refresh token and Codex on the machine stopped
@@ -732,7 +732,7 @@ and image policy on the server. Podman arrived in `hi install` in v0.22.2.
 - [x] Folders without git: the agent works in place, and the report's
   changed files come from the folder's files before and after; not in the
   home folder or above it. Tested on 2026-10-07 with Claude Code and Codex.
-  Spec: [hi_agent_bundles.md, Folders](specs/ideas/hi_agent_bundles.md#folders-that-arent-git-repositories-release-1).
+  Spec: [hi_agent_bundles.md, Folders](specs/approved/hi_agent_bundles.md#folders-that-arent-git-repositories-release-1).
 
 ### v0.30.0 — `hi skill` with skills.sh
 
@@ -803,7 +803,7 @@ and image policy on the server. Podman arrived in `hi install` in v0.22.2.
   with `agent-browser` in an empty folder from a brief with front matter;
   Codex found the `data` bundle's skills in `~/.agents/skills` and used
   DuckDB; every tool in the `office` image checked.
-  Spec: [hi_agent_bundles.md](specs/ideas/hi_agent_bundles.md), release 2.
+  Spec: [hi_agent_bundles.md](specs/approved/hi_agent_bundles.md), release 2.
 
 ### v0.31.1 — Bundles in devcontainer.json
 
@@ -7642,7 +7642,7 @@ Spec: [hi_slack_dev_window.md](specs/approved/hi_slack_dev_window.md).
 - [x] `hi dev allow` refuses Firecrawl's own sites, so an agent doesn't
   sign up around hi. The dev kit's `hi-dev-firecrawl` skill says how to
   read a page, a price, or a search. Spec:
-  docs/specs/ideas/hi_web_reader.md.
+  docs/specs/approved/hi_web_reader.md.
 
 ### v2.6.352 — `hi app firecrawl` shows an app's web reads
 
@@ -8300,3 +8300,22 @@ left on the admin page, both "seen" minutes ago.
 - [x] One place reads the XDG folders (15 places). A test refuses a
   new one.
 - [x] One file makes random keys, IDs and UUIDs (22 places).
+
+### v2.6.397 — Specs that say `hi app`, and links a test checks
+
+- [x] No change in what hi does.
+- [x] The specs say `hi app` where they said `hi team` (523 places in
+  37 specs). The name changed in v2.6.67.
+- [x] Three specs of things that are built moved from ideas to
+  approved, each with what was built and when: agent bundles, the web
+  reader, the server's backups.
+- [x] The Slack one-app spec says release 3 is not built. The helper
+  spec says which of its sections describe the chat that left in
+  v2.4.2.
+- [x] The data-fork spec says a file production writes in place, that
+  is not a database, changes in the preview too.
+- [x] `llms.txt` names the page "Work from your own machine". A test
+  holds it to the guide's pages, and another checks each link between
+  the repository's pages.
+- [x] One function opens a socket and one calls it (15 places), and one
+  makes the client for the server a device joined (6 places).

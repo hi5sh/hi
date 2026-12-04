@@ -31,10 +31,10 @@ backfill):
 
 - In the scheduled turn the lead read the app's source (src/quant.ts,
   model.ts, training.ts, tests, decisions) and never handed anything on.
-- In the owner's turn it recorded the rule (`hi team incidents rule`) and
+- In the owner's turn it recorded the rule (`hi app incidents rule`) and
   updated the spec within about 38 steps, the work that was asked for,
   then spent the rest reading src/ to plan the coder's fix itself. It also
-  ran `hi team channel` five times in a row, with shorter `--since` each
+  ran `hi app channel` five times in a row, with shorter `--since` each
   time.
 - Each step resends the lead's context, so a 60-step turn is roughly 1 to
   2 million input tokens.
@@ -102,8 +102,8 @@ From both leads' state.db on 2026-10-21, counting tool calls per turn
   transform_tool_result hook. From the 13th, each result ends with:
   "[hi: that is N reads of the code in this turn. You have enough
   pointers for the member's head start: put them under Where to look in
-  the brief and start the task (hi team task), or note them on the
-  incident (hi team incidents note <id> "..."), then answer. The member
+  the brief and start the task (hi app task), or note them on the
+  incident (hi app incidents note <id> "..."), then answer. The member
   reads the code properly in its task.]" At 12, it reaches the turns that
   ran out at step 13 to 24, and 18 of the 370 turns that didn't (good
   turns read 11 to 13 files at the 95th percentile). At 50 it would have
@@ -140,7 +140,7 @@ From both leads' state.db on 2026-10-21, counting tool calls per turn
 Not done: hi writing an exhausted turn's summary into an incident by
 itself (the lead's words and the warning ask for it; a turn isn't always
 about an incident), a budget per model (one model in the data), hiding
-Hermes' warning line, and fewer repeat `hi team channel` calls. Each
+Hermes' warning line, and fewer repeat `hi app channel` calls. Each
 stays below as it was weighed.
 
 ## Limits written for one model
@@ -169,7 +169,7 @@ for a weaker one is a cost for every team.
 - **Nudge in hi's Hermes plugin.** hi-team already runs in the lead's
   Hermes. It could count reads and searches per turn and, past about a
   dozen, add a note to each result: "You've read enough; hand it to the
-  coder with hi team task, or answer now." It works whatever the model,
+  coder with hi app task, or answer now." It works whatever the model,
   and the budget stays as the backstop. Needs a Hermes hook that can
   change a tool's result.
 - **Hermes' budget warning.** `agent.budget_warning_ratio` (for example
@@ -187,7 +187,7 @@ for a weaker one is a cost for every team.
 - **Keep what a turn found.** When a turn runs out, what it found lives
   only in its context and the summary, so the next turn starts over. The
   lead could write its findings somewhere durable as it goes, on the
-  incident with `hi team incidents note`, or in the thread or the brief
+  incident with `hi app incidents note`, or in the thread or the brief
   it is writing, and SOUL.md could say to read those first. hi could also
   do it itself: when a turn hits the budget, add the turn's summary to
   the incident as a note, so a scheduled check or the owner's next answer
@@ -195,6 +195,6 @@ for a weaker one is a cost for every team.
   the steps of the first turn but should cut the second.
 - **Hide the warning.** Only if Hermes can leave that line out of Slack;
   cosmetic, the steps are still spent.
-- **Fewer repeat calls.** `hi team channel` five times in one turn
+- **Fewer repeat calls.** `hi app channel` five times in one turn
   suggests the lead didn't trust what it saw; its output could say when
   nothing newer exists.

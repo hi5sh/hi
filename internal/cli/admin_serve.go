@@ -112,14 +112,7 @@ func adminServe(stderr io.Writer) error {
 	if err := os.MkdirAll(adminSocketDir(), 0o700); err != nil {
 		return err
 	}
-	listen := func(path string) (net.Listener, error) {
-		os.Remove(path)
-		listener, err := net.Listen("unix", path)
-		if err == nil {
-			os.Chmod(path, 0o600)
-		}
-		return listener, err
-	}
+	listen := listenUnix
 	plain, err := listen(adminHTTPSocket())
 	if err != nil {
 		return err

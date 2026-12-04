@@ -1005,15 +1005,10 @@ func printNetExposeState(state netExposeState, asJSON bool, stdout io.Writer) {
 // reportNetExpose tells a connected org server, for its audit log and live
 // feed. It never fails the exposure.
 func reportNetExpose(state netExposeState, open bool) {
-	connection, err := loadServerConnection()
-	if err != nil || connection == nil {
+	client, _, err := joinedServerClient()
+	if err != nil || client == nil {
 		return
 	}
-	key, err := loadDeviceKey(false)
-	if err != nil {
-		return
-	}
-	client := newServerClient(connection.URL, key)
 	client.http.Timeout = 5 * time.Second
 	detail := fmt.Sprintf("port %d, %s, until %s", state.Port, state.Protection, state.Expires.UTC().Format(time.RFC3339))
 	client.call(http.MethodPost, "/v1/activity", apiActivity{Instance: state.URL, Command: "expose", Open: open, Detail: detail}, nil)
