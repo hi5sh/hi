@@ -124,3 +124,39 @@ func TestTeamMergedWork(t *testing.T) {
 		}
 	}
 }
+
+// A change whose last line of context is empty still applies: the patch
+// is git's own bytes.
+func TestTeamProposePatchKeepsItsLastLine(t *testing.T) {
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	writeSkillTestFile(t, filepath.Join(repo, "notes.txt"), "one\ntwo\n\n", 0o644)
+	gitIn(t, repo, "add", "-A")
+	gitIn(t, repo, "commit", "-q", "-m", "Start")
+	base := boxGit(repo, "rev-parse", "HEAD")
+	gitIn(t, repo, "checkout", "-q", "-b", "work")
+	writeSkillTestFile(t, filepath.Join(repo, "notes.txt"), "ONE\ntwo\n\n", 0o644)
+	gitIn(t, repo, "commit", "-q", "-am", "Change")
+	gitIn(t, repo, "checkout", "-q", "main")
+	gitIn(t, repo, "merge", "-q", "--no-ff", "-m", "Merge", "work")
+	patch, err := appProposePatch(repo, boxGit(repo, "rev-parse", "HEAD"), []string{"."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(patch, "\n \n") {
+		t.Fatalf("the patch lost its last line of context:\n%q", patch)
+	}
+	tree := filepath.Join(t.TempDir(), "tree")
+	gitIn(t, repo, "worktree", "add", "-q", "--detach", tree, base)
+	apply := appGitCommand(tree, "apply", "--3way", "--index")
+	apply.Stdin = strings.NewReader(patch)
+	if out, err := apply.CombinedOutput(); err != nil {
+		t.Fatalf("the patch doesn't apply: %s", out)
+	}
+	if got := readTestFile(t, filepath.Join(tree, "notes.txt")); got != "ONE\ntwo\n\n" {
+		t.Fatalf("%q", got)
+	}
+	if _, err := appProposePatch(repo, "no-such-commit", []string{"."}); err == nil || !strings.HasPrefix(err.Error(), "git diff: ") {
+		t.Fatalf("a bad commit: %v", err)
+	}
+}

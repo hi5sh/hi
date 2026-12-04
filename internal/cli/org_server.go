@@ -374,10 +374,7 @@ func (s *orgServer) saveLocked() error {
 		return err
 	}
 	path := filepath.Join(s.dir, "state.json")
-	if err := os.WriteFile(path+".tmp", append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
 func (s *orgServer) saveKeysLocked() error {
@@ -2358,7 +2355,7 @@ func orgInitBesideApps(dir, url string, fresh bool, apps []string, stdout io.Wri
 		if json.Unmarshal(data, &raw) == nil {
 			raw["org_apart"] = json.RawMessage("true")
 			if out, err := json.MarshalIndent(raw, "", "  "); err == nil {
-				os.WriteFile(adminConfigPath(), append(out, '\n'), 0o600)
+				writeFileAtomic(adminConfigPath(), append(out, '\n'), 0o600)
 			}
 			for _, line := range adminMergeLists() {
 				fmt.Fprintln(stdout, line)

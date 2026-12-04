@@ -141,10 +141,7 @@ func savePolicy(dir string, policy serverPolicy) error {
 		return err
 	}
 	path := policyPath(dir)
-	if err := os.WriteFile(path+".tmp", append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
 func (r *reportPolicy) on(which string) bool {

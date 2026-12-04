@@ -860,11 +860,7 @@ func saveReview(rv *review) error {
 		return err
 	}
 	path := reviewStateFile(rv.ID, "review.json")
-	temp := path + ".tmp"
-	if err := os.WriteFile(temp, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(temp, path)
+	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
 func loadReview(id string) (review, error) {

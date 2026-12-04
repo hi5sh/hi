@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/netip"
 	"os"
@@ -278,6 +279,40 @@ func TestAppMoveGoesBackWhenItDoesntStartThere(t *testing.T) {
 	})
 	if last := m.posts[len(m.posts)-1]; !strings.Contains(last, "same machine") {
 		t.Fatal(m.posts)
+	}
+}
+
+// The network drops after ws2 was asked to start the app: ws1 can't know
+// whether it runs there, so it doesn't start it here.
+func TestAppMoveNeverRunsOnBoth(t *testing.T) {
+	m, folder := setupMoveTest(t)
+	there := filepath.Join(filepath.Dir(folder), "ws2-home", "app-payments")
+	call, started := appMoveCall, false
+	appMoveCall = func(target appMoveTarget, stdin io.Reader, stdout, stderr io.Writer, words ...string) error {
+		if started {
+			fmt.Fprintln(stderr, "ssh: connect to host ws2 port 22: Connection timed out")
+			return errors.New("exit status 255")
+		}
+		started = len(words) > 0 && words[0] == "start"
+		return call(target, stdin, stdout, stderr, words...)
+	}
+	var out bytes.Buffer
+	err := appMoveCommand([]string{"payments", "ws2", "--dir", there, "--yes"}, strings.NewReader(""), &out)
+	if err == nil || !strings.Contains(err.Error(), "NOT started here") || !strings.Contains(err.Error(), "hi app status payments") ||
+		!strings.Contains(err.Error(), "Connection timed out") {
+		t.Fatal(err, out.String())
+	}
+	if strings.Contains(out.String(), "starts here again") {
+		t.Fatalf("it started on ws1 while it may run on ws2:\n%s", out.String())
+	}
+	for _, post := range m.posts {
+		if strings.Contains(post, "same machine") {
+			t.Fatal("the channel heard it is back here:", m.posts)
+		}
+	}
+	// ws1 still has all of it, for either way out.
+	if appDir("payments") != folder || !fileExists(appUnitPath("payments")) {
+		t.Error("ws1 lost the app")
 	}
 }
 

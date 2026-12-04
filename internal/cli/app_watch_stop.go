@@ -24,6 +24,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -120,35 +121,73 @@ func appRunningContainers(prefixes ...string) []string {
 	return names
 }
 
+// appWatchStopMu keeps the two that change run/watch-stop.json apart:
+// what was asked (carryOut) and the service's start (holdWatchStop).
+var appWatchStopMu sync.Mutex
+
 // carryOut does what the server asked, once.
 func (b *appBroker) carryOut(do apiWatchDo) error {
+	text, err := b.carryOutLocked(do)
+	if err != nil || text == "" {
+		return err
+	}
+	if b.channel != nil {
+		if config, err := loadTeam(b.team); err == nil {
+			b.channel.post(config.opsChannel(), text)
+		}
+	}
+	return nil
+}
+
+// carryOutLocked does it, and returns what the ops channel hears.
+func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
+	appWatchStopMu.Lock()
+	defer appWatchStopMu.Unlock()
 	state := loadTeamWatchStop(b.team)
 	if do.ID == "" || do.ID == state.Done {
-		return nil
+		return "", nil
 	}
 	var text string
+	var notPaused []string
 	switch do.Action {
 	case "freeze":
 		if !state.Frozen {
-			state.Allow = map[string]string{}
+			// What a try that failed midway kept is what the lists said:
+			// by now some of the files are the frozen ones.
+			if state.Allow == nil {
+				state.Allow = map[string]string{}
+			}
 			lead := filepath.Join(appDir(b.team), "run", "proxy", "allow")
 			files := map[string]string{lead: strings.Join(appLeadFrozenHosts, "\n") + "\n"}
 			for _, box := range appWatchBoxes(b.team) {
 				files[boxStateFile(box, "allow")] = ""
 			}
-			for path, frozen := range files {
-				data, err := os.ReadFile(path)
-				if err != nil {
+			for path := range files {
+				if _, kept := state.Allow[path]; kept {
 					continue
 				}
-				state.Allow[path] = string(data)
-				if err := writeFileAtomic(path, []byte(frozen), 0o600); err != nil {
-					return err
+				if data, err := os.ReadFile(path); err == nil {
+					state.Allow[path] = string(data)
+				}
+			}
+			// Kept on disk before the first list changes, so nothing that
+			// fails from here on loses what unfreeze puts back.
+			if err := saveTeamWatchStop(b.team, state); err != nil {
+				return "", err
+			}
+			for _, path := range sortedKeys(files) {
+				if _, kept := state.Allow[path]; !kept {
+					continue
+				}
+				if err := writeFileAtomic(path, []byte(files[path]), 0o600); err != nil {
+					return "", err
 				}
 			}
 			state.Apps = appTeamContainers(b.team, appRunningContainers(appPreviewContainer(b.team)+"-"), true)
 			for _, app := range state.Apps {
-				appWatchEngine("pause", app)
+				if _, err := appWatchEngine("pause", app); err != nil {
+					notPaused = append(notPaused, app)
+				}
 			}
 			state.Frozen = true
 		}
@@ -172,7 +211,9 @@ func (b *appBroker) carryOut(do apiWatchDo) error {
 		if !state.Paused {
 			running := appTeamContainers(b.team, appRunningContainers("hi-box-app-"+b.team, "hi-box-"+b.team+"-t-"), false)
 			for _, name := range running {
-				appWatchEngine("pause", name)
+				if _, err := appWatchEngine("pause", name); err != nil {
+					notPaused = append(notPaused, name)
+				}
 			}
 			state.Boxes, state.Paused = running, true
 		}
@@ -191,11 +232,11 @@ func (b *appBroker) carryOut(do apiWatchDo) error {
 		}
 		text = ":arrow_forward: *The server unpaused the app*"
 	default:
-		return fmt.Errorf("the server asked for %q, which this hi doesn't know", do.Action)
+		return "", fmt.Errorf("the server asked for %q, which this hi doesn't know", do.Action)
 	}
 	state.Done, state.By, state.Because, state.At = do.ID, do.By, do.Because, time.Now().UTC()
 	if err := saveTeamWatchStop(b.team, state); err != nil {
-		return err
+		return "", err
 	}
 	text += fmt.Sprintf(" (%s", do.By)
 	if do.Because != "" {
@@ -210,12 +251,10 @@ func (b *appBroker) carryOut(do apiWatchDo) error {
 	default:
 		text += " Everything runs as before."
 	}
-	if b.channel != nil {
-		if config, err := loadTeam(b.team); err == nil {
-			b.channel.post(config.opsChannel(), text)
-		}
+	if len(notPaused) > 0 {
+		text += "\n:warning: hi couldn't pause " + strings.Join(notPaused, ", ") + ": " + map[bool]string{true: "it still runs", false: "they still run"}[len(notPaused) == 1] + ". Look at the machine."
 	}
-	return nil
+	return text, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -406,6 +445,8 @@ func appTeamContainers(team string, names []string, slotsOnly bool) []string {
 // service's start made anew: the lead's box is a new one, and member
 // boxes started since have their own allowlists.
 func (b *appBroker) holdWatchStop(stderr io.Writer) {
+	appWatchStopMu.Lock()
+	defer appWatchStopMu.Unlock()
 	state := loadTeamWatchStop(b.team)
 	if !state.Frozen && !state.Paused {
 		return

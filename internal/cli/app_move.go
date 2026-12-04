@@ -1102,9 +1102,27 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "Stopping app %s here...\n", name)
 	stopped := time.Now()
 	appStopEverywhere(name)
+	// startedThere is set once the other machine was asked to start it:
+	// from then on it may run there, whatever is heard back.
+	startedThere := false
 	goBack := func(cause error) error {
+		var abortErr error
+		for try := 0; try < 3; try++ {
+			if try > 0 {
+				time.Sleep(appMovePoll)
+			}
+			if _, abortErr = target.output(nil, "abort", name); abortErr == nil {
+				break
+			}
+		}
+		if abortErr != nil && startedThere {
+			// Never on both: two copies would share one NetBird identity and
+			// one Slack token, and both would write data.
+			return fmt.Errorf("%v\nhi couldn't reach %s to stop app %s there (%v), so it may run there, and it is NOT started here: it must never run on both machines.\n"+
+				"On %s, look: hi app status %s\n  If it is up and you want it there: run this move again from here; it finishes it.\n  To have it here: stop it there (hi app down %s), then here: hi app up %s",
+				cause, target.machine, name, abortErr, target.machine, name, name, name)
+		}
 		fmt.Fprintf(stdout, "The move didn't work, so app %s starts here again.\n", name)
-		target.output(nil, "abort", name)
 		if err := appUp(name, io.Discard); err != nil {
 			return fmt.Errorf("%v; and starting it here again failed too: %v (hi app up %s)", cause, err, name)
 		}
@@ -1118,6 +1136,7 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 
 	// 6. Start it there.
 	fmt.Fprintf(stdout, "Starting app %s on %s...\n", name, target.machine)
+	startedThere = true
 	if out, err := target.output(nil, "start", name); err != nil {
 		return goBack(fmt.Errorf("starting it on %s: %v", target.machine, err))
 	} else {

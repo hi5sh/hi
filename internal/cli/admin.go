@@ -1161,8 +1161,7 @@ func adminMergeLists() []string {
 	}
 	delete(raw, "org_apart")
 	if out, err := json.MarshalIndent(raw, "", "  "); err == nil {
-		os.WriteFile(adminConfigPath()+".tmp", append(out, '\n'), 0o600)
-		os.Rename(adminConfigPath()+".tmp", adminConfigPath())
+		writeFileAtomic(adminConfigPath(), append(out, '\n'), 0o600)
 	}
 	return said
 }

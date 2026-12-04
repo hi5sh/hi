@@ -158,6 +158,41 @@ func TestTeamForkWhereLinksDontWork(t *testing.T) {
 	}
 }
 
+// A whole copy that fails leaves the fork the preview had: its lower
+// layer, and the record that says it is an overlay. Without them, a later
+// copy of the preview to production would copy only the upper layer.
+func TestTeamWholeCopyThatFailsKeepsTheFork(t *testing.T) {
+	setupTeamTest(t)
+	b := newTeamTestBroker(t)
+	appTestRunnable(b)
+	appTestMerge(t, b, "Add a news feed")
+	b.release(appReleaseRequest{host: "Olga", Notes: "News."})
+	if _, err := b.preview(appPreviewRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	writeTeamTestData(t, appSlotProduction, map[string]string{"app.db": "production", "old.pdf": "from 2019"})
+	appTestOld(t, appSlotProduction, "old.pdf")
+	if _, err := b.copyData(appDataCopyRequest{From: "production", To: "preview"}); err != nil || !appPreviewOverlay("payments") {
+		t.Fatal("no fork to start from:", err)
+	}
+	before, _ := loadTeamPreviewFork("payments")
+	defer func(free func(string) int64) { appFreeBytes = free }(appFreeBytes)
+	appFreeBytes = func(string) int64 { return 1 << 20 }
+	b.mu.Lock()
+	_, err := b.copyWholeLocked(appDataCopy{}, "hardlinks don't work in the app's folder")
+	b.mu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "free") {
+		t.Fatal(err)
+	}
+	after, _ := loadTeamPreviewFork("payments")
+	if after.Full || !after.At.Equal(before.At) || !appPreviewOverlay("payments") {
+		t.Fatalf("the fork's record changed: %+v", after)
+	}
+	if !fileExists(filepath.Join(appPreviewBaseDir("payments"), "old.pdf")) {
+		t.Fatal("the fork's lower layer is gone")
+	}
+}
+
 func TestTeamPreviewAfterRelease(t *testing.T) {
 	setupTeamTest(t)
 	b := newTeamTestBroker(t)

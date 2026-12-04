@@ -608,9 +608,8 @@ func vaultWrapSlot(kind string, dataKey []byte, secret []byte) (vaultSlot, error
 			if err := os.MkdirAll(vaultKeyDir(), 0o700); err != nil {
 				return slot, err
 			}
-			path := vaultKeyFile()
-			os.Remove(path)
-			if err := os.WriteFile(path, []byte(base64.StdEncoding.EncodeToString(fileKey)+"\n"), 0o400); err != nil {
+			// In one step: a crash never leaves the place with no key.
+			if err := writeFileDurable(vaultKeyFile(), []byte(base64.StdEncoding.EncodeToString(fileKey)+"\n"), 0o400); err != nil {
 				return slot, err
 			}
 		}

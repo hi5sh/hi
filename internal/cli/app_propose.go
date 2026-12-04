@@ -93,9 +93,9 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 			excluded = append(excluded, ":(exclude)"+path)
 		}
 	}
-	patch, err := appGit(b.repo, append([]string{"diff", "--binary", work.Merged + "^1", work.Merged, "--"}, excluded...)...)
+	patch, err := appProposePatch(b.repo, work.Merged, excluded)
 	if err != nil {
-		return appTask{}, fmt.Errorf("git diff: %s", qFirstLine(patch, err.Error()))
+		return appTask{}, err
 	}
 	if strings.TrimSpace(patch) == "" {
 		return appTask{}, fmt.Errorf("%s changed only the app's own files (its specs, rules, and docs): nothing to propose", work.ID)
@@ -115,7 +115,7 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 		os.RemoveAll(tree)
 	}()
 	apply := appGitCommand(tree, "apply", "--3way", "--index", "--whitespace=nowarn")
-	apply.Stdin = strings.NewReader(patch + "\n")
+	apply.Stdin = strings.NewReader(patch)
 	if out, err := apply.CombinedOutput(); err != nil {
 		return appTask{}, fmt.Errorf("%s's work doesn't apply to %s's latest %s (%s). Bring upstream in first (hi dev upstream, in the dev box), then propose the work again",
 			work.ID, adopted.Name, adopted.Follow, qFirstLine(lastLines(strings.TrimSpace(string(out)), 2), err.Error()))
@@ -192,4 +192,19 @@ func appMergedWork(tasks []appTask, id string) (appTask, error) {
 		}
 	}
 	return appTask{}, fmt.Errorf("hi can't find the merge that brought %s into dev", id)
+}
+
+// appProposePatch is what a merge changed, as git apply reads it: git's
+// own bytes. Trimmed, a patch that ends in an empty line of context (" ")
+// is a line short and doesn't apply; and what git says on stderr is no
+// part of it.
+func appProposePatch(repo, merged string, paths []string) (string, error) {
+	command := appGitCommand(repo, append([]string{"diff", "--binary", merged + "^1", merged, "--"}, paths...)...)
+	var stderr strings.Builder
+	command.Stderr = &stderr
+	patch, err := command.Output()
+	if err != nil {
+		return "", fmt.Errorf("git diff: %s", qFirstLine(strings.TrimSpace(stderr.String()), err.Error()))
+	}
+	return string(patch), nil
 }

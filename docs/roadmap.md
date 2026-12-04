@@ -8644,3 +8644,36 @@ Spec: [hi_update.md](specs/approved/hi_update.md).
   same restarts. A second `--back` undoes the first.
 - [x] When a service does not come back after an update, hi names
   `hi update --back --restart`.
+
+### v2.6.364 — Eight fixes for data safety
+
+Found in the code review of 2026-12. Each has a test that failed before
+the fix.
+
+- [x] A file hi writes in one step is on disk before it takes the old
+  one's place, so a power cut leaves the old file or the new one, never
+  an empty one. The vault's key file and the server's key are written
+  in one step too; 14 files that went through a fixed `.tmp` name use
+  the same code now.
+- [x] `hi app move`: when the other machine was asked to start the app
+  and then does not answer, hi does not start the app here. It says
+  what to look at on each machine. Before, the app could run on both.
+- [x] `hi app propose` sends git's patch as it is. A change whose last
+  line of context was empty did not apply.
+- [x] The warning about a push to production is marked as told only
+  after the post to the ops channel worked. A fetch from the dev page
+  or `hi app branches --fetch` used it up before.
+- [x] An app's memory box that is gone, after a crash or a failed
+  start, starts again within a minute.
+- [x] Stage's data: where a fork is a whole copy and the copy fails
+  (no room on the disk), Stage keeps the fork it had and starts again
+  on it. Before, it lost the fork's files, and a later copy of Stage to
+  production could copy only a part.
+- [x] Freeze: hi saves what the allowlists said before it empties the
+  first one. A freeze that failed midway made the next try keep the
+  empty lists, and unfreeze put those back. A box that does not pause
+  is named in the ops channel.
+- [x] The server's backup puts the sealed key of its snapshots in the
+  bucket right after the backup, before the Slack log and the clean-up
+  of old snapshots. When one of those kept failing, the bucket held
+  snapshots that `hi server restore` could not open.

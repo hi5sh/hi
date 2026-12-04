@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -103,5 +106,50 @@ func TestAdminPageSetsHiModels(t *testing.T) {
 	}
 	if loadServerModels().SlackFiles != (serverModelChoice{Model: "google/gemini-4-hydrogen", Thinking: "low"}) {
 		t.Fatalf("saved %+v", loadServerModels())
+	}
+}
+
+// A memory box that is gone (a crash, a start that failed) starts again;
+// one that runs as it should is left alone, and so is everything while
+// the engine doesn't answer.
+func TestMemoryBoxStartsAgainWhenItIsGone(t *testing.T) {
+	setupServerModelsTest(t)
+	config := testTeamConfig()
+	writeTeamForAdmin(t, config)
+	want := appMemoryLabel(mustLoadTeam(t, config.Name))
+	inspect := func(stdout, stderr io.Writer) error { return nil }
+	var ran []string
+	saved := boxCommand
+	boxCommand = func(stdin io.Reader, stdout, stderr io.Writer, name string, args ...string) error {
+		if len(args) > 1 && args[0] == "container" && args[1] == "inspect" {
+			return inspect(stdout, stderr)
+		}
+		ran = append(ran, args[0])
+		return nil
+	}
+	t.Cleanup(func() { boxCommand = saved })
+	engine := boxEngine{name: "podman", bin: "podman"}
+	var log strings.Builder
+
+	inspect = func(stdout, _ io.Writer) error { fmt.Fprintln(stdout, want); return nil }
+	appCheckMemory(engine, config.Name, "10.9.0.2", &log)
+	if len(ran) != 0 {
+		t.Fatalf("a box that runs as it should: %v", ran)
+	}
+	inspect = func(_, stderr io.Writer) error {
+		fmt.Fprintln(stderr, "Error: cannot connect to Podman socket")
+		return errors.New("exit status 125")
+	}
+	appCheckMemory(engine, config.Name, "10.9.0.2", &log)
+	if len(ran) != 0 {
+		t.Fatalf("while the engine doesn't answer: %v", ran)
+	}
+	inspect = func(_, stderr io.Writer) error {
+		fmt.Fprintln(stderr, "Error: no such container hi-app-payments-memory")
+		return errors.New("exit status 125")
+	}
+	appCheckMemory(engine, config.Name, "10.9.0.2", &log)
+	if !slices.Contains(ran, "run") || slices.Contains(ran, "stop") || !strings.Contains(log.String(), "the memory box is gone; starting it again") {
+		t.Fatalf("a box that is gone: %v\n%s", ran, log.String())
 	}
 }

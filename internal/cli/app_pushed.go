@@ -46,6 +46,9 @@ type appPushedState struct {
 	Heads   map[string]string `json:"heads,omitempty"`
 	// Told is the remote's production commit hi posted about.
 	Told string `json:"told,omitempty"`
+	// untold is the production commit this fetch has something to say
+	// about; appPushedTold records it once the ops channel has it.
+	untold string
 }
 
 func appPushedStatePath(team string) string {
@@ -131,7 +134,9 @@ var appPushedLocks sync.Map
 // fetchTeamPushed looks at the remote's branches and, when they changed
 // since the last time, fetches them and keeps pushed/<branch> in step.
 // It returns the state saved, and what the ops channel should hear, if
-// anything: a production pushed by someone else.
+// anything: a production pushed by someone else. It says so again at every
+// fetch until appPushedTold records that the channel has it, so a fetch
+// whose caller posts nothing, or a post that fails, loses no warning.
 func fetchTeamPushed(config appConfig, force bool) (appPushedState, string, error) {
 	lock, _ := appPushedLocks.LoadOrStore(config.Name, &sync.Mutex{})
 	lock.(*sync.Mutex).Lock()
@@ -166,17 +171,31 @@ func fetchTeamPushed(config appConfig, force bool) (appPushedState, string, erro
 	}
 	appKeepPushedRefs(config, repo, heads)
 	// production is the broker's: a commit there that isn't one of its
-	// releases is told once, and not taken.
+	// releases is told, and not taken.
 	tell := ""
 	if theirs, ok := heads[appProductionBranch]; ok && theirs != state.Told {
 		ours := boxGit(repo, "rev-parse", "--verify", "-q", "refs/heads/"+appProductionBranch)
 		if ours != "" && theirs != ours && !appIsAncestor(repo, theirs, ours) {
 			tell = fmt.Sprintf(":warning: Someone pushed to *%s* on %s (%s). hi doesn't take it: production moves only when someone publishes on the dev page, and the next release overwrites it. Push a branch instead; it shows on the dev page. Protect %s on %s, so only hi's account can push there.",
 				appProductionBranch, appForgeName(config.Remote), shortCommit(theirs), appProductionBranch, appForgeName(config.Remote))
-			state.Told = theirs
+			state.untold = theirs
 		}
 	}
 	return state, tell, saveTeamPushedState(config.Name, state)
+}
+
+// appPushedTold records that the ops channel heard about the production
+// commit state.untold, so the next fetch doesn't say it again.
+func appPushedTold(team string, state appPushedState) error {
+	if state.untold == "" {
+		return nil
+	}
+	lock, _ := appPushedLocks.LoadOrStore(team, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
+	saved := loadTeamPushedState(team)
+	saved.Told = state.untold
+	return saveTeamPushedState(team, saved)
 }
 
 func appSameHeads(a, b map[string]string) bool {
@@ -400,7 +419,7 @@ func (b *appBroker) keepPushed(done <-chan struct{}, stderr io.Writer) {
 	failing := ""
 	for {
 		if config, err := loadTeam(b.team); err == nil && config.Remote != "" {
-			_, tell, err := fetchTeamPushed(config, false)
+			state, tell, err := fetchTeamPushed(config, false)
 			// A failure is said once, not every 2 minutes.
 			if err != nil && err.Error() != failing {
 				fmt.Fprintf(stderr, "hi: the branches pushed to %s: %v\n", appForgeName(config.Remote), err)
@@ -410,8 +429,12 @@ func (b *appBroker) keepPushed(done <-chan struct{}, stderr io.Writer) {
 				failing = err.Error()
 			}
 			if tell != "" && b.channel != nil {
+				// Told only once the post is there: one that fails is
+				// tried again in 2 minutes.
 				if _, err := b.channel.post(config.opsChannel(), tell); err != nil {
 					fmt.Fprintf(stderr, "hi: telling the ops channel about a pushed %s: %v\n", appProductionBranch, err)
+				} else if err := appPushedTold(config.Name, state); err != nil {
+					fmt.Fprintf(stderr, "hi: %v\n", err)
 				}
 			}
 		}

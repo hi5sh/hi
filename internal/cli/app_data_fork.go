@@ -453,15 +453,18 @@ func (b *appBroker) forkForNewWork() string {
 // copyWholeLocked gives the preview a whole copy of production's data,
 // for where an overlay can't be had, and records why.
 func (b *appBroker) copyWholeLocked(result appDataCopy, why string) (appDataCopy, error) {
-	// The preview starts again in the copy without an overlay.
 	fork := appPreviewFork{At: time.Now().UTC(), Bytes: result.Bytes, Files: result.Files, Copied: result.Files, CopiedBytes: result.Bytes, Full: true, Why: why}
 	if versions, err := loadTeamVersions(b.team); err == nil {
 		fork.Version = versions.Production
 	}
-	saveTeamPreviewFork(b.team, fork)
-	appRemoveAll(appPreviewBaseDir(b.team))
-	appRemoveAll(appPreviewWorkDir(b.team))
-	copied, err := b.copyDataLocked(appSlotProduction, appSlotPreview)
+	// Only once the copy is in place does the preview stop being an
+	// overlay: a copy that fails (no room on the disk) leaves the fork it
+	// had, whole, and the preview starts again on it.
+	copied, err := b.copyDataLockedThen(appSlotProduction, appSlotPreview, func() {
+		saveTeamPreviewFork(b.team, fork)
+		appRemoveAll(appPreviewBaseDir(b.team))
+		appRemoveAll(appPreviewWorkDir(b.team))
+	})
 	if err != nil {
 		return copied, err
 	}

@@ -88,11 +88,7 @@ func appNoteOpsThread(app, ts string) error {
 		for thread := range readOpsThreads(path, time.Now()) {
 			kept = append(kept, thread)
 		}
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, []byte(strings.Join(kept, "\n")+"\n"), 0o600); err != nil {
-			return err
-		}
-		return os.Rename(tmp, path)
+		return writeFileAtomic(path, []byte(strings.Join(kept, "\n")+"\n"), 0o600)
 	}
 	return nil
 }

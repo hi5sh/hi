@@ -100,10 +100,7 @@ func saveDataRecord(root string, record dataRecord) error {
 		return err
 	}
 	path := filepath.Join(root, projectFolderIn(root), dataRecordFile)
-	if err := os.WriteFile(path+".tmp", append(data, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return writeFileAtomic(path, append(data, '\n'), 0o644)
 }
 
 // ---------------------------------------------------------------------------

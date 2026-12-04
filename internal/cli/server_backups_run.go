@@ -601,18 +601,9 @@ func serverBackupsState(daily bool, stdout io.Writer) (err error) {
 	}
 	status.Last, status.Size, status.Added, status.Failed, status.FailedAt, status.Repository = time.Now().UTC(), run.Size, run.Added, "", time.Time{}, b.stateRepository()
 	fmt.Fprintf(stdout, "The server's state is in the bucket, %s: %s, %s new.\n", b.stateRepository(), qSize(run.Size), qSize(run.Added))
-	if err := serverBackupsSlackLog(env, b, kind, daily, stdout); err != nil {
-		return err
-	}
-	if daily {
-		keep := b.keep()
-		if _, err := appResticExclusive(env, staging, appResticLockWait, "forget", "--quiet", "--prune", "--host", b.stateHost(),
-			"--keep-daily", strconv.Itoa(keep.Daily), "--keep-weekly", strconv.Itoa(keep.Weekly), "--keep-monthly", strconv.Itoa(keep.Monthly),
-			"--keep-within", appSnapshotKeepWithin); err != nil {
-			return fmt.Errorf("forgetting old snapshots of the server's state: %w", err)
-		}
-	}
-	// Its key beside it, sealed to the recovery key, as each app's is.
+	// Its key beside it, sealed to the recovery key, as each app's is: at
+	// once, before the steps that follow can fail. Without it hi server
+	// restore can't open what is in the bucket.
 	if keys, err := loadVaultKeys(); err == nil && len(keys.RecoveryPublic) == 32 {
 		mark := sha256.Sum256(slicesConcat(keys.RecoveryPublic, []byte(b.stateRepository()), key))
 		if marker := hex.EncodeToString(mark[:]); status.KeySealed != marker {
@@ -624,6 +615,17 @@ func serverBackupsState(daily bool, stdout io.Writer) (err error) {
 				return fmt.Errorf("%s beside the server's state: %w", appSealedKeyName, err)
 			}
 			status.KeySealed = marker
+		}
+	}
+	if err := serverBackupsSlackLog(env, b, kind, daily, stdout); err != nil {
+		return err
+	}
+	if daily {
+		keep := b.keep()
+		if _, err := appResticExclusive(env, staging, appResticLockWait, "forget", "--quiet", "--prune", "--host", b.stateHost(),
+			"--keep-daily", strconv.Itoa(keep.Daily), "--keep-weekly", strconv.Itoa(keep.Weekly), "--keep-monthly", strconv.Itoa(keep.Monthly),
+			"--keep-within", appSnapshotKeepWithin); err != nil {
+			return fmt.Errorf("forgetting old snapshots of the server's state: %w", err)
 		}
 	}
 	return nil

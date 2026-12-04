@@ -3,9 +3,11 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -189,5 +191,46 @@ func TestServerRestoreListen(t *testing.T) {
 	}
 	if config, _ := loadServerConfig(dir); config.Listen != "" || config.Peer == nil {
 		t.Fatalf("%+v", config)
+	}
+}
+
+// The key of the server's snapshots is in the bucket, sealed, also when
+// a later step of the backup fails: without it nothing there opens.
+func TestServerStateKeyIsSealedBeforeWhatCanFail(t *testing.T) {
+	if _, err := exec.LookPath("restic"); err != nil {
+		t.Skip("restic isn't installed")
+	}
+	setupServerBackupsTest(t)
+	vaultTest(t)
+	t.Setenv("HI_ADMIN_DIR", filepath.Join(t.TempDir(), "admin"))
+	if _, err := initVault(vaultSlotFile); err != nil {
+		t.Fatal(err)
+	}
+	vaultTestWords(t)
+	bucket := filepath.Join(t.TempDir(), "bucket")
+	if err := saveServerBackups(serverBackups{Bucket: bucket, Name: "aiw11", Claim: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	writeSecretFile(serverBucketSecret(serverBackupsDir()), []byte(`{"key_id":"","secret":""}`), 0o600)
+	slackRoot := filepath.Join(t.TempDir(), "share", "slack-ingest")
+	savedRoot, savedRestic := slackIngestRoot, appRestic
+	slackIngestRoot = func() string { return slackRoot }
+	appRestic = func(env []string, dir string, args ...string) (string, error) {
+		if slices.Contains(args, "hi-server-slack") {
+			return "", errors.New("the bucket doesn't answer")
+		}
+		return savedRestic(env, dir, args...)
+	}
+	t.Cleanup(func() { slackIngestRoot, appRestic = savedRoot, savedRestic })
+	os.MkdirAll(filepath.Join(slackRoot, "C0PRODLAMP"), 0o700)
+	var out bytes.Buffer
+	if err := serverBackupsState(false, &out); err == nil || !strings.Contains(err.Error(), "the Slack channels' log") {
+		t.Fatal(err, out.String())
+	}
+	if !fileExists(filepath.Join(bucket, "aiw11", "server", appSealedKeyName)) {
+		t.Fatal("the server's state is in the bucket, and its key isn't")
+	}
+	if loadServerStateStatus().KeySealed == "" {
+		t.Fatal("the status doesn't say the key is sealed")
 	}
 }

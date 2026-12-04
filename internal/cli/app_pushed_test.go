@@ -168,6 +168,15 @@ func TestTeamPushedMainAndProduction(t *testing.T) {
 	if err != nil || !strings.Contains(tell, "Someone pushed to *production* on GitLab") {
 		t.Fatal(err, tell)
 	}
+	// A fetch that posts nothing (hi app branches --fetch, the dev page)
+	// doesn't use the warning up: the next one still has it.
+	state, again, _ := fetchTeamPushed(config, true)
+	if again != tell {
+		t.Fatalf("the warning was lost before anyone posted it: %q", again)
+	}
+	if err := appPushedTold("payments", state); err != nil {
+		t.Fatal(err)
+	}
 	if _, again, _ := fetchTeamPushed(config, false); again != "" {
 		t.Fatal("told twice:", again)
 	}

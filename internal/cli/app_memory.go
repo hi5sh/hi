@@ -280,9 +280,9 @@ func appWaitMemory(engine boxEngine, team string) error {
 	}
 }
 
-// appKeepMemoryModel starts the app's memory box again when the model or
-// thinking it should run with is no longer the one it runs with: what it
-// stores is on disk, and the box is back in a minute or so.
+// appKeepMemoryModel looks at the app's memory box every minute
+// (appCheckMemory): what it stores is on disk, and a box started again is
+// back in a minute or so.
 func appKeepMemoryModel(done <-chan struct{}, engine boxEngine, team, proxyIP string, stderr io.Writer) {
 	for {
 		select {
@@ -290,24 +290,36 @@ func appKeepMemoryModel(done <-chan struct{}, engine boxEngine, team, proxyIP st
 			return
 		case <-time.After(time.Minute):
 		}
-		config, err := loadTeam(team)
-		if err != nil || !appMemoryOn(config) {
-			continue
-		}
-		want := appMemoryLabel(config)
-		out, err := engine.output("container", "inspect", "--format", `{{index .Config.Labels "hi.memory-model"}}`, appMemoryContainer(team))
-		if err != nil || strings.TrimSpace(out) == want {
-			continue
-		}
+		appCheckMemory(engine, team, proxyIP, stderr)
+	}
+}
+
+// appCheckMemory is one look at the memory box: it is started again when
+// it is gone (it runs with --rm, so one that stopped or never started
+// leaves nothing), and when its model or thinking changed.
+func appCheckMemory(engine boxEngine, team, proxyIP string, stderr io.Writer) {
+	config, err := loadTeam(team)
+	if err != nil || !appMemoryOn(config) {
+		return
+	}
+	want := appMemoryLabel(config)
+	out, err := engine.output("container", "inspect", "--format", `{{index .Config.Labels "hi.memory-model"}}`, appMemoryContainer(team))
+	gone := err != nil && strings.Contains(strings.ToLower(err.Error()), "no such")
+	switch {
+	case gone:
+		fmt.Fprintln(stderr, "hi: the memory box is gone; starting it again")
+	case err != nil || strings.TrimSpace(out) == want:
+		return // the engine didn't answer, or all is as it should be
+	default:
 		fmt.Fprintf(stderr, "hi: the memory runs with %s now; starting it again\n", want)
 		engine.output("stop", "-t", "20", appMemoryContainer(team))
-		engine.output("rm", "-f", appMemoryContainer(team))
-		if err := startTeamMemory(engine, config, proxyIP); err != nil {
-			fmt.Fprintf(stderr, "hi: starting the memory again: %v\n", err)
-			continue
-		}
-		if err := appWaitMemory(engine, team); err != nil {
-			fmt.Fprintf(stderr, "hi: the memory after its new model: %v\n", err)
-		}
+	}
+	engine.output("rm", "-f", appMemoryContainer(team))
+	if err := startTeamMemory(engine, config, proxyIP); err != nil {
+		fmt.Fprintf(stderr, "hi: starting the memory again: %v\n", err)
+		return
+	}
+	if err := appWaitMemory(engine, team); err != nil {
+		fmt.Fprintf(stderr, "hi: the memory after its start: %v\n", err)
 	}
 }

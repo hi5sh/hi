@@ -257,6 +257,14 @@ func appDataCopyAnnouncement(result appDataCopy, approval appApproval) string {
 // so the copy is consistent (a paused SQLite database copies like one after
 // a power cut), and the target's box is removed first.
 func (b *appBroker) copyDataLocked(from, to string) (appDataCopy, error) {
+	return b.copyDataLockedThen(from, to, nil)
+}
+
+// copyDataLockedThen is copyDataLocked, and calls swapped once the copy
+// is in place and before the preview starts on it: what must change with
+// the data, and only when the copy worked. A copy to the preview that
+// fails starts the preview again on what it had.
+func (b *appBroker) copyDataLockedThen(from, to string, swapped func()) (appDataCopy, error) {
 	result := appDataCopy{From: from, To: to}
 	src, dst := appSlotDataDir(b.team, from), appSlotDataDir(b.team, to)
 	result.Bytes, result.Files, _ = appDataUsage(src)
@@ -301,8 +309,14 @@ func (b *appBroker) copyDataLocked(from, to string) (appDataCopy, error) {
 		err = fmt.Errorf("copying %s: %s", src, qFirstLine(strings.TrimSpace(string(out)), copyErr.Error()))
 	}
 	unpause()
+	back := func() {
+		if to == appSlotPreview {
+			b.restartPreviewLocked(target, hadTarget, &result)
+		}
+	}
 	if err != nil {
 		appRemoveAll(fresh)
+		back()
 		return result, err
 	}
 	old := fresh + "-old"
@@ -314,11 +328,16 @@ func (b *appBroker) copyDataLocked(from, to string) (appDataCopy, error) {
 	appRemoveAll(old)
 	if err := os.Rename(dst, old); err != nil && !errors.Is(err, os.ErrNotExist) {
 		appRemoveAll(fresh)
+		back()
 		return result, err
 	}
 	if err := os.Rename(fresh, dst); err != nil {
 		os.Rename(old, dst)
+		back()
 		return result, err
+	}
+	if swapped != nil {
+		swapped()
 	}
 	if to == appSlotProduction {
 		appRemoveAll(old)

@@ -791,11 +791,7 @@ func saveBestOf(run *bestOfRun) error {
 		return err
 	}
 	path := bestOfStateFile(run.ID, "run.json")
-	temp := path + ".tmp"
-	if err := os.WriteFile(temp, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(temp, path)
+	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
 func loadBestOf(id string) (bestOfRun, error) {

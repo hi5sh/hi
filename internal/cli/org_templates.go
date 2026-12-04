@@ -122,7 +122,7 @@ func loadServerKey(dir string) (ed25519.PrivateKey, error) {
 		return nil, err
 	}
 	encoded := base64.StdEncoding.EncodeToString(key.Seed()) + "\n"
-	if err := os.WriteFile(path, []byte(encoded), 0o600); err != nil {
+	if err := writeFileDurable(path, []byte(encoded), 0o600); err != nil {
 		return nil, err
 	}
 	return key, nil

@@ -962,6 +962,10 @@ func appShell(dir, script string) (string, error) {
 // half of it, through a temporary file of its own, so two writers of one
 // file never write into each other's. It is for hi's own folders; a folder
 // a box writes in takes boxedWriteFile.
+//
+// The data is on disk before the rename, so a power cut leaves the old
+// file or the new one, never an empty one. A file that must also be there
+// after a power cut that follows at once takes writeFileDurable.
 func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -971,6 +975,9 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	_, err = file.Write(data)
 	if err == nil {
 		err = file.Chmod(mode)
+	}
+	if err == nil {
+		err = fileSync(file)
 	}
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
@@ -982,4 +989,21 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 		os.Remove(tmp)
 	}
 	return err
+}
+
+// fileSync puts a file's data on disk. Tests replace it.
+var fileSync = func(file *os.File) error { return file.Sync() }
+
+// writeFileDurable is writeFileAtomic for a file nothing can make again,
+// such as a key: the folder's entry is on disk too before it answers.
+func writeFileDurable(path string, data []byte, mode os.FileMode) error {
+	if err := writeFileAtomic(path, data, mode); err != nil {
+		return err
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return fileSync(dir)
 }

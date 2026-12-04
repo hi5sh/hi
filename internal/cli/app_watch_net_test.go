@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -417,5 +418,66 @@ func TestTeamUndeclaredPackages(t *testing.T) {
 	if undeclared.Count != 2 || strings.Join(undeclared.Items, " ") != "deb netcat@1.0 npm @evil/miner@1.0.0" ||
 		len(undeclared.Uncovered) != 1 || !strings.HasPrefix(undeclared.Uncovered[0], "PyPI: 1 package in the app's Python environment") {
 		t.Fatalf("%+v", undeclared)
+	}
+}
+
+// A freeze that fails midway keeps what the lists said, so the next try
+// doesn't take the emptied files for the originals, and unfreeze puts the
+// real ones back. A box that doesn't pause is said, not passed over.
+func TestTeamFreezeThatFailsMidwayLosesNoAllowlist(t *testing.T) {
+	setupTeamTest(t)
+	b := newTeamTestBroker(t)
+	channel := &fakeTeamChannel{}
+	b.channel = channel
+	savedEngine := appWatchEngine
+	t.Cleanup(func() { appWatchEngine = savedEngine })
+	appWatchEngine = func(args ...string) (string, error) {
+		if args[0] == "ps" {
+			return "hi-box-app-payments-app-production-4100\n", nil
+		}
+		return "", errors.New("container state improper")
+	}
+	lead := filepath.Join(appDir("payments"), "run", "proxy", "allow")
+	os.MkdirAll(filepath.Dir(lead), 0o700)
+	os.WriteFile(lead, []byte("*\n"), 0o600)
+	saveTeamTask("payments", appTask{ID: "t-1", Role: "coder", Box: "payments-t-1", Status: "running"})
+	os.MkdirAll(boxStateFile("payments-t-1"), 0o700)
+	member := boxStateFile("payments-t-1", "allow")
+	os.WriteFile(member, []byte("registry.npmjs.org\n"), 0o600)
+
+	// The member's list can't be written: its folder is read-only. The
+	// lead's, first in order, is already the frozen one by then.
+	if os.Geteuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	if lead > member {
+		t.Fatalf("the test needs %s before %s", lead, member)
+	}
+	os.Chmod(filepath.Dir(member), 0o500)
+	err := b.carryOut(apiWatchDo{ID: "do-1", Action: "freeze", By: "bob", Because: "a look"})
+	os.Chmod(filepath.Dir(member), 0o700)
+	if err == nil {
+		t.Fatal("the freeze didn't fail")
+	}
+	if state := loadTeamWatchStop("payments"); state.Frozen || state.Allow[lead] != "*\n" || state.Allow[member] != "registry.npmjs.org\n" {
+		t.Fatalf("what the lists said wasn't kept: %+v", state)
+	}
+	if err := b.carryOut(apiWatchDo{ID: "do-1", Action: "freeze", By: "bob", Because: "a look"}); err != nil {
+		t.Fatal(err)
+	}
+	if state := loadTeamWatchStop("payments"); !state.Frozen || state.Allow[lead] != "*\n" {
+		t.Fatalf("the second try took the frozen list for the original: %+v", state)
+	}
+	if last := channel.calls[len(channel.calls)-1]; !strings.Contains(last, "couldn't pause hi-box-app-payments-app-production-4100: it still runs") {
+		t.Fatal(channel.calls)
+	}
+	if err := b.carryOut(apiWatchDo{ID: "do-2", Action: "unfreeze", By: "bob"}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(lead); string(data) != "*\n" {
+		t.Fatalf("unfreeze put back %q", data)
+	}
+	if data, _ := os.ReadFile(member); string(data) != "registry.npmjs.org\n" {
+		t.Fatalf("unfreeze put back %q", data)
 	}
 }

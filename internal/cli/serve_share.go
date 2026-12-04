@@ -83,10 +83,7 @@ func writeServeKey(name, which string) (string, error) {
 	os.Chmod(dir, 0o700)
 	key := newServeKey()
 	path := filepath.Join(dir, which)
-	if err := os.WriteFile(path+".tmp", []byte(key+"\n"), 0o600); err != nil {
-		return "", err
-	}
-	return key, os.Rename(path+".tmp", path)
+	return key, writeFileAtomic(path, []byte(key+"\n"), 0o600)
 }
 
 // ensureServeKeys makes the keys a record needs and removes the others,

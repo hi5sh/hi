@@ -130,10 +130,7 @@ func loadTeamTask(team, id string) (appTask, error) {
 func saveTeamTask(team string, task appTask) error {
 	data, _ := json.MarshalIndent(task, "", "  ")
 	path := filepath.Join(appTaskDir(team), task.ID+".json")
-	if err := os.WriteFile(path+".tmp", append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
 // loadTeamTasks lists a team's tasks, oldest first.

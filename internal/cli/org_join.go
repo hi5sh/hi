@@ -72,10 +72,7 @@ func saveServerConnection(connection serverConnection) error {
 		return err
 	}
 	path := serverConnectionPath()
-	if err := os.WriteFile(path+".tmp", append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
 // loadDeviceKey reads the device's private key, creating it when asked. The
