@@ -170,9 +170,17 @@ model's own risk label can only raise the class, never lower it:
   `nvidia-smi -f`; `ss -D` and `-K`; `ip netns exec`; `less -o`;
   `file -C`. A pattern is checked as the files it matches: `cat .en?`
   is refused as `cat .env` is.
-  Still open: short options are checked against a list of the ones
-  that write, per command; brace patterns (`.en{v,x}`) are not expanded
-  for the credential check.
+  From v2.6.380 short options work the same way. Each read-only
+  command is in one of two lists: its short options all only read
+  (`ls`, `grep`, `cat`, `ps`), or hi names the ones that do (`sort`,
+  `less`, `tree`, `fd`, `file`, `man`, `date`, `hostname`, `ss`,
+  `lsof`, `tldr`, `nvidia-smi`, `amd-smi`, `rocm-smi`). Another letter
+  asks first: `lsof -D b`, `tldr -u`, `nvidia-smi -r`, `rocm-smi -r`.
+  A test fails when a new read-only command is in neither list. Only
+  the read-only subcommands of `amd-smi` are read-only (`set` and
+  `reset` are not).
+  Still open: brace patterns (`.en{v,x}`) are not expanded for the
+  credential check.
 - **changes files**: anything else in the user's own folders. It needs
   Enter. Where possible hi shows the effect first, for example which files a
   glob in `mv`, `rm`, or `cp` matches.

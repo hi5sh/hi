@@ -316,9 +316,10 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 		}
 	}
 
-	if qReadOnlyCommands[name] && !qLongFlagsKnown(name, rest) {
+	if qReadOnlyCommands[name] && !(qLongFlagsKnown(name, rest) && qShortFlagsKnown(name, rest)) {
 		// A long option hi doesn't know, or a shortened one (GNU takes
-		// --outp for --output): not read-only until someone says it is.
+		// --outp for --output), or a short one hi doesn't know for this
+		// command: not read-only until someone says it is.
 		a.raise(qChanges, "")
 	}
 	switch name {
@@ -402,49 +403,22 @@ func assessCall(a *qAssessment, args []string, home string, depth int) {
 			a.raise(qChanges, "")
 		}
 	case "sort":
-		if qHasShortFlag(rest, 'o') || !qLongFlagsKnown(name, rest) {
+		if !qShortFlagsKnown(name, rest) || !qLongFlagsKnown(name, rest) {
 			a.raise(qChanges, "") // -o and --output write a file; --compress-program runs one
-		}
-	case "fd", "fdfind":
-		if qHasShortFlag(rest, 'x', 'X') || qHasFlag(rest, "--exec", "--exec-batch") {
-			a.raise(qChanges, "")
-		}
-	case "rg":
-		if qHasFlag(rest, "--pre") {
-			a.raise(qChanges, "")
 		}
 	case "xxd", "uniq":
 		// xxd in out, xxd -r in out, and uniq in out write out.
 		if len(qOperands(rest)) > 1 {
 			a.raise(qChanges, "")
 		}
-	case "tree", "less", "more":
-		if qHasShortFlag(rest, 'o', 'O') {
-			a.raise(qChanges, "") // -o writes what it shows to a file
-		}
-	case "nvidia-smi":
-		if qHasShortFlag(rest, 'f') {
-			a.raise(qChanges, "") // -f writes its answer to a file
-		}
-	case "ss":
-		if qHasShortFlag(rest, 'D', 'K') {
-			a.raise(qChanges, "") // -D writes a file; -K closes sockets
-		}
-	case "file":
-		if qHasShortFlag(rest, 'C') {
-			a.raise(qChanges, "") // -C writes a compiled magic file
-		}
-	case "man":
-		if qHasShortFlag(rest, 'P', 'H') || qHasFlag(rest, "--pager", "--html") {
-			a.raise(qChanges, "")
-		}
-	case "date":
-		if qHasShortFlag(rest, 's') || qHasFlag(rest, "--set") {
+	case "amd-smi":
+		// amd-smi set and reset change the cards.
+		if word := qFirstWord(rest); word != "" && !qOneOf(word, "list", "static", "metric", "monitor", "process", "version", "firmware", "bad-pages", "topology", "xgmi") {
 			a.raise(qChanges, "")
 		}
 	case "hostname":
-		if len(qOperands(rest)) > 0 || qHasFlag(rest, "-F", "--file") {
-			a.raise(qChanges, "")
+		if len(qOperands(rest)) > 0 {
+			a.raise(qChanges, "") // hostname <name> sets it
 		}
 	case "history":
 		if len(rest) > 0 {
@@ -780,6 +754,83 @@ var qSafeLongFlags = map[string][]string{
 	"nvidia-smi": {"list-gpus", "query-compute-apps", "query-gpu", "format", "id", "loop", "loop-ms", "display", "query-accounted-apps", "query-retired-pages"},
 	"sed":        {"quiet", "silent", "regexp-extended", "null-data", "separate", "unbuffered", "line-length", "posix", "debug", "sandbox", "expression", "file", "in-place", "help", "version"},
 	"git":        {"oneline", "stat", "graph", "all", "decorate", "no-decorate", "name-only", "name-status", "cached", "staged", "since", "until", "after", "before", "author", "committer", "grep", "format", "pretty", "abbrev-commit", "abbrev", "short", "porcelain", "branch", "follow", "patch", "no-patch", "reverse", "max-count", "skip", "first-parent", "merges", "no-merges", "date", "color", "no-color", "word-diff", "heads", "tags", "show-toplevel", "abbrev-ref", "verify", "quiet", "count", "numstat", "shortstat", "summary", "diff-filter", "ignore-all-space", "ignore-space-change", "unified", "topo-order", "date-order", "line-number", "ignore-case", "files-with-matches", "untracked-files", "ignored", "contains", "merged", "no-merged", "sort", "list", "verbose", "show-current", "remotes", "long", "always", "dirty", "others", "modified", "deleted", "stage", "exclude-standard", "full-name", "recurse-submodules", "left-right", "cherry-pick", "no-renames", "find-renames", "find-copies", "minimal", "patience", "histogram", "word-diff-regex", "color-words", "name-only", "raw", "full-index", "binary", "relative", "show-signature", "source", "simplify-by-decoration", "ancestry-path", "boundary", "no-walk", "walk-reflogs", "all-match", "invert-grep", "regexp-ignore-case", "extended-regexp", "fixed-strings", "perl-regexp", "word-regexp", "invert-match", "show-function", "function-context", "break", "heading", "null", "text", "no-index", "refs", "symref", "exit-code", "get-url", "is-inside-work-tree", "git-dir", "show-cdup", "show-prefix", "symbolic", "symbolic-full-name", "batch", "batch-check", "textconv-off", "numbered", "email", "help", "version", "no-pager", "stat-width", "compact-summary", "dirstat", "check", "ignore-submodules", "submodule", "no-ext-diff", "no-textconv", "no-color-moved", "color-moved", "indent-heuristic", "inter-hunk-context", "root", "combined", "cc", "show-notes", "no-notes", "notes", "expand-tabs", "encoding", "children", "parents", "objects", "unpacked", "branches", "glob", "exclude", "not", "stdin", "merge", "full-history", "dense", "sparse", "simplify-merges", "show-pulls", "date-format", "incremental", "line-porcelain", "show-name", "show-number", "show-email", "show-stats", "score-debug", "ahead-behind", "no-ahead-behind", "column", "no-column", "find-object", "pickaxe-all", "pickaxe-regex", "irreversible-delete", "break-rewrites", "no-prefix", "src-prefix", "dst-prefix", "line-prefix", "ita-invisible-in-index", "no-abbrev", "no-abbrev-commit", "candidates", "exact-match", "match", "first-match", "debug", "broken", "tags"},
+}
+
+// qAnyShortFlags are the read-only commands that have no short option
+// that writes a file, runs a program, or changes the machine: any of
+// theirs passes. test and [ are here because their -f and -d are
+// questions, not options.
+var qAnyShortFlags = map[string]bool{
+	"ls": true, "cat": true, "head": true, "tail": true, "grep": true, "egrep": true, "fgrep": true, "rg": true,
+	"wc": true, "uniq": true, "cut": true, "tr": true, "du": true, "df": true, "ps": true, "pwd": true,
+	"echo": true, "printf": true, "which": true, "type": true, "whereis": true, "stat": true, "jq": true,
+	"uname": true, "whoami": true, "id": true, "env": true, "printenv": true, "free": true, "uptime": true,
+	"lsblk": true, "netstat": true, "basename": true, "dirname": true, "realpath": true, "readlink": true,
+	"sha256sum": true, "sha1sum": true, "md5sum": true, "diff": true, "cmp": true, "column": true,
+	"test": true, "[": true, "true": true, "false": true, "nproc": true, "lscpu": true, "lspci": true,
+	"lsusb": true, "xxd": true, "hexdump": true, "od": true, "strings": true, "base64": true, "cd": true,
+	"seq": true, "sleep": true, "command": true, "history": true, "locate": true, "pgrep": true, "nl": true,
+	"comm": true, "join": true, "paste": true, "fold": true, "rev": true, "tac": true, "cal": true,
+	"getent": true, "groups": true, "last": true, "w": true, "who": true, "dig": true, "host": true,
+	"nslookup": true, "ping": true, "rocminfo": true, "glxinfo": true,
+}
+
+// qSafeShortFlags are the short options that only read, for the
+// read-only commands that have others too. A letter with a colon takes a
+// value: what follows it in the same word isn't read as options. Left
+// out on purpose: sort -o, less -o -O -k, tree -o -R, fd -x -X, file -C,
+// man -P -H -X -p, date -s, hostname -b -F, ss -D -K, lsof -D, tldr -u
+// -c, nvidia-smi -f -r -e -p -c -pl -pm, rocm-smi -r.
+var qSafeShortFlags = map[string]string{
+	"less":       "aBcCdeEfFgGiIJKLmMnNqQrRsSuUVwWX~b:h:j:p:P:t:T:x:y:z:",
+	"more":       "dlfpcsun:",
+	"fd":         "HIusigaLp0lFd:t:e:E:c:j:S:",
+	"fdfind":     "HIusigaLp0lFd:t:e:E:c:j:S:",
+	"sort":       "bdfghiMnRrVcCmsuzk:t:S:T:",
+	"tree":       "acdfghilnpqrstuvxACDFJNQSUX1L:P:I:H:T:",
+	"file":       "bcdEhikLlNnprsSvzZ0e:F:f:m:P:",
+	"man":        "aclwkfKdDuhVM:S:s:L:m:e:C:",
+	"date":       "uRd:f:r:I:",
+	"hostname":   "adfiIsyAV",
+	"ss":         "hVHnraloeEkmpTisZzb460tudwxSMOQf:A:F:N:",
+	"lsof":       "abChlnNOPRtUvVwxXKi:c:d:g:p:u:s:F:S:T:k:m:r:",
+	"tldr":       "lhvrqp:L:f:",
+	"nvidia-smi": "LhqxauBi:l:d:",
+	"amd-smi":    "hvg:",
+	"rocm-smi":   "aicvtfpPMubsSglhd:",
+}
+
+// qShortFlagsKnown says every short option in args is one hi knows to
+// only read, for this command. A value that follows its option as its own
+// word is not looked at, unless it starts with a dash: then it is read as
+// options, and an unknown letter there asks first, the safe side.
+func qShortFlagsKnown(name string, args []string) bool {
+	if qAnyShortFlags[name] {
+		return true
+	}
+	known := qSafeShortFlags[name]
+	for _, arg := range args {
+		if arg == "--" {
+			return true
+		}
+		if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
+			continue
+		}
+		for i := 1; i < len(arg); i++ {
+			letter := arg[i]
+			if letter >= '0' && letter <= '9' {
+				continue // head -20, grep -5
+			}
+			at := strings.IndexByte(known, letter)
+			if letter == ':' || at < 0 {
+				return false
+			}
+			if at+1 < len(known) && known[at+1] == ':' {
+				break // the rest of the word is its value
+			}
+		}
+	}
+	return true
 }
 
 // qLongFlagsKnown says every long option in args is one hi knows to only

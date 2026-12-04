@@ -8930,3 +8930,16 @@ left on the admin page, both "seen" minutes ago.
 - [x] A sign-in about to end reads as the date first: "the sign-in
   expires Thu 17 Dec 2026 (72% of the weekly limit left)". It read as
   a warning about the limit.
+
+### v2.6.380 — `hi q` knows each command's short options
+
+- [x] A short option is read-only only when hi knows it for that
+  command, as long options are from v2.6.367. Before, hi had a list of
+  the letters that write, and what it missed ran with no question:
+  `lsof -D b`, `tldr -u`, `nvidia-smi -r`, `rocm-smi -r`,
+  `amd-smi set`.
+- [x] Each read-only command is in one of two lists: any short option
+  only reads, or these do. A test fails when a new command is in
+  neither.
+- [x] `date -Iseconds` runs with no question. hi read the `s` in it
+  as `date -s`.

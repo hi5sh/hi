@@ -1029,6 +1029,22 @@ func TestRiskOfCommandsThatOnlyLookReadOnly(t *testing.T) {
 		`less -o copy.txt f.txt`,
 		`file -C -m magic`,
 		`ls --some-option-of-tomorrow`,
+		`lsof -D b`,
+		`lsof -i -Db`,
+		`tldr -u`,
+		`rocm-smi -r`,
+		`nvidia-smi -r`,
+		`nvidia-smi -pl 100`,
+		`nvidia-smi -i 0 -c 3`,
+		`amd-smi set -g 0 -f 80`,
+		`amd-smi reset -G`,
+		`tree -R -H . -o x`,
+		`man -Xl page.1`,
+		`less -k keys f.txt`,
+		`hostname -b`,
+		`sort -no out f.txt`,
+		`file -bC -m magic`,
+		`date -us 12:00`,
 	} {
 		if got := assessCommand(command, "/home/u"); got.risk < qChanges {
 			t.Errorf("%s: %s, want at least %s", command, got.risk, qChanges)
@@ -1093,5 +1109,32 @@ func TestRunToolStopsACommandsChildren(t *testing.T) {
 	}
 	if !strings.Contains(got, "first") || !strings.Contains(got, "stopped after") {
 		t.Fatal(got)
+	}
+}
+
+// Each read-only command says what hi takes of its short options: any,
+// or a list. A new command can't join the read-only ones without it.
+func TestEveryReadOnlyCommandSaysItsShortOptions(t *testing.T) {
+	for name := range qReadOnlyCommands {
+		_, listed := qSafeShortFlags[name]
+		if qAnyShortFlags[name] == listed {
+			t.Errorf("%s: in qAnyShortFlags or in qSafeShortFlags, one of the two", name)
+		}
+	}
+	for name := range qSafeShortFlags {
+		if !qReadOnlyCommands[name] && name != "sort" {
+			t.Errorf("%s has short options listed but isn't a read-only command", name)
+		}
+	}
+	for _, command := range []string{
+		`head -20 f.txt`, `tail -n5 f.txt`, `tail -fn 100 app.log`, `grep -rnI5 word .`, `ls -lah1`, `sort -t, -k2nr f.txt`,
+		`sort -u -- -o`, `less -N +G f.txt`, `fd -e go -t f main`, `tree -L 2 -a`, `file -b f`, `man -k word`,
+		`date -u -d @0`, `date -Iseconds`, `hostname -I`, `ss -tlnp`, `lsof -nP -iTCP:80`, `lsof -p 123`, `tldr -p linux tar`,
+		`nvidia-smi -q -x`, `nvidia-smi -l 5`, `nvidia-smi -lms 500`, `amd-smi metric -g 0`, `rocm-smi -a`,
+		`[ -f x -a -d y ]`, `test -x /bin/ls`, `cut -d- -f1 f.txt`, `ps -eo pid,cmd`, `du -sh -- -x`,
+	} {
+		if got := assessCommand(command, "/home/u"); got.risk != qReadOnly {
+			t.Errorf("%s: %v, want read-only", command, got.risk)
+		}
 	}
 }
