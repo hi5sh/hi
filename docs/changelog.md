@@ -8216,3 +8216,21 @@ left on the admin page, both "seen" minutes ago.
   who is in the channel.
 - [x] A sign-in "at its limit" with no end time is taken to be over
   after 6 hours. It stayed limited for good.
+
+### v2.6.392 — Slack that waits its turn, and logs with an end
+
+- [x] A call to Slack that came too fast is sent again after the short
+  wait Slack names, twice at most. Only the reading of history waited;
+  a post or a catch-up failed.
+- [x] A recorded channel is not said to be level with Slack when a
+  catch-up read only the newest 20 pages.
+- [x] Two apps that name one channel: the channel goes to one, and the
+  other keeps its own channels. It lost them all, and its socket.
+- [x] The audit log is a year's file. The old year's is kept beside it
+  as `audit-2026.jsonl`. `hi server audit --since` reads across years.
+- [x] An app's log of sign-ins (`sso.log`) starts again past 5 MB. The
+  one before is kept as `sso.log.1`.
+- [x] `hi app machines add` starts the key on a line of its own when
+  the key file's last line has no end.
+- [x] An alert's title is its first line. A long alert's title was its
+  last lines.

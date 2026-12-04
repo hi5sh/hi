@@ -261,6 +261,11 @@ func appMachinesAdd(machine, key string, stdout io.Writer) error {
 	if err := os.MkdirAll(filepath.Dir(appAuthorizedKeys()), 0o700); err != nil {
 		return err
 	}
+	// A file whose last line has no end would get the key on that line,
+	// where sshd reads neither.
+	if existing, err := os.ReadFile(appAuthorizedKeys()); err == nil && len(existing) > 0 && existing[len(existing)-1] != '\n' {
+		line = "\n" + line
+	}
 	file, err := os.OpenFile(appAuthorizedKeys(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

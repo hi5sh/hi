@@ -410,12 +410,7 @@ func (s *orgServer) audit(actor, action, subject, detail string) {
 	detail = strings.Join(strings.Fields(strings.ReplaceAll(detail, "\n", " · ")), " ")
 	entry := auditEntry{Time: computeNow().UTC(), Actor: actor, Action: action, Subject: subject, Detail: detail}
 	s.feed.add(auditEvent(entry))
-	data, _ := json.Marshal(entry)
-	file, err := os.OpenFile(filepath.Join(s.dir, "audit.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err == nil {
-		file.Write(append(data, '\n'))
-		file.Close()
-	}
+	auditAppend(s.dir, entry)
 	if s.log != nil {
 		line := fmt.Sprintf("%s %s %s", actor, action, subject)
 		if detail != "" {
@@ -2895,25 +2890,12 @@ func orgAuditCommand(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "audit.jsonl"))
-	if errors.Is(err, os.ErrNotExist) {
+	if !fileExists(filepath.Join(dir, auditLogFile)) {
 		fmt.Fprintln(stdout, "Nothing has happened yet.")
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	cutoff := computeNow().Add(-window)
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
-		var entry auditEntry
-		if json.Unmarshal([]byte(line), &entry) != nil || entry.Time.Before(cutoff) {
-			continue
-		}
-		text := fmt.Sprintf("%s  %s %s %s", entry.Time.Local().Format("2006-01-02 15:04"), entry.Actor, entry.Action, entry.Subject)
-		if entry.Detail != "" {
-			text += ": " + entry.Detail
-		}
-		fmt.Fprintln(stdout, text)
+	for _, entry := range auditRead(dir, computeNow().Add(-window)) {
+		fmt.Fprintf(stdout, "%s  %s\n", entry.Time.Local().Format("2006-01-02 15:04"), auditLine(entry))
 	}
 	return nil
 }

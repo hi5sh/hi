@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -361,7 +362,49 @@ func (l *liveTeamChannel) info(channel string) (string, bool, error) {
 // approvals and warnings, the Socket Mode reader (every app's events), or
 // a channel's ingest lock.
 func newSlackClient(token string, options ...slack.Option) *slack.Client {
-	return slack.New(token, append([]slack.Option{slack.OptionHTTPClient(&http.Client{Timeout: slackAPITimeout})}, options...)...)
+	return slack.New(token, append([]slack.Option{slack.OptionHTTPClient(&http.Client{Timeout: slackAPITimeout, Transport: slackPaced{}})}, options...)...)
+}
+
+// slackPaced sends a call again when Slack says it came too fast (429)
+// and names a short wait: twice at most. Only the backfill waited; a
+// catch-up of many threads, or a post, failed on the first 429. A long
+// wait goes back to the caller as the error it is.
+type slackPaced struct{}
+
+// slackPacedWait is the longest wait slackPaced takes on itself, and
+// slackPacedUnit Slack's unit for it; a test has its own.
+var (
+	slackPacedWait = 10 * time.Second
+	slackPacedUnit = time.Second
+)
+
+func (slackPaced) RoundTrip(request *http.Request) (*http.Response, error) {
+	for try := 0; ; try++ {
+		response, err := http.DefaultTransport.RoundTrip(request)
+		if err != nil || response.StatusCode != http.StatusTooManyRequests || try == 2 {
+			return response, err
+		}
+		seconds, convErr := strconv.Atoi(response.Header.Get("Retry-After"))
+		wait := time.Duration(seconds) * slackPacedUnit
+		if convErr != nil || wait <= 0 || wait > slackPacedWait || (request.Body != nil && request.GetBody == nil) {
+			return response, nil
+		}
+		if request.GetBody != nil {
+			body, err := request.GetBody()
+			if err != nil {
+				return response, nil
+			}
+			request = request.Clone(request.Context())
+			request.Body = body
+		}
+		io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
+		response.Body.Close()
+		select {
+		case <-request.Context().Done():
+			return nil, request.Context().Err()
+		case <-time.After(wait):
+		}
+	}
 }
 
 // newSlackFileClient is for a file's download or upload, which takes as
@@ -1017,7 +1060,13 @@ func (g *slackIngest) catchUpLocked(channel string, state *slackIngestChannel, n
 	}
 	latest := ""
 	var failed error
-	for calls := 0; calls < 20; calls++ {
+	for calls := 0; ; calls++ {
+		if calls == slackIngestCatchPages {
+			// Not all of it was read: the channel isn't said to be level
+			// with Slack (Synced), as it was.
+			failed = fmt.Errorf("more than %d pages are new; hi read the newest", slackIngestCatchPages)
+			break
+		}
 		messages, more, err := g.source.page(channel, oldest, latest)
 		if err != nil {
 			return err
@@ -1069,6 +1118,9 @@ func (g *slackIngest) catchUpLocked(channel string, state *slackIngestChannel, n
 	}
 	return failed
 }
+
+// slackIngestCatchPages is the most pages one catch-up reads.
+var slackIngestCatchPages = 20
 
 // backfills reads the history apps asked for, one channel at a time.
 func (g *slackIngest) backfills(ctx context.Context) {

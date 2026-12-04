@@ -1,6 +1,14 @@
 package cli
 
 import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
+	"golang.org/x/crypto/ssh"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -36,5 +44,62 @@ func TestCutsThatWereAtAByteKeepCharactersWhole(t *testing.T) {
 	}
 	if got := clipPath(strings.Repeat("ö", 60)); !utf8.ValidString(got) || utf8.RuneCountInString(got) != 40 {
 		t.Errorf("clipPath: %q", got)
+	}
+}
+
+// The log of sign-ins starts again past its size, the one before stays
+// beside it, and its end is read from a line's start.
+func TestSSOLogStartsAgainPastItsSize(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sso.log")
+	saved := netExposeSSOLogMax
+	netExposeSSOLogMax = 600
+	t.Cleanup(func() { netExposeSSOLogMax = saved })
+	sso := &netExposeSSO{host: "app.example.com"}
+	config := &netExposeSSOConfig{Log: path}
+	for i := range 12 {
+		sso.record(config, httptest.NewRequest("GET", "/", nil), "allowed", fmt.Sprintf("p%d@example.com", i), "")
+	}
+	old, _ := os.ReadFile(path + ".1")
+	now, _ := os.ReadFile(path)
+	if len(old) == 0 || len(now) == 0 || len(now) > 900 || len(old) > 900 || !strings.Contains(string(now), "p11@example.com") {
+		t.Fatalf("before:\n%s\nnow:\n%s", old, now)
+	}
+	tail := fileTail(path, 200)
+	if len(tail) == 0 || len(tail) > 200 || !strings.HasPrefix(string(tail), "{") || !strings.Contains(string(tail), "p11@example.com") {
+		t.Fatalf("the end: %q", tail)
+	}
+	if whole := fileTail(path, 1<<20); string(whole) != string(now) {
+		t.Fatal("a file smaller than the end asked for isn't whole")
+	}
+}
+
+// A key file whose last line has no end: the new key starts a line of
+// its own, where sshd reads both.
+func TestMachineKeyStartsALineOfItsOwn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	os.WriteFile(appAuthorizedKeys(), []byte("ssh-ed25519 AAAAmine me@laptop"), 0o600) // no newline
+	var out bytes.Buffer
+	public, _, _ := ed25519.GenerateKey(rand.Reader)
+	sshKey, _ := ssh.NewPublicKey(public)
+	if err := appMachinesAdd("aiw-two", strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshKey)))+" hi@aiw-two", &out); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(appAuthorizedKeys())
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 || lines[0] != "ssh-ed25519 AAAAmine me@laptop" || !strings.HasPrefix(lines[1], "restrict,command=") {
+		t.Fatalf("authorized_keys:\n%s", data)
+	}
+}
+
+// An alert's title is its first line.
+func TestAlertTitleIsOneLine(t *testing.T) {
+	long := "The nightly import failed\n" + strings.Repeat("line of a stack trace\n", 40)
+	if title := appAlertTitle(long); title != "The nightly import failed" {
+		t.Fatalf("%q", title)
+	}
+	if title := appAlertTitle(strings.Repeat("é", 400)); strings.Contains(title, "\n") || len([]rune(title)) > 300 {
+		t.Fatalf("%d characters", len([]rune(title)))
 	}
 }

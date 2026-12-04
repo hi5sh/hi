@@ -1165,15 +1165,9 @@ func (v *vaultStore) purgeLocal(prefix string) (int, error) {
 // vaultAudit puts a line in hi's audit log, the server's where this
 // machine has one, else the vault's own; never a value.
 func vaultAudit(actor, action, subject, detail string) {
-	path := filepath.Join(vaultDir(), "audit.jsonl")
-	if dir, err := orgDirectory(""); err == nil && fileExists(filepath.Join(dir, "state.json")) {
-		path = filepath.Join(dir, "audit.jsonl")
+	dir := vaultDir()
+	if server, err := orgDirectory(""); err == nil && fileExists(filepath.Join(server, "state.json")) {
+		dir = server
 	}
-	entry := auditEntry{Time: computeNow().UTC(), Actor: actor, Action: action, Subject: subject, Detail: detail}
-	data, _ := json.Marshal(entry)
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err == nil {
-		file.Write(append(data, '\n'))
-		file.Close()
-	}
+	auditAppend(dir, auditEntry{Time: computeNow().UTC(), Actor: actor, Action: action, Subject: subject, Detail: detail})
 }

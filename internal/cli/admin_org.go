@@ -8,7 +8,6 @@ package cli
 // hi server approve and nobody approves their own request.
 
 import (
-	"bufio"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -578,29 +577,23 @@ func adminOrgIncidents(now time.Time) []adminIncident {
 	// when it went off until it's back.
 	var peerOff []auditEntry
 	peerOpen := map[string]int{}
-	if file, err := os.Open(filepath.Join(dir, "audit.jsonl")); err == nil {
-		scanner := bufio.NewScanner(file)
-		scanner.Buffer(make([]byte, 64<<10), 1<<20)
-		for scanner.Scan() {
-			var entry auditEntry
-			if json.Unmarshal(scanner.Bytes(), &entry) == nil && entry.Actor == "server" && now.Sub(entry.Time) < 30*24*time.Hour {
-				switch entry.Action {
-				case "unleased instance":
-					said[entry.Subject] = entry
-				case "cleaned up":
-					said["cleaned up "+entry.Subject] = entry
-				case "peer off its network":
-					peerOpen[entry.Subject] = len(peerOff)
-					peerOff = append(peerOff, entry)
-				case "peer back on its network":
-					if i, ok := peerOpen[entry.Subject]; ok {
-						peerOff[i].Subject += "\x00" + entry.Time.Format(time.RFC3339)
-						delete(peerOpen, entry.Subject)
-					}
+	for _, entry := range auditRead(dir, now.Add(-30*24*time.Hour)) {
+		if entry.Actor == "server" {
+			switch entry.Action {
+			case "unleased instance":
+				said[entry.Subject] = entry
+			case "cleaned up":
+				said["cleaned up "+entry.Subject] = entry
+			case "peer off its network":
+				peerOpen[entry.Subject] = len(peerOff)
+				peerOff = append(peerOff, entry)
+			case "peer back on its network":
+				if i, ok := peerOpen[entry.Subject]; ok {
+					peerOff[i].Subject += "\x00" + entry.Time.Format(time.RFC3339)
+					delete(peerOpen, entry.Subject)
 				}
 			}
 		}
-		file.Close()
 	}
 	for _, entry := range peerOff {
 		name, back, closed := strings.Cut(entry.Subject, "\x00")
@@ -649,23 +642,7 @@ func adminOrgAudit(limit int) []adminActivity {
 	if dir == "" {
 		return nil
 	}
-	file, err := os.Open(filepath.Join(dir, "audit.jsonl"))
-	if err != nil {
-		return nil
-	}
-	defer file.Close()
-	var entries []auditEntry
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64<<10), 1<<20)
-	for scanner.Scan() {
-		var entry auditEntry
-		if json.Unmarshal(scanner.Bytes(), &entry) == nil {
-			entries = append(entries, entry)
-			if len(entries) > limit*2 {
-				entries = entries[len(entries)-limit:]
-			}
-		}
-	}
+	entries := auditRead(dir, time.Time{})
 	if len(entries) > limit {
 		entries = entries[len(entries)-limit:]
 	}

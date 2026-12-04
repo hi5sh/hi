@@ -810,20 +810,12 @@ func (s *orgServer) usersSummary(now time.Time) string {
 
 // recentAudit is the last few audit entries, optionally about one user.
 func (s *orgServer) recentAudit(user string, count int) string {
-	data, err := os.ReadFile(filepath.Join(s.dir, "audit.jsonl"))
-	if err != nil {
+	if !fileExists(filepath.Join(s.dir, auditLogFile)) {
 		return "Nothing has happened yet."
 	}
 	var lines []string
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
-		var entry auditEntry
-		if json.Unmarshal([]byte(line), &entry) != nil {
-			continue
-		}
-		text := fmt.Sprintf("%s %s %s %s", entry.Time.Local().Format("02 Jan 15:04"), entry.Actor, entry.Action, entry.Subject)
-		if entry.Detail != "" {
-			text += ": " + entry.Detail
-		}
+	for _, entry := range auditRead(s.dir, time.Time{}) {
+		text := entry.Time.Local().Format("02 Jan 15:04") + " " + auditLine(entry)
 		if user != "" && entry.Actor != user && !strings.Contains(entry.Detail, user) && !strings.Contains(entry.Subject, user) {
 			continue
 		}

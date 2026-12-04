@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"strings"
@@ -235,5 +236,37 @@ func TestSlackOffKeepsTheTokens(t *testing.T) {
 	}
 	if err := orgSlackOnOff(ts.dir, false, &out); err == nil || !strings.Contains(err.Error(), "patman") {
 		t.Fatalf("off with an app on it: %v", err)
+	}
+}
+
+// Two apps name one channel (a hand-edited app.json). The channel goes
+// to one of them; the other keeps its own channels and its socket.
+func TestSlackRouterTwoAppsOnOneChannel(t *testing.T) {
+	ts := newTestServer(t)
+	withSlack(t, ts)
+	ts.server.slack.mu.Lock()
+	ts.server.slack.config.Channel = "C0OPS"
+	ts.server.slack.mu.Unlock()
+	for _, each := range []struct{ name, channel, ops string }{{"patman", "C1", "C2"}, {"zeta", "C1", "C8"}} {
+		config := testTeamConfig()
+		config.Name, config.Channel, config.OpsChannel, config.Slack = each.name, each.channel, each.ops, appSlackServer
+		os.MkdirAll(appDir(each.name), 0o700)
+		if err := saveTeam(config); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router := newSlackRouter(ts.server.slack)
+	t.Cleanup(router.close)
+	for range 8 { // the apps come in any order
+		router.refresh()
+		router.mu.Lock()
+		channels := maps.Clone(router.channels)
+		router.mu.Unlock()
+		if channels["C1"] != "patman" || channels["C2"] != "patman" || channels["C8"] != "zeta" {
+			t.Fatalf("channels: %v", channels)
+		}
+		if apps := router.apps(); strings.Join(apps, ",") != "patman,zeta" {
+			t.Fatalf("sockets: %v", apps)
+		}
 	}
 }

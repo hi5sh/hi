@@ -367,7 +367,18 @@ func TestSlackIngestCatchUpAndBackfill(t *testing.T) {
 	if state.Backfill.To != "0" || state.Backfill.Done {
 		t.Fatalf("no backfill for all: %+v", state.Backfill)
 	}
+	// More is new than one catch-up reads: the channel isn't said to be
+	// level with Slack.
+	slackIngestCatchPages, source.pageSize = 1, 1
 	g.catchUp("C0PRODLAMP", now)
+	slackIngestCatchPages, source.pageSize = 20, 2
+	if state := loadSlackIngestChannel("C0PRODLAMP"); !state.Synced.IsZero() || state.Checked.IsZero() {
+		t.Fatalf("a catch-up that was cut short: %+v", state)
+	}
+	g.catchUp("C0PRODLAMP", now)
+	if state := loadSlackIngestChannel("C0PRODLAMP"); state.Synced.IsZero() {
+		t.Fatalf("a whole catch-up: %+v", state)
+	}
 	messages, _, _ := slackIngestRead(slackIngestDir("C0PRODLAMP"), "", "", "", 0)
 	if len(messages) != 3 {
 		t.Fatalf("the catch-up logged %+v", messages)

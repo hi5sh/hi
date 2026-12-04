@@ -551,9 +551,7 @@ func (b *appBroker) alert(text, kind, who string) (appIncident, error) {
 	if text == "" {
 		return appIncident{}, errors.New(`say what's wrong: hi app alert "<what you noticed>"`)
 	}
-	if len(text) > 2000 {
-		text = appClipText(text, 2000)
-	}
+	text = clipRunes(text, 2000) // its start: appClipText keeps a conversation's end
 	now := time.Now()
 	today, last := 0, time.Time{}
 	for _, incident := range loadTeamIncidents(b.team) {
@@ -573,7 +571,7 @@ func (b *appBroker) alert(text, kind, who string) (appIncident, error) {
 	if today >= appAlertsPerDay {
 		return appIncident{}, fmt.Errorf("%d alerts went out in the last day, the most hi sends; say it in the channel instead", appAlertsPerDay)
 	}
-	incident := appIncident{Kind: "alert", Type: kind, Title: appClipText(text, 300), Detail: who + ": " + text}
+	incident := appIncident{Kind: "alert", Type: kind, Title: appAlertTitle(text), Detail: who + ": " + text}
 	return b.openIncident(incident, text+"\n(from "+who+") The lead looks into it here.", "", appIncidentPrompt)
 }
 
@@ -1126,4 +1124,12 @@ func runTeamIncidentLeadCommand(command string, args []string, stdout io.Writer,
 		}
 	}
 	return nil
+}
+
+// appAlertTitle is an alert's first line, clipped: a title is one line.
+// A long alert's title was its last lines, under "(earlier messages
+// left out)".
+func appAlertTitle(text string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return clipRunes(strings.TrimSpace(first), 300)
 }

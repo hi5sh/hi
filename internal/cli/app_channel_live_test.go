@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -123,5 +126,38 @@ func TestEverySlackClientCallEnds(t *testing.T) {
 		if n := strings.Count(string(data), "slack.New("); n > 0 && file != "slack_ingest.go" {
 			t.Errorf("%s makes a Slack client itself (%d): use newSlackClient", file, n)
 		}
+	}
+}
+
+// Slack says a call came too fast and names a short wait: the call is
+// sent again, and its caller sees no error. A long wait is the caller's.
+func TestSlackClientWaitsOutAShortRateLimit(t *testing.T) {
+	var calls atomic.Int32
+	wait := "2"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", wait)
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		if r.Form.Get("token") == "" {
+			t.Error("the second try has no body")
+		}
+		io.WriteString(w, `{"ok":true,"user_id":"U1"}`)
+	}))
+	defer server.Close()
+	savedUnit := slackPacedUnit
+	slackPacedUnit = time.Millisecond
+	defer func() { slackPacedUnit = savedUnit }()
+	if answer, err := newSlackClient("xoxb-test", slack.OptionAPIURL(server.URL+"/")).AuthTest(); err != nil || answer.UserID != "U1" || calls.Load() != 2 {
+		t.Fatalf("%+v %v after %d calls", answer, err, calls.Load())
+	}
+	calls.Store(0)
+	wait = "600000" // 10 minutes in the test's unit
+	_, err := newSlackClient("xoxb-test", slack.OptionAPIURL(server.URL+"/")).AuthTest()
+	var limited *slack.RateLimitedError
+	if !errors.As(err, &limited) || calls.Load() != 1 {
+		t.Fatalf("a long wait: %v after %d calls", err, calls.Load())
 	}
 }

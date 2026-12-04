@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -110,19 +108,12 @@ func (f *liveFeed) add(event liveEvent) {
 
 // loadRecentAudit seeds the feed from the audit log when the server starts.
 func (f *liveFeed) loadRecentAudit(dir string) {
-	data, err := os.ReadFile(filepath.Join(dir, "audit.jsonl"))
-	if err != nil {
-		return
+	entries := auditRead(dir, time.Time{})
+	if len(entries) > liveFeedSize {
+		entries = entries[len(entries)-liveFeedSize:]
 	}
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(lines) > liveFeedSize {
-		lines = lines[len(lines)-liveFeedSize:]
-	}
-	for _, line := range lines {
-		var entry auditEntry
-		if json.Unmarshal([]byte(line), &entry) == nil {
-			f.add(auditEvent(entry))
-		}
+	for _, entry := range entries {
+		f.add(auditEvent(entry))
 	}
 }
 

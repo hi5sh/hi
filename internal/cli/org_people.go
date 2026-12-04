@@ -254,12 +254,7 @@ func orgSyncApprovers(dir string, server *orgServer, add map[string]string, remo
 
 // orgAuditOffline appends to the audit log while the server isn't running.
 func orgAuditOffline(dir, actor, action, subject string) {
-	data, _ := json.Marshal(auditEntry{Time: computeNow().UTC(), Actor: actor, Action: action, Subject: subject})
-	file, err := os.OpenFile(filepath.Join(dir, "audit.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err == nil {
-		file.Write(append(data, '\n'))
-		file.Close()
-	}
+	auditAppend(dir, auditEntry{Time: computeNow().UTC(), Actor: actor, Action: action, Subject: subject})
 }
 
 // orgChangePeople makes a change through the running server, or in its

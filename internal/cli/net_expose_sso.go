@@ -381,6 +381,11 @@ func (s *netExposeSSO) record(config *netExposeSSOConfig, r *http.Request, resul
 		return
 	}
 	line, _ := json.Marshal(netExposeSSORecord{Time: time.Now().UTC(), Host: s.host, Result: result, Email: email, Reason: reason, Address: appWebAddress(r)})
+	// The log grew for ever: past 5 MB it starts again, and the one
+	// before stays beside it as sso.log.1.
+	if info, err := os.Stat(config.Log); err == nil && info.Size() > netExposeSSOLogMax {
+		os.Rename(config.Log, config.Log+".1")
+	}
 	file, err := os.OpenFile(config.Log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
@@ -416,3 +421,7 @@ func netExposeSSOPage(w http.ResponseWriter, status int, title, text string) {
 <title>%s</title><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">
 <h1>%s</h1><p>%s</p></body>`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(text))
 }
+
+// netExposeSSOLogMax is the size past which the log of sign-ins starts
+// again; a test has its own.
+var netExposeSSOLogMax int64 = 5 << 20

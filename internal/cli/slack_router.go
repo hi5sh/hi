@@ -109,11 +109,15 @@ func (r *slackRouter) refresh() {
 				r.feedApps = append(r.feedApps, app)
 				continue
 			}
+			// The one channel only: with app itself changed, the app's
+			// other channels went to the other app too, and it got no
+			// socket of its own.
+			owner := app
 			if other, taken := r.channels[channel]; taken {
-				fmt.Fprintf(r.bridge.server.log, "slack: %s is the channel of %s and %s; it goes to %s\n", channel, other, app, min(other, app))
-				app = min(other, app)
+				owner = min(other, app)
+				fmt.Fprintf(r.bridge.server.log, "slack: %s is the channel of %s and %s; it goes to %s\n", channel, other, app, owner)
 			}
-			r.channels[channel] = app
+			r.channels[channel] = owner
 		}
 		if _, open := r.hubs[app]; !open {
 			hub, err := openSlackAppHub(app, r.bridge.server.log)

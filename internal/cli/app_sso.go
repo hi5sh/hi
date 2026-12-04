@@ -412,7 +412,11 @@ func appSSOShow(team string, stdout io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(stdout, "%s lets in %s, signed in with %s (%s), as well as whoever has its link.\n", team, netExposeSSORules(&config), config.Provider, config.Issuer)
-	data, _ := os.ReadFile(appSSOLog(team))
+	data := fileTail(appSSOLog(team), 64<<10)
+	if strings.Count(string(data), "\n") < appSSOShown {
+		// The log just started again: the end of the one before, first.
+		data = append(fileTail(appSSOLog(team)+".1", 64<<10), data...)
+	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	var records []netExposeSSORecord
 	for _, line := range lines[max(0, len(lines)-appSSOShown):] {
