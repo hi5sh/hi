@@ -365,3 +365,44 @@ func TestAppFirecrawlIgnoreRobots(t *testing.T) {
 		t.Fatal("the command took an exception without --why")
 	}
 }
+
+// The log of reads is set aside when a month ends: it grew for ever, and
+// each read through the relay reads it whole. A question that reaches
+// into last month still gets its lines, in order.
+func TestWebLogIsSetAsideByMonth(t *testing.T) {
+	setupTeamTest(t)
+	path := appWebLogPath("payments")
+	november := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	december := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	appWebLog("payments", appWebRead{At: november, Host: "old.example.com", Result: "ok", Credits: 1})
+	appWebLog("payments", appWebRead{At: november.Add(time.Hour), Host: "old.example.com", Result: "ok", Credits: 1})
+	os.Chtimes(path, november.Add(time.Hour), november.Add(time.Hour))
+	// A month from more than a year ago, which goes.
+	ancient := appWebLogMonthPath(path, time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC))
+	os.WriteFile(ancient, []byte("{}\n"), 0o600)
+
+	appWebLog("payments", appWebRead{At: december, Host: "new.example.com", Result: "ok", Credits: 1})
+
+	aside := appWebLogMonthPath(path, november)
+	if filepath.Base(aside) != "web-2026-11.jsonl" || !fileExists(aside) {
+		t.Fatalf("November isn't set aside as %s", aside)
+	}
+	if data, _ := os.ReadFile(path); strings.Count(string(data), "\n") != 1 || !strings.Contains(string(data), "new.example.com") {
+		t.Fatalf("this month's log:\n%s", data)
+	}
+	if fileExists(ancient) {
+		t.Fatal("a month from over a year ago stayed")
+	}
+	if month := appWebReads("payments", appWebMonthStart(december)); len(month) != 1 || month[0].Host != "new.example.com" {
+		t.Fatalf("the month: %+v", month)
+	}
+	week := appWebReads("payments", december.Add(-7*24*time.Hour))
+	if len(week) != 3 || week[0].Host != "old.example.com" || week[2].Host != "new.example.com" {
+		t.Fatalf("the last 7 days: %+v", week)
+	}
+	// A second line in the month sets nothing aside.
+	appWebLog("payments", appWebRead{At: december.Add(time.Hour), Host: "new.example.com", Result: "ok"})
+	if data, _ := os.ReadFile(path); strings.Count(string(data), "\n") != 2 {
+		t.Fatalf("this month's log:\n%s", data)
+	}
+}

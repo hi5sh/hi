@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,6 +206,7 @@ func appWebLog(team string, read appWebRead) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return
 	}
+	appWebLogRotate(path, read.At)
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
@@ -214,9 +216,57 @@ func appWebLog(team string, read appWebRead) {
 	file.Write(append(data, '\n'))
 }
 
-// appWebReads are the log's lines since a time.
+// appWebLogKept is how many months of the log stay.
+const appWebLogKept = 12
+
+// appWebLogMonthPath is where a month's log goes when the month is over:
+// web-2026-11.jsonl beside web.jsonl.
+func appWebLogMonthPath(path string, month time.Time) string {
+	return strings.TrimSuffix(path, ".jsonl") + "-" + month.UTC().Format("2006-01") + ".jsonl"
+}
+
+// appWebLogRotate sets the log aside when its last line is of an earlier
+// month than at. The log grew for ever, and each read through the relay
+// reads it whole to count the month's credits and the day's reads.
+func appWebLogRotate(path string, at time.Time) {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() == 0 || !info.ModTime().Before(appWebMonthStart(at)) {
+		return
+	}
+	aside := appWebLogMonthPath(path, info.ModTime())
+	if fileExists(aside) {
+		return // never over a month that is there already
+	}
+	if os.Rename(path, aside) != nil {
+		return
+	}
+	oldest := appWebLogMonthPath(path, appWebMonthStart(at).AddDate(0, -appWebLogKept, 0))
+	old, _ := filepath.Glob(strings.TrimSuffix(path, ".jsonl") + "-????-??.jsonl")
+	for _, file := range old {
+		if file < oldest {
+			os.Remove(file)
+		}
+	}
+}
+
+// appWebReads are the log's lines since a time, oldest first: the months
+// set aside that since reaches into, then this month's.
 func appWebReads(team string, since time.Time) []appWebRead {
-	file, err := os.Open(appWebLogPath(team))
+	path := appWebLogPath(team)
+	var reads []appWebRead
+	first := appWebLogMonthPath(path, since)
+	months, _ := filepath.Glob(strings.TrimSuffix(path, ".jsonl") + "-????-??.jsonl")
+	sort.Strings(months)
+	for _, file := range months {
+		if file >= first {
+			reads = append(reads, appWebReadsIn(file, since)...)
+		}
+	}
+	return append(reads, appWebReadsIn(path, since)...)
+}
+
+func appWebReadsIn(path string, since time.Time) []appWebRead {
+	file, err := os.Open(path)
 	if err != nil {
 		return nil
 	}

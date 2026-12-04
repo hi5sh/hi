@@ -199,6 +199,9 @@ func runCompute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	command, rest := args[0], args[1:]
+	if !strings.HasPrefix(command, "__") {
+		reviveComputeWatchers()
+	}
 	// hi compute <command> --help: some commands read a machine's name
 	// before any flag, and asked every provider for one called --help. An
 	// instance's name starts with a letter, and what follows -- (a run's own
@@ -1738,6 +1741,35 @@ func spawnComputeWatcher(name string) (int, error) {
 	}
 	pid := command.Process.Pid
 	return pid, command.Process.Release()
+}
+
+// reviveComputeWatchers starts a watcher again for each machine with a
+// deadline whose watcher is gone: the machine restarted, or the process
+// was killed. Each hi compute command does it, so a machine past its
+// --max is stopped by the next one, whichever it is, not only by hi
+// compute ls. (Nothing runs it when no hi compute command is typed
+// after a restart: the provider's own limit, where it has one, and the
+// watchdog on the machine are what stop it then.)
+func reviveComputeWatchers() {
+	records, err := loadComputeRecords()
+	if err != nil {
+		return
+	}
+	for name, record := range records {
+		// No watcher was started for it: its provider stops it itself.
+		if record.Deadline.IsZero() || record.WatcherPID == 0 || record.WatcherPID == os.Getpid() {
+			continue
+		}
+		if processRuns(record.WatcherPID, "compute", "__watch", name) {
+			continue
+		}
+		pid, err := startComputeWatcher(name)
+		if err != nil || pid == 0 {
+			continue
+		}
+		record.WatcherPID = pid
+		saveComputeRecord(record)
+	}
 }
 
 // watchComputeInstance stops an instance at its deadline. It compares wall

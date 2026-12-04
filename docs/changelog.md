@@ -8159,3 +8159,16 @@ left on the admin page, both "seen" minutes ago.
   the other.
 - [x] The test found `hi server net` missing from the command
   reference. It is there now, with `join` and `forget-old`.
+
+### v2.6.389 — A lost watcher comes back, and the log of web reads is by month
+
+- [x] A machine started with `--max` is stopped by a watcher on your
+  device. A restart of the device ended the watcher, and only
+  `hi compute ls` stopped an overdue machine after that. Each
+  `hi compute` command now starts a missing watcher again.
+- [x] Still true: when no `hi compute` command is typed after a
+  restart, only the provider's own limit and the watchdog on the
+  machine stop it.
+- [x] An app's log of web reads (`run/web.jsonl`) is set aside when a
+  month ends, as `web-2026-11.jsonl`, and 12 months stay. It grew for
+  ever, and each read through the relay reads it whole.

@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -704,5 +706,43 @@ func TestComputeStopWithoutANameListsWhatIsRunning(t *testing.T) {
 	}
 	if strings.Count(fake.calls(), "colab stop") != strings.Count(before, "colab stop") || !strings.Contains(stdout.String(), "Nothing was stopped.") {
 		t.Fatalf("declining stopped something:\n%s", stdout.String())
+	}
+}
+
+// A machine's watcher is gone after a restart of this machine. The next
+// hi compute command starts it again; one that still runs is left alone.
+func TestComputeCommandRevivesAMissingWatcher(t *testing.T) {
+	newFakeColab(t)
+	deadline := time.Now().Add(time.Hour)
+	dead := exec.Command("true")
+	if err := dead.Run(); err != nil {
+		t.Fatal(err)
+	}
+	gone := dead.Process.Pid // a number no process has now
+	for _, record := range []computeRecord{
+		{Name: "lost", Provider: "colab", Deadline: deadline, WatcherPID: gone},
+		{Name: "watched", Provider: "colab", Deadline: deadline, WatcherPID: os.Getppid()},
+		{Name: "provider-stops-it", Provider: "colab", Deadline: deadline},
+		{Name: "no-limit", Provider: "colab", WatcherPID: gone},
+	} {
+		if err := saveComputeRecord(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	savedArguments := processArguments
+	processArguments = func(int) []string { return []string{"hi", "compute", "__watch", "watched"} }
+	t.Cleanup(func() { processArguments = savedArguments })
+	var started []string
+	startComputeWatcher = func(name string) (int, error) { started = append(started, name); return 4242, nil }
+
+	var stdout, stderr bytes.Buffer
+	run([]string{"compute", "providers"}, strings.NewReader(""), &stdout, &stderr)
+
+	if !slices.Equal(started, []string{"lost"}) {
+		t.Fatalf("watchers started for %v, want only lost", started)
+	}
+	records, _ := loadComputeRecords()
+	if records["lost"].WatcherPID != 4242 || records["watched"].WatcherPID != os.Getppid() {
+		t.Fatalf("%+v", records)
 	}
 }
