@@ -333,10 +333,20 @@ function signinWhen(t) {
 }
 // signinLine is one sign-in in words: what it is, how it is, and why.
 function signinLine(g) {
+  // About to end: the date first. It is no warning about the limit.
+  if (g.state === "expiring" && g.why) return g.why + signinWeekly(g, " (", ")");
   const bits = [signinWords[g.state] || g.state];
-  if (g.state !== "signed-out" && g.weekly_left !== undefined && g.weekly_left !== null) bits.push(g.weekly_left + "% of the weekly limit left");
+  if (g.state !== "signed-out") bits.push(signinWeekly(g, "", ""));
   if (g.resets && (g.state === "limited" || g.state === "low")) bits.push((g.state === "limited" ? "until " : "resets ") + signinWhen(g.resets));
-  return bits.join(", ");
+  return bits.filter(Boolean).join(", ");
+}
+// signinWeekly is what is left of the weekly limit, and when that was
+// measured if it is older than the last check: a claude setup-token
+// can't read its usage, so hi learns it only when the app's agents work.
+function signinWeekly(g, before, after) {
+  if (g.weekly_left === undefined || g.weekly_left === null) return "";
+  const old = g.weekly_old ? (g.weekly_at ? ", measured " + ago(g.weekly_at) : ", measured earlier") : "";
+  return before + g.weekly_left + "% of the weekly limit left" + old + after;
 }
 function signinTitle(app) {
   return (app.signins || []).filter((g) => g.state !== "ok" && g.state !== "unknown").map((g) => g.label + ": " + (g.why || signinWords[g.state])).join(" · ");
@@ -752,7 +762,7 @@ function signinsCard(d) {
     const item = el("li", {}, el("span", { class: "what" },
       el("span", { class: "dot " + signinClass(g.state), "aria-hidden": "true" }), " ", el("strong", {}, g.label), " ",
       el("span", { class: "muted small" }, about),
-      el("div", { class: "small" + (g.state === "signed-out" || g.state === "limited" ? " error" : g.state === "low" || g.state === "expiring" ? " warn" : "") }, signinLine(g) + (g.why && (g.state === "signed-out" || g.state === "expiring") ? ": " + g.why : "")),
+      el("div", { class: "small" + (g.state === "signed-out" || g.state === "limited" ? " error" : g.state === "low" || g.state === "expiring" ? " warn" : "") }, signinLine(g) + (g.why && g.state === "signed-out" ? ": " + g.why : "")),
       g.fix ? el("div", { class: "muted small" }, g.fix) : null),
       el("span", { class: "muted small", title: g.seen ? new Date(g.seen).toLocaleString() : "" }, g.seen ? "seen " + ago(g.seen) : ""));
     list.append(item);
@@ -3692,7 +3702,7 @@ function signinNote(kind) {
   const g = app && (app.signins || []).find((x) => x.kind === kind);
   if (!g || g.state === "unknown") return "";
   return el("p", { class: "small key-status" }, el("span", { class: "dot " + signinClass(g.state), "aria-hidden": "true" }),
-    el("span", {}, signinLine(g) + (g.why && (g.state === "signed-out" || g.state === "expiring") ? ": " + g.why : "") + (g.seen ? " (seen " + ago(g.seen) + ")" : "")));
+    el("span", {}, signinLine(g) + (g.why && g.state === "signed-out" ? ": " + g.why : "") + (g.seen ? " (seen " + ago(g.seen) + ")" : "")));
 }
 
 function sectionAgents(s) {

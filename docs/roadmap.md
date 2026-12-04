@@ -8917,3 +8917,16 @@ The first shared helper of the clean-up of 2026-12.
 - [x] hi's own folder there, `web` (Firecrawl Local), is no app for
   any of them: the admin page, the sign-in checks, the apps' domain,
   `hi update`'s restarts. v2.6.370 said so for `hi app ls` only.
+
+### v2.6.379 — An old weekly number says it is old
+
+Two apps on one Claude account showed 88% and 72% of the weekly limit
+left on the admin page, both "seen" minutes ago.
+
+- [x] A Claude token of the app's own can't read its usage. hi learns
+  the number only from an answer to the app's agents, and showed it as
+  new for days. The page now says when: "88% of the weekly limit left,
+  measured 2 d ago".
+- [x] A sign-in about to end reads as the date first: "the sign-in
+  expires Thu 17 Dec 2026 (72% of the weekly limit left)". It read as
+  a warning about the limit.

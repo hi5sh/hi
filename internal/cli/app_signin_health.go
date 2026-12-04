@@ -48,6 +48,9 @@ const (
 	// signinExpiringWithin is how long before its end a sign-in is said to
 	// expire.
 	signinExpiringWithin = 14 * 24 * time.Hour
+	// signinWeeklyFresh is how much older than the last check a weekly
+	// number may be before the pages say when it was measured.
+	signinWeeklyFresh = time.Hour
 	// claudeTokenLasts is how long a claude setup-token works.
 	claudeTokenLasts = 365 * 24 * time.Hour
 )
@@ -86,8 +89,13 @@ type appSigninHealth struct {
 	WeeklyUsed   float64   `json:"weekly_used,omitempty"`
 	WeeklyKnown  bool      `json:"weekly_known,omitempty"`
 	WeeklyReset  time.Time `json:"weekly_reset,omitzero"`
-	Expires      time.Time `json:"expires,omitzero"`
-	Checked      time.Time `json:"checked,omitzero"`
+	// WeeklyAt is when WeeklyUsed was measured. Seen may be later: a
+	// sign-in that can't read its usage (a claude setup-token) is checked
+	// every few minutes, and learns its usage only from an answer to the
+	// app's own traffic.
+	WeeklyAt time.Time `json:"weekly_at,omitzero"`
+	Expires  time.Time `json:"expires,omitzero"`
+	Checked  time.Time `json:"checked,omitzero"`
 }
 
 // appSigninHealthState is run/signin-health.json.
@@ -147,7 +155,7 @@ func (h *appSigninHealth) settle(now time.Time) {
 	h.WeeklyLeft, h.Resets, h.Why = nil, time.Time{}, ""
 	if h.WeeklyKnown && !h.WeeklyReset.IsZero() && !now.Before(h.WeeklyReset) {
 		// A new week: what it used isn't known until it's seen again.
-		h.WeeklyKnown, h.WeeklyUsed = false, 0
+		h.WeeklyKnown, h.WeeklyUsed, h.WeeklyAt = false, 0, time.Time{}
 	}
 	if h.WeeklyKnown {
 		left := int((1-h.WeeklyUsed)*100 + 0.5)
@@ -193,9 +201,10 @@ func (h *appSigninHealth) signedOut(why string, at time.Time) {
 	}
 }
 
-// weekly takes the share of the weekly limit used and when it resets.
-func (h *appSigninHealth) weekly(used float64, reset time.Time) {
-	h.WeeklyUsed, h.WeeklyKnown, h.WeeklyReset = max(0, min(1, used)), true, reset
+// weekly takes the share of the weekly limit used, when it resets, and
+// when that was measured.
+func (h *appSigninHealth) weekly(used float64, reset, at time.Time) {
+	h.WeeklyUsed, h.WeeklyKnown, h.WeeklyReset, h.WeeklyAt = max(0, min(1, used)), true, reset, at
 }
 
 // limit says a limit is reached until until (zero: not known), or not.
@@ -469,7 +478,7 @@ func (h *appSigninHealth) apply(event appSigninEvent) {
 		h.works(event.at)
 		h.limit(event.status == "rejected", event.reset)
 		if event.weekly >= 0 {
-			h.weekly(event.weekly, event.weeklyReset)
+			h.weekly(event.weekly, event.weeklyReset, event.at)
 		}
 	}
 }
@@ -529,7 +538,7 @@ func checkClaude(cred appSigninCred, h *appSigninHealth, now time.Time) error {
 			if json.Unmarshal(data, &usage) == nil {
 				h.works(now)
 				if usage.SevenDay != nil {
-					h.weekly(usage.SevenDay.Utilization/100, usage.SevenDay.Resets.UTC())
+					h.weekly(usage.SevenDay.Utilization/100, usage.SevenDay.Resets.UTC(), now)
 				}
 				switch {
 				case usage.SevenDay != nil && usage.SevenDay.Utilization >= 100:
@@ -601,7 +610,7 @@ func checkChatGPT(cred appSigninCred, h *appSigninHealth, now time.Time) error {
 		}
 		reset := time.Unix(w.ResetAt, 0).UTC()
 		if w.Seconds >= 6*24*3600 {
-			h.weekly(w.Used/100, reset)
+			h.weekly(w.Used/100, reset, now)
 		}
 		if w.Used >= 100 && reset.After(until) {
 			until = reset
@@ -693,7 +702,7 @@ func checkAgy(name string, h *appSigninHealth, now time.Time) error {
 		}
 	}
 	if found {
-		h.weekly(1-weeklyLeft, weeklyReset)
+		h.weekly(1-weeklyLeft, weeklyReset, now)
 	}
 	h.limit(!until.IsZero(), until)
 	return nil

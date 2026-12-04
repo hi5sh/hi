@@ -72,6 +72,7 @@ The app's service keeps one record per sign-in it uses, in
     "key": "c1f3…",             // a hash of the credential, to group apps that share one
     "state": "low",             // ok | low | limited | signed-out | expiring | unknown
     "weekly_left": 7,           // percent, when known
+    "weekly_at": "2026-11-27T09:14:00Z", // when that was measured; may be older than "seen"
     "resets": "2026-11-28T02:00:00Z",
     "why": "93% of the weekly limit used",
     "seen": "2026-11-22T10:20:00Z",   // when it was last known

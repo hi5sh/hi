@@ -489,3 +489,38 @@ func TestWatcherTakesTheMachinesName(t *testing.T) {
 		t.Fatalf("%q, want %q", got, here)
 	}
 }
+
+// A claude setup-token can't read its usage: the last check is minutes
+// old, but the weekly number is from the agents' last answer. The page
+// is told when it was measured, so an old number doesn't read as new.
+func TestAdminSaysWhenAnOldWeeklyNumberWasMeasured(t *testing.T) {
+	setupAdminTest(t)
+	now := time.Now().UTC()
+	measured := now.Add(-50 * time.Hour)
+	own := appSigninHealth{Kind: "claude", Source: "own", Key: "claude:abc"}
+	own.apply(appSigninEvent{what: "usage", at: measured, status: "allowed", weekly: 0.12, weeklyReset: now.Add(24 * time.Hour)})
+	own.works(now) // the check every few minutes: it works, usage unknown
+	own.Checked = now
+	machine := appSigninHealth{Kind: appProviderChatGPT, Source: "machine", Key: "chatgpt:machine", Checked: now}
+	machine.weekly(0.28, now.Add(24*time.Hour), now)
+	machine.works(now)
+	if err := saveAppSigninHealth("payments", appSigninHealthState{Signins: map[string]*appSigninHealth{"claude": &own, appProviderChatGPT: &machine}}); err != nil {
+		t.Fatal(err)
+	}
+	signins := adminSigninsOf("payments")
+	if len(signins) != 2 {
+		t.Fatalf("%+v", signins)
+	}
+	if got := signins[0]; got.WeeklyLeft == nil || *got.WeeklyLeft != 88 || !got.WeeklyOld || !got.WeeklyAt.Equal(measured) {
+		t.Fatalf("the old number isn't marked: %+v", got)
+	}
+	if got := signins[1]; got.WeeklyLeft == nil || *got.WeeklyLeft != 72 || got.WeeklyOld {
+		t.Fatalf("a number of the last check is marked old: %+v", got)
+	}
+	// A record from before hi kept the time: old, and when isn't known.
+	own.WeeklyAt = time.Time{}
+	saveAppSigninHealth("payments", appSigninHealthState{Signins: map[string]*appSigninHealth{"claude": &own}})
+	if got := adminSigninsOf("payments")[0]; !got.WeeklyOld || !got.WeeklyAt.IsZero() {
+		t.Fatalf("%+v", got)
+	}
+}

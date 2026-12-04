@@ -20,16 +20,20 @@ import (
 
 // adminSignin is a sign-in as the admin page shows it.
 type adminSignin struct {
-	Kind       string    `json:"kind"`
-	Label      string    `json:"label"`
-	Source     string    `json:"source"`
-	Plan       string    `json:"plan,omitempty"`
-	State      string    `json:"state"`
-	Why        string    `json:"why,omitempty"`
-	WeeklyLeft *int      `json:"weekly_left,omitempty"`
-	Resets     time.Time `json:"resets,omitzero"`
-	Seen       time.Time `json:"seen,omitzero"`
-	Fix        string    `json:"fix,omitempty"`
+	Kind       string `json:"kind"`
+	Label      string `json:"label"`
+	Source     string `json:"source"`
+	Plan       string `json:"plan,omitempty"`
+	State      string `json:"state"`
+	Why        string `json:"why,omitempty"`
+	WeeklyLeft *int   `json:"weekly_left,omitempty"`
+	// WeeklyOld is on when WeeklyLeft was measured a while before Seen:
+	// WeeklyAt says when (zero: before hi kept the time).
+	WeeklyOld bool      `json:"weekly_old,omitempty"`
+	WeeklyAt  time.Time `json:"weekly_at,omitzero"`
+	Resets    time.Time `json:"resets,omitzero"`
+	Seen      time.Time `json:"seen,omitzero"`
+	Fix       string    `json:"fix,omitempty"`
 }
 
 var signinLabels = map[string]string{"claude": "Claude", appProviderChatGPT: "ChatGPT", "agy": "agy"}
@@ -52,6 +56,9 @@ func adminSigninsOf(app string) []adminSignin {
 		h.settle(time.Now())
 		signin := adminSignin{Kind: kind, Label: signinLabels[kind], Source: h.Source, Plan: h.Plan, State: h.State, Why: h.Why,
 			WeeklyLeft: h.WeeklyLeft, Resets: h.Resets, Seen: h.Seen}
+		if h.WeeklyLeft != nil && h.Seen.Sub(h.WeeklyAt) > signinWeeklyFresh {
+			signin.WeeklyOld, signin.WeeklyAt = true, h.WeeklyAt
+		}
 		if h.State == signinSignedOut || h.State == signinExpiring {
 			signin.Fix = signinFix(app, kind, h.Source)
 		}
