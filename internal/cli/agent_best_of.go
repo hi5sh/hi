@@ -933,7 +933,6 @@ func measureBestOfBox(run *bestOfRun, box *bestOfBox) {
 		box.Idea = string([]rune(box.Idea)[:199]) + "…"
 	}
 
-	results := boxStateFile(meta.Name, "home", agentResultDir)
 	var times struct {
 		AgentExit    int `json:"agent_exit"`
 		AgentSeconds int `json:"agent_seconds"`
@@ -942,17 +941,17 @@ func measureBestOfBox(run *bestOfRun, box *bestOfBox) {
 		ScoreExit    int `json:"score_exit"`
 		ScoreSeconds int `json:"score_seconds"`
 	}
-	if data, err := os.ReadFile(filepath.Join(results, "check.json")); err == nil && json.Unmarshal(data, &times) == nil {
+	if data, err := boxedResult(meta, "check.json"); err == nil && json.Unmarshal(data, &times) == nil {
 		box.AgentSeconds = times.AgentSeconds
 		if (times.AgentExit == 124 || times.AgentExit == 137) && run.MaxSeconds > 0 { // 137: killed after timeout's grace
 			box.AgentStatus = "timed_out"
 		}
 		if run.Check != "" {
-			output, _ := os.ReadFile(filepath.Join(results, "check.log"))
+			output, _ := boxedResult(meta, "check.log")
 			box.Check = &bestOfCheck{Exit: times.CheckExit, Seconds: times.CheckSeconds, Output: lastLines(string(output), bestOfTail)}
 		}
 		if run.Score != "" && times.CheckExit == 0 {
-			output, _ := os.ReadFile(filepath.Join(results, "score.log"))
+			output, _ := boxedResult(meta, "score.log")
 			box.ScoreOutput, box.ScoreSeconds = lastLines(string(output), bestOfTail), times.ScoreSeconds
 			if value, ok := lastNumber(string(output)); ok && times.ScoreExit == 0 {
 				box.Score = &value
@@ -966,7 +965,7 @@ func measureBestOfBox(run *bestOfRun, box *bestOfBox) {
 	// check or score wrote don't count.
 	box.ChangedFiles = report.ChangedFiles
 	box.Added, box.Removed = 0, 0
-	if data, err := os.ReadFile(filepath.Join(results, "tree.txt")); err == nil && meta.Base != "" {
+	if data, err := boxedResult(meta, "tree.txt"); err == nil && meta.Base != "" {
 		if tree := strings.TrimSpace(string(data)); boxGit(meta.Root, "cat-file", "-t", tree) == "tree" {
 			box.Snapshot = tree
 			// Both sides of a move, unquoted: a file moved in from outside

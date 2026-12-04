@@ -8877,3 +8877,21 @@ Found in the code review of 2026-12.
   signature".
 - [x] An app's `run/jobs.json`: the app's service and a restore, a
   command, wait for each other.
+
+### v2.6.376 — Three fixes for what a box can make hi do
+
+Found in the code review of 2026-12. A box that ran text hi doesn't
+trust (a review's, a brainstorm's) writes its own home folder.
+
+- [x] A Codex sign-in refreshed in a box comes back to this machine
+  only as a newer sign-in of the same account, not dated ahead. A
+  file with another account's tokens and a time far ahead became the
+  machine's sign-in, and no later one won over it.
+- [x] hi reads an agent's result files (`result.json`, `last.txt`,
+  `check.json`, the logs, `agent.json`) as it reads any file of a
+  box: in the box's home, a regular file. A link there to a file of
+  this machine's was read, and shown as the result.
+- [x] The Slack proxy of a lead's box takes a Web API method's name
+  and nothing else for one (`chat.x/../conversations.list` passed as
+  a `chat.` method), and refuses a channel, file or message given
+  twice with different values.

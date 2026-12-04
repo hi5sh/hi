@@ -845,7 +845,7 @@ func collectBrainstormRun(bs *brainstorm, run *brainstormRun) {
 	run.CostUSD, run.Seconds = report.CostUSD, report.Seconds
 	run.Model = firstNonEmpty(report.Model, run.Model)
 	results := boxStateFile(meta.Name, "home", agentResultDir)
-	if data, err := os.ReadFile(filepath.Join(results, "agent.json")); err == nil {
+	if data, err := boxedResult(meta, "agent.json"); err == nil {
 		var timed struct {
 			Exit    int `json:"agent_exit"`
 			Seconds int `json:"agent_seconds"`

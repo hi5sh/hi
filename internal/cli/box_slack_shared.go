@@ -15,6 +15,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -395,6 +396,11 @@ func (s *boxSlackSwap) refuse(host string, r *http.Request) string {
 	if !ok {
 		return "not the Web API: " + r.URL.Path
 	}
+	// A method's name and no more: chat.x/../conversations.list starts
+	// as a method of a family a lead may call, and is another one's path.
+	if !boxSlackMethodName.MatchString(method) {
+		return "not a Web API method: " + r.URL.Path
+	}
 	if strings.Contains(r.Header.Get("Authorization"), boxSlackAppPlacehold) {
 		return method + " with the app token"
 	}
@@ -448,8 +454,33 @@ func (s *boxSlackSwap) refuse(host string, r *http.Request) string {
 // form or JSON body, which stays for the request to go on with.
 func boxSlackParams(r *http.Request) (url.Values, error) {
 	params := r.URL.Query()
+	// Every value given for a name hi checks, wherever it was given: hi
+	// checks one of them and Slack may read another.
+	given := map[string]map[string]bool{}
+	note := func(key string, values ...string) {
+		if !boxSlackCheckedParams[key] {
+			return
+		}
+		if given[key] == nil {
+			given[key] = map[string]bool{}
+		}
+		for _, value := range values {
+			given[key][value] = true
+		}
+	}
+	for key, values := range params {
+		note(key, values...)
+	}
+	once := func() error {
+		for key, values := range given {
+			if len(values) > 1 {
+				return fmt.Errorf("%s is given more than once, with different values", key)
+			}
+		}
+		return nil
+	}
 	if r.Body == nil {
-		return params, nil
+		return params, once()
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
 	r.Body.Close()
@@ -468,6 +499,7 @@ func boxSlackParams(r *http.Request) (url.Values, error) {
 		}
 		for key, value := range fields {
 			if text, ok := value.(string); ok {
+				note(key, text)
 				params.Set(key, text)
 			}
 		}
@@ -477,6 +509,7 @@ func boxSlackParams(r *http.Request) (url.Values, error) {
 			return nil, err
 		}
 		for key, values := range form {
+			note(key, values...)
 			params[key] = values
 		}
 	case "multipart/form-data":
@@ -488,9 +521,17 @@ func boxSlackParams(r *http.Request) (url.Values, error) {
 			}
 			if part.FileName() == "" {
 				value, _ := io.ReadAll(io.LimitReader(part, 64*1024))
+				note(part.FormName(), string(value))
 				params.Set(part.FormName(), string(value))
 			}
 		}
 	}
-	return params, nil
+	return params, once()
 }
+
+// boxSlackMethodName is a Web API method's name: words with dots between.
+var boxSlackMethodName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
+
+// boxSlackCheckedParams are the names hi reads to say whose a call is: a
+// channel, a file, a message.
+var boxSlackCheckedParams = map[string]bool{"channel": true, "channel_id": true, "channels": true, "file": true, "ts": true, "thread_ts": true, "timestamp": true}

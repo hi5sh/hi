@@ -243,3 +243,48 @@ func TestBoxSlackSharedReadsAnswers(t *testing.T) {
 		}
 	}
 }
+
+// The filter takes a method's name and nothing else for one, and each
+// name it checks has one value: a path that starts as a method a lead
+// may call, or a channel given twice, is refused.
+func TestBoxSlackSharedFilterTakesNoTricks(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := ensureBoxSlackCA(dir); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, boxSlackEnv), []byte("SLACK_BOT_TOKEN=xoxb-server\n"+boxSlackSharedKey+"=1\n"+boxSlackChannelsKey+"=C1,C2\n"), 0o600)
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) { return nil, io.ErrUnexpectedEOF }
+	swap, err := loadBoxSlackSwap(dir, dial, &boxNetworkLog{file: &bytes.Buffer{}})
+	if err != nil || swap == nil {
+		t.Fatal(swap, err)
+	}
+	ask := func(target, contentType, body string) string {
+		request := httptest.NewRequest(http.MethodPost, "https://slack.com"+target, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer "+boxSlackBotPlacehold)
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		}
+		return swap.refuse("slack.com", request)
+	}
+	form, js := "application/x-www-form-urlencoded", "application/json"
+	if why := ask("/api/chat.postMessage", form, "channel=C1&text=hello"); why != "" {
+		t.Fatal("a lead's own channel:", why)
+	}
+	for _, c := range []struct{ target, contentType, body string }{
+		{"/api/chat.x/../conversations.list?channel=C1", "", ""},
+		{"/api/chat.postMessage/../../admin", form, "channel=C1"},
+		{"/api/chat.postMessage%2F..", form, "channel=C1"},
+		{"/api/chat.postMessage?channel=C1", js, `{"channel":"C9","text":"x"}`},
+		{"/api/chat.postMessage?channel=C9", form, "channel=C1&text=x"},
+		{"/api/chat.postMessage", form, "channel=C1&channel=C9&text=x"},
+		{"/api/chat.postMessage?channel=C1&channel=C9", "", ""},
+	} {
+		if why := ask(c.target, c.contentType, c.body); why == "" {
+			t.Errorf("%s %s went through", c.target, c.body)
+		}
+	}
+	// The same value twice is one value.
+	if why := ask("/api/chat.postMessage?channel=C1", form, "channel=C1&text=hello"); why != "" {
+		t.Fatal("one channel, given twice:", why)
+	}
+}

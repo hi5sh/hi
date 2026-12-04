@@ -214,6 +214,38 @@ func TestAgentCodex(t *testing.T) {
 	if host, _ := os.ReadFile(codexAuthPath()); string(host) != refreshed {
 		t.Fatalf("an older sign-in replaced the machine's: %s", host)
 	}
+	// Nor one dated ahead, nor another account's, nor a link to a file of
+	// the machine's: a box that ran text hi doesn't trust writes these.
+	mine := `{"tokens":{"account_id":"acct-mine","refresh_token":"r1"},"last_refresh":"2026-11-01T00:00:00Z"}`
+	os.WriteFile(codexAuthPath(), []byte(mine), 0o600)
+	boxed := boxStateFile("c1", "home", ".codex", "auth.json")
+	for _, theirs := range []string{
+		`{"tokens":{"account_id":"acct-mine","refresh_token":"r9"},"last_refresh":"2099-01-01T00:00:00Z"}`,
+		`{"tokens":{"account_id":"acct-other","refresh_token":"r9"},"last_refresh":"2026-11-02T00:00:00Z"}`,
+		`{"tokens":{"refresh_token":"r9"},"last_refresh":"2026-11-02T00:00:00Z"}`,
+	} {
+		os.WriteFile(boxed, []byte(theirs), 0o600)
+		syncCodexAuth(boxMeta{Name: "c1", Agent: "codex"})
+		if host, _ := os.ReadFile(codexAuthPath()); string(host) != mine {
+			t.Fatalf("%s replaced the machine's sign-in", theirs)
+		}
+	}
+	outside := filepath.Join(t.TempDir(), "auth.json")
+	os.WriteFile(outside, []byte(`{"tokens":{"account_id":"acct-mine","refresh_token":"r9"},"last_refresh":"2026-11-02T00:00:00Z"}`), 0o600)
+	os.Remove(boxed)
+	os.Symlink(outside, boxed)
+	syncCodexAuth(boxMeta{Name: "c1", Agent: "codex"})
+	if host, _ := os.ReadFile(codexAuthPath()); string(host) != mine {
+		t.Fatal("a link out of the box was read as its sign-in")
+	}
+	// The same account's newer sign-in is still taken.
+	os.Remove(boxed)
+	newer := `{"tokens":{"account_id":"acct-mine","refresh_token":"r2"},"last_refresh":"2026-11-02T00:00:00Z"}`
+	os.WriteFile(boxed, []byte(newer), 0o600)
+	syncCodexAuth(boxMeta{Name: "c1", Agent: "codex"})
+	if host, _ := os.ReadFile(codexAuthPath()); string(host) != newer {
+		t.Fatalf("the same account's newer sign-in wasn't taken: %s", host)
+	}
 }
 
 // Antigravity: its Google sign-in is copied into the box, the task goes to

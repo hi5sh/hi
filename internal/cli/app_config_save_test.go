@@ -261,3 +261,34 @@ func TestBudgetShare(t *testing.T) {
 		}
 	}
 }
+
+// A file an agent left in its results folder is read only if it is a
+// file in the box's home: a link there to a file of this machine's
+// isn't read as the agent's result.
+func TestBoxedResultReadsNoLinkOut(t *testing.T) {
+	setupTeamTest(t)
+	meta := boxMeta{Name: "r1"}
+	results := boxStateFile("r1", "home", agentResultDir)
+	if err := os.MkdirAll(results, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(results, "last.txt"), "Looks fine.", 0o600)
+	if data, err := boxedResult(meta, "last.txt"); err != nil || string(data) != "Looks fine." {
+		t.Fatal(string(data), err)
+	}
+	secret := filepath.Join(t.TempDir(), "id_ed25519")
+	writeTestFile(t, secret, "a key of this machine's", 0o600)
+	os.Remove(filepath.Join(results, "last.txt"))
+	if err := os.Symlink(secret, filepath.Join(results, "last.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := boxedResult(meta, "last.txt"); err == nil {
+		t.Fatalf("read a link out of the box: %q", data)
+	}
+	// The results folder itself as a link out.
+	os.RemoveAll(results)
+	os.Symlink(filepath.Dir(secret), results)
+	if data, err := boxedResult(meta, "id_ed25519"); err == nil {
+		t.Fatalf("read through a results folder that is a link: %q", data)
+	}
+}

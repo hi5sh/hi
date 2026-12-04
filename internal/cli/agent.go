@@ -393,7 +393,12 @@ func syncCodexAuth(meta boxMeta) {
 	if meta.Agent != "codex" {
 		return
 	}
-	boxed, err := os.ReadFile(boxStateFile(meta.Name, "home", ".codex", "auth.json"))
+	// The box may be one that ran text hi doesn't trust (a review's, a
+	// brainstorm's): its file is read as any file of a box is, and taken
+	// only as a newer sign-in of the same account. A file with another
+	// account's tokens and a time far ahead would else become this
+	// machine's sign-in, and no later one would win over it.
+	boxed, err := boxedReadFileLimit(boxStateFile(meta.Name, "home"), boxStateFile(meta.Name, "home", ".codex", "auth.json"), 1<<20)
 	if err != nil {
 		return
 	}
@@ -403,13 +408,34 @@ func syncCodexAuth(meta boxMeta) {
 	}
 	defer unlock()
 	host, _ := os.ReadFile(codexAuthPath())
-	if !codexLastRefresh(boxed).After(codexLastRefresh(host)) {
+	refreshed := codexLastRefresh(boxed)
+	if !refreshed.After(codexLastRefresh(host)) || refreshed.After(time.Now().Add(5*time.Minute)) || codexAccount(boxed) != codexAccount(host) {
 		return
 	}
 	temp := codexAuthPath() + ".hi-box"
 	if os.WriteFile(temp, boxed, 0o600) != nil || os.Rename(temp, codexAuthPath()) != nil {
 		os.Remove(temp)
 	}
+}
+
+// boxedResult reads a file the agent left in its results folder, as hi
+// reads any file a box wrote: in the box's home and nowhere else, a
+// regular file, of a size hi reads. A link there to a file of this
+// machine's was read as the agent's result, and shown.
+func boxedResult(meta boxMeta, name string) ([]byte, error) {
+	return boxedReadFile(boxStateFile(meta.Name, "home"), boxStateFile(meta.Name, "home", agentResultDir, name))
+}
+
+// codexAccount is the account a Codex sign-in is for, "" when it names
+// none.
+func codexAccount(data []byte) string {
+	var auth struct {
+		Tokens struct {
+			AccountID string `json:"account_id"`
+		} `json:"tokens"`
+	}
+	json.Unmarshal(data, &auth)
+	return auth.Tokens.AccountID
 }
 
 func codexLastRefresh(data []byte) time.Time {
@@ -766,7 +792,6 @@ func collectAgentReport(engine boxEngine, meta boxMeta) agentReport {
 		out, _ := engine.output("container", "inspect", "--format", "{{.State.ExitCode}}", container)
 		report.ExitCode, _ = strconv.Atoi(strings.TrimSpace(out))
 	}
-	results := boxStateFile(meta.Name, "home", agentResultDir)
 	failed := false
 	switch meta.Agent {
 	case "claude":
@@ -782,7 +807,7 @@ func collectAgentReport(engine boxEngine, meta boxMeta) agentReport {
 				Output      int `json:"output_tokens"`
 			} `json:"usage"`
 		}
-		if data, err := os.ReadFile(filepath.Join(results, "result.json")); err == nil && json.Unmarshal(data, &result) == nil {
+		if data, err := boxedResult(meta, "result.json"); err == nil && json.Unmarshal(data, &result) == nil {
 			report.Text, report.SessionID, failed, report.CostUSD = result.Result, result.SessionID, result.IsError, result.Cost
 			if usage := result.Usage; usage.Input+usage.Output > 0 {
 				report.Tokens = &agentTokens{Input: usage.Input + usage.CacheRead + usage.CacheCreate, Cached: usage.CacheRead, Output: usage.Output}
@@ -791,7 +816,7 @@ func collectAgentReport(engine boxEngine, meta boxMeta) agentReport {
 	case "hermes":
 		// Hermes prints notices such as "⚠ tirith security scanner …"
 		// before its answer; they aren't part of it.
-		if data, err := os.ReadFile(filepath.Join(results, "last.txt")); err == nil {
+		if data, err := boxedResult(meta, "last.txt"); err == nil {
 			var lines []string
 			for _, line := range strings.Split(string(data), "\n") {
 				if len(lines) == 0 && strings.HasPrefix(strings.TrimSpace(line), "⚠") {
@@ -822,7 +847,7 @@ func collectAgentReport(engine boxEngine, meta boxMeta) agentReport {
 				CacheRead int `json:"cache_read_tokens"`
 			} `json:"usage"`
 		}
-		if data, err := os.ReadFile(filepath.Join(results, "result.json")); err == nil && json.Unmarshal(data, &result) == nil {
+		if data, err := boxedResult(meta, "result.json"); err == nil && json.Unmarshal(data, &result) == nil {
 			report.Text, report.SessionID = result.Response, result.ConversationID
 			if result.Status != "" && result.Status != "SUCCESS" {
 				failed = true
@@ -833,7 +858,7 @@ func collectAgentReport(engine boxEngine, meta boxMeta) agentReport {
 			}
 		}
 	case "codex":
-		if data, err := os.ReadFile(filepath.Join(results, "last.txt")); err == nil {
+		if data, err := boxedResult(meta, "last.txt"); err == nil {
 			report.Text = string(data)
 		}
 		var logs bytes.Buffer
