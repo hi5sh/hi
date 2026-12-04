@@ -8801,3 +8801,20 @@ Found in the code review of 2026-12, and one on the dev machine.
   seconds. With no answer it held the one worker that records every
   channel.
 - [x] The dev page's help answer ends after 3 minutes at the most.
+
+### v2.6.371 — Five small fixes
+
+Found in the code review of 2026-12.
+
+- [x] An app with `on_settings_change: restart` starts its boxes again
+  on a new shared value, or a team store's. Only the app's own values
+  did it; a new shared value reached no box.
+- [x] A record of a recorded Slack channel that hi can't read is a
+  private channel's, not a public one's.
+- [x] The box's Slack file is written in one step. The proxy, another
+  process, could read half of it.
+- [x] `hi init --update` finds hi's block only with its end after its
+  begin. With the two the other way round, `--force` replaced the
+  whole file.
+- [x] The admin page's job log doesn't crash when the log can't be
+  read.

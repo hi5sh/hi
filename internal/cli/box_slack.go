@@ -102,7 +102,9 @@ func prepareTeamSlackSwap(keysDir, trustDir string, secrets appSecrets, channels
 	if len(channels) > 0 {
 		env = "SLACK_BOT_TOKEN=" + secrets.SlackBotToken + "\n" + boxSlackSharedKey + "=1\n" + boxSlackSharedChannels(channels, feed)
 	}
-	if err := os.WriteFile(filepath.Join(keysDir, boxSlackEnv), []byte(env), 0o600); err != nil {
+	// In one step: the proxy reads this file on each request, from
+	// another process, and must never read half of it.
+	if err := writeFileAtomic(filepath.Join(keysDir, boxSlackEnv), []byte(env), 0o600); err != nil {
 		return false, err
 	}
 	bundle := append(append(roots, '\n'), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Leaf.Raw})...)

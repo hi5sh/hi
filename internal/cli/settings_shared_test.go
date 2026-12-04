@@ -127,3 +127,29 @@ func TestDevPageSettingAll(t *testing.T) {
 		t.Fatalf("%+v %v", secrets, config.EnvFrom)
 	}
 }
+
+// An app that restarts on a settings change restarts on a new shared
+// value too: the stamp its boxes are checked against holds what a box
+// gets, not only what the app keeps itself.
+func TestSharedValueChangesTheRestartStamp(t *testing.T) {
+	b, _ := appTestDevPage(t)
+	vaultTest(t)
+	initVault(vaultSlotFile)
+	saveTeamSecrets("payments", appSecrets{SlackBotToken: "xoxb-1"})
+	vaultSharedSet("market", "mk-secret-1", "ana")
+	vaultSharedGive("market", []string{"payments"}, false, "ana")
+	if code, body := appTestDevPageCall(t, b.devPageHandler(), appTestOwnerKey, "POST", "api/settings", appDevPageSetting{Key: "MARKET_KEY", From: "shared/market"}); code != 200 {
+		t.Fatal(code, body)
+	}
+	config, _ := loadTeam("payments")
+	config.OnSettingsChange = "restart"
+	saveTeam(config)
+	stamp := appSettingsStamp("payments")
+	if appSettingsStamp("payments") != stamp {
+		t.Fatal("the stamp isn't stable")
+	}
+	vaultSharedSet("market", "mk-secret-2", "ana")
+	if appSettingsStamp("payments") == stamp {
+		t.Fatal("a new shared value left the stamp as it was")
+	}
+}

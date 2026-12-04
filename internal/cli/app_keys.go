@@ -223,20 +223,16 @@ func appSettingsStamp(name string) string {
 	if config, err := loadTeam(name); err != nil || !appSettingsRestart(config) {
 		return "v2:" + hex.EncodeToString(hash.Sum(nil))[:16]
 	}
-	secrets, _ := loadTeamSecrets(name)
-	for _, set := range []struct {
-		prefix string
-		env    map[string]string
-	}{{"", secrets.Env}, {"production:", secrets.EnvProduction}, {"preview:", secrets.EnvPreview},
-		{"file:", secrets.Files}, {"file:production:", secrets.FilesProduction}, {"file:preview:", secrets.FilesPreview}} {
-		keys := make([]string, 0, len(set.env))
-		for key := range set.env {
-			keys = append(keys, key)
+	// What each box gets, whole: the app's own values, and the shared
+	// and team-store values it takes, which are kept elsewhere. A new
+	// shared value restarts the boxes as a new value of the app's does.
+	for _, slot := range []string{appSlotProduction, appSlotPreview} {
+		values, files, err := appSlotSettings(name, slot)
+		if err != nil {
+			fmt.Fprintf(hash, "%s: not read\n", slot)
+			continue
 		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			fmt.Fprintf(hash, "%s%s=%s\n", set.prefix, key, set.env[key])
-		}
+		fmt.Fprintf(hash, "%s=%s\n", slot, appSettingsStampOf(values, files))
 	}
 	return "v2:" + hex.EncodeToString(hash.Sum(nil))[:16]
 }

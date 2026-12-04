@@ -183,7 +183,10 @@ func adminJobOutput(id string, from int64) (string, int64) {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || from >= info.Size() {
+	if err != nil {
+		return "", from
+	}
+	if from >= info.Size() {
 		return "", info.Size()
 	}
 	if from < 0 || info.Size()-from > 256<<10 {

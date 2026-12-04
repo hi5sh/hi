@@ -494,3 +494,18 @@ func TestSlackIngestReadAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A channel's record that can't be read is a private channel's, not a
+// public one's: who may read it isn't known.
+func TestSlackIngestBrokenRecordIsPrivate(t *testing.T) {
+	setupTeamTest(t)
+	dir := slackIngestDir("C0BROKEN")
+	os.MkdirAll(dir, 0o700)
+	writeTestFile(t, filepath.Join(dir, slackIngestChannelFile), `{"name": "plans", "private": tr`, 0o600)
+	if state := loadSlackIngestChannel("C0BROKEN"); !state.Private || state.ID != "C0BROKEN" || state.Apps == nil {
+		t.Fatalf("%+v", state)
+	}
+	if state := loadSlackIngestChannel("C0NEVERSEEN"); state.Private {
+		t.Fatal("a channel with no record yet reads as private")
+	}
+}

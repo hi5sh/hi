@@ -374,3 +374,16 @@ func TestUpdateRefusesFilesOutsideTheRepository(t *testing.T) {
 		t.Fatal("the file outside the repository changed")
 	}
 }
+
+// hi's block is a begin with its end after it. A file with the two the
+// other way round has no block: the whole file was taken for one.
+func TestFindManagedBlockNeedsTheEndAfterTheBegin(t *testing.T) {
+	whole := []byte("mine\n# hi:end\nmine too\n# hi:begin\nhalf a block\n")
+	if block, ok := findManagedBlock(whole); ok {
+		t.Fatalf("found %q", block)
+	}
+	good := []byte("mine\n# hi:begin\nhi's\n# hi:end\nmine too\n")
+	if block, ok := findManagedBlock(good); !ok || string(block) != "# hi:begin\nhi's\n# hi:end\n" {
+		t.Fatalf("%q %v", block, ok)
+	}
+}

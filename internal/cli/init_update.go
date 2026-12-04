@@ -434,8 +434,12 @@ func droppedAction(target, file string, recorded templateMetadataHash) fileActio
 }
 
 func findManagedBlock(data []byte) ([]byte, bool) {
+	// A begin with its end after it, as managedBlock reads them: with the
+	// end only before the begin there is no block, and managedBlock gives
+	// the whole file, which --force would then replace.
 	text := string(data)
-	if !strings.Contains(text, "hi:begin") || !strings.Contains(text, "hi:end") {
+	start := strings.Index(text, "hi:begin")
+	if start < 0 || !strings.Contains(text[start:], "hi:end") {
 		return nil, false
 	}
 	return managedBlock(data), true

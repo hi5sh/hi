@@ -157,7 +157,11 @@ type slackIngestBackfill struct {
 func loadSlackIngestChannel(channel string) slackIngestChannel {
 	var state slackIngestChannel
 	if data, err := os.ReadFile(filepath.Join(slackIngestDir(channel), slackIngestChannelFile)); err == nil {
-		json.Unmarshal(data, &state)
+		if json.Unmarshal(data, &state) != nil {
+			// A record hi can't read says nothing of who may read the
+			// channel: private, until the next look at Slack says.
+			state = slackIngestChannel{Private: true}
+		}
 	}
 	state.ID = channel
 	if state.Apps == nil {
