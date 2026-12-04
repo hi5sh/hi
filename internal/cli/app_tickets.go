@@ -9,6 +9,7 @@ package cli
 // are the same commands.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -124,11 +125,20 @@ func appTicketForge(team string) appForge {
 	return appForge{Kind: "hi"}
 }
 
+// appForgeTimeout is how long one call to GitHub or GitLab may take: gh,
+// glab, a fetch, a push. They run with the app's lock held.
+var appForgeTimeout = 5 * time.Minute
+
 // appForgeRun runs gh or glab on the machine; tests replace it.
 var appForgeRun = func(env []string, name string, args ...string) (string, error) {
-	command := exec.Command(name, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), appForgeTimeout)
+	defer cancel()
+	command := exec.CommandContext(ctx, name, args...)
 	command.Env = append(os.Environ(), env...)
 	out, err := command.Output()
+	if ctx.Err() != nil {
+		return string(out), fmt.Errorf("%s: no answer in %s", name, formatDuration(appForgeTimeout))
+	}
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && len(exit.Stderr) > 0 {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,9 +82,16 @@ var appUpstreamFetch = func(config appConfig, repo string) error {
 		args = appForgeGitArgs(config.Adopted.From)
 	}
 	args = append(args, "-C", repo, "fetch", "--quiet", "--prune", "--no-recurse-submodules", appUpstream)
-	command := exec.Command("git", args...)
+	// A remote that takes the connection and sends nothing held the
+	// app's lock, and with it the lead's every call.
+	ctx, cancel := context.WithTimeout(context.Background(), appForgeTimeout)
+	defer cancel()
+	command := exec.CommandContext(ctx, "git", args...)
 	command.Env = reviewCloneEnv()
 	out, err := command.CombinedOutput()
+	if ctx.Err() != nil {
+		return fmt.Errorf("git fetch %s: no answer in %s", appUpstream, formatDuration(appForgeTimeout))
+	}
 	if err != nil {
 		return fmt.Errorf("git fetch %s: %s", appUpstream, qFirstLine(lastLines(strings.TrimSpace(string(out)), 3), err.Error()))
 	}

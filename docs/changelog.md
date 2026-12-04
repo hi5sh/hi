@@ -8234,3 +8234,23 @@ left on the admin page, both "seen" minutes ago.
   the key file's last line has no end.
 - [x] An alert's title is its first line. A long alert's title was its
   last lines.
+
+### v2.6.393 — More waits that end, and a reused machine serves the new model
+
+- [x] `hi compute serve --name <machine>` on a machine that already
+  serves a model stops that model first. It said "ready" and went on
+  serving the old one.
+- [x] A model download that sends nothing for 2 minutes is tried again
+  from where the file ends. It waited for ever.
+- [x] A download the Hub refuses to resume starts the file again. It
+  asked for the same part until the tries ran out.
+- [x] Two downloads of one file wait for each other.
+- [x] `gh`, `glab`, a fetch and a push for an app end after 5 minutes.
+  They run with the app's lock held.
+- [x] `hi app` and `hi dev` commands in a box wait 45 minutes at most
+  for the app's service.
+- [x] hi's servers close a connection that asks for nothing for
+  2 minutes.
+- [x] An admin page's file of links and sessions that can't be read is
+  copied to `.broken` before the next save writes over it.
+- [x] A snapshot status that can't be written is said in the log.

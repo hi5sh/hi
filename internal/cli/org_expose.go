@@ -204,7 +204,7 @@ func (s *orgServer) openInstance() {
 		e.mu.Unlock()
 		return
 	}
-	instance := &http.Server{Handler: s.instanceHandler(), ReadHeaderTimeout: 10 * time.Second}
+	instance := &http.Server{Handler: s.instanceHandler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: serverIdleTimeout}
 	e.mu.Lock()
 	e.instance, e.serving = instance, address
 	e.mu.Unlock()

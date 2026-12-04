@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -240,7 +239,11 @@ func updateTeamSnapshotStatus(team string, change func(*appSnapshotStatus)) {
 	status := loadTeamSnapshotStatus(team)
 	change(&status)
 	data, _ := json.MarshalIndent(status, "", "  ")
-	writeFileAtomic(filepath.Join(appSnapshotsDir(team), "status.json"), append(data, '\n'), 0o600)
+	if err := writeFileAtomic(filepath.Join(appSnapshotsDir(team), "status.json"), append(data, '\n'), 0o600); err != nil {
+		// Said, not kept quiet: with the old file, hi says the last
+		// snapshot is older than it is.
+		fmt.Fprintf(os.Stderr, "hi: app %s: the snapshots' status isn't written: %v\n", team, err)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -984,9 +987,7 @@ func appHostCall(team, path string, body, out any) (ok bool, err error) {
 	if !fileExists(socket) {
 		return false, nil
 	}
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}}
+	client := appSocketClient(socket)
 	data, _ := json.Marshal(body)
 	response, err := client.Post("http://team"+path, "application/json", strings.NewReader(string(data)))
 	if err != nil {

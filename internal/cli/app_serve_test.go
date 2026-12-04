@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -87,5 +89,39 @@ func TestDevBoxCommandThatHangsEnds(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("the request still waits on the box")
 		}
+	}
+}
+
+// gh that never answers ends, with words that say so.
+func TestForgeCallThatHangsEnds(t *testing.T) {
+	saved := appForgeTimeout
+	appForgeTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { appForgeTimeout = saved })
+	started := time.Now()
+	_, err := appForgeRun(nil, "sleep", "30")
+	if err == nil || !strings.Contains(err.Error(), "no answer") || time.Since(started) > 10*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(started))
+	}
+	if out, err := appForgeRun(nil, "echo", "ok"); err != nil || strings.TrimSpace(out) != "ok" {
+		t.Fatal(out, err)
+	}
+}
+
+// A file of admin links and sessions that hi can't read is copied
+// before a save writes over it.
+func TestAdminKeysFileThatCantBeReadIsKept(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	os.MkdirAll(filepath.Dir(adminKeysPath()), 0o700)
+	os.WriteFile(adminKeysPath(), []byte(`{"sessions":[{"hash":"abc"`), 0o600)
+	keys := loadAdminKeys()
+	if len(keys.Sessions) != 0 {
+		t.Fatalf("%+v", keys)
+	}
+	if err := saveAdminKeys(keys); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(adminKeysPath() + ".broken"); !strings.Contains(string(data), `"hash":"abc"`) {
+		t.Fatalf("no copy of the file: %q", data)
 	}
 }

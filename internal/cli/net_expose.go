@@ -691,7 +691,7 @@ func netExposeRun(options netExposeOptions, background bool, stdout, stderr io.W
 		fmt.Fprintf(stderr, format+"\n", args...)
 	})
 	handler := netExposeGuard(newNetExposeRelayTo(current, key, time.Now().Add(options.Max), stdout, helper, sso), open.Load, vpnAllowed)
-	relay := &http.Server{Handler: handler, ReadHeaderTimeout: 30 * time.Second}
+	relay := &http.Server{Handler: handler, ReadHeaderTimeout: 30 * time.Second, IdleTimeout: serverIdleTimeout}
 	go relay.Serve(listener)
 	defer relay.Close()
 	relayPort := listener.Addr().(*net.TCPAddr).Port

@@ -856,7 +856,7 @@ func (s *orgServer) viaHandler(via string, next http.Handler) http.Handler {
 
 // openClient serves the client API on one more address.
 func (s *orgServer) openClient(via string, listener net.Listener, handler http.Handler) {
-	server := &http.Server{Handler: s.viaHandler(via, handler), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: s.viaHandler(via, handler), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: serverIdleTimeout}
 	s.net.mu.Lock()
 	if s.net.servers == nil {
 		s.net.servers = map[string]*http.Server{}

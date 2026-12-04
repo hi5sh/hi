@@ -64,7 +64,7 @@ func runServeFront(args []string, stderr io.Writer) int {
 	proxy := newServeFront(upstream, stderr)
 	errs := make(chan error, 2)
 	listen := func(address string, handler http.Handler) {
-		server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 30 * time.Second}
+		server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 30 * time.Second, IdleTimeout: serverIdleTimeout}
 		errs <- server.ListenAndServe()
 	}
 	go listen(args[0], log.wrap(proxy, nil))

@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -412,6 +413,11 @@ func downloadPart(address, token, partial string, file hubFile, stdout io.Writer
 		return false, permanentError{err}
 	}
 	defer output.Close()
+	// One download of a file at a time: two wrote over each other, and
+	// neither's file checked out. The second waits, then finds it done.
+	if err := syscall.Flock(int(output.Fd()), syscall.LOCK_EX); err == nil {
+		defer syscall.Flock(int(output.Fd()), syscall.LOCK_UN)
+	}
 	hash := sha256.New()
 	have, err := io.Copy(hash, output)
 	if err != nil {
@@ -455,6 +461,11 @@ func downloadPart(address, token, partial string, file hubFile, stdout io.Writer
 				have = 0
 			}
 		case response.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+			// From its start the next time: the same range was asked for
+			// again, and refused again, until the tries ran out.
+			if err := output.Truncate(0); err != nil {
+				return false, permanentError{err}
+			}
 			return false, errors.New("the Hub refused to resume; starting the file again")
 		case response.StatusCode >= 400 && response.StatusCode < 500:
 			return false, permanentError{fmt.Errorf("download %s: HTTP %d", path.Base(file.Path), response.StatusCode)}
@@ -462,7 +473,9 @@ func downloadPart(address, token, partial string, file hubFile, stdout io.Writer
 			return false, fmt.Errorf("HTTP %d", response.StatusCode)
 		}
 		progress := &downloadProgress{out: stdout, total: file.Size, done: have, started: time.Now(), from: have, last: time.Now()}
-		_, err = io.Copy(io.MultiWriter(output, hash, progress), io.LimitReader(response.Body, file.Size-have))
+		body := &stallReader{body: response.Body, limit: downloadStall}
+		_, err = io.Copy(io.MultiWriter(output, hash, progress), io.LimitReader(body, file.Size-have))
+		body.stop()
 		have = progress.done
 		progress.finish()
 		if err != nil {
@@ -524,4 +537,39 @@ func fileSHA256(name string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// downloadStall is how long a download may send nothing before hi takes
+// the connection for dead and tries again from where the file ends. A
+// connection that stayed open and silent held the download for ever.
+var downloadStall = 2 * time.Minute
+
+// stallReader closes its body when a read gets nothing for limit.
+type stallReader struct {
+	body    io.ReadCloser
+	limit   time.Duration
+	timer   *time.Timer
+	stalled atomic.Bool
+}
+
+func (r *stallReader) Read(p []byte) (int, error) {
+	if r.timer == nil {
+		r.timer = time.AfterFunc(r.limit, func() {
+			r.stalled.Store(true)
+			r.body.Close()
+		})
+	} else {
+		r.timer.Reset(r.limit)
+	}
+	n, err := r.body.Read(p)
+	if err != nil && r.stalled.Load() {
+		err = fmt.Errorf("nothing came for %s", formatDuration(r.limit))
+	}
+	return n, err
+}
+
+func (r *stallReader) stop() {
+	if r.timer != nil {
+		r.timer.Stop()
+	}
 }

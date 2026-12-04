@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -659,9 +658,7 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		return errors.New("hi dev works in an app's dev box; on the machine, use hi app")
 	}
 	call := func(method, path string, body, out any) error {
-		client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-		}}}
+		client := appSocketClient(socket)
 		data, _ := json.Marshal(body)
 		request, _ := http.NewRequest(method, "http://team"+path, strings.NewReader(string(data)))
 		response, err := client.Do(request)

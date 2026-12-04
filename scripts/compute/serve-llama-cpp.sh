@@ -58,7 +58,21 @@ healthy() {
   fi
 }
 
-if healthy; then state "ready"; exit 0; fi
+# A server that answers is this model's only when it was started for it.
+# On a machine that is used again for another model, the old server said
+# "ready" and went on serving the old model: it is stopped first.
+SERVING="$REPO:$QUANT ctx=$CTX alias=$ALIAS args=$EXTRA_ARGS"
+if healthy; then
+  if [[ -f $HI/serving && $(cat "$HI/serving") == "$SERVING" ]]; then
+    state "ready"
+    exit 0
+  fi
+  state "stopping the model that ran here before"
+  if [[ -f $HI/server.pid ]] && kill "$(cat "$HI/server.pid")" 2>/dev/null; then :; else pkill -x llama-server 2>/dev/null || true; fi
+  for ((waited = 0; waited < 30; waited++)); do healthy || break; sleep 1; done
+  if healthy; then pkill -9 -x llama-server 2>/dev/null || true; sleep 2; fi
+fi
+rm -f "$HI/serving"
 
 # Prefer a prebuilt server, such as the one in llama.cpp's own images.
 server=""
@@ -122,10 +136,12 @@ fi
   -ngl 999 -c "$CTX" -np 1 -fa on --jinja $EXTRA_ARGS \
   > "$LOGS/server.log" 2>&1 &
 server_pid=$!
+echo "$server_pid" > "$HI/server.pid"
 
 for ((waited = 0; waited < ready_within; waited += 5)); do
   sleep 5
   if healthy; then
+    echo "$SERVING" > "$HI/serving"
     state "ready"
     if [[ $HI_FOREGROUND == 1 ]]; then
       wait $server_pid

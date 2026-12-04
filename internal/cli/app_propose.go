@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -137,10 +138,12 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 	branch := fmt.Sprintf("hi-team-%s-%s", config.Name, work.ID)
 	// A new fork takes GitHub a few seconds to make.
 	for attempt := 1; ; attempt++ {
-		push := exec.Command("git", "-C", b.repo, "-c", "credential.helper=", "-c", "credential.https://github.com.helper=!gh auth git-credential",
+		ctx, cancel := context.WithTimeout(context.Background(), appForgeTimeout)
+		push := exec.CommandContext(ctx, "git", "-C", b.repo, "-c", "credential.helper=", "-c", "credential.https://github.com.helper=!gh auth git-credential",
 			"push", "--quiet", "--force", appForkURL(fork), commit+":refs/heads/"+branch)
 		push.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 		out, err := push.CombinedOutput()
+		cancel()
 		if err == nil {
 			break
 		}

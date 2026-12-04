@@ -154,7 +154,7 @@ func adminServe(stderr io.Writer) error {
 }
 
 func (s *adminServer) serveOn(listener net.Listener) {
-	server := &http.Server{Handler: s.handler, ReadHeaderTimeout: 15 * time.Second}
+	server := &http.Server{Handler: s.handler, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: serverIdleTimeout}
 	server.Serve(listener)
 }
 

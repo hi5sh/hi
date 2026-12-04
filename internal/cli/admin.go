@@ -7,6 +7,7 @@ package cli
 // admin_reach.go how people reach it, admin_jobs.go the long actions.
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -349,10 +350,23 @@ func adminLock() func() {
 func loadAdminKeys() adminKeys {
 	var keys adminKeys
 	if data, err := os.ReadFile(adminKeysPath()); err == nil {
-		json.Unmarshal(data, &keys)
+		if err := json.Unmarshal(data, &keys); err != nil && len(bytes.TrimSpace(data)) > 0 {
+			// A file hi can't read: the next save would write over it,
+			// and every link and session with it. A copy stays.
+			broken := adminKeysPath() + ".broken"
+			if !fileExists(broken) {
+				os.WriteFile(broken, data, 0o600)
+			}
+			fmt.Fprintf(os.Stderr, "hi: %s can't be read (%v): everyone signs in again; a copy is at %s\n", adminKeysPath(), err, broken)
+			return adminKeys{}
+		}
 	}
 	return keys
 }
+
+// serverIdleTimeout is how long hi's servers keep a connection that asks
+// for nothing: they kept each for ever.
+const serverIdleTimeout = 2 * time.Minute
 
 func saveAdminKeys(keys adminKeys) error {
 	now := time.Now()

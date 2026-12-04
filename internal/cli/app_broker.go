@@ -605,9 +605,7 @@ func runTeamLeadCommand(command string, args []string, stdin io.Reader, stdout i
 	if socket == "" {
 		return errors.New("hi app " + command + " is for an app's lead, in its box; on this machine, hi app status <name> shows an app")
 	}
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}}
+	client := appSocketClient(socket)
 	call := func(method, path string, body any, out any) error {
 		var reader io.Reader
 		if body != nil {
@@ -800,4 +798,18 @@ func appReadAttachment(path string) (appAttachment, error) {
 	}
 	data, err := os.ReadFile(path)
 	return appAttachment{Name: filepath.Base(path), Data: data}, err
+}
+
+// appSocketCallTimeout is how long a command waits on the app's service
+// for its answer: longer than the longest work the service does in one
+// call (a Preview that waits for its app, 30 minutes). A service that
+// took the call and never answered held the command, and the agent that
+// ran it, for ever.
+const appSocketCallTimeout = 45 * time.Minute
+
+// appSocketClient calls the app's service on one of its sockets.
+func appSocketClient(socket string) *http.Client {
+	return &http.Client{Timeout: appSocketCallTimeout, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}}}
 }
