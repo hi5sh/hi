@@ -126,11 +126,12 @@ the address, protection, and end time for scripts and agents.
 gave out, so a new exposure on the same `--domain` keeps the old links
 working.
 
-> `hi net expose stop --all` stops every exposure your user runs,
-> including the ones [hi app](/guide/app/try/) runs for each app's
-> production, preview, and dev page. On a machine with apps, stop
-> exposures by name.
-{: .warning}
+> `hi net expose stop --all` stops every exposure you started by hand.
+> The ones [hi app](/guide/app/try/) runs for an app's production,
+> Stage, and dev page stay, and hi names them. Stop one of those by
+> name, or stop the app (from v2.6.368; before, `--all` stopped them
+> too).
+{: .note}
 
 ## Services on localhost
 

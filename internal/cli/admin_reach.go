@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -607,6 +608,9 @@ func adminCheckDomainLabel(label string) error {
 // the domain is the admin page's: admin, which older machines keep, or
 // the page's name on this machine.
 func appCheckNotPageName(app string) error {
+	if err := appCheckNotReservedName(app); err != nil {
+		return err
+	}
 	labels := []string{"admin"}
 	if config, ok := loadAdminConfig(); ok {
 		labels = append(labels, adminDomainLabel(config))
@@ -625,3 +629,33 @@ func appCheckNotPageName(app string) error {
 }
 
 var adminDomainLabelPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// appReservedSuffixes end the names hi gives to an app's own parts: its
+// dev box is hi-box-app-<app>-dev, its memory box <app>-memory, its
+// sockets' folders <app>-host and the rest, its resolver's service
+// hi-app-<app>-resolver. An app named x-dev would share them with app
+// x: starting one would remove the other's box.
+var appReservedSuffixes = []string{"-dev", "-memory", "-host", "-web", "-models", "-internal", "-resolver", "-app", "-proxy", "-front", "-max"}
+
+// appReservedNames are folders in the apps' folder that aren't apps.
+var appReservedNames = []string{"web"}
+
+var appTaskBoxSuffix = regexp.MustCompile(`-t-\d+$`)
+
+// appCheckNotReservedName refuses a new name that hi's own names for
+// another app's parts could be. Apps that have such a name already keep
+// it: only hi app new and hi app rename ask.
+func appCheckNotReservedName(app string) error {
+	if slices.Contains(appReservedNames, app) {
+		return fmt.Errorf("%s is a name hi uses itself; pick another for the app", app)
+	}
+	for _, suffix := range appReservedSuffixes {
+		if strings.HasSuffix(app, suffix) {
+			return fmt.Errorf("an app's name can't end in %s: hi gives that name to a part of the app %s; pick another", suffix, strings.TrimSuffix(app, suffix))
+		}
+	}
+	if appTaskBoxSuffix.MatchString(app) {
+		return fmt.Errorf("an app's name can't end in -t-<number>: hi names an app's task boxes so; pick another")
+	}
+	return nil
+}

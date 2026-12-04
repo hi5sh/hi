@@ -973,6 +973,11 @@ func skillRemove(options skillOptions, stdin io.Reader, stdout io.Writer) error 
 		return err
 	}
 	for _, name := range options.words {
+		// A name, never a path: ../../x would remove a folder outside the
+		// skills folder.
+		if !skillNamePattern.MatchString(name) {
+			return fmt.Errorf("%q isn't a skill's name; see hi skill ls", name)
+		}
 		_, recorded := lock.entry(name)
 		switch {
 		case name == "hi" && hiSkillVersion(base) != "":

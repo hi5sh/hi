@@ -83,6 +83,13 @@ func readTemplateMetadata(target string) (templateMetadataFile, error) {
 	if err := json.Unmarshal(data, &metadata); err != nil || metadata.Template == "" || metadata.Params["name"] == "" {
 		return metadata, fmt.Errorf("%s is not valid; restore it from Git", templateMetadataPath)
 	}
+	// Its file names are places in this repository: one that leaves it
+	// (../x, /etc/x) would have an update delete or write a file elsewhere.
+	for file := range metadata.Files {
+		if !filepath.IsLocal(filepath.FromSlash(file)) {
+			return metadata, fmt.Errorf("%s names %q, which isn't a file in this repository; restore it from Git", templateMetadataPath, file)
+		}
+	}
 	followRenamedBuiltins(&metadata)
 	return metadata, nil
 }

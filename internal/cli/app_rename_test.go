@@ -200,3 +200,36 @@ func TestTeamRenameThatTheVaultRefusesChangesNothing(t *testing.T) {
 		t.Fatal("there is an app named billing")
 	}
 }
+
+// A new app can't take a name hi gives to a part of another app, or to a
+// folder of its own in the apps' folder.
+func TestAppNamesHiUsesItselfAreRefused(t *testing.T) {
+	setupTeamTest(t)
+	for _, name := range []string{"payments-dev", "payments-memory", "payments-host", "payments-resolver", "payments-app", "payments-t-12", "web"} {
+		if err := appCheckNotPageName(name); err == nil {
+			t.Errorf("%s was taken as an app's name", name)
+		}
+		if code, _, stderr := runHi("app", "new", name); code == 0 || !strings.Contains(stderr, "pick another") {
+			t.Errorf("hi app new %s: %d %q", name, code, stderr)
+		}
+	}
+	for _, name := range []string{"payments", "devops", "webshop", "host-list", "t-1", "memory", "app2"} {
+		if err := appCheckNotReservedName(name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Where the sign-in page sends a person next is a path on this site.
+func TestAppUsersNextStaysOnTheSite(t *testing.T) {
+	for _, next := range []string{"//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "/a\\b", "https://evil.example/", "evil.example", "/\x7f/evil.example"} {
+		if got := appUsersNext(next); got != "/" {
+			t.Errorf("%q goes to %q", next, got)
+		}
+	}
+	for _, next := range []string{"/", "/orders/12?tab=lines", "/a/b#c", "/search?q=a%09b"} {
+		if got := appUsersNext(next); got != next {
+			t.Errorf("%q goes to %q", next, got)
+		}
+	}
+}

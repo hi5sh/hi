@@ -2442,7 +2442,8 @@ func createTeamFolder(config *appConfig, secrets appSecrets, clone string, empty
 		// A project on a GitLab this machine's glab is signed in to is
 		// fetched, and pushed to, through glab, set in the app's
 		// repository only, as for a new GitLab project.
-		args := []string{"clone", "-q", clone, repo}
+		// "--": a source that starts with a dash is an address, not an option.
+		args := []string{"clone", "-q", "--", clone, repo}
 		gitlabHost, _, gitlab := appGitLabSource(clone)
 		if gitlab {
 			key, value := appGitLabCredential(gitlabHost)

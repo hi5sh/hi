@@ -341,3 +341,36 @@ func TestUpdateRenamesTheLegacyProjectFolder(t *testing.T) {
 		t.Errorf("q.md did not move: %q", got)
 	}
 }
+
+// A template.json that names a file outside the repository is refused:
+// an update would delete it as one the template dropped.
+func TestUpdateRefusesFilesOutsideTheRepository(t *testing.T) {
+	project := filepath.Join(t.TempDir(), "p")
+	if code, _, stderr := runInitIn(t, filepath.Dir(project), "", "python", "p", "--yes", "--no-setup"); code != 0 {
+		t.Fatal(stderr)
+	}
+	outside := filepath.Join(filepath.Dir(project), "outside.txt")
+	writeTestFile(t, outside, "someone's file\n", 0o644)
+	path := filepath.Join(project, templateMetadataPath)
+	for _, name := range []string{"../outside.txt", outside} {
+		var metadata map[string]any
+		json.Unmarshal([]byte(readTestFile(t, path)), &metadata)
+		files := metadata["files"].(map[string]any)
+		var any1 any
+		for _, hash := range files {
+			any1 = hash
+			break
+		}
+		files[name] = any1
+		data, _ := json.Marshal(metadata)
+		saved := readTestFile(t, path)
+		writeTestFile(t, path, string(data), 0o644)
+		if code, _, stderr := runInitInProject(t, project, "--update", "--yes", "--force"); code == 0 || !strings.Contains(stderr, "isn't a file in this repository") {
+			t.Fatalf("%s: exit %d: %s", name, code, stderr)
+		}
+		writeTestFile(t, path, saved, 0o644)
+	}
+	if readTestFile(t, outside) != "someone's file\n" {
+		t.Fatal("the file outside the repository changed")
+	}
+}

@@ -25,6 +25,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -656,6 +657,18 @@ func (b *appBroker) usersSignInPage(slot string) http.HandlerFunc {
 func appUsersNext(next string) string {
 	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
 		strings.HasPrefix(next, netExposeSignInPath) || strings.HasPrefix(next, netExposeSignOutPath) {
+		return "/"
+	}
+	// A browser drops tabs and line ends from an address, so "/\t/host"
+	// is "//host" to it: another site. No path of an app has a control
+	// character or a backslash in it.
+	for _, r := range next {
+		if r < 0x20 || r == 0x7f || r == '\\' {
+			return "/"
+		}
+	}
+	// And it must still be a path on this site once parsed.
+	if parsed, err := url.Parse(next); err != nil || parsed.Host != "" || parsed.Scheme != "" {
 		return "/"
 	}
 	return next

@@ -526,7 +526,7 @@ hi net status | down | reconnect
 | ↳ `--key <key>`                                     | With `--link`, this key instead of a new one, so links already given out keep working |
 | ↳ `--detach`, `--json`                              | Run in the background; print JSON                    |
 | `hi net expose ls [--json]`                         | What this machine is exposing                        |
-| `hi net expose stop <name> | --all`                | Stop it now; `--all` stops every exposure of this user, an app's Stage and dev page too |
+| `hi net expose stop <name> | --all`                | Stop it now; `--all` stops every exposure you started by hand, and leaves the ones an app runs for itself |
 
 See [Share a local service](/guide/workstation/expose/).
 

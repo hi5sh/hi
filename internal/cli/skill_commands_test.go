@@ -260,6 +260,18 @@ func TestSkillRemove(t *testing.T) {
 	env.commit("acme/skills", map[string]string{"skills/alpha/SKILL.md": alphaSkill})
 	env.run("skill", "add", "acme/skills", "--yes")
 	writeSkillTestFile(t, filepath.Join(env.project, ".agents/skills/mine/SKILL.md"), "x", 0o644)
+	// A path is no name: nothing outside the skills folder is removed.
+	outside := filepath.Join(t.TempDir(), "kept")
+	os.MkdirAll(outside, 0o755)
+	os.WriteFile(filepath.Join(outside, "SKILL.md"), []byte("---\nname: kept\n---\n"), 0o644)
+	for _, name := range []string{"../../kept", outside, "a/b"} {
+		if code, _, stderr := env.run("skill", "rm", name, "--force", "--yes"); code == 0 || !strings.Contains(stderr, "isn't a skill's name") {
+			t.Fatalf("hi skill rm %s --force: %d %s", name, code, stderr)
+		}
+	}
+	if !fileExists(filepath.Join(outside, "SKILL.md")) {
+		t.Fatal("a folder outside the skills folder was removed")
+	}
 	if code, _, stderr := env.run("skill", "rm", "mine", "--yes"); code == 0 || !strings.Contains(stderr, "wasn't installed by hi skill") {
 		t.Fatalf("foreign: %s", stderr)
 	}

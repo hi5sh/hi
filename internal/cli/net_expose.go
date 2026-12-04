@@ -113,7 +113,7 @@ address through NetBird, protected by a password unless you choose otherwise.
 usage:
   hi net expose <port> [options]     expose localhost:<port> until --max or Ctrl+C
   hi net expose ls [--json]          what this machine is exposing
-  hi net expose stop <name> | --all  stop it now
+  hi net expose stop <name> | --all  stop it now; --all leaves an app's own running
 
 options:
   --max <duration>     how long (default 1h, at most 24h; 30 days with --domain)
@@ -1039,15 +1039,33 @@ func netExposeStop(args []string, stdout io.Writer) error {
 		return usageError{"usage: hi net expose stop <name> | --all"}
 	}
 	states := netExposeStates()
+	// --all is what a person started by hand. An app's addresses are the
+	// app's: its dev page, its Stage, its production. They stop with the
+	// app, or by name.
+	owned := map[string]string{}
+	if args[0] == "--all" {
+		owned = appOwnedExposures()
+	}
 	var targets []netExposeState
+	var kept []string
 	for name, state := range states {
+		if what, ok := owned[name]; ok {
+			kept = append(kept, fmt.Sprintf("%s (%s)", name, what))
+			continue
+		}
 		if args[0] == "--all" || name == args[0] {
 			targets = append(targets, state)
 		}
 	}
+	if len(kept) > 0 {
+		sort.Strings(kept)
+		fmt.Fprintf(stdout, "Left running, as an app's own: %s. hi net expose stop <name> stops one; hi app down <app> stops an app.\n", strings.Join(kept, ", "))
+	}
 	if len(targets) == 0 {
 		if args[0] == "--all" {
-			fmt.Fprintln(stdout, "Nothing is exposed from this machine.")
+			if len(kept) == 0 {
+				fmt.Fprintln(stdout, "Nothing is exposed from this machine.")
+			}
 			return nil
 		}
 		return fmt.Errorf("nothing named %q is exposed; hi net expose ls shows what is", args[0])
@@ -1067,6 +1085,35 @@ func netExposeStop(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "Stopped %s (%s).\n", state.Name, state.URL)
 	}
 	return nil
+}
+
+// appOwnedExposures are the exposures the apps on this machine started
+// for themselves, by name, with whose each is. They are in each app's
+// own state, so the exposure's own record needs no new field.
+func appOwnedExposures() map[string]string {
+	owned := map[string]string{}
+	entries, err := os.ReadDir(appsDir())
+	if err != nil {
+		return owned
+	}
+	for _, entry := range entries {
+		app := entry.Name()
+		if !appNamePattern.MatchString(app) {
+			continue
+		}
+		if _, err := loadTeam(app); err != nil {
+			continue
+		}
+		for _, slot := range []string{appSlotProduction, appSlotPreview} {
+			if state, ok := loadTeamSlot(app, slot); ok && state.Expose != "" && !appIsInternal(state.Expose) {
+				owned[state.Expose] = "app " + app + "'s " + map[string]string{appSlotProduction: "production", appSlotPreview: "Stage"}[slot]
+			}
+		}
+		if state, ok := loadTeamDevPage(app); ok && state.Expose != "" && !appIsInternal(state.Expose) {
+			owned[state.Expose] = "app " + app + "'s dev page"
+		}
+	}
+	return owned
 }
 
 // netExposeUntil is when an exposure ends: the time today, with the day

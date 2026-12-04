@@ -8739,3 +8739,26 @@ Spec: [hi_q.md](specs/approved/hi_q.md). Found in the code review of
   `ip netns exec`, `less -o` and `file -C` are not read-only.
 - [x] `cat .en?` is refused as `cat .env` is: a pattern is checked as
   the files it matches.
+
+### v2.6.368 — Six small security fixes
+
+Found in the code review of 2026-12. Each has a test, but the clone.
+
+- [x] `hi net expose stop --all` stops what a person started by hand.
+  It leaves the addresses an app runs for its production, Stage and
+  dev page, and names them. Before, it took an app's production down.
+- [x] A new app, or a renamed one, can't take a name hi gives to a
+  part of another app (`x-dev`, `x-memory`, `x-host`, `x-resolver`,
+  `x-t-1`, …) or to a folder of its own (`web`). Starting app `x-dev`
+  removed app `x`'s dev box. Apps that have such a name keep it.
+- [x] The sign-in page sends a person on only to a path of the app.
+  An address with a tab in it (`/%09/other.example`) went to another
+  site in a browser.
+- [x] `hi skill rm` takes a skill's name, not a path:
+  `hi skill rm ../../x --force` removed a folder outside the skills
+  folder.
+- [x] `hi init --update` refuses a `.hi5/template.json` that names a
+  file outside the repository. It deleted such a file as one the
+  template had dropped.
+- [x] `hi app new --clone` gives git the address after `--`, so one
+  that starts with a dash is not read as an option.
