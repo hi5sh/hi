@@ -143,6 +143,10 @@ const (
 // read, and what Slack said, so a page's requests don't each ask.
 type appUsersState struct {
 	mu sync.Mutex
+	// asking is held while Slack is asked, in place of mu: each relayed
+	// request takes mu for team.json (usersConfig), and all of them
+	// waited while Slack paged through a channel.
+	asking sync.Mutex
 
 	config   appConfig
 	configOK bool
@@ -270,11 +274,13 @@ func (b *appBroker) inUsersChannel(channel, user string) bool {
 	if b.channel == nil || channel == "" {
 		return false
 	}
+	b.users.asking.Lock()
 	b.users.mu.Lock()
-	defer b.users.mu.Unlock()
 	now := time.Now()
 	stale := b.users.channel != channel || now.Sub(b.users.membersAt) > appUsersSlackFresh
-	if stale && now.Sub(b.users.membersFailed) > appUsersRetry {
+	ask := stale && now.Sub(b.users.membersFailed) > appUsersRetry
+	b.users.mu.Unlock()
+	if ask {
 		list := b.channel.members
 		if source, ok := b.channel.(appUsersMemberSource); ok {
 			// The IDs alone: members asks Slack about each one, which a
@@ -282,7 +288,9 @@ func (b *appBroker) inUsersChannel(channel, user string) bool {
 			// the one person instead.
 			list = source.memberIDs
 		}
-		if members, err := list(channel); err == nil {
+		members, err := list(channel)
+		b.users.mu.Lock()
+		if err == nil {
 			b.users.members, b.users.membersAt, b.users.channel = map[string]bool{}, now, channel
 			for _, id := range members {
 				b.users.members[id] = true
@@ -290,7 +298,11 @@ func (b *appBroker) inUsersChannel(channel, user string) bool {
 		} else {
 			b.users.membersFailed = now
 		}
+		b.users.mu.Unlock()
 	}
+	b.users.asking.Unlock()
+	b.users.mu.Lock()
+	defer b.users.mu.Unlock()
 	return b.users.channel == channel && now.Sub(b.users.membersAt) < appUsersSlackStale && b.users.members[user]
 }
 
@@ -301,16 +313,24 @@ func (b *appBroker) userGroups(user string) []string {
 	if !ok || user == "" {
 		return nil
 	}
+	b.users.asking.Lock()
 	b.users.mu.Lock()
-	defer b.users.mu.Unlock()
 	now := time.Now()
-	if now.Sub(b.users.groupsAt) > appUsersSlackFresh && now.Sub(b.users.groupsFailed) > appUsersRetry {
-		if groups, err := source.userGroups(); err == nil {
+	ask := now.Sub(b.users.groupsAt) > appUsersSlackFresh && now.Sub(b.users.groupsFailed) > appUsersRetry
+	b.users.mu.Unlock()
+	if ask {
+		groups, err := source.userGroups()
+		b.users.mu.Lock()
+		if err == nil {
 			b.users.groups, b.users.groupsAt = groups, now
 		} else {
 			b.users.groupsFailed = now
 		}
+		b.users.mu.Unlock()
 	}
+	b.users.asking.Unlock()
+	b.users.mu.Lock()
+	defer b.users.mu.Unlock()
 	if now.Sub(b.users.groupsAt) >= appUsersSlackStale {
 		return nil
 	}

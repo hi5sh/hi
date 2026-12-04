@@ -453,8 +453,29 @@ var appDevBoxExec = func(team string, command ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return engine.output(append([]string{"exec", appDevContainer(team)}, command...)...)
+	// A box that doesn't answer (its engine hangs) held the request, and
+	// with it the lock on the list of workspaces every other request
+	// waits on. The command is left behind; its caller goes on.
+	type result struct {
+		text string
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		text, err := engine.output(append([]string{"exec", appDevContainer(team)}, command...)...)
+		done <- result{text, err}
+	}()
+	select {
+	case r := <-done:
+		return r.text, r.err
+	case <-time.After(appDevBoxExecTimeout):
+		return "", fmt.Errorf("the dev box didn't answer in %s", formatDuration(appDevBoxExecTimeout))
+	}
 }
+
+// appDevBoxExecTimeout is how long a command in the dev box may take: the
+// longest are a fetch from GitHub and a search of the code.
+var appDevBoxExecTimeout = 2 * time.Minute
 
 // appDevHerdr runs herdr in the dev box and decodes its answer's result.
 // errAppDevWorkspaceGone is a workspace herdr no longer has: the dev box

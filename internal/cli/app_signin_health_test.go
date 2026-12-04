@@ -524,3 +524,38 @@ func TestAdminSaysWhenAnOldWeeklyNumberWasMeasured(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// A limit with no end time is over after six hours, unless it is seen
+// again: it stayed "limited" for good.
+func TestSigninLimitWithNoEndTimeEnds(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	h := &appSigninHealth{Kind: "claude"}
+	h.limit(true, time.Time{})
+	h.settle(now)
+	h.settle(now.Add(5 * time.Hour))
+	if h.State != signinLimited {
+		t.Fatalf("after 5 hours: %s", h.State)
+	}
+	h.settle(now.Add(7 * time.Hour))
+	if h.State == signinLimited || h.Limited {
+		t.Fatalf("after 7 hours: %s", h.State)
+	}
+	// Seen again at 5 hours: six more from then.
+	h = &appSigninHealth{Kind: "claude"}
+	h.limit(true, time.Time{})
+	h.settle(now)
+	h.limit(true, time.Time{})
+	h.settle(now.Add(5 * time.Hour))
+	h.settle(now.Add(7 * time.Hour))
+	if h.State != signinLimited {
+		t.Fatalf("seen again, then 2 hours: %s", h.State)
+	}
+	// One with an end time keeps to it.
+	h = &appSigninHealth{Kind: "claude"}
+	h.limit(true, now.Add(48*time.Hour))
+	h.settle(now)
+	h.settle(now.Add(24 * time.Hour))
+	if h.State != signinLimited {
+		t.Fatalf("a limit that ends in a day: %s", h.State)
+	}
+}

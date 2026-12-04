@@ -282,6 +282,33 @@ func TestSlackIngestWelcomeRecordsAndGoodbye(t *testing.T) {
 		return state.Messages == 1 && state.Files == 0
 	})
 
+	// Events one right after another are applied in the order they came:
+	// a message, forty edits, and at last its delete leave nothing, and a
+	// message with forty edits has the last one's text.
+	for i := range 40 {
+		kind := map[string]any{"type": "message", "channel": "C0PRODLAMP", "user": "U1", "text": "draft 0", "ts": "1790000300.000100"}
+		kept := map[string]any{"type": "message", "channel": "C0PRODLAMP", "user": "U1", "text": "kept 0", "ts": "1790000400.000100"}
+		if i > 0 {
+			kind = map[string]any{"type": "message", "subtype": "message_changed", "channel": "C0PRODLAMP",
+				"message": map[string]any{"user": "U1", "text": fmt.Sprint("draft ", i), "ts": "1790000300.000100"}}
+			kept = map[string]any{"type": "message", "subtype": "message_changed", "channel": "C0PRODLAMP",
+				"message": map[string]any{"user": "U1", "text": fmt.Sprint("kept ", i), "ts": "1790000400.000100"}}
+		}
+		event(kind)
+		event(kept)
+	}
+	event(map[string]any{"type": "message", "subtype": "message_deleted", "channel": "C0PRODLAMP", "deleted_ts": "1790000300.000100"})
+	waitFor("the events", func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return !g.working["C0PRODLAMP"]
+	})
+	if all := read(); len(all) != 2 || all[1].Text != "kept 39" {
+		t.Fatalf("after a burst of events: %+v", all)
+	}
+	event(map[string]any{"type": "message", "subtype": "message_deleted", "channel": "C0PRODLAMP", "deleted_ts": "1790000400.000100"})
+	waitFor("the delete", func() bool { return len(read()) == 1 })
+
 	// An @-mention: an answer once an hour, in its thread.
 	mention := map[string]any{"type": "app_mention", "channel": "C0PRODLAMP", "user": "U2", "text": "<@UHI> what's the spec?", "ts": "1790000200.000100"}
 	event(mention)

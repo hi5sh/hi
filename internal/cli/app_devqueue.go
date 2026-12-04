@@ -28,6 +28,25 @@ type appDevQueued struct {
 	Shown string    `json:"shown"`
 	By    string    `json:"by,omitempty"`
 	At    time.Time `json:"at"`
+	// Branch is the work the message is for. A workspace's number is
+	// herdr's, and herdr numbers them again when the dev box restarts:
+	// the number alone could be other work's by the time hi sends.
+	Branch string `json:"branch,omitempty"`
+}
+
+// appDevSpaceBranch is the branch a workspace holds now; "" when hi
+// can't say.
+func appDevSpaceBranch(team, workspace string) string {
+	spaces, err := appDevSpacesCached(team)
+	if err != nil {
+		return ""
+	}
+	for _, space := range spaces {
+		if space.ID == workspace {
+			return space.Branch
+		}
+	}
+	return ""
 }
 
 // appDevQueueState is each workspace's queue, and when hi last sent one
@@ -101,6 +120,7 @@ func (b *appBroker) devQueue(workspace string) []appDevQueued {
 
 // devQueueAdd puts a message at the end of the queue, and starts the loop.
 func (b *appBroker) devQueueAdd(workspace string, item appDevQueued) error {
+	item.Branch = appDevSpaceBranch(b.team, workspace)
 	q := &b.devQueued
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -196,6 +216,12 @@ func (b *appBroker) sendDevQueue(now time.Time) bool {
 	q.mu.Unlock()
 	for _, space := range spaces {
 		agent, _, err := devChatAgent(b.team, space)
+		if errors.Is(err, errAppDevWorkspaceGone) {
+			// Its work is closed, or the dev box restarted: nobody is left
+			// to get these, and the loop asked the box about it for ever.
+			b.devQueueDrop(space, "its workspace is gone")
+			continue
+		}
 		if err != nil || !agent.Running || agent.Status == "working" || agent.Status == "blocked" {
 			continue
 		}
@@ -207,6 +233,10 @@ func (b *appBroker) sendDevQueue(now time.Time) bool {
 		}
 		next := list[0]
 		q.mu.Unlock()
+		if now := appDevSpaceBranch(b.team, space); next.Branch != "" && now != "" && now != next.Branch {
+			b.devQueueDrop(space, fmt.Sprintf("the workspace holds %s now, and they were for %s", now, next.Branch))
+			continue
+		}
 		if err := appDevChatPrompt(b.team, agent, next.Text); err != nil {
 			continue // a question of the agent's own: it waits until it's answered
 		}
@@ -219,6 +249,19 @@ func (b *appBroker) sendDevQueue(now time.Time) bool {
 		q.mu.Unlock()
 	}
 	return true
+}
+
+// devQueueDrop forgets a workspace's queue, and says so in the log.
+func (b *appBroker) devQueueDrop(workspace, why string) {
+	q := &b.devQueued
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if n := len(q.queues[workspace]); n > 0 {
+		fmt.Fprintf(os.Stderr, "hi: the dev page: %d queued message(s) for workspace %s dropped: %s\n", n, workspace, why)
+	}
+	delete(q.queues, workspace)
+	delete(q.sent, workspace)
+	q.save(b.team)
 }
 
 // appDevChatPrompt gives the agent a message, as typed in its terminal.

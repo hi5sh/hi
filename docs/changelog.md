@@ -8197,3 +8197,22 @@ left on the admin page, both "seen" minutes ago.
   too. The check was only made with a bundle.
 - [x] `hi init --github` inside another git repository is refused. It
   added that repository's whole tree to the first commit.
+
+### v2.6.391 — Slack edits in their order, and waits that end
+
+- [x] A recorded Slack channel's events are applied in the order they
+  came. An edit a moment after its message could be replaced by the
+  older text, and a fast delete could leave its message in the log.
+- [x] When one of an app's sockets stops serving, the app starts again.
+  It ran on half-working until its lead ended.
+- [x] A queued chat message on the dev page is not sent to other work.
+  The dev box numbers its workspaces again when it restarts.
+- [x] The queue of a workspace that is gone is dropped. hi asked the
+  dev box about it every 2 seconds for ever.
+- [x] A command in the dev box that does not answer ends after
+  2 minutes. It held the dev page's list of workspaces for everyone.
+- [x] An app's MCP server has 30 seconds to answer the first call.
+- [x] Requests to an app with sign-in no longer wait while hi asks Slack
+  who is in the channel.
+- [x] A sign-in "at its limit" with no end time is taken to be over
+  after 6 hours. It stayed limited for good.

@@ -86,6 +86,8 @@ type appSigninHealth struct {
 	SignedOut    string    `json:"signed_out,omitempty"` // why
 	Limited      bool      `json:"limited,omitempty"`
 	LimitedUntil time.Time `json:"limited_until,omitzero"`
+	// LimitedSince is when hi first saw a limit that has no end time.
+	LimitedSince time.Time `json:"limited_since,omitzero"`
 	WeeklyUsed   float64   `json:"weekly_used,omitempty"`
 	WeeklyKnown  bool      `json:"weekly_known,omitempty"`
 	WeeklyReset  time.Time `json:"weekly_reset,omitzero"`
@@ -165,6 +167,16 @@ func (h *appSigninHealth) settle(now time.Time) {
 	if h.Limited && !h.LimitedUntil.IsZero() && !now.Before(h.LimitedUntil) {
 		h.Limited, h.LimitedUntil = false, time.Time{}
 	}
+	// A limit with no end time stayed for good: nothing ever said it was
+	// over. It is taken to be over after the longest short window.
+	switch {
+	case !h.Limited || !h.LimitedUntil.IsZero():
+		h.LimitedSince = time.Time{}
+	case h.LimitedSince.IsZero():
+		h.LimitedSince = now
+	case now.Sub(h.LimitedSince) >= signinLimitNoEnd:
+		h.Limited, h.LimitedSince = false, time.Time{}
+	}
 	switch {
 	case h.SignedOut != "":
 		h.State, h.Why = signinSignedOut, h.SignedOut
@@ -209,11 +221,15 @@ func (h *appSigninHealth) weekly(used float64, reset, at time.Time) {
 
 // limit says a limit is reached until until (zero: not known), or not.
 func (h *appSigninHealth) limit(reached bool, until time.Time) {
-	h.Limited, h.LimitedUntil = reached, time.Time{}
+	h.Limited, h.LimitedUntil, h.LimitedSince = reached, time.Time{}, time.Time{}
 	if reached {
 		h.LimitedUntil = until
 	}
 }
+
+// signinLimitNoEnd is how long a limit with no end time is believed:
+// the plans' short window is five hours.
+const signinLimitNoEnd = 6 * time.Hour
 
 // signinHash is a short hash of a credential, for its key.
 func signinHash(text string) string {

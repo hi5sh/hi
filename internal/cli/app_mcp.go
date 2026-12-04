@@ -118,6 +118,9 @@ func appMCPURL(team, slot string) (string, error) {
 	return "http://" + net.JoinHostPort("127.0.0.1", fmt.Sprint(port)) + appMCPPath, nil
 }
 
+// appMCPStartTimeout is how long an app has to answer initialize.
+var appMCPStartTimeout = 30 * time.Second
+
 // appMCPPost sends one message to the app and returns its answer: nil for
 // a notification. It reads a JSON answer or an event stream's.
 func appMCPPost(ctx context.Context, address, session string, message appMCPMessage) (*appMCPMessage, string, error) {
@@ -232,6 +235,10 @@ func (b *appBroker) slotMCPSession(ctx context.Context, slot, address string) (a
 	if session := b.mcp.sessions[slot]; session != nil && session.ready {
 		return *session, nil
 	}
+	// The app's first answer, under the lock every call for the slot
+	// waits on: an app that takes the call and never answers held them all.
+	ctx, cancel := context.WithTimeout(ctx, appMCPStartTimeout)
+	defer cancel()
 	params, _ := json.Marshal(map[string]any{
 		"protocolVersion": appMCPProtocol,
 		"capabilities":    map[string]any{},

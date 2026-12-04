@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -104,5 +105,49 @@ func TestTeamDevChatQueueOneAtATime(t *testing.T) {
 	b.sendDevQueue(now.Add(appDevQueueGap))
 	if strings.Count(strings.Join(*ran, "\n"), "herdr agent prompt") != 2 || len(b.devQueue("w2")) != 0 {
 		t.Fatal(*ran)
+	}
+}
+
+// herdr numbers the workspaces again when the dev box restarts: a
+// queued message isn't sent to other work that got its number, and a
+// queue whose workspace is gone goes, so the loop stops.
+func TestTeamDevChatQueueKeepsToItsWork(t *testing.T) {
+	b, ran := appTestDevPage(t)
+	previous := appDevBoxExec
+	label, gone := "1-chart", false
+	appDevBoxExec = func(team string, command ...string) (string, error) {
+		switch strings.Join(command[:min(3, len(command))], " ") {
+		case "herdr workspace list":
+			return `{"result":{"workspaces":[{"workspace_id":"w2","label":"` + label + `","agent_status":"idle","worktree":{"checkout_path":"/box/home/.herdr/worktrees/repo/` + label + `"}}]}}`, nil
+		case "herdr pane list":
+			if gone {
+				return `{"error":{"code":"workspace_not_found"}}`, errors.New("exit status 1")
+			}
+			return `{"result":{"panes":[{"pane_id":"w2:p1","agent":"claude","agent_status":"idle","cwd":"/box/home/.herdr/worktrees/repo/` + label + `"}]}}`, nil
+		case "herdr pane read":
+			return "> \n", nil
+		}
+		return previous(team, command...)
+	}
+	t.Cleanup(func() { appDevBoxExec = previous; appDevSpacesForget() })
+	prompts := func() int { return strings.Count(strings.Join(*ran, "\n"), "herdr agent prompt") }
+	appDevSpacesForget()
+	b.devQueueAdd("w2", appDevQueued{Text: "for the chart", Shown: "for the chart"})
+	if queue := b.devQueue("w2"); len(queue) != 1 || queue[0].Branch == "" {
+		t.Fatalf("the message doesn't say what work it is for: %+v", queue)
+	}
+	// The box restarted: w2 is other work now.
+	label = "7-login"
+	appDevSpacesForget()
+	b.sendDevQueue(time.Now())
+	if prompts() != 0 || len(b.devQueue("w2")) != 0 {
+		t.Fatalf("%d sent to other work; left %+v", prompts(), b.devQueue("w2"))
+	}
+	// A workspace that is gone: its queue goes, and nothing waits.
+	b.devQueueAdd("w2", appDevQueued{Text: "for the login", Shown: "for the login"})
+	gone = true
+	b.sendDevQueue(time.Now().Add(appDevQueueGap))
+	if prompts() != 0 || len(b.devQueue("w2")) != 0 || b.sendDevQueue(time.Now().Add(2*appDevQueueGap)) {
+		t.Fatalf("a gone workspace's queue stayed: %+v", b.devQueue("w2"))
 	}
 }

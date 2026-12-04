@@ -223,13 +223,19 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	serveWeb = append(serveWeb, serveInternal...)
 	leadAPI := filepath.Join(brokerDir, appLeadAPISocket)
 	broker.lead = appLeadAPI(leadAPI, secrets.LeadAPIKey)
-	brokerErr := make(chan error, 3+len(serveWeb))
-	go func() { brokerErr <- serveBroker() }()
-	go func() { brokerErr <- serveHost() }()
-	go func() { brokerErr <- serveDev() }()
-	for _, serve := range serveWeb {
-		go func() { brokerErr <- serve() }()
-	}
+	// One of hi's sockets that stops serving stops the app: the lead ran
+	// on half-working until it ended by itself, and nobody was told. The
+	// service starts it again, with all its sockets.
+	brokerFailure := appWatchListeners(ctx, append([]func() error{serveBroker, serveHost, serveDev}, serveWeb...), func(err error) {
+		fmt.Fprintf(stderr, "hi: one of app %s's sockets stopped serving, so the app starts again: %v\n", name, err)
+		for ctx.Err() == nil {
+			engine.output("stop", "-t", "20", container)
+			select {
+			case <-ctx.Done():
+			case <-time.After(5 * time.Second): // the lead's box wasn't up yet
+			}
+		}
+	})
 	broker.resume()
 	if err := broker.commitSpecs(); err != nil {
 		fmt.Fprintf(stderr, "hi: committing the specs: %v\n", err)
@@ -406,12 +412,8 @@ func appServe(name string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "App %s stopped.\n", name)
 		return nil
 	}
-	select {
-	case brokerFailure := <-brokerErr:
-		if brokerFailure != nil {
-			return fmt.Errorf("the broker: %w", brokerFailure)
-		}
-	default:
+	if failure := brokerFailure(); failure != nil {
+		return fmt.Errorf("the broker: %w", failure)
 	}
 	if err == nil {
 		err = errors.New("the lead stopped")
@@ -1408,4 +1410,31 @@ func appLeadDevMount(name string) string {
 	repo := filepath.Join(appDevDir(name), "repo")
 	os.MkdirAll(repo, 0o700)
 	return repo
+}
+
+// appWatchListeners runs each of the app's listeners, and calls failed
+// once, with the error, when one of them ends while the app still runs
+// (ctx isn't done). What it returns gives that error, or nil.
+func appWatchListeners(ctx context.Context, serves []func() error, failed func(error)) func() error {
+	var first atomic.Pointer[error]
+	for _, serve := range serves {
+		go func() {
+			err := serve()
+			if ctx.Err() != nil {
+				return // the app stops: its listeners end with it
+			}
+			if err == nil {
+				err = errors.New("a listener ended")
+			}
+			if first.CompareAndSwap(nil, &err) {
+				failed(err)
+			}
+		}()
+	}
+	return func() error {
+		if err := first.Load(); err != nil {
+			return *err
+		}
+		return nil
+	}
 }

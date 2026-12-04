@@ -545,6 +545,10 @@ type slackIngest struct {
 	// mentioned is when each channel last heard that @hi only listens.
 	mentioned map[string]time.Time
 	syncing   sync.Mutex
+	// queued is each channel's events still to apply, in the order they
+	// came; working says a channel's worker runs.
+	queued  map[string][]func()
+	working map[string]bool
 
 	catch    chan struct{} // a catch-up now: the server connected again
 	backfill chan struct{} // an app asked for more history
@@ -552,7 +556,39 @@ type slackIngest struct {
 
 func newSlackIngest(source slackIngestSource, log io.Writer) *slackIngest {
 	return &slackIngest{source: source, log: log, subs: map[string][]slackIngestSub{}, locks: map[string]*sync.Mutex{},
+		queued: map[string][]func(){}, working: map[string]bool{},
 		mentioned: map[string]time.Time{}, catch: make(chan struct{}, 1), backfill: make(chan struct{}, 1)}
+}
+
+// inOrder applies a channel's event after those that came before it.
+// Each was a goroutine of its own, and whichever got the channel's lock
+// first won: an edit a moment after its message could land first and be
+// replaced by the older text, and a delete could come before its message,
+// which then stayed in the log for good.
+func (g *slackIngest) inOrder(channel string, work func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.queued[channel] = append(g.queued[channel], work)
+	if g.working[channel] {
+		return
+	}
+	g.working[channel] = true
+	go func() {
+		for {
+			g.mu.Lock()
+			queue := g.queued[channel]
+			if len(queue) == 0 {
+				delete(g.queued, channel)
+				delete(g.working, channel)
+				g.mu.Unlock()
+				return
+			}
+			next := queue[0]
+			g.queued[channel] = queue[1:]
+			g.mu.Unlock()
+			next()
+		}
+	}()
 }
 
 func (g *slackIngest) lock(channel string) func() {
@@ -801,14 +837,14 @@ func (g *slackIngest) take(request socketmode.Request) bool {
 		go g.refreshCanvases(channel)
 	case event.Type != "message", event.Subtype == "message_replied":
 	case event.Subtype == "message_deleted":
-		go g.remove(channel, event.DeletedTS)
+		g.inOrder(channel, func() { g.remove(channel, event.DeletedTS) })
 	case event.Subtype == "message_changed":
 		message := event.Message
-		go g.put(channel, message)
+		g.inOrder(channel, func() { g.put(channel, message) })
 	default:
 		var message slack.Message
 		json.Unmarshal(payload.Event, &message)
-		go g.put(channel, message)
+		g.inOrder(channel, func() { g.put(channel, message) })
 	}
 	return true
 }
