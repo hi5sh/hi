@@ -118,3 +118,65 @@ func TestSaveTeamWritersAtOnce(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// Two writers that each change one name in the same map: both are kept.
+func TestSaveTeamKeepsBothNamesInAMap(t *testing.T) {
+	setupTeamTest(t)
+	writeTeamForAdmin(t, testTeamConfig())
+	first, _ := loadTeam("payments")
+	second, _ := loadTeam("payments")
+	first.BoxMemory = map[string]string{"lead": "4g"}
+	second.BoxMemory = map[string]string{"dev": "8g"}
+	saveTeam(first)
+	saveTeam(second)
+	got, _ := loadTeam("payments")
+	if got.BoxMemory["lead"] != "4g" || got.BoxMemory["dev"] != "8g" {
+		t.Fatal(got.BoxMemory)
+	}
+	// One takes a name away while the other adds one.
+	first, _ = loadTeam("payments")
+	second, _ = loadTeam("payments")
+	delete(first.BoxMemory, "lead")
+	second.BoxMemory["coder"] = "2g"
+	saveTeam(first)
+	saveTeam(second)
+	got, _ = loadTeam("payments")
+	if _, ok := got.BoxMemory["lead"]; ok || got.BoxMemory["dev"] != "8g" || got.BoxMemory["coder"] != "2g" {
+		t.Fatal(got.BoxMemory)
+	}
+}
+
+// slack.json the same: someone links their account while an admin
+// changes the approvers, and both are kept.
+func TestSaveSlackConfigKeepsAnotherWritersChange(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HI_VAULT_KEEP_FILES", "1")
+	if err := saveSlackConfig(dir, slackConfig{BotToken: "xoxb-1", AppToken: "xapp-1", Channel: "C0OPS", Approvers: map[string]string{"U1": "ana"}}); err != nil {
+		t.Fatal(err)
+	}
+	link, _ := loadSlackConfig(dir)
+	approvers, _ := loadSlackConfig(dir)
+	other, _ := loadSlackConfig(dir)
+	link.Links = map[string]string{"U7": "olga"}
+	approvers.Approvers["U2"] = "bo"
+	other.Links = map[string]string{"U8": "per"}
+	for _, config := range []*slackConfig{link, approvers, other} {
+		if err := saveSlackConfig(dir, *config); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := loadSlackConfig(dir)
+	if err != nil || got.Links["U7"] != "olga" || got.Links["U8"] != "per" || got.Approvers["U1"] != "ana" || got.Approvers["U2"] != "bo" || got.BotToken != "xoxb-1" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// Off, from a command, while the server saves a link.
+	off, _ := loadSlackConfig(dir)
+	link, _ = loadSlackConfig(dir)
+	off.Off = true
+	delete(link.Links, "U7")
+	saveSlackConfig(dir, *off)
+	saveSlackConfig(dir, *link)
+	if got, _ := loadSlackConfig(dir); !got.Off || got.Links["U7"] != "" || got.Links["U8"] != "per" {
+		t.Fatalf("%+v", got)
+	}
+}

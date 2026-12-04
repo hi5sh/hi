@@ -8831,3 +8831,15 @@ Found in the code review of 2026-12.
   setting, the later one has it.
 - [x] The writers wait for each other on `app.json.lock`, a new empty
   file in the app's folder. `app.json` itself is as before.
+
+### v2.6.373 — The server's Slack settings keep another's change too
+
+Found in the code review of 2026-12.
+
+- [x] `slack.json` is saved as `app.json` is since v2.6.372: someone
+  who links their account while an admin changes the approvers, or
+  `hi server slack off` while the server saves, and both changes are
+  kept. Each wrote the whole file before.
+- [x] Two changes to different names in one map are both kept: two
+  people's links, two boxes' memory limits in `app.json`.
+- [x] A restore of an app's data leaves `app.json.lock` in place.

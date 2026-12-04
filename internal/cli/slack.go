@@ -77,6 +77,9 @@ type slackConfig struct {
 	// Off keeps the tokens but holds no connection: hi server slack off,
 	// for a server that shared its Slack app with another (noteConnections).
 	Off bool `json:"off,omitempty"`
+
+	// read is the slack.json this was read as; see saveSlackConfig.
+	read *jsonRead
 }
 
 func slackConfigPath(dir string) string { return filepath.Join(dir, "slack.json") }
@@ -101,15 +104,48 @@ func loadSlackConfig(dir string) (*slackConfig, error) {
 		// feed, where the apps post, is the one now.
 		config.Channel, config.OpsChannel = config.OpsChannel, ""
 	}
+	if plain, err := json.Marshal(config); err == nil {
+		config.read = &jsonRead{data: plain}
+	}
 	return &config, nil
 }
 
+// slackConfigMu is for the writers of slack.json in this process; a lock
+// on a file beside it is for the hi server slack commands.
+var slackConfigMu sync.Mutex
+
+// As saveTeam does for app.json, a save keeps what another writer
+// changed since this config was read: someone linking their account
+// while an admin changes the approvers, or hi server slack off while the
+// server saves. Each wrote the whole file, and one change was lost.
 func saveSlackConfig(dir string, config slackConfig) error {
+	if config.read != nil {
+		slackConfigMu.Lock()
+		defer slackConfigMu.Unlock()
+		if unlock, err := appFlock(slackConfigPath(dir) + ".lock"); err == nil {
+			defer unlock()
+		}
+		if current, err := loadSlackConfig(dir); err == nil && current != nil && current.read != nil && !bytes.Equal(current.read.data, config.read.data) {
+			if now, err := json.Marshal(config); err == nil {
+				var merged slackConfig
+				if json.Unmarshal(jsonMergeChanges(config.read.data, current.read.data, now, 2), &merged) == nil {
+					merged.read = config.read
+					config = merged
+				}
+			}
+		}
+	}
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeSecretFile(serverSlackSecret(dir), append(data, '\n'), 0o600)
+	if err := writeSecretFile(serverSlackSecret(dir), append(data, '\n'), 0o600); err != nil {
+		return err
+	}
+	if config.read != nil {
+		config.read.data, _ = json.Marshal(config)
+	}
+	return nil
 }
 
 // slackAPI is the part of Slack the bridge uses; tests replace it.

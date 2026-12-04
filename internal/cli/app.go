@@ -38,7 +38,7 @@ var (
 // appConfig is app.json. It holds no secrets.
 type appConfig struct {
 	// read is the app.json this was read from; see saveTeam.
-	read *appConfigRead
+	read *jsonRead
 
 	Name    string `json:"name"`
 	Purpose string `json:"purpose"`
@@ -423,7 +423,7 @@ func loadTeam(name string) (appConfig, error) {
 	if err != nil {
 		return config, err
 	}
-	config.read = &appConfigRead{data: data}
+	config.read = &jsonRead{data: data}
 	return config, nil
 }
 
@@ -443,11 +443,6 @@ func parseTeam(data []byte) (appConfig, error) {
 	return config, nil
 }
 
-// appConfigRead is the app.json a config was read from, or last written
-// as: what saveTeam needs to tell this writer's changes from another's.
-// Copies of a config share it.
-type appConfigRead struct{ data []byte }
-
 // appConfigMu is for the writers of app.json in this process; a lock on
 // a file beside it is for the others (the CLI, each app's own service,
 // the admin page).
@@ -462,8 +457,9 @@ var appConfigMu sync.Mutex
 // the whole file, and the second took the first one's change away. So a
 // save keeps what another writer changed since this config was read:
 // only the settings this writer changed go onto the file as it is now.
-// A setting is one of app.json's top names; when both changed the same
-// one, the later save has it.
+// A setting is one of app.json's names, or one name in a map under it (a
+// box's memory, a slot's helper); when both changed the same one, the
+// later save has it.
 func saveTeam(config appConfig) error {
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
@@ -494,46 +490,27 @@ func saveTeam(config appConfig) error {
 // mergeTeam puts the settings that differ between was and now, a
 // writer's own changes, onto current, the file as another writer left it.
 func mergeTeam(was, current, now []byte) ([]byte, error) {
-	names := func(data []byte) (map[string]json.RawMessage, error) {
+	plain := func(data []byte) ([]byte, error) {
 		// Through the config, so the three are written alike.
 		config, err := parseTeam(data)
 		if err != nil {
 			return nil, err
 		}
-		plain, err := json.Marshal(config)
-		if err != nil {
-			return nil, err
-		}
-		values := map[string]json.RawMessage{}
-		return values, json.Unmarshal(plain, &values)
+		return json.Marshal(config)
 	}
-	before, err := names(was)
+	before, err := plain(was)
 	if err != nil {
 		return nil, err
 	}
-	onDisk, err := names(current)
+	onDisk, err := plain(current)
 	if err != nil {
 		return nil, err
 	}
-	after, err := names(now)
+	after, err := plain(now)
 	if err != nil {
 		return nil, err
 	}
-	for name, value := range after {
-		if !bytes.Equal(before[name], value) {
-			onDisk[name] = value
-		}
-	}
-	for name := range before {
-		if _, kept := after[name]; !kept {
-			delete(onDisk, name)
-		}
-	}
-	plain, err := json.Marshal(onDisk)
-	if err != nil {
-		return nil, err
-	}
-	merged, err := parseTeam(plain)
+	merged, err := parseTeam(jsonMergeChanges(before, onDisk, after, 2))
 	if err != nil {
 		return nil, err
 	}

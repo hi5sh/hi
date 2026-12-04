@@ -1304,7 +1304,7 @@ func appSwapRestored(dir, restored string, code bool) error {
 	// box's setup key. dev/ is swapped one level down, around those.
 	stays := func(rel string) bool {
 		switch rel {
-		case "secrets.json", appConfigFile, legacyAppConfigFile, "run", "net", "dev",
+		case "secrets.json", appConfigFile, appConfigFile + ".lock", legacyAppConfigFile, "run", "net", "dev",
 			filepath.Join("dev", "netbird"), filepath.Join("dev", appDevSetupKey):
 			return true
 		}
