@@ -647,8 +647,10 @@ func (l *boxChatGPTLatest) rewrite(r *http.Request, grant appChatGPTGrant, log *
 	if r.Method != http.MethodPost || r.Body == nil || !strings.HasSuffix(r.URL.Path, "/responses") {
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<20))
-	r.Body.Close()
+	body, whole, err := boxReadBody(r, boxRewriteBodyMax)
+	if !whole {
+		return // too large to change: it goes on as it came
+	}
 	defer func() {
 		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
 	}()
@@ -716,8 +718,10 @@ func openRouterAskCost(r *http.Request) {
 	if r.Method != http.MethodPost || r.Body == nil || !strings.HasSuffix(r.URL.Path, "/chat/completions") && !strings.HasSuffix(r.URL.Path, "/responses") {
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
-	r.Body.Close()
+	body, whole, err := boxReadBody(r, boxRewriteBodyMax)
+	if !whole {
+		return // too large to change: it goes on as it came
+	}
 	var fields map[string]json.RawMessage
 	if err == nil && json.Unmarshal(body, &fields) == nil {
 		if _, asked := fields["usage"]; !asked {
@@ -730,6 +734,28 @@ func openRouterAskCost(r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	r.Header.Set("Content-Length", strconv.Itoa(len(body)))
+}
+
+// boxRewriteBodyMax is the largest request body the proxies read into
+// memory to change it; a test has its own.
+var boxRewriteBodyMax int64 = 64 << 20
+
+// boxReadBody reads a request's body to change it. A body larger than
+// max is not whole: the request then has all of it again, the part read
+// and the rest, to go on as it came. The part past the limit was cut off
+// without a word, and the model got half a request.
+func boxReadBody(r *http.Request, max int64) (body []byte, whole bool, err error) {
+	body, err = io.ReadAll(io.LimitReader(r.Body, max+1))
+	if int64(len(body)) > max {
+		rest := r.Body
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(body), rest), rest}
+		return nil, false, err
+	}
+	r.Body.Close()
+	return body, true, err
 }
 
 // readDotEnvValue reads one KEY=value from a .env file.

@@ -522,6 +522,11 @@ func (p *bundlePlan) dockerfile(base string) (string, error) {
 		pipAny = pipAny || len(skill.needs.Pip) > 0
 		npmAny = npmAny || len(skill.needs.Npm) > 0
 		for key, value := range skill.needs.Env {
+			// A name or a value with a line break would be more lines of
+			// the Dockerfile: a RUN of the bundle's own.
+			if !bundleEnvName.MatchString(key) || strings.ContainsAny(value, "\n\r\x00") {
+				return "", fmt.Errorf("a skill sets %q, which isn't a variable's name, or its value has more than one line", key)
+			}
 			if existing, ok := env[key]; ok && existing != value {
 				return "", fmt.Errorf("two skills set %s differently (%q and %q)", key, existing, value)
 			}
@@ -864,3 +869,6 @@ func bundlePrune(args []string, stdout io.Writer) error {
 	}
 	return nil
 }
+
+// bundleEnvName is a variable a bundle's skill may set in the image.
+var bundleEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

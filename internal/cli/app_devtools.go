@@ -498,6 +498,10 @@ func appDevRequestLogs(view appDevLogView, expose, after string) (appDevLogView,
 		offset = max(0, info.Size()-64<<10)
 	}
 	if info.Size()-offset > 1<<20 {
+		// More than the page takes at once: its last part, from a whole
+		// line, and the page starts its list again (the first line shown
+		// was the end of one).
+		view.Reset = true
 		offset = info.Size() - 1<<20
 	}
 	data := make([]byte, info.Size()-offset)

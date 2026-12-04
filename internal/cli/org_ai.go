@@ -294,6 +294,35 @@ type aiUsageRow struct {
 	Cost     float64
 }
 
+// aiUsageMonth is the month's rows as last read, for the live view,
+// which asks each second: the file is read again only when it changed
+// or the month did.
+var aiUsageMonth struct {
+	sync.Mutex
+	dir      string
+	month    time.Time
+	size     int64
+	modified time.Time
+	rows     []aiUsageRow
+}
+
+func readAIUsageThisMonth(dir string, now time.Time) []aiUsageRow {
+	info, err := os.Stat(filepath.Join(dir, "ai_usage.jsonl"))
+	if err != nil {
+		return nil
+	}
+	cache := &aiUsageMonth
+	cache.Lock()
+	defer cache.Unlock()
+	month := monthStart(now)
+	if cache.dir != dir || !cache.month.Equal(month) || cache.size != info.Size() || !cache.modified.Equal(info.ModTime()) {
+		// To the month's end: a line written this second is in it too.
+		cache.rows = readAIUsage(dir, month, month.AddDate(0, 1, 0))
+		cache.dir, cache.month, cache.size, cache.modified = dir, month, info.Size(), info.ModTime()
+	}
+	return append([]aiUsageRow(nil), cache.rows...)
+}
+
 func readAIUsage(dir string, from, to time.Time) []aiUsageRow {
 	file, err := os.Open(filepath.Join(dir, "ai_usage.jsonl"))
 	if err != nil {

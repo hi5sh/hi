@@ -60,10 +60,19 @@ var appDevSpacesCache struct {
 }
 
 func appDevSpacesCached(team string) ([]appDevSpace, error) {
+	return appDevSpacesWithin(team, 10*time.Second)
+}
+
+// appDevSpacesWithin is the box's workspaces as hi listed them no longer
+// than age ago, or lists them now: one listing at a time, which the
+// others wait for and share. The dev page asks every 5 seconds from
+// each open tab, and each ask ran three commands in the box, one of
+// them a fetch from GitHub.
+func appDevSpacesWithin(team string, age time.Duration) ([]appDevSpace, error) {
 	cache := &appDevSpacesCache
 	cache.Lock()
 	defer cache.Unlock()
-	if cache.team == team && time.Since(cache.at) < 10*time.Second {
+	if cache.team == team && time.Since(cache.at) < age {
 		return cache.spaces, nil
 	}
 	spaces, err := appDevSpaces(team)

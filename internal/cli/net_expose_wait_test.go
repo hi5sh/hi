@@ -5,7 +5,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,5 +118,37 @@ func TestNetExposeKeepsTheKeyOffTheCommandLine(t *testing.T) {
 	var out bytes.Buffer
 	if code := runNetExpose([]string{"__run", "@" + file + ".none"}, strings.NewReader(""), &out, &out); code != 2 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+// On a --vpn address, which is http, the link's key becomes a cookie the
+// browser sends back: one marked Secure it never did, and the link let
+// nobody in.
+func TestNetExposeLinkOnAPlainAddress(t *testing.T) {
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "app", Value: "1", Secure: true, HttpOnly: true})
+		io.WriteString(w, "in")
+	}))
+	defer app.Close()
+	relay := httptest.NewServer(netExposePlainCookies(newNetExposeRelayTo(func() string { return app.URL }, "s3cret-key-s3cret", time.Now().Add(time.Hour), io.Discard, nil, nil)))
+	defer relay.Close()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	response, err := client.Get(relay.URL + "/?hi_key=s3cret-key-s3cret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || string(body) != "in" {
+		t.Fatalf("the link: %d %q", response.StatusCode, body)
+	}
+	address, _ := url.Parse(relay.URL)
+	names := map[string]bool{}
+	for _, cookie := range jar.Cookies(address) {
+		names[cookie.Name] = true
+	}
+	if !names[netExposeKeyCookie] || !names["app"] {
+		t.Fatalf("cookies the browser keeps for an http address: %v", names)
 	}
 }

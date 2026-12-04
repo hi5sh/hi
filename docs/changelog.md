@@ -8271,3 +8271,22 @@ left on the admin page, both "seen" minutes ago.
   folder of your account, such as `~/.config/...`.
 - [x] `hi q` asks for a typed `yes` for `cd / && rm -rf home`,
   `rm -rf */` and `find . -delete`. They got a plain Enter.
+
+### v2.6.395 — A link on the VPN works, and the dev page asks the box less
+
+- [x] `hi net expose --vpn --link`: the link let nobody in. Its key
+  becomes a cookie, and the cookie was marked for https only, on an
+  http address.
+- [x] The dev page's tabs share one list of workspaces for 4 seconds.
+  Each tab ran three commands in the dev box every 5 seconds, one of
+  them a fetch from GitHub.
+- [x] The dev page's log of requests starts at a whole line when the
+  log has more than it shows.
+- [x] A model request too large for hi's proxy to change goes on as it
+  came. Its end was cut off (past 64 MB).
+- [x] The live view shows a command on an instance for a day after the
+  last one opened there, and forgets instances that are gone.
+- [x] The live view reads the month's AI usage only when it changed,
+  not each second.
+- [x] A bundle's variable with a line break in its name or value is
+  refused. It became a line of the box's Dockerfile.

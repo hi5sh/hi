@@ -93,6 +93,8 @@ type liveFeed struct {
 	events []liveEvent
 	// doing counts open sessions per instance and command, such as ssh.
 	doing map[string]map[string]int
+	// doingAt is when a command was last opened on each instance.
+	doingAt map[string]time.Time
 }
 
 const liveFeedSize = 60
@@ -157,8 +159,29 @@ func (f *liveFeed) setDoing(instance, command string, open bool) {
 	}
 	if open {
 		f.doing[instance][command]++
+		if f.doingAt == nil {
+			f.doingAt = map[string]time.Time{}
+		}
+		f.doingAt[instance] = computeNow()
 	} else if f.doing[instance][command] > 0 {
 		f.doing[instance][command]--
+	}
+}
+
+// liveDoingStale is how long a command is shown on an instance after
+// the last one opened there: a device that opened one and went away
+// never says it closed, and it was shown for good.
+const liveDoingStale = 24 * time.Hour
+
+// keepDoing forgets what was open on instances that are gone.
+func (f *liveFeed) keepDoing(running map[string]bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for instance := range f.doing {
+		if !running[instance] {
+			delete(f.doing, instance)
+			delete(f.doingAt, instance)
+		}
 	}
 }
 
@@ -166,6 +189,9 @@ func (f *liveFeed) doingFor(instance string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var result []string
+	if at, ok := f.doingAt[instance]; ok && computeNow().Sub(at) > liveDoingStale {
+		return nil
+	}
 	for command, count := range f.doing[instance] {
 		if count > 0 {
 			result = append(result, command)
@@ -253,7 +279,7 @@ func (s *orgServer) liveSnapshot(user string) liveSnapshot {
 	}
 	s.mu.Unlock()
 
-	for _, row := range readAIUsage(s.dir, monthStart(now), now) {
+	for _, row := range readAIUsageThisMonth(s.dir, now) {
 		if mine(row.User) || (user != "" && row.Owner == user) {
 			snapshot.Models = append(snapshot.Models, liveModelUse{User: row.User, Requests: row.Requests, Cost: row.Cost})
 			snapshot.ModelsMonth += row.Cost
@@ -261,6 +287,14 @@ func (s *orgServer) liveSnapshot(user string) liveSnapshot {
 	}
 	for i := range snapshot.Running {
 		snapshot.Running[i].Doing = s.feed.doingFor(snapshot.Running[i].Name)
+	}
+	if user == "" {
+		// The whole list: what isn't in it is gone.
+		running := map[string]bool{}
+		for _, each := range snapshot.Running {
+			running[each.Name] = true
+		}
+		s.feed.keepDoing(running)
 	}
 	sort.Slice(snapshot.Running, func(i, j int) bool { return snapshot.Running[i].Started.Before(snapshot.Running[j].Started) })
 	sort.Slice(snapshot.Waiting, func(i, j int) bool { return snapshot.Waiting[i].Created.Before(snapshot.Waiting[j].Created) })

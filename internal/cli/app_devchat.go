@@ -112,6 +112,12 @@ func appDevTaskEnded(text string) []string {
 // appDevTaskStoppedPattern finds the task a TaskStop result names: one it
 // stopped, or one already gone. Claude Code sends no task notification
 // for a task stopped this way, so without it the workers pill kept it.
+// Patterns the chat's polls use, made once.
+var (
+	appDevNotAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
+	appDevTaskUUID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
+)
+
 var appDevTaskStoppedPattern = regexp.MustCompile(`^\s*(?:\{"message":"|<tool_use_error>)?(?:Error: )?(?:Successfully stopped task|No task found with ID): ([\w-]+)`)
 
 // appDevTaskStopped is the task a TaskStop result says has ended, if any.
@@ -261,7 +267,7 @@ func appDevSaveChatFiles(team, workspace string, files []appAttachment) ([]strin
 // appDevClaudeDir is Claude Code's folder of transcripts for a working
 // directory: its path with every character but letters and digits as -.
 func appDevClaudeDir(cwd string) string {
-	return "/box/home/.claude/projects/" + regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(cwd, "-")
+	return "/box/home/.claude/projects/" + appDevNotAlnum.ReplaceAllString(cwd, "-")
 }
 
 // devChatAgent finds the agent in a workspace, with its session's
@@ -1076,7 +1082,7 @@ var appDevChatKeys = map[string]bool{"esc": true, "enter": true, "up": true, "do
 // resuming a session whose agent stopped. For the owners only.
 func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.ResponseWriter, *http.Request) (appPersonKey, bool),
 	reply func(http.ResponseWriter, int, any), failure func(http.ResponseWriter, int, error)) {
-	workspaceOK := regexp.MustCompile(`^w[0-9A-Za-z]{1,8}$`)
+	workspaceOK := appDevWorkspaceID
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/chat", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := builder(w, r); !ok {
 			return
@@ -1354,7 +1360,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 		act(w, r, func(agent appDevChatAgent, _ string, body map[string]any) error {
 			id, _ := body["session"].(string)
 			who, _ := body["agent"].(string)
-			if stop, _ := body["stop"].(bool); stop && agent.Running && regexp.MustCompile(`^[0-9a-f-]{36}$`).MatchString(id) {
+			if stop, _ := body["stop"].(bool); stop && agent.Running && appDevTaskUUID.MatchString(id) {
 				// Picked from the page's session menu: the running agent ends
 				// first, as Ctrl+C in the terminal ends it.
 				stopped, err := appDevStopAgent(b.team, body["workspace"].(string), agent)
@@ -1372,7 +1378,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 				return errors.New("an agent is running in this workspace already: stop it first, with /exit or Ctrl+C in the terminal")
 			case agent.Pane == "":
 				return errors.New("the workspace has no pane to run the agent in")
-			case !regexp.MustCompile(`^[0-9a-f-]{36}$`).MatchString(id):
+			case !appDevTaskUUID.MatchString(id):
 				return fmt.Errorf("%q isn't a session", id)
 			case who == "codex":
 				return appDevHerdrDo(b.team, "pane", "run", agent.Pane, "codex resume "+id)

@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,5 +51,71 @@ func TestAuditLogIsSetAsideByYear(t *testing.T) {
 		if data, _ := os.ReadFile(file); strings.Contains(string(data), `"audit.jsonl"`) {
 			t.Errorf("%s names audit.jsonl itself: use auditAppend and auditRead", file)
 		}
+	}
+}
+
+// A command a device opened on an instance and never closed is shown
+// for a day, and what was open on an instance that is gone is forgotten.
+func TestLiveDoingGoesStale(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	previous := computeNow
+	computeNow = func() time.Time { return now }
+	t.Cleanup(func() { computeNow = previous })
+	feed := &liveFeed{}
+	feed.setDoing("job", "ssh", true)
+	feed.setDoing("old", "ssh", true)
+	if got := feed.doingFor("job"); len(got) != 1 || got[0] != "ssh" {
+		t.Fatal(got)
+	}
+	feed.keepDoing(map[string]bool{"job": true})
+	if len(feed.doing) != 1 || len(feed.doingFor("old")) != 0 {
+		t.Fatalf("an instance that is gone: %v", feed.doing)
+	}
+	now = now.Add(25 * time.Hour)
+	if got := feed.doingFor("job"); len(got) != 0 {
+		t.Fatalf("after a day: %v", got)
+	}
+}
+
+// The month's AI usage is read again only when its file changed.
+func TestAIUsageOfTheMonthIsReadOnce(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	line := func(user string) string {
+		return `{"time":"2026-12-04T09:00:00Z","user":"` + user + `","model":"m","prompt_tokens":1,"completion_tokens":1,"cost":0.5}` + "\n"
+	}
+	path := filepath.Join(dir, "ai_usage.jsonl")
+	os.WriteFile(path, []byte(line("ana")), 0o600)
+	if rows := readAIUsageThisMonth(dir, now); len(rows) != 1 || rows[0].Cost != 0.5 {
+		t.Fatalf("%+v", rows)
+	}
+	file, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	file.WriteString(line("ana") + line("bob"))
+	file.Close()
+	if rows := readAIUsageThisMonth(dir, now); len(rows) != 2 || rows[0].User != "ana" || rows[0].Cost != 1 {
+		t.Fatalf("after two more lines: %+v", rows)
+	}
+	if rows := readAIUsageThisMonth(dir, now.AddDate(0, 1, 0)); len(rows) != 0 {
+		t.Fatalf("the next month: %+v", rows)
+	}
+}
+
+// A request too large for the proxy to change goes on whole, as it came:
+// its end was cut off.
+func TestProxyPassesALargeBodyOnWhole(t *testing.T) {
+	saved := boxRewriteBodyMax
+	boxRewriteBodyMax = 1000
+	t.Cleanup(func() { boxRewriteBodyMax = saved })
+	large := `{"model":"m","messages":"` + strings.Repeat("x", 5000) + `"}`
+	request := httptest.NewRequest(http.MethodPost, "http://hi/api/v1/chat/completions", strings.NewReader(large))
+	openRouterAskCost(request)
+	if got, _ := io.ReadAll(request.Body); string(got) != large || request.ContentLength != int64(len(large)) {
+		t.Fatalf("%d bytes of %d went on (Content-Length %d)", len(got), len(large), request.ContentLength)
+	}
+	small := `{"model":"m"}`
+	request = httptest.NewRequest(http.MethodPost, "http://hi/api/v1/chat/completions", strings.NewReader(small))
+	openRouterAskCost(request)
+	if got, _ := io.ReadAll(request.Body); !strings.Contains(string(got), `"usage":{"include":true}`) || request.ContentLength != int64(len(got)) {
+		t.Fatalf("a small one: %s", got)
 	}
 }

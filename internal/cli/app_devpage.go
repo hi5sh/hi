@@ -794,7 +794,7 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 	view.Box = "running"
 	if !b.running(appDevContainer(b.team)) {
 		view.Box = "The dev box isn't running; an admin of the machine starts it: hi app dev " + b.team + " restart"
-	} else if spaces, err := appDevSpaces(b.team); err != nil {
+	} else if spaces, err := appDevSpacesWithin(b.team, appDevViewSpacesAge); err != nil {
 		view.Box = err.Error()
 	} else {
 		view.Workspaces = spaces
@@ -869,6 +869,14 @@ func appDevAddTicket(team, by, title, body string, files []appAttachment) (appTi
 }
 
 var appDevSlugPart = regexp.MustCompile(`[^a-z0-9]+`)
+
+// appDevWorkspaceID is a workspace's id as herdr gives it.
+var appDevWorkspaceID = regexp.MustCompile(`^w[0-9A-Za-z]{1,8}$`)
+
+// appDevViewSpacesAge is how old the page's list of workspaces may be:
+// less than the page's 5 seconds between asks, so each ask of one tab
+// gets a new list, and the asks of many tabs share one.
+const appDevViewSpacesAge = 4 * time.Second
 
 // appDevTicketBranch is a ticket's branch: its number and a few words of
 // its title, such as 12-chart-misses-the-last-day.
@@ -1665,7 +1673,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 			return
 		}
 		// herdr names workspaces w1, w2, ..., and since 0.9 wB, wC, ...
-		if !regexp.MustCompile(`^w[0-9A-Za-z]{1,8}$`).MatchString(request.Workspace) {
+		if !appDevWorkspaceID.MatchString(request.Workspace) {
 			failure(w, http.StatusBadRequest, fmt.Errorf("%q isn't a workspace", request.Workspace))
 			return
 		}

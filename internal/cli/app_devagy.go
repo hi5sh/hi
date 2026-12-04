@@ -314,6 +314,8 @@ func appDevAgyID(session string) string {
 }
 
 // appDevAgyIDPattern is an agy conversation's id.
+var appDevAgyExitCode = regexp.MustCompile(`(?m)^Command exited with code [1-9]`)
+
 var appDevAgyIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 var (
@@ -398,7 +400,7 @@ func appDevAgyEntries(line []byte) []appDevChatEntry {
 			return nil
 		}
 		text := appDevAgyStamps.ReplaceAllString(step.Content, "")
-		failed := step.Status == "ERROR" || regexp.MustCompile(`(?m)^Command exited with code [1-9]`).MatchString(text)
+		failed := step.Status == "ERROR" || appDevAgyExitCode.MatchString(text)
 		return []appDevChatEntry{{T: "result", ID: strconv.Itoa(step.Index), Text: appDevClip(strings.TrimSpace(text), appDevChatResultMax), Error: failed, At: at}}
 	}
 	return nil

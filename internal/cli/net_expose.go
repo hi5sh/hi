@@ -533,6 +533,56 @@ func (r *statusRecorder) Flush() {
 // Unwrap lets http.ResponseController reach the hijacker for WebSockets.
 func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
+// netExposePlainCookies takes Secure off the cookies a handler sets, for
+// an address that is plain http.
+func netExposePlainCookies(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&plainCookieWriter{ResponseWriter: w}, r)
+	})
+}
+
+type plainCookieWriter struct {
+	http.ResponseWriter
+	done bool
+}
+
+func (w *plainCookieWriter) plain() {
+	if w.done {
+		return
+	}
+	w.done = true
+	cookies := w.Header()["Set-Cookie"]
+	for i, cookie := range cookies {
+		parts := strings.Split(cookie, ";")
+		kept := parts[:0]
+		for _, part := range parts {
+			if !strings.EqualFold(strings.TrimSpace(part), "Secure") {
+				kept = append(kept, part)
+			}
+		}
+		cookies[i] = strings.Join(kept, ";")
+	}
+}
+
+func (w *plainCookieWriter) WriteHeader(status int) {
+	w.plain()
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *plainCookieWriter) Write(data []byte) (int, error) {
+	w.plain()
+	return w.ResponseWriter.Write(data)
+}
+
+func (w *plainCookieWriter) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+// Unwrap lets http.ResponseController reach the hijacker for WebSockets.
+func (w *plainCookieWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 const (
 	netExposeKeyParam  = "hi_key"
 	netExposeKeyCookie = "hi_expose_key"
@@ -760,6 +810,12 @@ func netExposeRun(options netExposeOptions, background bool, stdout, stderr io.W
 		fmt.Fprintf(stderr, format+"\n", args...)
 	})
 	handler := netExposeGuard(newNetExposeRelayTo(current, key, time.Now().Add(options.Max), stdout, helper, sso), open.Load, vpnAllowed)
+	if options.VPN {
+		// A --vpn address is http: a browser never sends back a cookie
+		// marked Secure there, so the link's key, which becomes a cookie,
+		// let nobody in.
+		handler = netExposePlainCookies(handler)
+	}
 	relay := &http.Server{Handler: handler, ReadHeaderTimeout: 30 * time.Second, IdleTimeout: serverIdleTimeout}
 	go relay.Serve(listener)
 	defer relay.Close()
