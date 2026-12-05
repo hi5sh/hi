@@ -18,7 +18,7 @@ import (
 func TestUpdateWaitsForRelease(t *testing.T) {
 	t.Setenv("HI_APPS_DIR", t.TempDir())
 	pid := strconv.Itoa(os.Getpid())
-	fakeProc(t, map[string][3]string{pid: {"/usr/local/bin/hi (deleted)", "hi\x00team\x00__serve\x00bulletin\x00", ""}})
+	fakeProc(t, map[string][3]string{pid: {"/usr/local/bin/hi (deleted)", "hi\x00app\x00__serve\x00bulletin\x00", ""}})
 	previous := appRestartPoll
 	appRestartPoll = 10 * time.Millisecond
 	defer func() { appRestartPoll = previous }()

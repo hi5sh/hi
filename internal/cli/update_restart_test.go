@@ -50,7 +50,7 @@ func TestUpdateRestartsStaleServers(t *testing.T) {
 	fakeReleases(t, "v0.9.0", false)
 	path := installedBinary(t, "v0.7.0")
 	fakeProc(t, map[string][3]string{
-		"101": {path + " (deleted)", path + "\x00org\x00run\x00", "0::/system.slice/hi-server.service\n"},
+		"101": {path + " (deleted)", path + "\x00server\x00run\x00", "0::/system.slice/hi-server.service\n"},
 		"102": {path + " (deleted)", path + "\x00server\x00run\x00", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hi-test.service\n"},
 		"103": {path + " (deleted)", path + "\x00server\x00run\x00--dir\x00x\x00", "0::/user.slice/user-1000.slice/session-3.scope\n"},
 		"104": {path, path + "\x00server\x00run\x00", "0::/system.slice/fresh.service\n"},
@@ -122,9 +122,9 @@ func TestUpdateRestartsStaleApps(t *testing.T) {
 	path, _ := updateExecutable()
 	userUnit := "0::/user.slice/user-1000.slice/user@1000.service/app.slice/%s\n"
 	fakeProc(t, map[string][3]string{
-		"201": {path + " (deleted)", path + "\x00team\x00__serve\x00bulletin\x00", fmt.Sprintf(userUnit, "hi-app-bulletin.service")},
-		"202": {path, path + "\x00team\x00__serve\x00timmai\x00", fmt.Sprintf(userUnit, "hi-app-timmai.service")},
-		"203": {path + " (deleted)", path + "\x00team\x00__app\x00x\x00", fmt.Sprintf(userUnit, "other.service")},
+		"201": {path + " (deleted)", path + "\x00app\x00__serve\x00bulletin\x00", fmt.Sprintf(userUnit, "hi-app-bulletin.service")},
+		"202": {path, path + "\x00app\x00__serve\x00timmai\x00", fmt.Sprintf(userUnit, "hi-app-timmai.service")},
+		"203": {path + " (deleted)", path + "\x00app\x00__app\x00x\x00", fmt.Sprintf(userUnit, "other.service")},
 	})
 	runs := recordUpdateRuns(t)
 	previous := updateIsTerminal
@@ -160,7 +160,7 @@ func TestUpdateRestartGoesOnAfterAFailure(t *testing.T) {
 	fakeReleases(t, "v0.9.0", false)
 	path := installedBinary(t, "v0.7.0")
 	fakeProc(t, map[string][3]string{
-		"101": {path + " (deleted)", path + "\x00org\x00run\x00", "0::/system.slice/hi-server.service\n"},
+		"101": {path + " (deleted)", path + "\x00server\x00run\x00", "0::/system.slice/hi-server.service\n"},
 		"102": {path + " (deleted)", path + "\x00server\x00run\x00", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hi-test.service\n"},
 	})
 	var runs []string

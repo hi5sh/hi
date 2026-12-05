@@ -101,7 +101,6 @@ func adminServe(stderr io.Writer) error {
 		fmt.Fprintln(stderr, "hi: one list of admins: "+line)
 	}
 	adminKeepOldName()
-	adminUpgradeUnit(stderr)
 	executable, err := adminExecutable()
 	if err != nil {
 		return err
@@ -892,10 +891,7 @@ func adminLogs(app, cursor string) ([]adminLogLine, string, error) {
 		if adminOrgDir() == "" {
 			return nil, cursor, errors.New("this machine runs no server")
 		}
-		args = []string{"--user", "-u", orgUserUnitNow()}
-		if adminOrgService() == "system" {
-			args = []string{"-u", systemOrgUnit()}
-		}
+		args = []string{"--user", "-u", orgUnit}
 	} else if app != "" {
 		if !appNamePattern.MatchString(app) {
 			return nil, cursor, fmt.Errorf("no app %q on this machine", app)
@@ -981,33 +977,6 @@ func adminIncidents() []adminIncident {
 		list = list[:100]
 	}
 	return list
-}
-
-// adminUpgradeUnit points a hi-admin.service written before
-// hi_server_apps.md release 3 (ExecStart=… admin serve) at hi server
-// __page, for its next start; this start already runs the new hi.
-func adminUpgradeUnit(stderr io.Writer) {
-	data, err := os.ReadFile(adminUnitPath())
-	if err != nil {
-		return
-	}
-	lines := strings.Split(string(data), "\n")
-	changed := false
-	for i, line := range lines {
-		if strings.HasPrefix(line, "ExecStart=") && strings.HasSuffix(line, " admin serve") {
-			lines[i] = strings.TrimSuffix(line, " admin serve") + " server __page"
-			changed = true
-		}
-	}
-	if !changed {
-		return
-	}
-	if err := os.WriteFile(adminUnitPath(), []byte(strings.Join(lines, "\n")), 0o644); err != nil {
-		fmt.Fprintf(stderr, "hi: %s still runs hi server __page: %v\n", adminUnit, err)
-		return
-	}
-	appSystemctl("daemon-reload")
-	fmt.Fprintf(stderr, "hi: %s runs hi server __page from its next start\n", adminUnit)
 }
 
 // adminJoinScripts is the page's script from its parts, in the order of

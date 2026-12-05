@@ -8460,3 +8460,18 @@ an older hi left is no longer read:
   it again with `hi install hermes`.
 - [x] An app's `run/spend.log`, and the `vibe_developers` list in
   `app.json`. "vibe" still makes a developer.
+
+### v2.6.410 — The server's old names go
+
+hi no longer moves a server that a hi from before 2.6.203 set up.
+Update such a machine to hi 2.6.408 first.
+
+- [x] `hi update` no longer moves a system service to a user service,
+  or renames `hi-org.service`.
+- [x] `HI_SERVER_DIR`, the state folder `~/.local/state/hi/server` and
+  a device's `server.json` are no longer read. `HI_ORG_DIR`, `org` and
+  `org.json` are.
+- [x] `hi team __…` and `hi admin serve`, which old units and boxes
+  ran, are gone. `hi admin` still says where its commands went.
+- [x] The admin page says "none" for a server that is not a user
+  service of its account.

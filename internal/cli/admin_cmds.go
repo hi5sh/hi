@@ -20,20 +20,8 @@ import (
 const adminUsage = "usage: hi server init [--local | --netbird <setup key file>]: the admin page starts with the server"
 
 // runAdminGone is hi admin after hi_server_apps.md release 3: the admin
-// page is the server's, and its commands are hi server's. What older units,
-// jobs, and sudo's askpass scripts run (serve, __job, __askpass) still
-// works, as plumbing; anything a person types runs nothing.
-func runAdminGone(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "serve":
-			return exitCode(adminServe(stderr), stderr)
-		case "__job":
-			return adminJobMain(args[1:], stderr)
-		case "__askpass":
-			return adminAskpassMain(args[1:], stdout, stderr)
-		}
-	}
+// page is the server's, and its commands are hi server's.
+func runAdminGone(stderr io.Writer) int {
 	fmt.Fprintln(stderr, "hi: hi admin is gone: the admin page is the server's (hi server status; hi server help)")
 	return 2
 }

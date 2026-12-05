@@ -100,10 +100,10 @@ func staleServers(path string) []staleServer {
 			continue
 		}
 		switch {
-		case len(args) >= 3 && (args[1] == "org" || args[1] == "server") && args[2] == "run":
-		case len(args) == 4 && (args[1] == "app" || args[1] == "team") && args[2] == "__serve":
+		case len(args) >= 3 && args[1] == "server" && args[2] == "run":
+		case len(args) == 4 && args[1] == "app" && args[2] == "__serve":
 			server.team = args[3]
-		case len(args) == 3 && (args[1] == "admin" && args[2] == "serve" || args[1] == "server" && args[2] == "__page"):
+		case len(args) == 3 && args[1] == "server" && args[2] == "__page":
 			server.admin = true
 		default:
 			continue
@@ -142,20 +142,8 @@ func systemdUnit(cgroupPath string) (string, bool) {
 // restartStaleServers offers to restart servers that run an old binary.
 // mode is "ask", "yes", or "no".
 func restartStaleServers(path, newVersion, mode string, stdin io.Reader, stdout, stderr io.Writer) error {
-	offered, renamed := false, false
 	var failed []string
 	for _, server := range staleServers(path) {
-		if server.team == "" && !server.admin && server.front == "" && !server.user && (server.unit == orgUnit || server.unit == oldOrgUnit) && systemOrgUnit() != "" {
-			offered = true
-			moved, err := offerOrgUnitMove(mode, stdin, stdout, stderr)
-			if err != nil {
-				return err
-			}
-			if moved {
-				fmt.Fprintf(stdout, "%s runs %s.\n", orgUnit, newVersion)
-				continue
-			}
-		}
 		if server.unit == "" {
 			fmt.Fprintf(stdout, "%s (process %d) still runs the old version; restart it to run %s.\n", server.what(), server.pid, newVersion)
 			continue
@@ -196,16 +184,6 @@ func restartStaleServers(path, newVersion, mode string, stdin io.Reader, stdout,
 				continue
 			}
 		}
-		if server.user && server.unit == oldOrgUnit && fileExists(oldOrgUserUnitPath()) {
-			// Its new name comes with the restart (moveOrgUserUnit).
-			renamed = true
-			if err := moveOrgUserUnit(stdout); err != nil {
-				failed = append(failed, err.Error())
-				continue
-			}
-			fmt.Fprintf(stdout, "%s runs %s.\n", orgUnit, newVersion)
-			continue
-		}
 		if server.team != "" && !appWaitIdle(server.team, server.pid, stdout) {
 			fmt.Fprintf(stdout, "App %s is still busy, so it isn't restarted. When it is done:\n  %s\n", server.team, line)
 			continue
@@ -232,58 +210,8 @@ func restartStaleServers(path, newVersion, mode string, stdin io.Reader, stdout,
 			fmt.Fprintf(stdout, "  It still has the names from before v2.6.67; hi app up %s moves it to the new ones (its addresses change).\n", server.team)
 		}
 	}
-	// A server already on this hi still has its old name until it's renamed.
-	if !renamed && fileExists(oldOrgUserUnitPath()) {
-		if err := offerOrgUserUnitMove(mode, stdin, stdout); err != nil {
-			failed = append(failed, err.Error())
-		}
-	}
-	if !offered && systemOrgUnit() != "" {
-		if _, err := offerOrgUnitMove(mode, stdin, stdout, stderr); err != nil {
-			failed = append(failed, err.Error())
-		}
-	}
 	if len(failed) > 0 {
 		return errors.New(strings.Join(failed, "\n"))
 	}
 	return nil
-}
-
-// offerOrgUnitMove offers to make the org server a user service
-// (org_migrate.go), which restarts it. It needs sudo this once, so it
-// says how, rather than asking, without a terminal or with --no-restart.
-func offerOrgUnitMove(mode string, stdin io.Reader, stdout, stderr io.Writer) (bool, error) {
-	system := systemOrgUnit()
-	if mode == "no" || !updateIsTerminal(stdin) {
-		fmt.Fprintf(stdout, "The server becomes a user service in this hi, so the admin page can restart it. Run hi update on a terminal on this machine to move %s, with sudo this once. Until then it runs as before.\n", system)
-		return false, nil
-	}
-	if mode == "ask" {
-		fmt.Fprintf(stdout, "The server becomes a user service, beside the admin page and the apps, so the admin page can restart it. Move %s now? It needs sudo this once, and the server is down for about a second. [Y/n] ", system)
-		answer, _ := readLine(stdin)
-		if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "" && answer != "y" && answer != "yes" {
-			fmt.Fprintln(stdout, "Not moved; hi update asks again next time.")
-			return false, nil
-		}
-	}
-	return true, moveOrgUnit(stdin, stdout, stderr)
-}
-
-// offerOrgUserUnitMove renames hi-org.service to hi-server.service on a
-// machine whose server needn't restart for the new hi: with --restart at
-// once, on a terminal after asking, and otherwise it says how.
-func offerOrgUserUnitMove(mode string, stdin io.Reader, stdout io.Writer) error {
-	if mode == "no" || (mode == "ask" && !updateIsTerminal(stdin)) {
-		fmt.Fprintf(stdout, "The server's service is %s from this hi; it is still %s here. hi update --restart renames it (the server is down for about a second).\n", orgUnit, oldOrgUnit)
-		return nil
-	}
-	if mode == "ask" {
-		fmt.Fprintf(stdout, "The server's service is %s from this hi. Rename %s now? The server is down for about a second. [Y/n] ", orgUnit, oldOrgUnit)
-		answer, _ := readLine(stdin)
-		if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "" && answer != "y" && answer != "yes" {
-			fmt.Fprintln(stdout, "Not renamed; hi update asks again next time.")
-			return nil
-		}
-	}
-	return moveOrgUserUnit(stdout)
 }

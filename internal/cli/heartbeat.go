@@ -293,7 +293,7 @@ func machineRunsHiServices() bool {
 	if entries, err := os.ReadDir(appsDir()); err == nil && len(entries) > 0 {
 		return true
 	}
-	return orgUserUnitHere() || systemOrgUnit() != ""
+	return orgUserUnitHere()
 }
 
 // installMachineHeartbeatTimer writes and starts the timer and its

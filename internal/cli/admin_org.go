@@ -60,11 +60,8 @@ type adminOrgSummary struct {
 }
 
 func adminOrgService() string {
-	switch {
-	case orgUserUnitHere():
+	if orgUserUnitHere() {
 		return "user"
-	case systemOrgUnit() != "":
-		return "system"
 	}
 	return "none"
 }
@@ -495,7 +492,7 @@ func adminOrgDo(admin adminPerson, change adminOrgChange) (any, error) {
 			if adminOrgService() != "user" {
 				return map[string]string{"text": answer.Text + " The server takes it when it restarts: " + orgRestartLine() + "."}, nil
 			}
-			if out, err := appSystemctl("restart", orgUserUnitNow()); err != nil {
+			if out, err := appSystemctl("restart", orgUnit); err != nil {
 				return map[string]string{"text": answer.Text + " Restarting the server failed (" + qFirstLine(out, err.Error()) + "): " + orgRestartLine() + "."}, nil
 			}
 			return map[string]string{"text": answer.Text + " The server restarted to take it."}, nil
@@ -532,10 +529,10 @@ func adminOrgDo(admin adminPerson, change adminOrgChange) (any, error) {
 		}
 	case "restart":
 		if adminOrgService() != "user" {
-			return nil, fmt.Errorf("the server is a system service here, so restarting it needs sudo: %s. hi update on the machine makes it a user service, once", orgRestartLine())
+			return nil, fmt.Errorf("the server isn't a service of this account here: %s", orgRestartLine())
 		}
-		if out, err := appSystemctl("restart", orgUserUnitNow()); err != nil {
-			return nil, fmt.Errorf("systemctl --user restart %s: %s", orgUserUnitNow(), qFirstLine(out, err.Error()))
+		if out, err := appSystemctl("restart", orgUnit); err != nil {
+			return nil, fmt.Errorf("systemctl --user restart %s: %s", orgUnit, qFirstLine(out, err.Error()))
 		}
 		adminRecord(admin.Name, "", "restarted the server")
 		return map[string]string{"text": "The server restarted."}, nil

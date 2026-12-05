@@ -327,7 +327,7 @@ func vaultReadsNoSecret(cmdline string) bool {
 	if len(args) >= 2 && args[1] == "update" {
 		return true
 	}
-	return len(args) >= 3 && (args[1] == "app" || args[1] == "team") && args[2] == "__resolver"
+	return len(args) >= 3 && args[1] == "app" && args[2] == "__resolver"
 }
 
 // removeSecretFile removes the secret: an empty version in the vault,

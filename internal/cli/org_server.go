@@ -217,21 +217,20 @@ type orgServer struct {
 	dataLists map[string]*dataListing
 }
 
-// orgDirectory is the org server's state: --dir, then HI_ORG_DIR, then
-// HI_SERVER_DIR (its name until hi 2.6.57), then ~/.local/state/hi/org, or
-// the old ~/.local/state/hi/server until hi server run has moved it.
+// orgDirectory is the server's state: --dir, then HI_ORG_DIR, then
+// ~/.local/state/hi/org.
 func orgDirectory(flagValue string) (string, error) {
 	if flagValue != "" {
 		return flagValue, nil
 	}
-	if dir := firstNonEmpty(os.Getenv("HI_ORG_DIR"), os.Getenv("HI_SERVER_DIR")); dir != "" {
+	if dir := os.Getenv("HI_ORG_DIR"); dir != "" {
 		return dir, nil
 	}
 	parent, err := orgStateParent()
 	if err != nil {
 		return "", err
 	}
-	return orgDirectoryIn(parent), nil
+	return filepath.Join(parent, "org"), nil
 }
 
 type serverConfig struct {

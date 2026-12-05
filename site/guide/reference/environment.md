@@ -32,7 +32,7 @@ description: The environment variables hi reads and the files it writes.
 | `HI_BUNDLES_DIR`        | `hi agent --bundle`: a folder of extra bundles                    |
 | `HI_AGENT`              | `hi compute`: the name of the coding agent running hi, which approvers see; Claude Code is recognised without it |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `HERMES_HOME` | `hi agent`: where Claude Code, Codex, and Hermes keep their sign-in and settings; default `~/.claude`, `~/.codex`, `~/.hermes` |
-| `HI_ORG_DIR`            | Where `hi server` keeps its state; `HI_SERVER_DIR` is read too    |
+| `HI_ORG_DIR`            | Where `hi server` keeps its state                                 |
 | `HI_APPS_DIR`          | Where `hi app` keeps apps; default `~/.local/share/hi/apps`      |
 | `HI_ADMIN_DIR`          | Where the admin page keeps its files; default `~/.local/share/hi/admin` |
 | `HI_VAULT_DIR`, `HI_VAULT_KEY_DIR` | Where the vault and its key file are; default `~/.local/state/hi/vault` and `~/.config/hi/vault-key` |

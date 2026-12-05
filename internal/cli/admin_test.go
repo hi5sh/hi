@@ -751,7 +751,7 @@ func TestUpdateRestartsTheAdminPage(t *testing.T) {
 	fakeReleases(t, "v0.9.0", false)
 	path, _ := updateExecutable()
 	fakeProc(t, map[string][3]string{
-		"301": {path + " (deleted)", path + "\x00admin\x00serve\x00", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hi-admin.service\n"},
+		"301": {path + " (deleted)", path + "\x00server\x00__page\x00", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hi-admin.service\n"},
 		"302": {path + " (deleted)", path + "\x00admin\x00__job\x00x\x00", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hi-admin-job-x.service\n"},
 	})
 	runs := recordUpdateRuns(t)

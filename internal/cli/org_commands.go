@@ -174,10 +174,7 @@ func orgInitCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) er
 	}
 	fmt.Fprintf(stdout, "Devices join with: hi server join %s\n\n", joinWith)
 	started := false
-	switch system := systemOrgUnit(); {
-	case system != "":
-		fmt.Fprintf(stdout, "%s runs it, as a system service; hi update moves it to a user service.\n", system)
-		started = true
+	switch {
 	case *noStart || *dirFlag != "":
 		fmt.Fprintf(stdout, "Its user service, for %s:\n\n%s\n", orgUserUnitPath(), orgUserUnitText(executable, dir))
 	default:
@@ -313,9 +310,6 @@ func orgRunCommand(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *dirFlag == "" {
-		if err := moveOrgDirectory(dir, stdout); err != nil {
-			return err
-		}
 		// The machine's vault: this server holds its key (vault_server.go),
 		// opened now if a slot or systemd's keeping opens it; made the
 		// first time, and every secret file moved into it. A file it can't

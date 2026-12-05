@@ -373,35 +373,12 @@ If systemd warns that `hi-server.service` changed on disk, compare
 `systemctl --user daemon-reload` and restart. The reload alone doesn't
 restart the server.
 
-#### From a system service to a user service
+#### A server from before hi 2.6.203
 
-Until hi 2.6.78 the server ran as a system service, in
-`/etc/systemd/system`, so restarting it needed `sudo`, which the admin page
-can't do. On a terminal, `hi update` offers to move it, with `sudo` this
-once: it writes `hi-server.service` in `~/.config/systemd/user` from the system
-unit (without `User=`, and anything else you added kept), keeps the
-account's services running without a login (`loginctl enable-linger`),
-stops the system unit and starts the user one, then removes the system
-unit. If the user service doesn't come up, the system unit runs again.
-Without a terminal, or with `--no-restart`, it only says so, and the server
-runs as before.
-
-#### From `hi-org.service` to `hi-server.service`
-
-From hi 2.6.150 the server's user service is `hi-server.service`. A server
-set up before runs as `hi-org.service`; `hi update` renames it as it
-restarts it, or, when the server already runs the new hi, with
-`--restart` or after asking: it writes `hi-server.service` from the old unit, with
-`server run` in place of `org run` and anything else you added kept,
-stops and disables the old one, starts the new one, and removes the old
-file. If the new one doesn't come up, the old one runs again. One set up
-before hi 2.6.57, with its state in `~/.local/state/hi/server`, moves
-that to `~/.local/state/hi/org` on start, and leaves a link at the old
-path.
-
-Until you move it, everything keeps working under the old names, and
-`hi update` asks again each time. A state folder of your own choosing
-(`--dir`, or `HI_SERVER_DIR` set to another path) stays where it is.
+hi no longer moves a server that an older hi set up: a system service
+in `/etc/systemd/system`, the name `hi-org.service`, state in
+`~/.local/state/hi/server`, or `HI_SERVER_DIR`. Update such a machine to
+hi 2.6.408 first, which moves them, and then to the newest hi.
 
 ### Approve and deny
 

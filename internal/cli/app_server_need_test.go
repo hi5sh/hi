@@ -125,7 +125,7 @@ func TestAdminNewNeedsServer(t *testing.T) {
 }
 
 // hi admin is gone: what a person types runs nothing and says where it
-// went; what older units and jobs run still works.
+// went.
 func TestAdminIsGone(t *testing.T) {
 	for _, args := range [][]string{{"admin"}, {"admin", "start"}, {"admin", "link"}, {"admin", "admins"}} {
 		code, stdout, stderr := runHi(args...)
@@ -133,25 +133,10 @@ func TestAdminIsGone(t *testing.T) {
 			t.Errorf("hi %s: %d %q %q", strings.Join(args, " "), code, stdout, stderr)
 		}
 	}
-	if _, _, stderr := runHi("admin", "__askpass"); !strings.Contains(stderr, "usage: hi server __askpass") {
+	if _, _, stderr := runHi("server", "__askpass"); !strings.Contains(stderr, "usage: hi server __askpass") {
 		t.Errorf("__askpass: %q", stderr)
 	}
 	if _, stdout, _ := runHi("help"); strings.Contains(stdout, "hi admin") {
 		t.Errorf("help names hi admin:\n%s", stdout)
-	}
-}
-
-// A unit written before release 3 runs hi server __page from its next start.
-func TestAdminUpgradeUnit(t *testing.T) {
-	setupAdminTest(t)
-	os.MkdirAll(filepath.Dir(adminUnitPath()), 0o755)
-	writeTestFile(t, adminUnitPath(), "[Service]\nEnvironment=PATH=/usr/bin\nExecStart=/home/ana/.local/bin/hi admin serve\nRestart=always\n", 0o644)
-	var log strings.Builder
-	adminUpgradeUnit(&log)
-	if got := readTestFile(t, adminUnitPath()); !strings.Contains(got, "ExecStart=/home/ana/.local/bin/hi server __page\n") || strings.Contains(got, "admin serve") || !strings.Contains(got, "Environment=PATH=/usr/bin") {
-		t.Fatalf("unit:\n%s", got)
-	}
-	if !strings.Contains(log.String(), "runs hi server __page from its next start") {
-		t.Fatalf("log: %q", log.String())
 	}
 }

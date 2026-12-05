@@ -125,7 +125,7 @@ func commands() []command {
 		}},
 		// hi admin went into hi server; it says so.
 		{names: []string{"admin"}, hidden: true, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-			return runAdminGone(args[1:], stdin, stdout, stderr)
+			return runAdminGone(stderr)
 		}},
 		{names: []string{"people"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return runPeople(args[1:], stdin, stdout, stderr)
@@ -144,15 +144,6 @@ func commands() []command {
 		}},
 		{names: []string{"app"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return runApp(args[1:], stdin, stdout, stderr)
-		}},
-		// Units and boxes written before v2.6.67 start hi team __serve,
-		// __app, __resolver, __leadapi, and snapshot; only those still
-		// answer to team.
-		{names: []string{"team"}, hidden: true, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-			if len(args) > 1 && (strings.HasPrefix(args[1], "__") || args[1] == "snapshot") {
-				return runApp(args[1:], stdin, stdout, stderr)
-			}
-			return unknownCommand(args[0], stderr)
 		}},
 		{names: []string{"dev"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return runDev(args[1:], stdin, stdout, stderr)
