@@ -8397,3 +8397,13 @@ left on the admin page, both "seen" minutes ago.
   folder. It no longer follows a link there.
 - [x] `hi skill add` and the bundles copy a skill's files with one
   function.
+
+### v2.6.405 — The dev page's and the admin page's routes, in groups
+
+- [x] No change in what the pages do. The code moved, nothing else.
+- [x] The dev page's routes were one function of 980 lines. They are
+  five groups (state, tasks, starting work, ship and release, and what
+  took an owner's yes), and the function that holds the gate in front
+  of them is 158 lines.
+- [x] The admin page's routes for the machine and for an app's spend
+  are groups too, as its other parts already were.
