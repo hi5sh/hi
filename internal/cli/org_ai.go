@@ -275,6 +275,9 @@ func (s *orgServer) recordAIUsage(device serverDevice, model string, answer []by
 	}
 	s.mu.Unlock()
 	data, _ := json.Marshal(entry)
+	// A month that is over goes aside (ai_usage-2026-11.jsonl), so the
+	// live view, which reads this month, doesn't read every month before.
+	appWebLogRotate(filepath.Join(s.dir, "ai_usage.jsonl"), entry.Time)
 	file, err := os.OpenFile(filepath.Join(s.dir, "ai_usage.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
@@ -322,12 +325,44 @@ func readAIUsageThisMonth(dir string, now time.Time) []aiUsageRow {
 }
 
 func readAIUsage(dir string, from, to time.Time) []aiUsageRow {
-	file, err := os.Open(filepath.Join(dir, "ai_usage.jsonl"))
-	if err != nil {
+	path := filepath.Join(dir, "ai_usage.jsonl")
+	// The months set aside that from reaches into, then this month's. A
+	// file is named for its last line's month, so one from before hi set
+	// months aside holds earlier months too.
+	months, _ := filepath.Glob(strings.TrimSuffix(path, ".jsonl") + "-????-??.jsonl")
+	sort.Strings(months)
+	var files []string
+	for _, month := range months {
+		if month >= appWebLogMonthPath(path, from) {
+			files = append(files, month)
+		}
+	}
+	rows := map[string]*aiUsageRow{}
+	for _, name := range append(files, path) {
+		readAIUsageFile(name, from, to, rows)
+	}
+	out := make([]aiUsageRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *row)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Cost != out[j].Cost {
+			return out[i].Cost > out[j].Cost
+		}
+		return out[i].User < out[j].User
+	})
+	if len(out) == 0 {
 		return nil
 	}
+	return out
+}
+
+func readAIUsageFile(name string, from, to time.Time, rows map[string]*aiUsageRow) {
+	file, err := os.Open(name)
+	if err != nil {
+		return
+	}
 	defer file.Close()
-	rows := map[string]*aiUsageRow{}
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 64<<10), 1<<20)
 	for scanner.Scan() {
@@ -344,17 +379,6 @@ func readAIUsage(dir string, from, to time.Time) []aiUsageRow {
 		row.Tokens += entry.PromptTokens + entry.CompletionTokens
 		row.Cost += entry.Cost
 	}
-	out := make([]aiUsageRow, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, *row)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Cost != out[j].Cost {
-			return out[i].Cost > out[j].Cost
-		}
-		return out[i].User < out[j].User
-	})
-	return out
 }
 
 // describeAIUsage is the AI part of hi server ai and hi server spend.

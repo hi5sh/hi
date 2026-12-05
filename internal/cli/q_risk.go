@@ -103,6 +103,21 @@ var qDangerousCommands = map[string]string{
 
 var qShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true}
 
+// qShellReadAsBash says hi's check, which reads a command as bash, holds
+// for the command in this shell. It does in the POSIX family. fish, nu,
+// csh and others read some of the same text another way; so does zsh for
+// a pattern in brackets, where *(e:'cmd':) runs cmd and bash sees a
+// pattern.
+func qShellReadAsBash(shell, command string) bool {
+	switch shell {
+	case "sh", "bash", "dash", "ksh", "ash":
+		return true
+	case "zsh":
+		return !strings.Contains(command, "(")
+	}
+	return false
+}
+
 // assessCommand classifies a shell command. home is the user's home folder,
 // used to spot targets outside the current one.
 func assessCommand(command, home string) qAssessment {

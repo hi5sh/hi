@@ -270,3 +270,25 @@ func TestSlackRouterTwoAppsOnOneChannel(t *testing.T) {
 		}
 	}
 }
+
+// A slash command that waits on Slack doesn't hold the connection's
+// reader: the next event is read while it waits.
+func TestASlowSlashCommandLeavesTheReaderFree(t *testing.T) {
+	release, done := make(chan struct{}), make(chan struct{})
+	slackOffReaderLive(func() {
+		<-release
+		close(done)
+	})
+	// Back here while the work still waits: the reader is free.
+	select {
+	case <-done:
+		t.Fatal("the work ran before it was let go")
+	default:
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the work never ran")
+	}
+}

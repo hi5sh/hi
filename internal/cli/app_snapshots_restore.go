@@ -130,6 +130,13 @@ func appRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	// The dev box runs on dev/'s folders, which the restore swaps: it
 	// stops, and the app's start brings it back on the restored ones.
 	appStopDevBox(team)
+	// A restore that was cut off in its swap (a power cut) left part of
+	// the app set aside: it goes back first, so the snapshot of how
+	// things are has it, and this restore doesn't remove it.
+	if err := appSwapRecover(dir); err != nil {
+		start()
+		return fmt.Errorf("nothing was restored: an earlier restore was cut off, and what it set aside didn't go back: %w", err)
+	}
 	before, err := appTakeSnapshot(team, appSnapshotRestore, snapshot.ID, appNoPause)
 	if err != nil {
 		start()
@@ -194,6 +201,9 @@ func appSwapRestored(dir, restored string, code bool) error {
 	if err := os.MkdirAll(filepath.Join(old, "dev"), 0o700); err != nil {
 		return err
 	}
+	if err := os.WriteFile(filepath.Join(old, appSwapMark), nil, 0o600); err != nil {
+		return err
+	}
 	var movedOut, movedIn []string
 	undo := func(cause error) error {
 		for _, rel := range movedIn {
@@ -243,5 +253,45 @@ func appSwapRestored(dir, restored string, code bool) error {
 	}
 	os.RemoveAll(old)
 	os.RemoveAll(restored)
+	return nil
+}
+
+// appSwapMark is the file that says a folder set aside is a whole-app
+// swap's (the app's entries, each under its own name), not a data
+// restore's, which is production's data folder itself.
+const appSwapMark = ".hi-swap"
+
+// appSwapRecover puts back what a whole-app restore set aside and never
+// finished with: each entry returns to its place, over what the restore
+// had put there. The next restore began by removing that folder, and
+// the app's own files with it.
+func appSwapRecover(dir string) error {
+	asides, _ := filepath.Glob(filepath.Join(dir, ".restore-*-old"))
+	for _, old := range asides {
+		if !fileExists(filepath.Join(old, appSwapMark)) {
+			continue
+		}
+		for _, level := range []string{"dev", ""} {
+			entries, _ := os.ReadDir(filepath.Join(old, level))
+			for _, entry := range entries {
+				rel := filepath.Join(level, entry.Name())
+				if rel == "dev" || rel == appSwapMark {
+					continue
+				}
+				if err := os.RemoveAll(filepath.Join(dir, rel)); err != nil {
+					return err
+				}
+				if err := os.MkdirAll(filepath.Join(dir, level), 0o700); err != nil {
+					return err
+				}
+				if err := os.Rename(filepath.Join(old, rel), filepath.Join(dir, rel)); err != nil {
+					return err
+				}
+			}
+		}
+		if err := os.RemoveAll(old); err != nil {
+			return err
+		}
+	}
 	return nil
 }

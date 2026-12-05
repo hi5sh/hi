@@ -350,6 +350,12 @@ func (s *qSession) handle(step qStep) (status int, failed bool) {
 	home, _ := os.UserHomeDir()
 	assess := func() qAssessment {
 		assessment := assessCommand(command, home)
+		// The command runs in the person's shell and is checked as bash.
+		// In a shell hi doesn't read as bash, "read-only" isn't known: it
+		// is shown and waits for Enter, with --yes too.
+		if !qShellReadAsBash(qShellName(), command) {
+			assessment.raise(qChanges, "")
+		}
 		if modelRisk := parseQRisk(reply.Risk); modelRisk > assessment.risk {
 			assessment.risk = modelRisk
 			if modelRisk == qDangerous && len(assessment.reasons) == 0 {

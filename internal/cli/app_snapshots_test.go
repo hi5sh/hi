@@ -769,3 +769,36 @@ func TestRestoreDataRecoversASwapThatWasCutOff(t *testing.T) {
 		t.Fatalf("production's data isn't back in app/: %q", got)
 	}
 }
+
+// A whole-app restore that was cut off in its swap left the app's own
+// files set aside. The next restore puts them back first: it began by
+// removing them.
+func TestRestoreRecoversAWholeSwapThatWasCutOff(t *testing.T) {
+	dir := t.TempDir()
+	write := func(root, rel, text string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o700)
+		os.WriteFile(filepath.Join(root, rel), []byte(text), 0o600)
+	}
+	old := filepath.Join(dir, ".restore-snap0001-old")
+	// Cut off with app/ and dev/home set aside, and the snapshot's app/
+	// already in.
+	write(old, appSwapMark, "")
+	write(old, "app/data.db", "now")
+	write(old, "dev/home/notes.md", "now")
+	write(dir, "app/data.db", "then")
+	write(dir, "dev/netbird/config.json", "dev peer")
+	// A data restore's folder set aside is another shape, and stays.
+	write(dir, ".restore-snap0002-old/data.db", "a data restore's")
+	if err := appSwapRecover(dir); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]string{"app/data.db": "now", "dev/home/notes.md": "now", "dev/netbird/config.json": "dev peer",
+		".restore-snap0002-old/data.db": "a data restore's"} {
+		if data, _ := os.ReadFile(filepath.Join(dir, rel)); string(data) != want {
+			t.Errorf("%s: %q, want %q", rel, data, want)
+		}
+	}
+	if fileExists(old) {
+		t.Error("the folder set aside is still there")
+	}
+}

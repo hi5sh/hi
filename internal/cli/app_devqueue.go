@@ -58,6 +58,9 @@ type appDevQueueState struct {
 	loaded bool
 	// running says the loop that sends runs.
 	running bool
+	// sending is the message the loop is giving the agent now, by its
+	// id: Steer and Remove leave it, or the agent got it twice.
+	sending string
 }
 
 var (
@@ -145,6 +148,9 @@ func (b *appBroker) devQueueTake(workspace, id string) (appDevQueued, error) {
 	list := q.queues[workspace]
 	for i, item := range list {
 		if item.ID == id {
+			if q.sending == id {
+				return appDevQueued{}, errors.New("hi is sending that message to the agent right now")
+			}
 			q.queues[workspace] = append(list[:i:i], list[i+1:]...)
 			return item, q.save(b.team)
 		}
@@ -230,24 +236,37 @@ func (b *appBroker) sendDevQueue(now time.Time) bool {
 			continue
 		}
 		next := list[0]
+		q.sending = next.ID
 		q.mu.Unlock()
-		if now := appDevSpaceBranch(b.team, space); next.Branch != "" && now != "" && now != next.Branch {
-			b.devQueueDrop(space, fmt.Sprintf("the workspace holds %s now, and they were for %s", now, next.Branch))
-			continue
-		}
-		if err := appDevChatPrompt(b.team, agent, next.Text); err != nil {
-			continue // a question of the agent's own: it waits until it's answered
-		}
+		sent := b.sendDevQueued(space, agent, next)
 		q.mu.Lock()
-		if list := q.queues[space]; len(list) > 0 && list[0].ID == next.ID {
-			q.queues[space] = list[1:]
+		q.sending = ""
+		if sent {
+			if list := q.queues[space]; len(list) > 0 && list[0].ID == next.ID {
+				q.queues[space] = list[1:]
+			}
+			q.sent[space] = now
+			q.save(b.team)
 		}
-		q.sent[space] = now
-		q.save(b.team)
 		q.mu.Unlock()
 	}
 	return true
 }
+
+// sendDevQueued gives the agent one queued message, and says whether it
+// took it.
+func (b *appBroker) sendDevQueued(space string, agent appDevChatAgent, next appDevQueued) bool {
+	if now := appDevSpaceBranch(b.team, space); next.Branch != "" && now != "" && now != next.Branch {
+		b.devQueueDrop(space, fmt.Sprintf("the workspace holds %s now, and they were for %s", now, next.Branch))
+		return false
+	}
+	// An error is a question of the agent's own: the message waits until
+	// it's answered.
+	return appDevChatSend(b.team, agent, next.Text) == nil
+}
+
+// appDevChatSend gives an agent a message; tests replace it.
+var appDevChatSend = appDevChatPrompt
 
 // devQueueDrop forgets a workspace's queue, and says so in the log.
 func (b *appBroker) devQueueDrop(workspace, why string) {

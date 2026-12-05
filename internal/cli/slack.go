@@ -428,22 +428,28 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 		// back with the ack, and the form stays open.
 		if ok && callback.Type == slack.InteractionTypeViewSubmission && callback.View.CallbackID == appCreateCallback {
 			if event.Request != nil {
-				if response := b.appCreateSubmit(callback); response != nil {
-					ack(*event.Request, response)
-				} else {
-					ack(*event.Request)
-				}
+				request := *event.Request
+				slackOffReader(func() {
+					if response := b.appCreateSubmit(callback); response != nil {
+						ack(request, response)
+					} else {
+						ack(request)
+					}
+				})
 			}
 			return
 		}
 		// Send in the dev window keeps it open.
 		if ok && callback.Type == slack.InteractionTypeViewSubmission && callback.View.CallbackID == devWatchCallback {
 			if event.Request != nil {
-				if response := b.devWatchSubmit(callback); response != nil {
-					ack(*event.Request, response)
-				} else {
-					ack(*event.Request)
-				}
+				request := *event.Request
+				slackOffReader(func() {
+					if response := b.devWatchSubmit(callback); response != nil {
+						ack(request, response)
+					} else {
+						ack(request)
+					}
+				})
 			}
 			return
 		}
@@ -480,13 +486,21 @@ func (b *slackBridge) dispatch(event socketmode.Event, ack func(socketmode.Reque
 			return
 		}
 		// A command that opened a form answers nothing more.
-		if response := b.slashResponse(command); response != nil {
-			ack(*event.Request, response)
-		} else {
-			ack(*event.Request)
-		}
+		request := *event.Request
+		slackOffReader(func() {
+			if response := b.slashResponse(command); response != nil {
+				ack(request, response)
+			} else {
+				ack(request)
+			}
+		})
 	}
 }
+
+// slackOffReader runs what answers a slash command or a form: it calls
+// Slack, and on the one reader of the connection a slow call held every
+// app's events back for as long as it took. Tests run it in place.
+var slackOffReader = func(work func()) { go work() }
 
 // startSlack connects the bridge when slack.json exists.
 func (s *orgServer) startSlack(ctx context.Context) error {

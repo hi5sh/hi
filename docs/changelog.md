@@ -8419,3 +8419,20 @@ left on the admin page, both "seen" minutes ago.
 - [x] One function reads a JSON file (67 places) and one reads a
   request's JSON body up to a limit (61 places). No change in what
   they do.
+
+### v2.6.407 — Five loose ends
+
+- [x] `hi q` checks a command as bash and runs it in your shell. In
+  fish, nu, csh, and in zsh for a pattern in brackets, the two read it
+  differently. There a command is never "read-only", so `--yes` waits
+  for Enter.
+- [x] A whole-app restore that was cut off in its swap (a power cut)
+  left the app's files set aside. The next restore removed them. Now it
+  puts them back first.
+- [x] The dev page's queue and Steer could give the agent the same
+  message twice. Steer and Remove now leave the message hi is sending.
+- [x] A slash command or a form that waits on Slack no longer holds
+  back every app's events.
+- [x] The server's AI usage log goes aside when its month is over
+  (`ai_usage-2026-11.jsonl`), 12 months kept. The live view read the
+  whole file.

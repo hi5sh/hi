@@ -14,6 +14,9 @@ import (
 // test run's own. A test that needs another sets it with t.Setenv.
 func TestMain(m *testing.M) {
 	// Short, for the sockets under it: a Unix socket's path has ~100 bytes.
+	// A slash command's answer is there when dispatch returns.
+	slackOffReaderLive = slackOffReader
+	slackOffReader = func(work func()) { work() }
 	root, err := os.MkdirTemp("", "hi-test-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -98,3 +101,6 @@ func captureAppRecords(t *testing.T) func() []string {
 		return append([]string(nil), got...)
 	}
 }
+
+// slackOffReaderLive is slackOffReader as the server runs it.
+var slackOffReaderLive func(func())

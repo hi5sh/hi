@@ -101,6 +101,37 @@ func TestAIUsageOfTheMonthIsReadOnce(t *testing.T) {
 	}
 }
 
+// The usage log is set aside when its month is over, and a report that
+// reaches into earlier months reads them: the one file grew for ever, and
+// the live view read all of it.
+func TestAIUsageGoesAsideByMonth(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ai_usage.jsonl")
+	line := func(day, user string) string {
+		return `{"time":"` + day + `T09:00:00Z","user":"` + user + `","model":"m","prompt_tokens":1,"completion_tokens":1,"cost":0.5}` + "\n"
+	}
+	// A file from before: two months in one, last written in November.
+	os.WriteFile(path, []byte(line("2026-10-20", "ana")+line("2026-11-20", "ana")), 0o600)
+	november := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	os.Chtimes(path, november, november)
+	december := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	appWebLogRotate(path, december)
+	if !fileExists(filepath.Join(dir, "ai_usage-2026-11.jsonl")) || fileExists(path) {
+		t.Fatal("November's file didn't go aside")
+	}
+	os.WriteFile(path, []byte(line("2026-12-04", "bob")), 0o600)
+	if rows := readAIUsageThisMonth(dir, december); len(rows) != 1 || rows[0].User != "bob" {
+		t.Fatalf("this month: %+v", rows)
+	}
+	all := readAIUsage(dir, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), december.AddDate(0, 1, 0))
+	if len(all) != 2 || all[0].User != "ana" || all[0].Cost != 1 || all[1].User != "bob" {
+		t.Fatalf("October to December: %+v", all)
+	}
+	if rows := readAIUsage(dir, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); len(rows) != 1 || rows[0].Cost != 0.5 {
+		t.Fatalf("November: %+v", rows)
+	}
+}
+
 // A request too large for the proxy to change goes on whole, as it came:
 // its end was cut off.
 func TestProxyPassesALargeBodyOnWhole(t *testing.T) {

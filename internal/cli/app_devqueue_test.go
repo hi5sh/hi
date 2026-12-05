@@ -108,6 +108,42 @@ func TestAppDevChatQueueOneAtATime(t *testing.T) {
 	}
 }
 
+// While the loop gives the agent a message, Steer can't take the same
+// one: the agent got it twice.
+func TestAppDevChatQueueSendsAMessageOnce(t *testing.T) {
+	b, _ := appTestDevPage(t)
+	previous := appDevBoxExec
+	appDevBoxExec = func(team string, command ...string) (string, error) {
+		switch strings.Join(command[:min(3, len(command))], " ") {
+		case "herdr pane list":
+			return `{"result":{"panes":[{"pane_id":"w2:p1","agent":"claude","agent_status":"idle","cwd":"/box/home/.herdr/worktrees/repo/1-chart"}]}}`, nil
+		case "herdr pane read":
+			return "> \n", nil
+		}
+		return previous(team, command...)
+	}
+	t.Cleanup(func() { appDevBoxExec = previous })
+	b.devQueueAdd("w2", appDevQueued{Text: "one", Shown: "one"})
+	id := b.devQueue("w2")[0].ID
+	send := appDevChatSend
+	t.Cleanup(func() { appDevChatSend = send })
+	var steer error
+	sends := 0
+	appDevChatSend = func(string, appDevChatAgent, string) error {
+		sends++
+		// Steer, in the middle of the loop's send.
+		_, steer = b.devQueueTake("w2", id)
+		return nil
+	}
+	b.sendDevQueue(time.Now())
+	if steer == nil || !strings.Contains(steer.Error(), "sending") {
+		t.Fatalf("Steer took the message the loop was sending: %v", steer)
+	}
+	if sends != 1 || len(b.devQueue("w2")) != 0 {
+		t.Fatal(sends, b.devQueue("w2"))
+	}
+}
+
 // herdr numbers the workspaces again when the dev box restarts: a
 // queued message isn't sent to other work that got its number, and a
 // queue whose workspace is gone goes, so the loop stops.
