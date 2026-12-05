@@ -190,9 +190,6 @@ func (c *appsDevCost) rules() devCostRules {
 	return rules
 }
 
-// machineDevCost is the rules in force on this machine.
-func machineDevCost() devCostRules { return loadAppsSettings().DevCost.rules() }
-
 // ---------------------------------------------------------------------------
 // the count
 

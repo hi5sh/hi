@@ -151,7 +151,9 @@ func TestDevCostAdminRoute(t *testing.T) {
 	s := &adminServer{}
 	mux := http.NewServeMux()
 	reply := func(w http.ResponseWriter, code int, v any) { w.WriteHeader(code); json.NewEncoder(w).Encode(v) }
-	decode := func(w http.ResponseWriter, r *http.Request, v any) bool { return json.NewDecoder(r.Body).Decode(v) == nil }
+	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
+		return json.NewDecoder(r.Body).Decode(v) == nil
+	}
 	var who adminPerson
 	signedIn := func(handle func(http.ResponseWriter, *http.Request, adminPerson)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { handle(w, r, who) }
