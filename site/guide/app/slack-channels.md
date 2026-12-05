@@ -31,8 +31,6 @@ hi app slack ingest payments remove C0123ABCD
 
 Before a channel can be added:
 
-- The app uses the server's Slack app, `@hi`: `hi app slack shared <app>`.
-  An app with a Slack app of its own records no channels.
 - `@hi` is in the channel: type `/invite @hi` there.
 - The owner who adds it is in the channel.
 

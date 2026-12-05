@@ -69,7 +69,7 @@ You do these once.
 2. **Get a place on the dev page.** An owner makes you a developer in
    the dev page's **Users** panel (or with `hi app access`; see
    [Owners, developers, and contributors](/guide/app/dev/#owners-developers-and-contributors)).
-   Then `/hi-<app> dev` in the app's Slack channel sends you the link.
+   Then `/hi <app> dev` in the app's Slack channel sends you the link.
    You can push without this, but then an owner or a developer must
    click Try on Stage and Add to Preview for you.
 3. **Clone the project and run it.** Its README says how. A project

@@ -59,6 +59,9 @@ func appUp(name string, stdout io.Writer) error {
 	if err := appNeedsServer(name); err != nil {
 		return err
 	}
+	if err := appNeedsServerSlack(config); err != nil {
+		return err
+	}
 	if err := appMovedError(name, appDir(name)); err != nil {
 		return err
 	}

@@ -58,26 +58,12 @@ func TestAppOpsChannelRouting(t *testing.T) {
 		t.Fatal(channel.calls)
 	}
 
-	// Without one, everything goes to main, as before.
-	config.OpsChannel = ""
-	saveApp(config)
-	channel.calls = nil
-	b.openIncident(appIncident{Kind: "job", Slot: appSlotProduction, Job: "import", Title: "import stopped"}, "import stopped.", "", nil)
-	b.devSiteTell("api.example.com", "the quotes", "", "k1")
-	for _, call := range channel.calls {
-		if !strings.HasPrefix(call, "post C07PAYMENTS ") && !strings.HasPrefix(call, "postButtons C07PAYMENTS ") {
-			t.Fatal(channel.calls)
-		}
-	}
 }
 
 // The lead talks in both channels, and its skill says which is which.
 func TestAppOpsLead(t *testing.T) {
 	setupAppTest(t)
 	config := testAppConfig()
-	if strings.Contains(appSkill(config), "## Two channels") {
-		t.Fatal("a team with one channel hears of two")
-	}
 	config.OpsChannel = "C07PAYOPS"
 	os.MkdirAll(filepath.Join(appDir("payments"), "lead"), 0o700)
 	if err := writeAppLead(config, appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"}, "10.234.7.2", ""); err != nil {
@@ -98,32 +84,34 @@ func TestAppOpsLead(t *testing.T) {
 	}
 }
 
-// hi app ops sets the channel, checked in Slack, and takes it off.
+// hi app ops says where the app's operations go: the server's ops
+// channel, the one for all its apps, and no other.
 func TestAppOpsCommand(t *testing.T) {
 	setupAppTest(t)
 	newAppTestBroker(t)
-	saveAppSecrets("payments", appSecrets{SlackBotToken: "xoxb-1", SlackAppToken: "xapp-1"})
 	var out bytes.Buffer
-	if err := appOpsCommand([]string{"payments"}, &out); err != nil || !strings.Contains(out.String(), "everything in its channel") {
+	if err := appOpsCommand([]string{"payments"}, &out); err != nil || !strings.Contains(out.String(), "the server's ops channel, "+testOpsFeed) {
 		t.Fatal(err, out.String())
 	}
-	for _, bad := range []string{"not-a-channel", "C07PAYMENTS"} {
-		if err := appOpsCommand([]string{"payments", bad}, &out); err == nil {
-			t.Errorf("%s was taken", bad)
+	for _, other := range []string{"not-a-channel", "C07PAYMENTS", "C07PAYOPS", "off"} {
+		if err := appOpsCommand([]string{"payments", other}, &out); err == nil || !strings.Contains(err.Error(), "hi server slack ops") {
+			t.Errorf("%s: %v", other, err)
 		}
 	}
 	out.Reset()
-	if err := appOpsCommand([]string{"payments", "C07PAYOPS"}, &out); err != nil || !strings.Contains(out.String(), "next start") {
+	if err := appOpsCommand([]string{"payments", testOpsFeed}, &out); err != nil || !strings.Contains(out.String(), "posts its operations in the server's ops channel") {
 		t.Fatal(err, out.String())
 	}
-	if config, _ := loadApp("payments"); config.OpsChannel != "C07PAYOPS" {
-		t.Fatal(config.OpsChannel)
-	}
+	// An app whose ops channel is an older one moves to the server's.
+	saveAppSecrets("payments", appSecrets{})
+	config, _ := loadApp("payments")
+	config.OpsChannel = "C07PAYOPS"
+	saveApp(config)
 	out.Reset()
-	if err := appOpsCommand([]string{"payments", "off"}, &out); err != nil || !strings.Contains(out.String(), "everything in C07PAYMENTS again") {
+	if err := appOpsCommand([]string{"payments", "feed"}, &out); err != nil || !strings.Contains(out.String(), "next start") {
 		t.Fatal(err, out.String())
 	}
-	if config, _ := loadApp("payments"); config.OpsChannel != "" {
+	if config, _ := loadApp("payments"); config.OpsChannel != testOpsFeed {
 		t.Fatal(config.OpsChannel)
 	}
 }

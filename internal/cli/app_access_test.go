@@ -397,7 +397,7 @@ func TestAppPeopleNames(t *testing.T) {
 	previous := appSlackUserName
 	defer func() { appSlackUserName = previous }()
 	appSlackUserName = func(token, id string) string {
-		if token == "xoxb-test" && id == "U07DEV1" {
+		if token == "xoxb-server" && id == "U07DEV1" {
 			return "Mark Dev"
 		}
 		return ""

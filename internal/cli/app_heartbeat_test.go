@@ -56,7 +56,7 @@ func TestAppHeartbeat(t *testing.T) {
 	}
 	config, _ := loadApp("payments")
 	secrets, _ := loadAppSecrets("payments")
-	if config.HeartbeatEvery != "5m" || config.HeartbeatURL != secret || secrets.SlackBotToken != "xoxb-1" {
+	if config.HeartbeatEvery != "5m" || config.HeartbeatURL != secret || secrets.SlackBotToken != "xoxb-server" {
 		t.Fatal(config, secrets)
 	}
 	// In app.json, out of the vault, so it goes while the vault is locked.
@@ -173,7 +173,7 @@ func TestAppHeartbeatMovesToAppJSON(t *testing.T) {
 	if config.HeartbeatURL != "https://hc-ping.example/abc" || appLegacyHeartbeat("payments") != "" {
 		t.Fatalf("moved: %+v %q", config, appLegacyHeartbeat("payments"))
 	}
-	if secrets, _ := loadAppSecrets("payments"); secrets.SlackBotToken != "xoxb-1" {
+	if secrets, _ := loadAppSecrets("payments"); secrets.SlackBotToken != "xoxb-server" {
 		t.Fatalf("the other secrets: %+v", secrets)
 	}
 }

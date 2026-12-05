@@ -62,7 +62,7 @@ func TestAppRename(t *testing.T) {
 	if len(removed) != 1 || removed[0] != "payments" || !strings.Contains(strings.Join(calls, "; "), "disable --now hi-app-payments.service") {
 		t.Fatal(calls, removed)
 	}
-	if !strings.Contains(out.String(), "/hi-billing") || !strings.Contains(out.String(), "hi app manifest billing") {
+	if !strings.Contains(out.String(), "/hi billing instead of /hi payments") || strings.Contains(out.String(), "hi app manifest billing") {
 		t.Fatal(out.String())
 	}
 
@@ -73,7 +73,7 @@ func TestAppRename(t *testing.T) {
 
 	notes, _ := os.ReadFile(filepath.Join(moved, "lead", "skills", appNotesSkill, "SKILL.md"))
 	manifest, _ := os.ReadFile(filepath.Join(moved, "slack-manifest.json"))
-	if string(notes) != appNotes(config) || string(manifest) != appManifest(config)+"\n" || strings.Contains(string(manifest), "/hi-payments") {
+	if string(notes) != appNotes(config) || string(manifest) != appManifest(config)+"\n" || strings.Contains(string(manifest), "/hi payments") {
 		t.Fatal(string(notes), string(manifest))
 	}
 

@@ -25,7 +25,7 @@ hi people rm anna@corp.example              # out of everything
 `hi people add <email>` puts them on the list. `--app <app>=<level>`
 gives them a level in an app, and can be given for several apps. In an
 app whose Slack workspace has them, they are listed by their Slack
-account there, so the lead and `/hi-<app>` know them; elsewhere by their
+account there, so the lead and `/hi <app>` know them; elsewhere by their
 email. `--invite` emails them a sign-in link for each app they have a
 level in, good once, within three days.
 
@@ -73,7 +73,7 @@ app, and hi says where; add another owner there first.
 
 ## Signing in by email
 
-Slack's links (`/hi-<app>`, `/hi-<app> dev`) keep working. When the
+Slack's links (`/hi <app>`, `/hi <app> dev`) keep working. When the
 machine also sends email, people sign in without Slack: owners and
 developers on the dev page, anyone with a level in the
 [helper](/guide/app/helper/)'s Feedback tab, and admins on the admin
@@ -96,7 +96,7 @@ nothing.
 Both find you by your email, so the app's Slack app needs
 `users:read.email` for people the machine doesn't know by email yet.
 Without it, every answer on the page says so, and points at
-`/hi-<app> dev` in the channel for a link instead.
+`/hi <app> dev` in the channel for a link instead.
 
 The first time someone signs in by email, the app's ops channel hears
 it, with the address and the level, so an email typed wrong is noticed.

@@ -565,22 +565,15 @@ there.
 
 hi replaces this skill when it updates. Keep what you learn in the
 %[2]s skill instead: hi never rewrites it.
-`, config.Name, appNotesSkill, appSlashCommand(config.Name), appSkillDMs(config))+appSkillAdopted(config)+appSkillOps(config), "<team>", config.Name)
+`, config.Name, appNotesSkill, appSlashCommand(config.Name), appSkillDMs())+appSkillAdopted(config)+appSkillOps(config), "<team>", config.Name)
 }
 
-// appSkillDMs is the lead's part on DMs: people DM it on an app's own
-// Slack app; on the server's, nobody does (hi_slack_one_app.md).
-func appSkillDMs(config appConfig) string {
-	if appUsesServerSlack(config) {
-		return `## Channels only
+// appSkillDMs is the lead's part on DMs: nobody DMs it, since the bot
+// is the server's (hi_slack_one_app.md).
+func appSkillDMs() string {
+	return `## Channels only
 
 People write to you in the app's channels, never in a DM: the bot, @hi,
 is every app's on this server, and its DMs are hi's. Answer in the
 thread. Something private goes in a private channel; tell people so.`
-	}
-	return `## DMs
-
-People can write to you in the bot's DM, one to one, as in the channel,
-without being @-mentioned; one DM is one conversation. Keep what is said
-there to that DM; file what they ask for as a task like any other.`
 }

@@ -531,6 +531,16 @@ func loadAppSecretsFile(name string) (appSecrets, error) {
 // appUsesServerSlack says the app's bot is the server's Slack app.
 func appUsesServerSlack(config appConfig) bool { return config.Slack == appSlackServer }
 
+// appNeedsServerSlack refuses to start an app that has a Slack app of
+// its own: since v2.6.417 an app's bot is the server's Slack app
+// (hi_slack_one_app.md), and hi app slack shared moves it there.
+func appNeedsServerSlack(config appConfig) error {
+	if appUsesServerSlack(config) {
+		return nil
+	}
+	return fmt.Errorf("app %s has a Slack app of its own, which hi no longer runs: move it to the server's Slack app, @%s, with hi app slack shared %s", config.Name, appServerBotHandle, config.Name)
+}
+
 const appSlackServer = "server"
 
 // appServerSlackToken is the bot token of this machine's server's Slack

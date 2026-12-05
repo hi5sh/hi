@@ -134,12 +134,20 @@ func setupAppTest(t *testing.T) string {
 	return dir
 }
 
+// testOwnSlackConfig is an app from before the server's Slack app, with
+// a Slack app of its own: what hi app slack shared still moves.
+func testOwnSlackConfig() appConfig {
+	config := testAppConfig()
+	config.OpsChannel, config.Slack = "", ""
+	return config
+}
+
 // testOpsFeed is the ops channel of the tests' server.
 const testOpsFeed = "C07OPSFEED"
 
 func testAppConfig() appConfig {
-	return appConfig{Name: "payments", Purpose: "Track supplier payments", Channel: "C07PAYMENTS", Owners: []string{"U07OWNER1"},
-		Members: defaultAppMembers(), Branch: "main"}
+	return appConfig{Name: "payments", Purpose: "Track supplier payments", Channel: "C07PAYMENTS", OpsChannel: testOpsFeed, Slack: appSlackServer,
+		Owners: []string{"U07OWNER1"}, Members: defaultAppMembers(), Branch: "main"}
 }
 
 func TestValidateApp(t *testing.T) {
@@ -199,7 +207,7 @@ func TestAppManifest(t *testing.T) {
 		t.Fatal(all)
 	}
 	manifestText := appManifest(testAppConfig())
-	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "what /hi-payments does") || strings.Contains(skill, "%!") {
+	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "what /hi payments does") || strings.Contains(skill, "%!") {
 		t.Fatal("the skill doesn't name the team's command")
 	}
 	// What's asked for may be filed already: the lead looks first.
@@ -209,10 +217,7 @@ func TestAppManifest(t *testing.T) {
 	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "**Before you file**, run hi app task list") {
 		t.Fatal("the skill doesn't send the lead to the tasks before it files one")
 	}
-	if appSlashCommand("Team Ab.C") != "/hi-team-ab-c" {
-		t.Fatal(appSlashCommand("Team Ab.C"))
-	}
-	if !strings.Contains(manifestText, `"command": "/hi-payments"`) || !strings.Contains(manifestText, `"messages_tab_read_only_enabled": false`) ||
+	if !strings.Contains(manifestText, `"command": "/hi payments"`) || !strings.Contains(manifestText, `"messages_tab_read_only_enabled": false`) ||
 		strings.Contains(manifestText, `"agent_view"`) || strings.Contains(manifestText, `"assistant_view"`) || strings.Contains(manifestText, "mcp") {
 		t.Fatal(manifestText)
 	}
@@ -348,7 +353,7 @@ func TestWriteAppLead(t *testing.T) {
 	}
 	lead := filepath.Join(appDir("payments"), "lead")
 	env, _ := os.ReadFile(filepath.Join(lead, ".env"))
-	for _, want := range []string{"OPENROUTER_API_KEY=" + boxClaudePlacehold, "SLACK_BOT_TOKEN=xoxb-1", "SLACK_ALLOWED_CHANNELS=C07PAYMENTS", "SLACK_DISABLE_DMS=false", "SLACK_REQUIRE_MENTION=true", "SLACK_IGNORE_OTHER_USER_MENTIONS=true", "SLACK_ALLOW_ALL_USERS=true"} {
+	for _, want := range []string{"OPENROUTER_API_KEY=" + boxClaudePlacehold, "SLACK_BOT_TOKEN=xoxb-1", "SLACK_ALLOWED_CHANNELS=C07PAYMENTS", "SLACK_DISABLE_DMS=true", "SLACK_REQUIRE_MENTION=true", "SLACK_IGNORE_OTHER_USER_MENTIONS=true", "SLACK_ALLOW_ALL_USERS=true"} {
 		if !strings.Contains(string(env), want) {
 			t.Errorf(".env lacks %s:\n%s", want, env)
 		}
@@ -1468,7 +1473,7 @@ print(SlackAdapter()._early_reject_unauthorized("U1", "C1", False), seen)
 }
 
 func TestAppManifestYAML(t *testing.T) {
-	config := testAppConfig()
+	config := testOwnSlackConfig()
 	lead := config.Members["lead"]
 	lead.Name = "Maja Ström"
 	config.Members["lead"] = lead

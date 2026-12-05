@@ -14,7 +14,7 @@ import (
 // channels; its own tokens go, and the server's never land in its secrets.
 func TestAppSlackShared(t *testing.T) {
 	setupAppTest(t)
-	config := testAppConfig()
+	config := testOwnSlackConfig()
 	config.Owners = []string{"U07OWNER1", "owner@corp.example"}
 	os.MkdirAll(filepath.Join(appDir("payments"), "lead"), 0o700)
 	if err := saveApp(config); err != nil {
@@ -120,9 +120,6 @@ func TestAppSlackShared(t *testing.T) {
 	}
 	if skill := appSkill(config); !strings.Contains(skill, "## Channels only") || strings.Contains(skill, "## DMs") {
 		t.Fatal(skill)
-	}
-	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "## DMs") {
-		t.Fatal("an app with its own Slack app lost its DMs")
 	}
 
 	// The proxy's keys: the server's token, the channels, and no box ever

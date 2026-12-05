@@ -32,7 +32,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	os.MkdirAll(adminDir(), 0o700)
 	writeTestFile(t, filepath.Join(adminDir(), "admin.json"), `{"admins":[]}`, 0o600)
 	secrets, _ := loadAppSecrets("payments")
-	secrets.SlackBotToken = "xoxb-kept-in-the-vault"
+	secrets.OpenRouterAPIKey = "sk-or-kept-in-the-vault"
 	if err := saveAppSecrets("payments", secrets); err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +144,8 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if _, err := loadApp("payments"); err != nil {
 		t.Fatal("the app isn't back:", err)
 	}
-	if secrets, err := loadAppSecrets("payments"); err != nil || secrets.SlackBotToken != "xoxb-kept-in-the-vault" {
-		t.Fatal("the app's settings aren't back from the vault:", secrets.SlackBotToken, err)
+	if secrets, err := loadAppSecrets("payments"); err != nil || secrets.OpenRouterAPIKey != "sk-or-kept-in-the-vault" {
+		t.Fatal("the app's settings aren't back from the vault:", secrets.OpenRouterAPIKey, err)
 	}
 	if !fileExists(filepath.Join(apps, "app-payments", appConfigFile)) {
 		t.Fatal("the app isn't in --apps-folder")

@@ -52,6 +52,15 @@ func setupAdminTest(t *testing.T) adminTest {
 		posts = append(posts, token+" "+channel+" "+text)
 		return nil
 	}
+	// A line in the server's ops channel, where an app's operations go.
+	postLine := adminPostLine
+	adminPostLine = func(token, channel, thread, text string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		posts = append(posts, token+" "+channel+" "+text)
+		return "1700000000.000001", nil
+	}
+	t.Cleanup(func() { adminPostLine = postLine })
 	adminDM = func(token, user, text string) error {
 		mu.Lock()
 		defer mu.Unlock()
@@ -343,8 +352,8 @@ func TestAdminJobTellsTheApp(t *testing.T) {
 	// A job that worked is in Activity alone, unless the app's own
 	// channel should hear it.
 	want := []string{
-		"xoxb-payments C07PAYMENTS :warning: Olga tried to stop the app from the admin page, and it failed. Its output is in the admin page's Jobs.",
-		"xoxb-payments C07PAYMENTS :gear: Olga made themselves an owner of the app, from the admin page.",
+		"xoxb-server " + testOpsFeed + " *payments* · :warning: Olga tried to stop the app from the admin page, and it failed. Its output is in the admin page's Jobs.",
+		"xoxb-server C07PAYMENTS :gear: Olga made themselves an owner of the app, from the admin page.",
 	}
 	if strings.Join(*a.posts, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("%q", *a.posts)
@@ -408,7 +417,7 @@ func TestAdminSendsANewLinkByDM(t *testing.T) {
 		}
 	}
 	dms := dmsNow(1)
-	if len(dms) != 1 || !strings.HasPrefix(dms[0], "xoxb-payments U07OWNER1 :key: Your link to the admin page") {
+	if len(dms) != 1 || !strings.HasPrefix(dms[0], "xoxb-server U07OWNER1 :key: Your link to the admin page") {
 		t.Fatalf("%q", dms)
 	}
 	// The link in it signs in, and the browser is remembered as Olga's.
@@ -433,7 +442,7 @@ func TestAdminSendsANewLinkByDM(t *testing.T) {
 	if code := a.post(t, &http.Cookie{Name: adminWhoCookie, Value: "Sam"}, "/api/new-link", map[string]string{}, &answer); code != http.StatusOK {
 		t.Fatal(code)
 	}
-	if dms := dmsNow(2); len(dms) != 2 || !strings.HasPrefix(dms[1], "xoxb-payments U07SAM :key:") {
+	if dms := dmsNow(2); len(dms) != 2 || !strings.HasPrefix(dms[1], "xoxb-server U07SAM :key:") {
 		t.Fatalf("%q", dms)
 	}
 	// From another site, nothing.

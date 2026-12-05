@@ -7,7 +7,6 @@ package cli
 // channel, as before.
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -38,7 +37,7 @@ func appChannelLogDir(team string, config appConfig, channel string) string {
 
 // appOpsCommand is hi app ops <name> [<channel ID>|off].
 func appOpsCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app ops <name> [<channel ID>|off]"}
+	usage := usageError{"usage: hi app ops <name> [feed]"}
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -48,66 +47,35 @@ func appOpsCommand(args []string, stdout io.Writer) error {
 		return err
 	}
 	if len(args) == 1 {
-		if config.OpsChannel == "" {
-			fmt.Fprintf(stdout, "App %s posts everything in its channel, %s. A second channel for operations and security: hi app ops %s <channel ID>\n", name, config.Channel, name)
-			return nil
-		}
 		if appOnOpsFeed(config) {
 			fmt.Fprintf(stdout, "App %s: releases, ideas, and the app in %s; incidents, breakage, and security in the server's ops channel, %s: a short line each, the rest in its thread.\n", name, config.Channel, config.OpsChannel)
 			return nil
 		}
-		fmt.Fprintf(stdout, "App %s: releases, ideas, and the app in %s; incidents, warnings, security, keys, and access in %s.\n", name, config.Channel, config.OpsChannel)
+		fmt.Fprintf(stdout, "App %s: releases, ideas, and the app in %s; incidents, warnings, security, keys, and access in %s. The server's ops channel is another: hi app ops %s feed\n", name, config.Channel, firstNonEmpty(config.OpsChannel, config.Channel), name)
 		return nil
 	}
-	id := args[1]
-	if appUsesServerSlack(config) {
-		// One ops channel for the server and all its apps
-		// (hi_slack_one_ops_channel.md).
-		feed := appServerOpsFeed()
-		if feed == "" || (id != "feed" && id != feed) {
-			return fmt.Errorf("app %s is on the server's Slack app, @%s, and posts its operations in the server's ops channel; to move that channel for all apps: hi server slack ops <channel ID>", name, appServerBotHandle)
-		}
-		if config.OpsChannel == feed {
-			fmt.Fprintf(stdout, "App %s posts its operations in the server's ops channel, %s.\n", name, feed)
-			return nil
-		}
-		id = feed
-	} else if id == "feed" {
-		return errors.New("the server's ops channel is for apps on the server's Slack app, @" + appServerBotHandle + ": hi app slack shared " + name + " first")
+	// One ops channel for the server and all its apps
+	// (hi_slack_one_ops_channel.md).
+	feed := appServerOpsFeed()
+	if id := args[1]; feed == "" || (id != "feed" && id != feed) {
+		return fmt.Errorf("app %s posts its operations in the server's ops channel; to move that channel for all apps: hi server slack ops <channel ID>", name)
 	}
-	switch {
-	case id == "off":
-		if config.OpsChannel == "" {
-			fmt.Fprintf(stdout, "App %s has no ops channel.\n", name)
-			return nil
-		}
-		config.OpsChannel = ""
-	case !slackIDPattern.MatchString(id):
-		return fmt.Errorf("the ops channel is a Slack channel ID, such as C07ABC123, not %q", id)
-	case id == config.Channel:
-		return fmt.Errorf("%s is the app's main channel; the ops channel is a second one", id)
-	default:
-		secrets, err := loadAppSecrets(name)
-		if err != nil {
-			return fmt.Errorf("the app's secrets: %w", err)
-		}
-		channel, err := appCheckChannel(appBotHandle(config), secrets.SlackBotToken, id)
-		if err != nil {
-			return err
-		}
-		config.OpsChannel = id
-		if appOnOpsFeed(config) {
-			fmt.Fprintf(stdout, "App %s posts incidents, breakage, and security in the server's ops channel, #%s, now: a short line each, the rest in its thread. Releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)
-			break
-		}
-		fmt.Fprintf(stdout, "App %s posts incidents, warnings, security, keys, and access in #%s now; releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)
-		fmt.Fprintln(stdout, "Keep it to people with the know-how: a private channel, for owners and developers.")
+	if config.OpsChannel == feed {
+		fmt.Fprintf(stdout, "App %s posts its operations in the server's ops channel, %s.\n", name, feed)
+		return nil
 	}
-	if err := saveApp(config); err != nil {
+	secrets, err := loadAppSecrets(name)
+	if err != nil {
+		return fmt.Errorf("the app's secrets: %w", err)
+	}
+	channel, err := appCheckChannel(appBotHandle(config), secrets.SlackBotToken, feed)
+	if err != nil {
 		return err
 	}
-	if config.OpsChannel == "" {
-		fmt.Fprintf(stdout, "App %s posts everything in %s again.\n", name, config.Channel)
+	config.OpsChannel = feed
+	fmt.Fprintf(stdout, "App %s posts incidents, breakage, and security in the server's ops channel, #%s, now: a short line each, the rest in its thread. Releases, ideas, and the app stay in %s.\n", name, channel, config.Channel)
+	if err := saveApp(config); err != nil {
+		return err
 	}
 	if appState(name) != "up" {
 		fmt.Fprintf(stdout, "The lead hears it from the app's next start: hi app up %s.\n", name)

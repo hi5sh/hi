@@ -584,7 +584,7 @@ func TestAppSecretsKeepWhatChangedMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	now, _ := loadAppSecrets("payments")
-	if now.ChatGPT == nil || now.ChatGPT.RefreshToken != "rt-new" || now.OpenRouterAPIKey != "sk-or-new" || now.SlackBotToken != "xoxb-1" {
+	if now.ChatGPT == nil || now.ChatGPT.RefreshToken != "rt-new" || now.OpenRouterAPIKey != "sk-or-new" || now.SlackBotToken != "xoxb-server" {
 		t.Fatalf("secrets: %+v %+v", now, now.ChatGPT)
 	}
 }

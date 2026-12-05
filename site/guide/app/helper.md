@@ -57,11 +57,11 @@ as a task, as in the channel. Anyone else gets no answer. The Slack app needs `i
 event for this (`hi app manifest <name>`).
 
 **Your own links.** A contributor, developer, or owner types the app's
-command, `/hi-<app>` (such as `/hi-payments`), in the channel or the
+command, `/hi <app>` (such as `/hi payments`), in the channel or the
 bot's DM, and hi sends them private links to the app in a DM. Signed in
 with them, the helper has Report. Owners and developers get the app's
 [dev page](/guide/app/dev/#the-dev-page) with them too, also with
-`/hi-<app> dev`. Anyone else hears that an owner adds contributors on
+`/hi <app> dev`. Anyone else hears that an owner adds contributors on
 the dev page. See
 [Owners, developers, and contributors](/guide/app/dev/#owners-developers-and-contributors).
 
@@ -74,11 +74,8 @@ the dev page. See
   link and a six-digit code, each good once, for 15 minutes. **Or send
   it to my Slack** sends them in a DM instead, with no email set up and
   no command to type.
-- Each app's command is its own: Slack gives a command that two Slack apps in
-  a workspace share to the one installed last.
-- The Slack app needs the `/hi-<app>` command and the `commands` and
-  `im:write` scopes. `hi app manifest <name>` prints the manifest that has
-  them; `hi app up` says when they're missing.
+- The command is the server's Slack app's: `/hi <app>`, or `/hi` alone in
+  the app's channel.
 
 The app holds none of it. hi adds the button on the way to the browser, in
 the relay in front of the app's links, so it works whatever the app is

@@ -350,7 +350,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app move <name> <machine> [--check] [--now] [--dir <folder>] [--yes]` | Move it to another machine with hi: a stop of about a minute, the same addresses, its snapshots with it; `--check` only says what the machine has and lacks for it; `--now` doesn't wait for running tasks; `--dir` is its folder there (the same path by default) |
 | `hi app machines [add <machine> <key> \| rm <machine>]` | This machine's key for moving apps, and the machines it takes them from; take apps from a machine (its key runs only hi's receiving end), or no longer |
 | `hi app rebuild <name>`                  | Build hi's base image again with Ubuntu's current packages; every app on the machine moves to it within a few minutes (dev boxes at their next restart); what fixes the image's advisories |
-| `hi app rename <name> <new> [--yes]`     | Another name, after its Slack app's: its bot, `/hi-<name>` command, and service; memory and snapshots stay |
+| `hi app rename <name> <new> [--yes]`     | Another name, after its Slack app's: its bot, `/hi <name>` command, and service; memory and snapshots stay |
 | `hi app rm [<name>] [--keep-folder] [--purge] [--yes]` | Stop it and remove it from this machine: its service, its boxes, and its folder; `--keep-folder` keeps the folder. Its settings stay in the server's vault, and its snapshots stay; `--purge` deletes them too; `--yes` doesn't ask first |
 | `hi app ls`                              | Apps on this machine |
 | `hi app status <name>`                   | Up or down, its members, production's version and what dev has on top of it, backups, and the helper |
@@ -403,7 +403,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app watch <name> [--auto-freeze on\|off]` | The app's own watcher, on its machine: health, network, and advisory rules each minute, and what it has open; whether it freezes the app on its own for an exploited advisory in the app or a burst to a watched host |
 | `hi app freeze\|unfreeze\|pause\|unpause <name> --why "…"` | Cut the app's boxes off from the internet and pause it, or pause every box, within a minute; and undo it. Said in the ops channel |
 | `hi app slack <name>`, `hi app slack shared <name>` | Which Slack app the app's bot is; move it to the server's, `@hi`, with two channels and no DMs to the lead |
-| `hi app ops <name> [<channel ID>\|off]` | A second Slack channel for incidents, warnings, security, keys, access, and the dev box's site asks; without one they go to the main channel. A running app's lead restarts to talk in both |
+| `hi app ops <name> [feed]` | Where the app's incidents, warnings, security, keys, access, and the dev box's site asks go: the server's ops channel. `feed` moves an app from before v2.6.310 there |
 | `hi app dev <name> allow [<site> [--why <what for>] \| --remove <site>]` | The sites the dev box reaches, a database's name too, as the owners allow them on the dev page; with no site, the list and the asks waiting |
 | `hi app dev <name> view [production on\|off]` | Whether the dev box sees production's logs, jobs, and the app's tools that read (`hi dev logs`, `jobs`, `tools`); on by default. Stage stays |
 | `hi app dev <name> sites check [off\|rules\|watch]` | hi's check of the sites the dev box asks for: `rules` (the default) allows a site it vouches for by itself, for 7 days; `off` sends every ask to the owners; `watch` is the rules, with Gemini Decision 1 judging what they send to the owners and hi recording how it compares, allowing nothing. `rules` also turns it on again after a pause |
@@ -443,7 +443,7 @@ version and what dev has on top of it), `channel [--since 2h | --new]`,
 `task start <n>` (when an owner asks: start work on it in the dev box),
 `web` (the feedback from the app), `web show <feedback>`, `web questions`
 (what people asked the app's help), `web link --user <member ID>` (DM an
-owner their link to the dev page, as `/hi-<name> dev` does), `env`, `data`, and `helper`
+owner their link to the dev page, as `/hi <name> dev` does), `env`, `data`, and `helper`
 (read only), `upstream`, `advisories`, `jobs [restart --incident <id>
 --because <why>]` (one restart per incident), `incidents [note|ask|close]`,
 `agy` (Antigravity on the machine, for images, media, and research), and `alert`. It has no command that changes the code, dev, or production:

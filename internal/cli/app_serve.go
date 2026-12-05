@@ -38,6 +38,9 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	if err := appNeedsServer(name); err != nil {
 		return err
 	}
+	if err := appNeedsServerSlack(config); err != nil {
+		return err
+	}
 	appWaitForVault(config, stderr)
 	if vaultExists() {
 		for _, f := range []secretFile{appSecretsSecret(name), appSnapshotKeySecret(name)} {

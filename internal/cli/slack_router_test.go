@@ -68,7 +68,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
-	other := testAppConfig()
+	other := testOwnSlackConfig()
 	other.Name, other.Channel = "ledger", "C7" // its own Slack app: not routed
 	os.MkdirAll(appDir("ledger"), 0o700)
 	saveApp(other)

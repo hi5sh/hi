@@ -8524,3 +8524,14 @@ which a busy build machine didn't make.
   because of a `-` in the pattern. The machine still checked them.
 - [x] The help and the guide no longer list `--ops` and `--make-ops`
   for `hi app slack shared`.
+
+### v2.6.417 — An app with its own Slack app no longer starts
+
+- [x] `hi app up` and an app's service refuse an app that has a Slack
+  app of its own, and say how to move it: `hi app slack shared <name>`.
+  Move such apps before you update.
+- [x] `hi app ops <name>` says where the app's operations go: the
+  server's ops channel. `hi app ops <name> feed` moves an older app
+  there. An app can no longer pick another ops channel, or none.
+- [x] The app's Slack command is always `/hi <name>`.
+- [x] The lead's skill no longer has a part on DMs to an app's own bot.

@@ -308,9 +308,9 @@ site for what the work needs, and say no to one nobody can explain.
 
 ## The dev page
 
-`/hi-<app> dev` in the app's Slack channel sends an owner or a developer
+`/hi <app> dev` in the app's Slack channel sends an owner or a developer
 a private link to the app's **dev page**, in a DM; their links from
-`/hi-<app>` have it too. They work for 14 days, and asking again ends the
+`/hi <app>` have it too. They work for 14 days, and asking again ends the
 old ones. A developer's page has no Data view and none of the owners'
 buttons ([below](#owners-developers-and-contributors)). When the machine
 sends email (`hi server mail`), a page whose link has ended also takes
@@ -902,7 +902,7 @@ renewal keeps failing, well before it ends.
   addresses move, which ends SSH sessions to the dev box; the agents and
   the app keep running.
 
-The owners get the dev page's new link in their DMs; `/hi-<app> dev`
+The owners get the dev page's new link in their DMs; `/hi <app> dev`
 gives it too, and the dev page's Addresses show production's and
 Stage's. `hi net domain` says what's set, and `hi net domain --unset`
 puts the addresses back on their NetBird names (the records hi made stay
@@ -930,7 +930,7 @@ Security view has a **People** table: everyone with a level and everyone
 in the channel, owners first, with a radio per level and a search box.
 Without a level, someone can use the app and ask the lead questions, but
 the lead files no tasks for them, doesn't answer their DMs, and
-`/hi-<app>` gives them no link.
+`/hi <app>` gives them no link.
 
 ```bash
 hi app access orbit                            # who is which, and their SSH keys

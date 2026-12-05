@@ -118,7 +118,7 @@ func TestAppJobsAlertOncePerIncident(t *testing.T) {
 	if len(channel.calls) != 1 || !strings.Contains(channel.calls[0], "Incident i-1 · JOB BLOCKED · production's job backfill") || !strings.Contains(channel.calls[0], "338809a1") {
 		t.Fatal(channel.calls)
 	}
-	if len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-incident-i-1 slack:C07PAYMENTS:1700000000.000001 ") {
+	if len(*woken) != 1 || !strings.HasPrefix((*woken)[0], "hi-incident-i-1 slack:"+testOpsFeed+":1700000000.000001 ") {
 		t.Fatal(*woken)
 	}
 	for _, want := range []string{"Incident i-1 is open", "no rules for backfill", "fetching r-338", "--incident i-1", "Never skip", "hi app incidents ask i-1"} {
@@ -138,7 +138,7 @@ func TestAppJobsAlertOncePerIncident(t *testing.T) {
 	writeAppTestJob(t, appSlotProduction, appJob{Job: "backfill", State: "running", Done: 610, Total: 533386, Unit: "releases", At: now.Add(4 * time.Hour)})
 	check(now.Add(4 * time.Hour))
 	if incident, _ := loadAppIncident("payments", "i-1"); incident.Status != "closed" || len(channel.calls) != 2 ||
-		!strings.Contains(channel.calls[1], "postIn C07PAYMENTS 1700000000.000001 :white_check_mark: backfill is running again: 610 of 533,386 releases.") {
+		!strings.Contains(channel.calls[1], "postIn "+testOpsFeed+" 1700000000.000001 :white_check_mark: backfill is running again: 610 of 533,386 releases.") {
 		t.Fatal(incident.Status, channel.calls)
 	}
 

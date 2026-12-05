@@ -451,7 +451,7 @@ func TestAppUsersSignInPage(t *testing.T) {
 	saveApp(config)
 	response := get("/__hi/sign-in?next=%2Forders%3Ftab%3D2")
 	body := response.Body.String()
-	if response.Code != http.StatusOK || !strings.Contains(body, "Sign in to payments (Production)") || !strings.Contains(body, "/hi-payments") ||
+	if response.Code != http.StatusOK || !strings.Contains(body, "Sign in to payments (Production)") || !strings.Contains(body, "/hi payments") ||
 		!strings.Contains(body, `const next = "/orders?tab=2";`) || !strings.Contains(response.Header().Get("Content-Security-Policy"), "script-src 'nonce-") {
 		t.Fatal(response.Code, body)
 	}
@@ -570,7 +570,7 @@ func TestAppUsersDevPage(t *testing.T) {
 		}
 	}
 	code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "GET", "api/signin", nil)
-	if code != 200 || !strings.Contains(body, `"preview":{"who":"off"}`) || !strings.Contains(body, `"command":"/hi-payments"`) {
+	if code != 200 || !strings.Contains(body, `"preview":{"who":"off"}`) || !strings.Contains(body, `"command":"/hi payments"`) {
 		t.Fatal(code, body)
 	}
 	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"slot": "production", "who": "workspace"})

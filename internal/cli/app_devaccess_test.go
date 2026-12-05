@@ -104,7 +104,7 @@ func TestAppDevSiteAsk(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	// The answer is in the ask's thread.
-	if last := channel.calls[len(channel.calls)-1]; !strings.HasPrefix(last, "postIn C07PAYMENTS 1700000000.000001 :white_check_mark: Olga allowed *query1.finance.yahoo.com*") {
+	if last := channel.calls[len(channel.calls)-1]; !strings.HasPrefix(last, "postIn "+testOpsFeed+" 1700000000.000001 :white_check_mark: Olga allowed *query1.finance.yahoo.com*") {
 		t.Fatalf("%q", channel.calls)
 	}
 	allow, _ := os.ReadFile(appDevAllowFile("payments"))

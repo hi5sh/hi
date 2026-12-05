@@ -124,10 +124,10 @@ box may have it. The dev page's Security view says which the app has.
 channel hears it once, and an owner signs the app in again from the
 channel or the bot's DM, without the machine:
 
-- `/hi-payments signin chatgpt` sends that owner, and nobody else, a code
+- `/hi payments signin chatgpt` sends that owner, and nobody else, a code
   in a DM to type at OpenAI on any device. The app's service waits for
   it and keeps the new sign-in; the DM says when it's done.
-- `/hi-payments signin claude` sends a one-time page on the app,
+- `/hi payments signin claude` sends a one-time page on the app,
   good for 15 minutes, where the owner pastes a token from
   `claude setup-token`. The token never goes through Slack.
 

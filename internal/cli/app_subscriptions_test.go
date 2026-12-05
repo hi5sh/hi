@@ -419,7 +419,7 @@ func TestPrepareAppChatGPT(t *testing.T) {
 	}
 	secrets, _ := loadAppSecrets("payments")
 	if len(issuer.refreshes) != 1 || issuer.refreshes[0] != "rt-0" || secrets.ChatGPT.RefreshToken != "rt-refresh_token-1" ||
-		secrets.SlackBotToken != "xoxb" || readKey()["access_token"] != secrets.ChatGPT.AccessToken || readKey()["account_id"] != "acct-1" {
+		secrets.SlackBotToken != "xoxb-server" || readKey()["access_token"] != secrets.ChatGPT.AccessToken || readKey()["account_id"] != "acct-1" {
 		t.Fatalf("%v %+v %v", issuer.refreshes, secrets.ChatGPT, readKey())
 	}
 	// OpenAI refuses a refresh: signed out, and the proxy has no token, so
@@ -515,6 +515,8 @@ func TestAppTellsTheChannelOncePerRole(t *testing.T) {
 	b.channel = channel
 	config := testAppConfig()
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
+	// An ops channel that isn't the server's: there the app says it itself.
+	config.OpsChannel = "C07PAYOPS"
 	saveApp(config)
 	now := time.Now().UTC()
 	grant := appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: now.Add(-time.Hour)}
@@ -547,7 +549,7 @@ func TestAppTellsTheChannelOncePerRole(t *testing.T) {
 	appendLog("chatgpt-refused 401:signin", "openrouter /api/v1/chat/completions")
 	b.tellSubscriptions(config, now)
 	if got := posts(); len(got) != 1 || !strings.Contains(got[0], "The lead's ChatGPT sign-in doesn't work, so it uses OpenRouter (openai/gpt-6.1-sol) now") ||
-		!strings.Contains(got[0], "`/hi-payments signin chatgpt`") {
+		!strings.Contains(got[0], "`/hi payments signin chatgpt`") {
 		t.Fatal(got)
 	}
 	// Failing again, and back and over again, is not told again.
@@ -558,7 +560,7 @@ func TestAppTellsTheChannelOncePerRole(t *testing.T) {
 	}
 	var status bytes.Buffer
 	appStatus("payments", &status)
-	if !strings.Contains(status.String(), "On OpenRouter since their subscription refused them: the lead (/hi-payments signin") {
+	if !strings.Contains(status.String(), "On OpenRouter since their subscription refused them: the lead (/hi payments signin") {
 		t.Fatal(status.String())
 	}
 	// Signing in again says so, and a later failure is told once more.
@@ -614,7 +616,7 @@ func TestAppFallbackMessageWithoutAKey(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "hermes", ".env"), nil, 0o600)
 	config := testAppConfig()
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol", Fallback: "openai/gpt-6.1"}
-	if text := appFallbackMessage(config, appSecrets{}, "lead", appRefusal{provider: "chatgpt", reason: "expired"}); !strings.Contains(text, "no OpenRouter key to fall back on") || !strings.Contains(text, "codex login") || !strings.Contains(text, "/hi-payments signin chatgpt") {
+	if text := appFallbackMessage(config, appSecrets{}, "lead", appRefusal{provider: "chatgpt", reason: "expired"}); !strings.Contains(text, "no OpenRouter key to fall back on") || !strings.Contains(text, "codex login") || !strings.Contains(text, "/hi payments signin chatgpt") {
 		t.Fatal(text)
 	}
 }
@@ -720,7 +722,7 @@ func TestAppSigninClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets, _ := loadAppSecrets("payments")
-	if secrets.ClaudeToken != "sk-ant-oat-team" || secrets.ClaudeSignedIn.IsZero() || secrets.SlackBotToken != "xoxb" ||
+	if secrets.ClaudeToken != "sk-ant-oat-team" || secrets.ClaudeSignedIn.IsZero() || secrets.SlackBotToken != "xoxb-server" ||
 		readTestFile(t, filepath.Join(appKeysDir("payments"), appClaudeKeyFile)) != "sk-ant-oat-team\n" {
 		t.Fatalf("%+v", secrets)
 	}
@@ -769,6 +771,8 @@ func TestAppTellsTheChannelAboutTheCoder(t *testing.T) {
 	channel := &fakeAppChannel{}
 	b.channel = channel
 	config := testAppConfig()
+	config.OpsChannel = "C07PAYOPS"
+	saveApp(config)
 	now := time.Now().UTC()
 	saveAppSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-team", ClaudeSignedIn: now.Add(-time.Hour)})
 	os.MkdirAll(appEventsDir("payments"), 0o700)
@@ -793,7 +797,7 @@ func TestAppTellsTheChannelAboutTheCoder(t *testing.T) {
 	appendEvents("fallback coder claude signin anthropic/claude-opus-5.5", "spend 0.02")
 	b.tellSubscriptions(config, now)
 	if got := posts(); len(got) != 1 || !strings.Contains(got[0], "The coder's Claude sign-in doesn't work, so it uses OpenRouter (anthropic/claude-opus-5.5) now") ||
-		!strings.Contains(got[0], "`/hi-payments signin claude`") {
+		!strings.Contains(got[0], "`/hi payments signin claude`") {
 		t.Fatal(got)
 	}
 	// A second box failing over isn't told again.

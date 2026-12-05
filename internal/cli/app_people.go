@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -25,19 +24,10 @@ import (
 // The lead's Hermes gets a plugin that gives the channel /hi-<team>.
 const appLeadPlugin = "hi-team"
 
-// appSlashCommand is the team's command for a private link: one per
-// team, since Slack gives a command two apps in a workspace share to the
-// one installed last (and org server's app has /hi).
+// appSlashCommand is the app's command for a private link.
 func appSlashCommand(team string) string {
-	if config, err := loadApp(team); err == nil && appUsesServerSlack(config) {
-		// The server's /hi, with the app's name (hi_slack_one_app.md).
-		return "/hi " + team
-	}
-	name := strings.Trim(regexp.MustCompile(`[^a-z0-9_-]+`).ReplaceAllString(strings.ToLower(team), "-"), "-")
-	if len(name) > 28 {
-		name = name[:28] // Slack's commands are 32 characters at most
-	}
-	return "/hi-" + name
+	// The server's /hi, with the app's name (hi_slack_one_app.md).
+	return "/hi " + team
 }
 
 var appLeadPluginManifest = hi.AppLeadPluginManifest

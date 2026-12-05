@@ -202,7 +202,7 @@ func TestAppMove(t *testing.T) {
 		t.Error("the folder there still says it is being received")
 	}
 	m.on(m.ws2Apps, m.ws2Config, func() {
-		if secrets, _ := loadAppSecrets("payments"); secrets.SlackBotToken != "xoxb-1" {
+		if secrets, _ := loadAppSecrets("payments"); secrets.SlackBotToken != "xoxb-server" {
 			t.Error("its secrets didn't move")
 		}
 		if appDir("payments") != there || !fileExists(appUnitPath("payments")) || !secretFileExists(appSnapshotKeySecret("payments")) {

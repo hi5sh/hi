@@ -140,9 +140,8 @@ the answers file. hi shares it to the new app as it makes it.
 
 ## On the server's Slack app
 
-Since v2.6.284 an app can use the server's Slack app, `@hi`, instead of
-one of its own ([one Slack app for the server and all its
-apps](https://github.com/hi5sh/hi/blob/main/docs/specs/approved/hi_slack_one_app.md)):
+An app's bot is the server's Slack app, `@hi` ([one Slack app for the
+server and all its apps](https://github.com/hi5sh/hi/blob/main/docs/specs/approved/hi_slack_one_app.md)):
 
 ```sh
 hi app slack payments                       # which Slack app the app's bot is
@@ -158,16 +157,14 @@ hi app slack shared payments                # move it to @hi
 - People write to `@hi` in the app's channels; the server hands the
   lead what is said there. Nobody DMs the lead. hi's own DMs (links,
   sign-ins) come from `@hi`, and start with the app's name.
-- `/hi payments dev`, or `/hi dev` in the app's channel, takes the place
-  of `/hi-payments dev`. `/hi dev here` opens a window on the dev box's
-  work in Slack ([The work in Slack](dev.md#the-work-in-slack)).
-- The app's own Slack tokens go from its secrets. Delete its Slack app at
-  api.slack.com when you like.
-- On the admin page: the app's **Slack** section, **Use the server's Slack
-  app**. A new app is on it from the start when the server's Slack app is
-  ready: the wizard's Channel step makes two channels by the names you
-  type (**Make new channels**), or takes channels you have once `@hi` is
-  invited (**Read again**).
+- The command is `/hi payments dev`, or `/hi dev` in the app's channel.
+  `/hi dev here` opens a window on the dev box's work in Slack
+  ([The work in Slack](dev.md#the-work-in-slack)).
+- An app from before v2.6.284 has a Slack app of its own. Since v2.6.417
+  hi no longer starts such an app: move it with `hi app slack shared`,
+  or on the admin page with **Use the server's Slack app** in the app's
+  **Slack** section. Its own Slack tokens go from its secrets. Delete
+  its Slack app at api.slack.com when you like.
 - The lead's box never holds the server's token. Its proxy puts it in,
   and only for the app's two channels.
 
@@ -246,14 +243,12 @@ back** on the admin page, with **Delete…** to remove it for good, or
 `hi app rm <folder> --purge` on the machine. The Slack app and channel, and a GitHub repository, are yours
 to remove in Slack and GitHub.
 
-`hi app rename` follows a new name for the Slack app: the bot's handle,
-the `/hi-<name>` command, the service, and the folder when it is still
+`hi app rename` gives the app a new name: the `/hi <name>` command, the
+service, and the folder when it is still
 `app-<name>`. The app stops while it's done and starts again if it was
 up. Its work records, memory, and snapshots carry over: app.json's `made_as`
 keeps the name the memory bank and the snapshots are filed under, and a
-new app given the old name is filed under `<name>-2`. Then paste
-`hi app manifest <new name>` into the app's manifest in Slack. A lead with
-a name of its own keeps it, and its handle.
+new app given the old name is filed under `<name>-2`.
 
 ## Put the project on GitHub
 

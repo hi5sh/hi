@@ -20,7 +20,7 @@ func TestAppSigninFromSlackIsForOwners(t *testing.T) {
 	if _, err := b.webSignin("not-an-id", "chatgpt"); err == nil {
 		t.Fatal("took a bad ID")
 	}
-	if _, err := b.webSignin("U07OWNER1", "bedrock"); err == nil || !strings.Contains(err.Error(), "/hi-payments signin chatgpt") {
+	if _, err := b.webSignin("U07OWNER1", "bedrock"); err == nil || !strings.Contains(err.Error(), "/hi payments signin chatgpt") {
 		t.Fatal(err)
 	}
 	if _, err := b.webSignin("U07ANNA01", "chatgpt"); err == nil || !strings.Contains(err.Error(), "only the app's owners") || !strings.Contains(err.Error(), "<@U07OWNER1>") {
@@ -64,7 +64,7 @@ func TestAppSigninChatGPTFromSlack(t *testing.T) {
 		t.Fatal(calls)
 	}
 	secrets, _ := loadAppSecrets("payments")
-	if secrets.ChatGPT == nil || secrets.ChatGPT.RefreshToken != "rt-authorization_code-0" || secrets.SlackBotToken != "xoxb" {
+	if secrets.ChatGPT == nil || secrets.ChatGPT.RefreshToken != "rt-authorization_code-0" || secrets.SlackBotToken != "xoxb-server" {
 		t.Fatalf("%+v", secrets)
 	}
 	// Done: another may start.
@@ -128,7 +128,7 @@ func TestAppSigninClaudeFromSlack(t *testing.T) {
 		t.Fatal(status, body)
 	}
 	secrets, _ := loadAppSecrets("payments")
-	if secrets.ClaudeToken != "sk-ant-oat01-from-the-page" || secrets.ClaudeSignedIn.IsZero() || secrets.SlackBotToken != "xoxb" ||
+	if secrets.ClaudeToken != "sk-ant-oat01-from-the-page" || secrets.ClaudeSignedIn.IsZero() || secrets.SlackBotToken != "xoxb-server" ||
 		readTestFile(t, filepath.Join(appKeysDir("payments"), appClaudeKeyFile)) != "sk-ant-oat01-from-the-page\n" {
 		t.Fatalf("%+v", secrets)
 	}
@@ -152,7 +152,7 @@ func TestAppSigninClaudeFromSlack(t *testing.T) {
 	b.signins.mu.Unlock()
 	link = regexp.MustCompile(`<(https://payments\.example\.net/__hi/signin/[A-Za-z0-9_-]{43})\|`).FindStringSubmatch(channel.calls[len(channel.calls)-1])
 	page = server.URL + strings.TrimPrefix(link[1], "https://payments.example.net")
-	if status, body := get(); status != 404 || !strings.Contains(body, "/hi-payments signin claude") {
+	if status, body := get(); status != 404 || !strings.Contains(body, "/hi payments signin claude") {
 		t.Fatal(status, body)
 	}
 }

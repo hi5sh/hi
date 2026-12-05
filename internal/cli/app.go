@@ -296,8 +296,8 @@ usage:
                                    its country, its month's credits, and the reads that failed
   hi app key <name> slack          the Slack app's tokens again, when Slack gave new ones (asked
                                    for and checked; Enter keeps one); a running app restarts
-  hi app ops <name> [<channel ID>|off]  a second channel for incidents, warnings, security, keys,
-                                   and access; without one they go to the main channel
+  hi app ops <name> [feed]         where the app's incidents, warnings, security, keys, and access
+                                   go: the server's ops channel; feed moves an older app there
   hi app slack <name>              which Slack app the app's bot is
   hi app slack shared <name>
                                    the server's Slack app, @hi, for the app: no Slack app of its own

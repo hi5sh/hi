@@ -324,7 +324,7 @@ func TestAppProductionFeedbackSignedIn(t *testing.T) {
 	if err != nil || feedback.User != "U07ASKER9" || feedback.Name != "Bo" || feedback.Slot != appSlotProduction {
 		t.Fatalf("%+v %v", feedback, err)
 	}
-	if len(channel.calls) == 0 || !strings.Contains(channel.calls[0], "(production), from <@U07ASKER9> (signed in with /hi-payments):") {
+	if len(channel.calls) == 0 || !strings.Contains(channel.calls[0], "(production), from <@U07ASKER9> (signed in with /hi payments):") {
 		t.Fatalf("%q", channel.calls)
 	}
 	feedback.Answers = []appFeedbackAnswer{{TS: "1", Name: "Anna", Text: "Fixed in dev", At: time.Now()}}

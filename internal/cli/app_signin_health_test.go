@@ -456,7 +456,7 @@ func TestAdminShowsSignins(t *testing.T) {
 	if view.SigninWorst != signinSignedOut || len(view.Signins) != 2 || view.Signins[0].Kind != "claude" || view.Signins[1].Kind != "agy" {
 		t.Fatalf("%+v", view.Signins)
 	}
-	if fix := view.Signins[0].Fix; !strings.Contains(fix, "/hi-payments signin claude") {
+	if fix := view.Signins[0].Fix; !strings.Contains(fix, "/hi payments signin claude") {
 		t.Fatal(fix)
 	}
 	if view.Signins[1].Fix != "" || view.Signins[1].State != signinOK {
