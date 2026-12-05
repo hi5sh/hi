@@ -556,7 +556,7 @@ func (r *slackRouter) feedThreadApp(stamps ...string) string {
 
 // feedEventApp is the app an event in the ops feed is for: the app whose
 // thread it is in, or, for a new message to @hi that starts with an
-// app's name ("@hi patman why is it slow?"), that app, whose thread it
+// app's name ("@hi payments why is it slow?"), that app, whose thread it
 // becomes.
 func (r *slackRouter) feedEventApp(event slackFeedEvent) string {
 	if app := r.feedThreadApp(event.ThreadTS, event.Item.TS); app != "" {
@@ -573,7 +573,7 @@ func (r *slackRouter) feedEventApp(event slackFeedEvent) string {
 }
 
 // feedNamedApp is the app a message to @hi names first, after the
-// mention: "<@U0HI> patman: …" is patman's.
+// mention: "<@U0HI> payments: …" is payments's.
 func (r *slackRouter) feedNamedApp(text string) string {
 	text = strings.TrimSpace(text)
 	if !strings.HasPrefix(text, "<@") {
@@ -618,7 +618,7 @@ func (r *slackRouter) feedHelp(request socketmode.Request) {
 		return
 	}
 	sort.Strings(apps)
-	example := "patman"
+	example := "payments"
 	if len(apps) > 0 {
 		example = apps[0]
 	}

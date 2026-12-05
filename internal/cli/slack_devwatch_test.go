@@ -262,7 +262,7 @@ func TestSlackDevWindowClipsToSlacksLengths(t *testing.T) {
 	// A task's long branch and title in the picker: Slack refuses an
 	// option over 75 characters, and with it the whole window.
 	long := strings.Repeat("there-are-a-lot-of-listings-", 4) + " · Task #4 duplicate vendor listings"
-	w := &devWatch{app: "uklash"}
+	w := &devWatch{app: "shop"}
 	view := appDevWatchView{Spaces: []appDevWatchSpace{{ID: "w6", Label: long, Agent: "claude", Status: "done"}}, Workspace: "w6",
 		Chat: appDevChatView{Agent: appDevChatAgent{Running: true}, Ask: &appDevAsk{Text: []string{"Which?"}, Options: []appDevAskOption{{Label: long}}}}}
 	modal := devWatchModal(w, &view, "")

@@ -934,11 +934,11 @@ the lead files no tasks for them, doesn't answer their DMs, and
 
 ```bash
 hi app access orbit                            # who is which, and their SSH keys
-hi app access orbit U083YSQFD0B developer      # a developer (pro and vibe say it too); also on the dev page: Security, People
-hi app access orbit U083YSQFD0B contributor    # no longer a developer: key and links end
+hi app access orbit U07ANNA001 developer      # a developer (pro and vibe say it too); also on the dev page: Security, People
+hi app access orbit U07ANNA001 contributor    # no longer a developer: key and links end
 hi app access orbit U07CLEO001 contributor     # may report bugs as tasks
 hi app access orbit U07CLEO001 none            # no level: their links end
-hi app access orbit key U083YSQFD0B "$(cat ~/.ssh/id_ed25519.pub)"
+hi app access orbit key U07ANNA001 "$(cat ~/.ssh/id_ed25519.pub)"
 ```
 
 Taking away someone's level counts at once: their next click is refused,
@@ -953,10 +953,10 @@ SSH key once, on the dev page or here:
 
 ```bash
 hi app owners orbit                             # the owners, and whose key the box has
-hi app owners orbit add U083YSQFD0B
-hi app owners orbit key U083YSQFD0B "$(cat ~/.ssh/id_ed25519.pub)"
-hi app owners orbit key U083YSQFD0B --remove    # take a key out, such as a lost laptop's
-hi app owners orbit remove U083YSQFD0B          # no longer an owner: key and links end
+hi app owners orbit add U07ANNA001
+hi app owners orbit key U07ANNA001 "$(cat ~/.ssh/id_ed25519.pub)"
+hi app owners orbit key U07ANNA001 --remove    # take a key out, such as a lost laptop's
+hi app owners orbit remove U07ANNA001          # no longer an owner: key and links end
 ```
 
 A new key replaces the old one at once. If the dev box's own host key

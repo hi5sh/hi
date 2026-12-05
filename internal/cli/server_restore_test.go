@@ -37,7 +37,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	bucket := filepath.Join(t.TempDir(), "bucket")
-	if err := saveServerBackups(serverBackups{Bucket: bucket, Name: "aiw11", Claim: "old"}); err != nil {
+	if err := saveServerBackups(serverBackups{Bucket: bucket, Name: "prod1", Claim: "old"}); err != nil {
 		t.Fatal(err)
 	}
 	writeSecretFile(serverBucketSecret(serverBackupsDir()), []byte(`{"key_id":"","secret":""}`), 0o600)
@@ -64,7 +64,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if !strings.Contains(out.String(), "The Slack channels' log is in the bucket too") {
 		t.Fatal(out.String())
 	}
-	if !fileExists(filepath.Join(bucket, "aiw11", "apps", "payments", "config")) || !fileExists(filepath.Join(bucket, "aiw11", "server", "config")) {
+	if !fileExists(filepath.Join(bucket, "prod1", "apps", "payments", "config")) || !fileExists(filepath.Join(bucket, "prod1", "server", "config")) {
 		t.Fatal("not in the bucket")
 	}
 
@@ -100,7 +100,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 
 	// A wrong recovery key opens nothing, and leaves nothing.
 	apps := t.TempDir()
-	if err := serverRestoreCommand([]string{"--from", bucket + "/aiw11", "--no-start", "--apps-folder", apps}, strings.NewReader("wrong words\n"), &out); err == nil {
+	if err := serverRestoreCommand([]string{"--from", bucket + "/prod1", "--no-start", "--apps-folder", apps}, strings.NewReader("wrong words\n"), &out); err == nil {
 		t.Fatal("restored with wrong words")
 	}
 	if fileExists(filepath.Join(orgDir, "config.json")) || vaultExists() {
@@ -118,7 +118,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 		}
 		return restic(env, dir, args...)
 	}
-	err := serverRestoreCommand([]string{"--from", bucket + "/aiw11", "--no-start", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out)
+	err := serverRestoreCommand([]string{"--from", bucket + "/prod1", "--no-start", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out)
 	appRestic = restic
 	if err == nil || !strings.Contains(err.Error(), "the Slack channels' log") || !strings.Contains(err.Error(), "run hi server restore again") {
 		t.Fatal(err, out.String())
@@ -127,7 +127,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 		t.Fatal("a restore that failed midway left half a server")
 	}
 	out.Reset()
-	if err := serverRestoreCommand([]string{"--from", bucket + "/aiw11", "--no-start", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out); err != nil {
+	if err := serverRestoreCommand([]string{"--from", bucket + "/prod1", "--no-start", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
 	t.Log(out.String())
@@ -153,26 +153,26 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	// This machine claims the folder now, and backs up there.
 	b := loadServerBackups()
 	var claim serverClaim
-	data, _ := os.ReadFile(filepath.Join(bucket, "aiw11", serverClaimName))
+	data, _ := os.ReadFile(filepath.Join(bucket, "prod1", serverClaimName))
 	json.Unmarshal(data, &claim)
 	if b.Claim == "" || b.Claim == "old" || claim.Claim != b.Claim || b.Bucket != bucket {
 		t.Fatalf("%+v %+v", b, claim)
 	}
-	if config, _ := loadApp("payments"); config.backups().Offsite != filepath.Join(bucket, "aiw11", "apps", "payments") {
+	if config, _ := loadApp("payments"); config.backups().Offsite != filepath.Join(bucket, "prod1", "apps", "payments") {
 		t.Fatal(config.backups())
 	}
 	// A drill on another "new machine": all comes back, nothing claims the
 	// folder, and the copy has no bucket to write to.
-	claimed, _ := os.ReadFile(filepath.Join(bucket, "aiw11", serverClaimName))
+	claimed, _ := os.ReadFile(filepath.Join(bucket, "prod1", serverClaimName))
 	for _, gone := range []string{orgDir, vaultDir(), os.Getenv("HI_VAULT_KEY_DIR"), adminDir(), appDir("payments"), appSnapshotsDir("payments"), filepath.Join(apps, "app-payments")} {
 		os.RemoveAll(gone)
 	}
 	vaultForget()
 	out.Reset()
-	if err := serverRestoreCommand([]string{"--from", bucket + "/aiw11", "--drill", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out); err != nil {
+	if err := serverRestoreCommand([]string{"--from", bucket + "/prod1", "--drill", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
-	if now, _ := os.ReadFile(filepath.Join(bucket, "aiw11", serverClaimName)); !bytes.Equal(now, claimed) {
+	if now, _ := os.ReadFile(filepath.Join(bucket, "prod1", serverClaimName)); !bytes.Equal(now, claimed) {
 		t.Fatal("a drill took the folder over")
 	}
 	if b := loadServerBackups(); b.on() || b.Claim != "" {
@@ -188,7 +188,7 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 		t.Fatal(out.String())
 	}
 	// Once more is refused: this machine has a server now.
-	if err := serverRestoreCommand([]string{"--from", bucket + "/aiw11", "--no-start"}, strings.NewReader(words+"\n"), &out); err == nil || !strings.Contains(err.Error(), "runs a server already") {
+	if err := serverRestoreCommand([]string{"--from", bucket + "/prod1", "--no-start"}, strings.NewReader(words+"\n"), &out); err == nil || !strings.Contains(err.Error(), "runs a server already") {
 		t.Fatal(err)
 	}
 }
@@ -228,7 +228,7 @@ func TestServerStateKeyIsSealedBeforeWhatCanFail(t *testing.T) {
 	}
 	vaultTestWords(t)
 	bucket := filepath.Join(t.TempDir(), "bucket")
-	if err := saveServerBackups(serverBackups{Bucket: bucket, Name: "aiw11", Claim: "old"}); err != nil {
+	if err := saveServerBackups(serverBackups{Bucket: bucket, Name: "prod1", Claim: "old"}); err != nil {
 		t.Fatal(err)
 	}
 	writeSecretFile(serverBucketSecret(serverBackupsDir()), []byte(`{"key_id":"","secret":""}`), 0o600)
@@ -247,7 +247,7 @@ func TestServerStateKeyIsSealedBeforeWhatCanFail(t *testing.T) {
 	if err := serverBackupsState(false, &out); err == nil || !strings.Contains(err.Error(), "the Slack channels' log") {
 		t.Fatal(err, out.String())
 	}
-	if !fileExists(filepath.Join(bucket, "aiw11", "server", appSealedKeyName)) {
+	if !fileExists(filepath.Join(bucket, "prod1", "server", appSealedKeyName)) {
 		t.Fatal("the server's state is in the bucket, and its key isn't")
 	}
 	if loadServerStateStatus().KeySealed == "" {

@@ -172,7 +172,7 @@ hi's DMs to people.
 
 Its name is `hi` and it has one picture, everywhere. People call it
 `@hi`. When several servers share a workspace, each bot's name also
-carries the server's (`hi aiw11`), so `@hi` shows both and people pick. The admin page's Slack section
+carries the server's (`hi prod1`), so `@hi` shows both and people pick. The admin page's Slack section
 says which scopes are missing and shows the new manifest to paste, once
 for the server, as now (`slack.go:1222-1234`).
 
@@ -199,7 +199,7 @@ it waits up to 2.5 seconds for the lead's ack and passes on its
 `payload`, then acks alone. Slack wants an ack within 3 seconds.
 
 When the app's lead isn't running, the server says so in the thread
-("patman's lead isn't running; an admin can start it on the admin
+("payments's lead isn't running; an admin can start it on the admin
 page"), once per hour per channel.
 
 ### Each lead gets a Socket Mode of its own, from its proxy
@@ -266,7 +266,7 @@ To check before building:
 
 hi still writes to people in the bot's DM: sign-in links and pages,
 "Needs you", reviews, link DMs and their updates. Each message's first
-line names the app ("*patman* · …"), as the DM is the same for every app.
+line names the app ("*payments* · …"), as the DM is the same for every app.
 Buttons in them still work: a click is not a message, and carries its
 app.
 
@@ -283,20 +283,20 @@ app's levels):
 ```
  Your apps
  ─────────────────────────────────────────────
- patman              owner
-   [Dev page]  [Stage]  [Production]  [#patman]
+ payments              owner
+   [Dev page]  [Stage]  [Production]  [#payments]
 
- mech-rms            developer
-   [Dev page]  [Stage]  [Production]  [#mech-rms]
+ orders            developer
+   [Dev page]  [Stage]  [Production]  [#orders]
 
- aitools             contributor
-   [Production]  [#aitools]
+ reports             contributor
+   [Production]  [#reports]
 ```
 
 - A button for each address the person may open, by the dev page's own
   rules ([hi_app_dev_access.md](hi_app_dev_access.md)). The
   buttons are links; the pages sign people in as they do now.
-- `[#patman]` opens the channel.
+- `[#payments]` opens the channel.
 - An admin of the server also gets **[Admin page]**.
 - Someone in no app sees "You're in no app on this server. Ask an owner
   to add you."
@@ -355,7 +355,7 @@ Old DMs with the app's own bot stay as history.
 
 ### Several servers in one workspace
 
-Each server has its own Slack app (`hi aiw11`, `hi vmhiserver`), each
+Each server has its own Slack app (`hi prod1`, `hi hub1`), each
 with `/hi`. Slack shows both commands with the app's name, as for any two
 apps with one command. A person's Home tab in each shows that server's
 apps.

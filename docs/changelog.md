@@ -3999,7 +3999,7 @@ Spec: [hi_app_addresses.md](specs/approved/hi_app_addresses.md).
 - [x] On a team's restart, a lead whose app was still starting got the
   app's 503 for its tools three times in a few seconds; Hermes parked
   the server and tried again only five minutes later, so the lead was
-  without the app's tools that long (team cartman, 2026-10-30). The
+  without the app's tools that long (team demo, 2026-10-30). The
   bridge now asks again every 2 seconds, for up to 45, while the app
   answers 503, inside Hermes' 60 seconds for a first connection. An app
   that doesn't come up is reported as before, after the wait.
@@ -5113,7 +5113,7 @@ Spec: [hi_people.md](specs/approved/hi_people.md).
 ### v2.6.135 — Old snapshots go again after a restic is cut short
 
 - [x] restic never clears the lock of a restic that died, as one does when
-  a restart cuts a backup or copy short. On aiw9 one left on 2026-10-24
+  a restart cuts a backup or copy short. On dev1 one left on 2026-10-24
   made every forget fail since ("the `unlock` command can be used to
   remove stale locks"): no warmup or old snapshot was forgotten, and the
   owners heard of it daily. hi now runs `restic unlock` before each
@@ -5224,9 +5224,9 @@ Spec: [hi_app_dev_sites.md](specs/approved/hi_app_dev_sites.md), release
   watcher opens no incident: what development needs, which a new hi adds
   to (v2.6.136's downloads, an incident for each in every app), and what
   hi's check allowed, which its daily post says already. An owner's
-  allow is still an incident. Found while updating aiw9 to v2.6.138.
+  allow is still an incident. Found while updating dev1 to v2.6.138.
 - [x] hi's check no longer stands aside for the watcher's note that the
-  dev box may reach a site an owner allowed: on aiw9 an owner's allow at
+  dev box may reach a site an owner allowed: on dev1 an owner's allow at
   14:23 kept the check off for the next ask. Trouble with the dev box
   (big uploads, sends to paste or tunnel sites) still stops it.
 
@@ -6455,7 +6455,7 @@ Approved spec: [hi_app_say.md](specs/approved/hi_app_say.md).
   a publish and when new work goes on it. Before, the first publish
   without the preview's data forked production's empty database (the app
   makes one as it starts) over it, and copying the preview to production
-  then copied that empty fork. On mech-rms the 271 items were left only in
+  then copied that empty fork. On orders the 271 items were left only in
   `run/preview-data-before/`.
 - [x] The release and copy events in versions.json say that production got
   the preview's data.
@@ -6919,7 +6919,7 @@ release 2, part 2.
 - [x] The server's NetBird peer, when it carries the admin page, passes
   443 whether or not the page has a name under the machine's domain yet:
   its script changed with the page's domain (v2.6.279), and each change
-  made the peer again. On aiw11 that was every 30 to 60 seconds for 18
+  made the peer again. On prod1 that was every 30 to 60 seconds for 18
   hours: the page, at `<peer>.<domain>`, and the server came and went.
 - [x] A peer still joining its network, which says no name, leaves the
   name it had: the page took it for no peer, dropped its domain, and so
@@ -7038,7 +7038,7 @@ Approved spec: [hi_app_users.md](specs/approved/hi_app_users.md).
   that keeps them is one of the app's own production boxes, still
   running, but not the one production is on, hi removes it and says so
   in the ops channel. A service restarted in the middle of a deploy left
-  one on aiw11 (align): it kept the workers for 37 hours, ran old code
+  one on prod1 (ledger): it kept the workers for 37 hours, ran old code
   against production's data, and the incident asked someone at the
   machine to remove it. Any other holder still opens the incident.
 
@@ -7221,7 +7221,7 @@ Approved spec: [hi_app_users.md](specs/approved/hi_app_users.md).
 
 - [x] `hermes update` stops every Hermes gateway it sees, and the apps'
   leads, run by the same user in rootless boxes, are among them: on
-  aiw11 it stopped all seven, and their services started them again.
+  prod1 it stopped all seven, and their services started them again.
   hi now runs it with `--no-gateway-restart`, and restarts the leads
   itself (`hi agent restart`).
 - [x] Hermes' first `--version` after an update fetches its release tags,

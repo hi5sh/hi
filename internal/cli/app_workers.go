@@ -368,7 +368,7 @@ func appWorkersCheckedPath(team string) string {
 // not the one production is on: a deploy that stopped half way (the
 // service restarted in the middle) left it. It ran the app's old code
 // against production's data, and kept the workers from production's box
-// (align on aiw11, 37 hours). It says whether it did.
+// (ledger on prod1, 37 hours). It says whether it did.
 func (b *appBroker) removeLeftoverHolder(view *appWorkersView, waited time.Duration) bool {
 	holder := view.Holder
 	if holder == "" || holder == view.Box || !appSlotContainer(b.team, holder) || !strings.Contains(holder, "-app-"+appSlotProduction+"-") || !b.running(holder) {

@@ -41,16 +41,16 @@ Spec: [hi_slack_one_app.md](specs/approved/hi_slack_one_app.md).
   Stage, Production and channel, by the person's level; Admin page for
   the server's admins), and the server's bigger manifest, named `hi`.
 - [x] Check before release 2: the lead's "thinking…" status
-  (`assistant.threads.setStatus`) in a channel thread. It works: patman's
-  lead showed "hi is working" on aiw11 (2026-11-28).
+  (`assistant.threads.setStatus`) in a channel thread. It works: payments's
+  lead showed "hi is working" on prod1 (2026-11-28).
 - [x] Release 2, part 1 (v2.6.284): apps on the server's bot, from the
   machine. Routing by channel, a Socket Mode of its own for each lead
   from its proxy, the proxy's checks, `/hi <app>`, hi's posts with the
   server's token, DMs from hi named for their app, the lead in channels
   only, and `hi app slack shared`.
-- [x] Try release 2 on a real app (patman on aiw11, 2026-11-28): a new
-  server Slack app `hi` from the manifest, patman moved, an `@hi` mention
-  answered in its thread, `/hi patman dev` and `/hi dev` DM'd the links,
+- [x] Try release 2 on a real app (payments on prod1, 2026-11-28): a new
+  server Slack app `hi` from the manifest, payments moved, an `@hi` mention
+  answered in its thread, `/hi payments dev` and `/hi dev` DM'd the links,
   `/hi status` stayed the server's.
 - [ ] Still to try: a reply in a thread without `@hi`, a file, a site's
   Allow button.

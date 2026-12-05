@@ -15,8 +15,8 @@ lead's memory (Hindsight, `app_memory.go`).
 ## Goal
 
 An app can read Slack channels other than its own, without taking part
-in them. Example: mech-rms holds the requirements of many products. Each
-product has a Slack channel. The developer of mech-rms wants the app to
+in them. Example: orders holds the requirements of many products. Each
+product has a Slack channel. The developer of orders wants the app to
 search, sum up and understand what people say about one product.
 
 - **@hi listens and says nothing.** In an ingestion channel @hi answers
@@ -90,7 +90,7 @@ lead answers there.
 
 An **ingestion channel** is read-only, for any number of apps. It can't
 be an app's own channel or the server's ops channel. hi refuses those:
-"#patman is the patman app's channel."
+"#payments is the payments app's channel."
 
 In `app.json`:
 
@@ -152,19 +152,19 @@ each night, and this store grows with every file.
   friendly, not a warning. One for each app that records it:
 
   > :wave: Hi there! I'm here to listen in and learn (I don't respond to
-  > messages here). I work for the *mech-rms* app and take in what's said
+  > messages here). I work for the *orders* app and take in what's said
   > here, so the app can help you with smart AI features: summaries,
   > keeping track of things, search, and more.
   >
-  > _@Anna added me for mech-rms._
+  > _@Anna added me for orders._
 
-- When an app stops: ":wave: The *mech-rms* app doesn't listen here any
+- When an app stops: ":wave: The *orders* app doesn't listen here any
   more, so I stopped taking in this channel for it. Thanks for having
   me!"
 - The channel's topic is not changed.
 - When someone @-mentions @hi there, @hi answers in the thread, once an
-  hour per channel: "I only listen in this channel, for *mech-rms*. To
-  talk to me, ask in #mech-rms."
+  hour per channel: "I only listen in this channel, for *orders*. To
+  talk to me, ask in #orders."
 - When @hi is removed from the channel, recording stops, and the dev
   page says "@hi was removed from #prod-hub. Invite it again to go on."
 
@@ -398,7 +398,7 @@ are in the channel, as the page does.
    Slack view shows it on each channel, and the dev page's Cost view
    (right panel, `$`) has a table of the channels. The estimate uses what
    a conversation or file cost this app once it has given the memory 30;
-   before, what it cost on aiw9 on 2026-12-01: about 19,000 tokens in
+   before, what it cost on dev1 on 2026-12-01: about 19,000 tokens in
    and 13,000 out each (storing, thinking, and consolidating), not the
    3,500 the first estimate took: #dev-ocr cost $22.64, against $1.42
    estimated.

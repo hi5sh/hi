@@ -43,7 +43,7 @@ var appMCPPoll = time.Minute
 // waits 60 seconds for a server's first connection, but gives up after
 // three quick errors and tries a parked server only every five minutes,
 // so a team's restart left its lead without the app's tools that long
-// (team cartman, 2026-10-30). Tests shorten both.
+// (team demo, 2026-10-30). Tests shorten both.
 var (
 	appMCPStartWait  = 45 * time.Second
 	appMCPStartRetry = 2 * time.Second

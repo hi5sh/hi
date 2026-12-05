@@ -30,7 +30,7 @@ Disallow: /
 	rules := appWebRobotsRules(text, appWebRobotsAgent)
 	for path, want := range map[string]bool{
 		"/p/serum-3ml/17377798/": true,
-		"/x?search=uklash":       false,
+		"/x?search=shop":         false,
 		"/search/a":              false,
 		"/search/ok":             true,
 		"/file.pdf":              false,

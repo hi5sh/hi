@@ -43,7 +43,7 @@ Too many channels to keep track of.
 hi posts a notice in an app's ops channel (own or the feed) as its first
 line. A first line over 140 characters is cut after its first sentence.
 The rest goes in the line's thread. In the feed, the line starts with the
-app's name: `*patman* · :warning: …`. Buttons stay on their post.
+app's name: `*payments* · :warning: …`. Buttons stay on their post.
 
 ### Whose thread
 
@@ -51,8 +51,8 @@ app's name: `*patman* · :warning: …`. Buttons stay on their post.
   timestamp a line, for 90 days. The lead's proxy mounts that folder.
 - The router sends an event in the feed to the app whose thread it is in
   (a reply, a reaction on the line, a button on it).
-- A new message `@hi patman …` in the feed goes to patman, and its thread
-  is patman's from then on.
+- A new message `@hi payments …` in the feed goes to payments, and its thread
+  is payments's from then on.
 - Any other message to `@hi` in the feed gets an answer in its thread:
   how to reach an app's lead there, and the apps.
 

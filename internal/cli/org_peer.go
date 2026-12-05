@@ -201,7 +201,7 @@ func updateServerConfig(dir string, change func(*serverConfig) error) (serverCon
 // a name under the machine's domain yet: the script, and so the
 // container, must not change with the page's domain. It did (v2.6.279),
 // and each change made the peer again, whose NetBird then said no name
-// for a while, which took the page's domain away again: on aiw11 the peer
+// for a while, which took the page's domain away again: on prod1 the peer
 // was made anew every 30 to 60 seconds, for 18 hours.
 func serverPeerScript(peer serverPeerConfig, joined, page bool) string {
 	up := "netbird up --hostname " + peer.Name + " --disable-dns"

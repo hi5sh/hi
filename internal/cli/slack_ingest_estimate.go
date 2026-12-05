@@ -20,7 +20,7 @@ const (
 	// appSlackEstimatePages is how many pages of 200 the estimate reads.
 	appSlackEstimatePages = 10
 	// Tokens the memory spends for each conversation or file, when the
-	// app has no measure of its own yet: what Hindsight spent on aiw9 on
+	// app has no measure of its own yet: what Hindsight spent on dev1 on
 	// 2026-12-01 for #dev-ocr's 97 conversations and 126 files, storing and
 	// consolidating, with google/gemini-3.8-flash (its thinking is billed
 	// as output): about 19,000 in and 13,000 out each.

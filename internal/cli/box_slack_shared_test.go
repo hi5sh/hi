@@ -188,7 +188,7 @@ type boxSlackAnswering struct {
 func (u *boxSlackAnswering) RoundTrip(r *http.Request) (*http.Response, error) {
 	u.encodings = append(u.encodings, r.Header.Get("Accept-Encoding"))
 	body := map[string]string{
-		"/api/users.conversations":          `{"ok":true,"channels":[{"id":"C1","name":"patman"},{"id":"C9","name":"other-app"},{"id":"C2","name":"patman-ops"}],"response_metadata":{"next_cursor":""}}`,
+		"/api/users.conversations":          `{"ok":true,"channels":[{"id":"C1","name":"payments"},{"id":"C9","name":"other-app"},{"id":"C2","name":"payments-ops"}],"response_metadata":{"next_cursor":""}}`,
 		"/api/files.completeUploadExternal": `{"ok":true,"files":[{"id":"F0UPLOAD1","title":"chart.png"}]}`,
 	}[r.URL.Path]
 	header := http.Header{"Content-Type": {"application/json"}}

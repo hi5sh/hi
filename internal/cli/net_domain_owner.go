@@ -21,7 +21,7 @@ import (
 )
 
 // hiDomainMarkPrefix starts the TXT record that says which machine keeps
-// a name: "hi machine=aiw9 id=3f2a…".
+// a name: "hi machine=dev1 id=3f2a…".
 const hiDomainMarkPrefix = "hi machine="
 
 // hiMachineID is this machine's own, from /etc/machine-id, hashed so the
@@ -56,7 +56,7 @@ func hiDomainMarkOf(text string) (machine, id string, ok bool) {
 // has it.
 type hiDomainTaken struct {
 	Name string
-	By   string // "the machine aiw9", "a record hi didn't make (A 10.0.0.5)"
+	By   string // "the machine dev1", "a record hi didn't make (A 10.0.0.5)"
 }
 
 func (e *hiDomainTaken) Error() string { return e.Name + " is taken: " + e.By + " has it" }

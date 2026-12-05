@@ -396,7 +396,7 @@ team's, the wizard's step).
   the interval (1m to 1h, 5m by default), and the last ping;
   `hi-heartbeat.timer` and `.service` in the user's systemd units, the
   timer with `OnActiveSec=1min` and `OnUnitActiveSec=<interval>`
-  (measured on aiw9: the first ping at set, then one a minute). It warns
+  (measured on dev1: the first ping at set, then one a minute). It warns
   without lingering, and says it means little on a machine with no team
   or hi server. `hi heartbeat off` removes the units and the file.
 - **The wizard** has a tenth step, Heartbeats: the team's URL (checked
@@ -478,8 +478,8 @@ An incident's first line, the one the ops channel shows, says what kind
 of trouble it is, in capitals, between two sirens:
 
 ```
-mech-portal · :rotating_light: Incident i-9 · SECURITY / CVE ALERT :rotating_light:
-patman · :rotating_light: Incident i-3 · JOB FAILED · production's job import :rotating_light:
+portal · :rotating_light: Incident i-9 · SECURITY / CVE ALERT :rotating_light:
+payments · :rotating_light: Incident i-3 · JOB FAILED · production's job import :rotating_light:
 ```
 
 - **The watcher's** come from its rule: an advisory is SECURITY / CVE

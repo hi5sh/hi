@@ -30,12 +30,12 @@ func TestDomainCheckSaysWhoHasAName(t *testing.T) {
 	ip := netip.MustParseAddr("100.100.1.1")
 	zone := map[string][]libdns.RR{
 		"mine.dev":     {{Name: "mine.dev", Type: "A", Data: "100.100.9.9"}, {Name: "mine.dev", Type: "TXT", Data: `"hi machine=ws1 id=me"`}},
-		"theirs.dev":   {{Name: "theirs.dev", Type: "A", Data: "100.100.2.2"}, {Name: "theirs.dev", Type: "TXT", Data: "hi machine=aiw11 id=other"}},
+		"theirs.dev":   {{Name: "theirs.dev", Type: "A", Data: "100.100.2.2"}, {Name: "theirs.dev", Type: "TXT", Data: "hi machine=prod1 id=other"}},
 		"it.dev":       {{Name: "it.dev", Type: "CNAME", Data: "proxy.example.com."}},
 		"here.dev":     {{Name: "here.dev", Type: "A", Data: "100.100.1.1"}},
 		"before.dev":   {{Name: "before.dev", Type: "A", Data: "100.100.7.7"}},
 		"note.dev":     {{Name: "note.dev", Type: "TXT", Data: "google-site-verification=x"}},
-		"twomarks.dev": {{Name: "twomarks.dev", Type: "TXT", Data: "hi machine=ws1 id=me"}, {Name: "twomarks.dev", Type: "TXT", Data: "hi machine=aiw11 id=other"}},
+		"twomarks.dev": {{Name: "twomarks.dev", Type: "TXT", Data: "hi machine=ws1 id=me"}, {Name: "twomarks.dev", Type: "TXT", Data: "hi machine=prod1 id=other"}},
 	}
 	for name, want := range map[string]string{
 		"free.dev.example.com":   "",
@@ -45,7 +45,7 @@ func TestDomainCheckSaysWhoHasAName(t *testing.T) {
 		"note.dev.example.com":   "",
 		// Two marks: this machine's says it is its own.
 		"twomarks.dev.example.com": "",
-		"theirs.dev.example.com":   "theirs.dev.example.com is taken: the machine aiw11 has it",
+		"theirs.dev.example.com":   "theirs.dev.example.com is taken: the machine prod1 has it",
 		"it.dev.example.com":       "it.dev.example.com is taken: a record hi didn't make (CNAME proxy.example.com) has it",
 	} {
 		err := hiDomainCheck(zone, domain, []string{name}, ip, []string{"before.dev.example.com"})
@@ -68,7 +68,7 @@ func TestAppHTTPSRefusesAnotherMachinesName(t *testing.T) {
 	useTestMachineID(t, "me")
 	dns := &appTestDNS{records: []libdns.Record{
 		libdns.Address{Name: "payments-dev.dev", IP: netip.MustParseAddr("100.100.2.2")},
-		libdns.TXT{Name: "payments-dev.dev", Text: "hi machine=aiw11 id=other"},
+		libdns.TXT{Name: "payments-dev.dev", Text: "hi machine=prod1 id=other"},
 	}}
 	hiTestDNS = dns
 	saveHiDomain(hiDomain{Domain: "dev.example.com", Zone: "example.com", Provider: "test", Set: time.Now()})
@@ -85,18 +85,18 @@ func TestAppHTTPSRefusesAnotherMachinesName(t *testing.T) {
 	t.Cleanup(func() { hiTestDNS, appPeerIP, appHTTPSIssue = nil, previousIP, previousIssue })
 
 	err := b.applyHTTPS()
-	if err == nil || !strings.Contains(err.Error(), "payments-dev.dev.example.com is taken: the machine aiw11 has it") {
+	if err == nil || !strings.Contains(err.Error(), "payments-dev.dev.example.com is taken: the machine prod1 has it") {
 		t.Fatal(err)
 	}
 	if dns.sets != 0 || issued != 0 || appHTTPSDomain("payments") != "" || appTestDNSOf(dns, "A")[0].Data != "100.100.2.2" {
 		t.Fatalf("took the name: %d sets, %d certificates", dns.sets, issued)
 	}
-	if said := hiDomainTakenSaid(appHTTPSTakenFile("payments")); !strings.Contains(said, "the machine aiw11") {
+	if said := hiDomainTakenSaid(appHTTPSTakenFile("payments")); !strings.Contains(said, "the machine prod1") {
 		t.Fatal(said)
 	}
 	// The next minute: the same answer, without reading the zone.
 	dns.fail = io.ErrUnexpectedEOF
-	if err := b.applyHTTPS(); err == nil || !strings.Contains(err.Error(), "aiw11") {
+	if err := b.applyHTTPS(); err == nil || !strings.Contains(err.Error(), "prod1") {
 		t.Fatal(err)
 	}
 	// The other machine lets the name go; after the wait, hi takes it.
@@ -151,7 +151,7 @@ func TestAdminPageNameOnASharedDomain(t *testing.T) {
 	useTestMachineID(t, "me")
 	dns := &appTestDNS{records: []libdns.Record{
 		libdns.Address{Name: "console", IP: netip.MustParseAddr("100.100.2.2")},
-		libdns.TXT{Name: "console", Text: "hi machine=aiw11 id=other"},
+		libdns.TXT{Name: "console", Text: "hi machine=prod1 id=other"},
 	}}
 	hiTestDNS = dns
 	t.Cleanup(func() { hiTestDNS = nil })
@@ -166,7 +166,7 @@ func TestAdminPageNameOnASharedDomain(t *testing.T) {
 		t.Fatal(label)
 	}
 	err := adminAddressCommand([]string{"console.corp.example"}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "console.corp.example is taken: the machine aiw11 has it; pick another name") {
+	if err == nil || !strings.Contains(err.Error(), "console.corp.example is taken: the machine prod1 has it; pick another name") {
 		t.Fatal(err)
 	}
 	if config, _ := loadAdminConfig(); config.DomainName != "" {

@@ -86,11 +86,11 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	saveSlackIngestChannel(state)
 	os.WriteFile(filepath.Join(dir, "files", "F0CANVAS1-Lamp_spec.html"), []byte("<h1>Lamp</h1>"), 0o600)
 
-	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	calls := fake.take()
-	if len(calls) == 0 || calls[0].Method != "PUT" || calls[0].Path != "/v1/default/banks/mech-rms-slack" {
+	if len(calls) == 0 || calls[0].Method != "PUT" || calls[0].Path != "/v1/default/banks/orders-slack" {
 		t.Fatalf("no bank first: %+v", calls)
 	}
 	var threads []map[string]any
@@ -134,17 +134,17 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	if !fileExists(filepath.Join(dir, "files", "F0BOARD1-board.png.txt")) {
 		t.Error("the written-out text isn't kept beside the file")
 	}
-	memory := loadAppSlackMemory("mech-rms").Channels["C0PRODLAMP"]
+	memory := loadAppSlackMemory("orders").Channels["C0PRODLAMP"]
 	if memory.Total != 2 || memory.Waiting != 0 || memory.FilesIn != 2 || memory.Canvases != 1 || memory.Skipped != 1 {
 		t.Fatalf("state %+v", memory)
 	}
-	words, done, _ := appSlackMemoryWords(mustLoadApp(t, "mech-rms"), memory, appSlackMemoryState{})
+	words, done, _ := appSlackMemoryWords(mustLoadApp(t, "orders"), memory, appSlackMemoryState{})
 	if !done || words != "2 of 2 conversations, 2 files, 1 canvas (1 file it can't read), all in memory" {
 		t.Errorf("words %q %v", words, done)
 	}
 
 	// Nothing changed: nothing goes.
-	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, call := range fake.take() {
@@ -160,13 +160,13 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	state = loadSlackIngestChannel("C0PRODLAMP")
 	state.Canvases["F0CANVAS1"] = slackIngestCanvas{Title: "Lamp spec", Updated: 1790001000, Path: "files/F0CANVAS1-Lamp_spec.html"}
 	saveSlackIngestChannel(state)
-	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var did []string
 	for _, call := range fake.take() {
 		if call.Method != "GET" {
-			did = append(did, call.Method+" "+strings.TrimPrefix(call.Path, "/v1/default/banks/mech-rms-slack"))
+			did = append(did, call.Method+" "+strings.TrimPrefix(call.Path, "/v1/default/banks/orders-slack"))
 		}
 	}
 	want := []string{"DELETE /documents/slack:C0PRODLAMP:day:" + appTSTime("1790000500.000100").UTC().Format("2006-01-02"), "POST /memories", "DELETE /documents/slack-canvas:F0CANVAS1", "POST /files/retain"}
@@ -178,14 +178,14 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 func TestSlackMemoryOffOrDown(t *testing.T) {
 	fake := setupIngestMemory(t)
 	appHindsightRunning = func(string) bool { return false }
-	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil || len(fake.take()) != 0 {
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil || len(fake.take()) != 0 {
 		t.Fatalf("down: %v", err)
 	}
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	config.Memory = "off"
 	saveApp(config)
 	appHindsightRunning = func(string) bool { return true }
-	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil || len(fake.take()) != 0 {
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil || len(fake.take()) != 0 {
 		t.Fatalf("off: %v", err)
 	}
 	if words, _, _ := appSlackMemoryWords(config, nil, appSlackMemoryState{}); !strings.Contains(words, "off") {
@@ -198,13 +198,13 @@ func TestSlackMemoryOffOrDown(t *testing.T) {
 
 func TestSlackMemorySearch(t *testing.T) {
 	fake := setupIngestMemory(t)
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", Label: "hub", From: "now", AddedBy: "U1", Added: time.Now()})
 	saveApp(config)
 	fake.answer["POST /memories/recall"] = `{"results":[{"text":"Dimming goes to 0.5%","mentioned_at":"2026-03-02T10:00:00Z","document_id":"slack:C0PRODLAMP:1.1",
 		"metadata":{"channel":"C0PRODLAMP","channel_name":"prod-lamp","thread":"1790000000.000100"},"scores":{"final":0.9}}]}`
 	fake.answer["POST /reflect"] = `{"text":"To 0.5%, said Anna in #prod-lamp."}`
-	b := &appBroker{team: "mech-rms"}
+	b := &appBroker{team: "orders"}
 	post := func(path, body string) (int, string) {
 		recorder := httptest.NewRecorder()
 		b.slackIngestHandler().ServeHTTP(recorder, httptest.NewRequest("POST", path, strings.NewReader(body)))
@@ -265,11 +265,11 @@ func TestSlackIngestCanvases(t *testing.T) {
 	if loadSlackIngestChannel("C0PRODLAMP").Canvases["F0CANVAS1"].Updated != 1790000100 {
 		t.Fatal("not refreshed")
 	}
-	views := appSlackIngestViews(mustLoadApp(t, "mech-rms"))
+	views := appSlackIngestViews(mustLoadApp(t, "orders"))
 	if len(views[0].Canvases) != 1 || views[0].Canvases[0].Title != "OCR spec" {
 		t.Fatalf("views %+v", views[0].Canvases)
 	}
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	if path, name, ok := appSlackIngestFile(config, "F0CANVAS1", nil); !ok || name != "OCR_spec.html" || !fileExists(path) {
 		t.Errorf("the app reads it: %q %q %v", path, name, ok)
 	}
@@ -296,7 +296,7 @@ func TestSlackIngestEstimate(t *testing.T) {
 		return messages, true, now.Add(-365 * 24 * time.Hour), nil
 	}
 	appSlackModelPrice = func(model string) (float64, float64, bool) { return 0.3e-6, 2.5e-6, true }
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	config.MemoryModel = "google/gemini-3.8-flash"
 	saveApp(config)
 	estimate, err := appSlackIngestEstimateFor(config, "C0PRODLAMP", "all", now)
@@ -326,20 +326,20 @@ func TestSlackIngestEstimate(t *testing.T) {
 	}
 	// The command line says it first; --yes adds.
 	var out bytes.Buffer
-	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all"}, &out); err != nil ||
-		!strings.Contains(out.String(), "--yes") || len(mustLoadApp(t, "mech-rms").SlackIngest) != 0 {
+	if err := appSlackIngestCommand([]string{"orders", "add", "C0PRODLAMP", "--by", "U1", "--from", "all"}, &out); err != nil ||
+		!strings.Contains(out.String(), "--yes") || len(mustLoadApp(t, "orders").SlackIngest) != 0 {
 		t.Fatalf("without --yes: %v\n%s", err, out.String())
 	}
 	out.Reset()
-	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all", "--yes"}, &out); err != nil ||
-		len(mustLoadApp(t, "mech-rms").SlackIngest) != 1 {
+	if err := appSlackIngestCommand([]string{"orders", "add", "C0PRODLAMP", "--by", "U1", "--from", "all", "--yes"}, &out); err != nil ||
+		len(mustLoadApp(t, "orders").SlackIngest) != 1 {
 		t.Fatalf("with --yes: %v\n%s", err, out.String())
 	}
 }
 
 func TestSlackIngestPrivateForAPerson(t *testing.T) {
 	fake := setupIngestMemory(t)
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", AddedBy: "U1", Added: time.Now()})
 	saveApp(config)
 	for channel, private := range map[string]bool{"C0PRODLAMP": false, "C0PRODHUB1": true} {
@@ -361,7 +361,7 @@ func TestSlackIngestPrivateForAPerson(t *testing.T) {
 	t.Cleanup(func() {
 		appServerSlackToken, appSlackIngestMember, appSlackUserByEmail = savedToken, savedMember, savedEmail
 	})
-	b := &appBroker{team: "mech-rms"}
+	b := &appBroker{team: "orders"}
 	get := func(path, who string) (int, string) {
 		request := httptest.NewRequest("GET", path, nil)
 		if who != "" {
@@ -406,7 +406,7 @@ func TestSlackMemoryLoneMessagesByDay(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		slackIngestPut(dir, appChannelMessage{TS: appSlackTS(day.Add(time.Duration(i) * time.Hour)), Name: "Anna", Text: fmt.Sprintf("note %d", i)})
 	}
-	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var docs []string
@@ -464,11 +464,11 @@ func TestSlackMemoryReadsHTMLWithoutExtension(t *testing.T) {
 		Files: []appChannelFile{{ID: "F0CANVAS2", Name: "OCR - Errors", Path: "files/F0CANVAS2-OCR_-_Errors"}}})
 	os.WriteFile(filepath.Join(dir, "files", "F0CANVAS2-OCR_-_Errors"), []byte(`<div class="quip-canvas-content"><h1>OCR</h1><p>errors</p></div>`), 0o600)
 	// Skipped by an older hi, read whole then.
-	state := appSlackMemoryState{Bank: "mech-rms-slack", Mission: appSlackMemoryDefault, Channels: map[string]*appSlackMemoryChannel{"C0PRODLAMP": {
+	state := appSlackMemoryState{Bank: "orders-slack", Mission: appSlackMemoryDefault, Channels: map[string]*appSlackMemoryChannel{"C0PRODLAMP": {
 		Threads: map[string]string{}, Files: map[string]string{"F0CANVAS2": appSlackSkipKind}, Read: time.Now().Add(time.Hour), Version: 1}}}
-	saveAppSlackMemory("mech-rms", state)
+	saveAppSlackMemory("orders", state)
 	fake.answer["GET /operations?limit=100&status=pending"] = `{"total":2,"operations":[{"operation_type":"batch_retain"},{"operation_type":"retain"}]}`
-	if err := appSlackMemoryPass("mech-rms", time.Now()); err != nil {
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var names []string
@@ -480,12 +480,12 @@ func TestSlackMemoryReadsHTMLWithoutExtension(t *testing.T) {
 	if strings.Join(names, ",") != "OCR_-_Errors.html" {
 		t.Fatalf("files %q", names)
 	}
-	after := loadAppSlackMemory("mech-rms")
+	after := loadAppSlackMemory("orders")
 	if after.Channels["C0PRODLAMP"].Files["F0CANVAS2"] != "stored" || after.Channels["C0PRODLAMP"].Version != appSlackMemoryVersion || after.Queue != 2 {
 		t.Fatalf("state %+v queue %d", after.Channels["C0PRODLAMP"], after.Queue)
 	}
 	// One channel by "channel".
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", Added: time.Now()})
 	saveApp(config)
 	fake.answer["POST /memories/recall"] = `{"results":[]}`
@@ -511,7 +511,7 @@ func TestSlackMemoryCostLabelsAndQueue(t *testing.T) {
 	fake := setupIngestMemory(t)
 	fake.answer["GET /operations?limit=100&status=processing"] = `{"total":2,"operations":[{"operation_type":"consolidation"},{"operation_type":"batch_retain"}]}`
 	fake.answer["GET /operations?limit=100&status=pending"] = `{"total":0,"operations":[]}`
-	storing, background, err := appHindsightQueue("mech-rms", "mech-rms-slack")
+	storing, background, err := appHindsightQueue("orders", "orders-slack")
 	if err != nil || storing != 1 || background != 1 {
 		t.Fatalf("queue %d %d %v", storing, background, err)
 	}
@@ -522,34 +522,34 @@ func TestSlackMemoryCostLabelsAndQueue(t *testing.T) {
 	}
 	// What the app's memory cost so far is the estimate's rate.
 	month := time.Now().UTC().Format("2006-01")
-	saveAppSlackMemory("mech-rms", appSlackMemoryState{Units: map[string]int{month: 100}})
+	saveAppSlackMemory("orders", appSlackMemoryState{Units: map[string]int{month: 100}})
 	m := modelMonth{Month: month, Rows: []modelRow{{Who: "memory", Model: "google/gemini-3.8-flash", Calls: 50, USD: 3}, {Who: "slack-memory", Calls: 10, USD: 1}, {Who: "lead", Calls: 5, USD: 9}}}
 	data, _ := json.Marshal(m)
-	os.MkdirAll(filepath.Dir(appSpendMonthPath("mech-rms", month)), 0o700)
-	if err := os.WriteFile(appSpendMonthPath("mech-rms", month), data, 0o600); err != nil {
+	os.MkdirAll(filepath.Dir(appSpendMonthPath("orders", month)), 0o700)
+	if err := os.WriteFile(appSpendMonthPath("orders", month), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if rate, ok := appSlackMeasuredRate("mech-rms"); !ok || rate != 0.04 {
+	if rate, ok := appSlackMeasuredRate("orders"); !ok || rate != 0.04 {
 		t.Fatalf("rate %v %v", rate, ok)
 	}
 }
 
 func TestSlackChannelCosts(t *testing.T) {
 	setupIngestMemory(t)
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", Added: time.Now()})
 	saveApp(config)
 	now := time.Now().UTC()
 	month, last := now.Format("2006-01"), now.AddDate(0, -1, 0).Format("2006-01")
-	saveAppSlackMemory("mech-rms", appSlackMemoryState{Units: map[string]int{month: 40, last: 10},
+	saveAppSlackMemory("orders", appSlackMemoryState{Units: map[string]int{month: 40, last: 10},
 		Channels: map[string]*appSlackMemoryChannel{
 			"C0PRODLAMP": {Units: map[string]int{month: 30, last: 10}},
 			"C0PRODHUB1": {Units: map[string]int{month: 10}},
 		}})
 	for m, usd := range map[string]float64{month: 4, last: 1} {
 		data, _ := json.Marshal(modelMonth{Month: m, Rows: []modelRow{{Who: "memory", Calls: 9, USD: usd}, {Who: "lead", Calls: 1, USD: 50}}})
-		os.MkdirAll(filepath.Dir(appSpendMonthPath("mech-rms", m)), 0o700)
-		os.WriteFile(appSpendMonthPath("mech-rms", m), data, 0o600)
+		os.MkdirAll(filepath.Dir(appSpendMonthPath("orders", m)), 0o700)
+		os.WriteFile(appSpendMonthPath("orders", m), data, 0o600)
 	}
 	costs := appSlackChannelCosts(config, now)
 	if len(costs) != 2 || costs[0].ID != "C0PRODLAMP" || costs[0].Month != 3 || costs[0].Total != 4 || costs[0].Units != 40 ||

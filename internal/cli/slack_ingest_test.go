@@ -190,28 +190,28 @@ func TestSlackIngestPutEditDeleteRead(t *testing.T) {
 	}
 }
 
-// slackIngestTestApps makes mech-rms and patman on the server's bot, with
-// mech-rms recording C0PRODLAMP.
+// slackIngestTestApps makes orders and payments on the server's bot, with
+// orders recording C0PRODLAMP.
 func slackIngestTestApps(t *testing.T, from string) {
 	t.Helper()
-	rms := appConfig{Name: "mech-rms", Channel: "C0MECHRMS1", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U1"}, Developers: []string{"U2"},
+	rms := appConfig{Name: "orders", Channel: "C0MECHRMS1", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U1"}, Developers: []string{"U2"},
 		Members: defaultAppMembers(), Branch: "main"}
 	if from != "" {
 		rms.SlackIngest = []appSlackIngest{{Channel: "C0PRODLAMP", Name: "prod-lamp", Label: "lamp", From: from, AddedBy: "U1", Added: time.Now().UTC()}}
 	}
 	writeAppForAdmin(t, rms)
-	writeAppForAdmin(t, appConfig{Name: "patman", Channel: "C0PATMAN01", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U2"},
+	writeAppForAdmin(t, appConfig{Name: "payments", Channel: "C0PATMAN01", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U2"},
 		Members: defaultAppMembers(), Branch: "main"})
 }
 
 func TestSlackIngestSubsSkipAppChannels(t *testing.T) {
 	setupIngestTest(t)
 	slackIngestTestApps(t, "now")
-	config, _ := loadApp("mech-rms")
+	config, _ := loadApp("orders")
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PATMAN01", From: "now"}, appSlackIngest{Channel: "C0OPSFEED1", From: "now"})
 	saveApp(config)
 	subs := slackIngestSubs("C0OPSFEED1")
-	if len(subs) != 1 || len(subs["C0PRODLAMP"]) != 1 || subs["C0PRODLAMP"][0].App != "mech-rms" || subs["C0PRODLAMP"][0].AppChannel != "C0MECHRMS1" {
+	if len(subs) != 1 || len(subs["C0PRODLAMP"]) != 1 || subs["C0PRODLAMP"][0].App != "orders" || subs["C0PRODLAMP"][0].AppChannel != "C0MECHRMS1" {
 		t.Fatalf("subs %+v", subs)
 	}
 }
@@ -224,12 +224,12 @@ func TestSlackIngestWelcomeRecordsAndGoodbye(t *testing.T) {
 	g := newSlackIngest(source, &log)
 	g.sync(slackIngestSubs(""))
 	posts := source.postsSoFar()
-	if len(posts) != 1 || !strings.Contains(posts[0], "C0PRODLAMP :wave: Hi there!") || !strings.Contains(posts[0], "*mech-rms* app") ||
-		!strings.Contains(posts[0], "(I don't respond to messages here)") || strings.Contains(posts[0], "lurker") || !strings.Contains(posts[0], "<@U1> added me for mech-rms") {
+	if len(posts) != 1 || !strings.Contains(posts[0], "C0PRODLAMP :wave: Hi there!") || !strings.Contains(posts[0], "*orders* app") ||
+		!strings.Contains(posts[0], "(I don't respond to messages here)") || strings.Contains(posts[0], "lurker") || !strings.Contains(posts[0], "<@U1> added me for orders") {
 		t.Fatalf("the welcome: %q", posts)
 	}
 	state := loadSlackIngestChannel("C0PRODLAMP")
-	if state.Name != "prod-lamp" || !state.Private || state.Apps["mech-rms"].Welcome == "" || state.Backfill.To != "" {
+	if state.Name != "prod-lamp" || !state.Private || state.Apps["orders"].Welcome == "" || state.Backfill.To != "" {
 		t.Fatalf("channel.json %+v", state)
 	}
 	// Again: no second welcome.
@@ -316,7 +316,7 @@ func TestSlackIngestWelcomeRecordsAndGoodbye(t *testing.T) {
 	event(mention)
 	time.Sleep(20 * time.Millisecond)
 	posts = source.postsSoFar()
-	if len(posts) != 2 || !strings.Contains(posts[1], "(in 1790000200.000100) :zipper_mouth_face: I only listen in this channel, for *mech-rms*. To talk to me, ask in <#C0MECHRMS1>.") {
+	if len(posts) != 2 || !strings.Contains(posts[1], "(in 1790000200.000100) :zipper_mouth_face: I only listen in this channel, for *orders*. To talk to me, ask in <#C0MECHRMS1>.") {
 		t.Fatalf("the answer to a mention: %q", posts)
 	}
 
@@ -327,12 +327,12 @@ func TestSlackIngestWelcomeRecordsAndGoodbye(t *testing.T) {
 	}
 
 	// The owner removes it: a goodbye, and the log stays.
-	config, _ := loadApp("mech-rms")
+	config, _ := loadApp("orders")
 	config.SlackIngest = nil
 	saveApp(config)
 	g.sync(slackIngestSubs(""))
 	posts = source.postsSoFar()
-	if len(posts) != 3 || !strings.Contains(posts[2], "The *mech-rms* app doesn't listen here any more") {
+	if len(posts) != 3 || !strings.Contains(posts[2], "The *orders* app doesn't listen here any more") {
 		t.Fatalf("the goodbye: %q", posts)
 	}
 	if len(read()) != 1 || len(loadSlackIngestChannel("C0PRODLAMP").Apps) != 0 {
@@ -392,7 +392,7 @@ func TestSlackIngestCatchUpAndBackfill(t *testing.T) {
 	if !state.Backfill.Done || state.Messages != 6 || state.Backfill.Calls < 3 {
 		t.Fatalf("the backfill's state: %+v", state)
 	}
-	views := appSlackIngestViews(mustLoadApp(t, "mech-rms"))
+	views := appSlackIngestViews(mustLoadApp(t, "orders"))
 	if len(views) != 1 || views[0].Messages != 6 || views[0].Backfill != "History read" || !views[0].Recording || views[0].Name != "prod-lamp" {
 		t.Fatalf("views %+v", views)
 	}
@@ -425,7 +425,7 @@ func setupIngestAdd(t *testing.T) {
 	savedToken, savedChannels, savedMember := appServerSlackToken, adminSlackChannels, appSlackIngestMember
 	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
 	adminSlackChannels = func(string) ([]adminSlackChannel, error) {
-		return []adminSlackChannel{{ID: "C0PRODLAMP", Name: "prod-lamp", Private: true}, {ID: "C0MECHRMS1", Name: "mech-rms"}, {ID: "C0PRODHUB1", Name: "prod-hub"}}, nil
+		return []adminSlackChannel{{ID: "C0PRODLAMP", Name: "prod-lamp", Private: true}, {ID: "C0MECHRMS1", Name: "orders"}, {ID: "C0PRODHUB1", Name: "prod-hub"}}, nil
 	}
 	appSlackIngestMember = func(token, channel, user string) bool { return user == "U1" && channel == "C0PRODLAMP" }
 	t.Cleanup(func() {
@@ -440,43 +440,43 @@ func TestSlackIngestAddChecks(t *testing.T) {
 		"only the app's owners":     {"C0PRODLAMP", "U2", "now"},
 		"isn't a Slack channel":     {"#prod-lamp", "U1", "now"},
 		"the app's own channel":     {"C0MECHRMS1", "U1", "now"},
-		"the patman app's own":      {"C0PATMAN01", "U1", "now"},
+		"the payments app's own":    {"C0PATMAN01", "U1", "now"},
 		"/invite @hi":               {"C0NOTHERE1", "U1", "now"},
 		"you must be in #prod-hub":  {"C0PRODHUB1", "U1", "now"},
 		"from is now, 7d, 30d, 90d": {"C0PRODLAMP", "U1", "forever"},
 	}
 	for want, c := range refusals {
-		if _, err := appSlackIngestAdd("mech-rms", c.channel, c.by, "", c.from, now); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := appSlackIngestAdd("orders", c.channel, c.by, "", c.from, now); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
 		}
 	}
-	added, err := appSlackIngestAdd("mech-rms", "https://example.slack.com/archives/C0PRODLAMP", "U1", "lamp", "90d", now)
+	added, err := appSlackIngestAdd("orders", "https://example.slack.com/archives/C0PRODLAMP", "U1", "lamp", "90d", now)
 	if err != nil || added.Name != "prod-lamp" || added.From != "90d" || added.AddedBy != "U1" {
 		t.Fatalf("add: %+v, %v", added, err)
 	}
-	if config := mustLoadApp(t, "mech-rms"); len(config.SlackIngest) != 1 || config.SlackIngest[0].Label != "lamp" {
+	if config := mustLoadApp(t, "orders"); len(config.SlackIngest) != 1 || config.SlackIngest[0].Label != "lamp" {
 		t.Fatalf("app.json %+v", config.SlackIngest)
 	}
-	if _, err := appSlackIngestAdd("mech-rms", "C0PRODLAMP", "U1", "", "now", now); err == nil || !strings.Contains(err.Error(), "already") {
+	if _, err := appSlackIngestAdd("orders", "C0PRODLAMP", "U1", "", "now", now); err == nil || !strings.Contains(err.Error(), "already") {
 		t.Errorf("twice: %v", err)
 	}
 	var out bytes.Buffer
-	if err := appSlackIngestCommand([]string{"mech-rms"}, &out); err != nil || !strings.Contains(out.String(), "#prod-lamp (C0PRODLAMP)") {
+	if err := appSlackIngestCommand([]string{"orders"}, &out); err != nil || !strings.Contains(out.String(), "#prod-lamp (C0PRODLAMP)") {
 		t.Fatalf("list: %v\n%s", err, out.String())
 	}
 	out.Reset()
-	if err := appSlackIngestCommand([]string{"mech-rms", "remove", "prod-lamp"}, &out); err != nil || !strings.Contains(out.String(), "Its log stays") {
+	if err := appSlackIngestCommand([]string{"orders", "remove", "prod-lamp"}, &out); err != nil || !strings.Contains(out.String(), "Its log stays") {
 		t.Fatalf("remove: %v\n%s", err, out.String())
 	}
-	if config := mustLoadApp(t, "mech-rms"); len(config.SlackIngest) != 0 {
+	if config := mustLoadApp(t, "orders"); len(config.SlackIngest) != 0 {
 		t.Fatal("still listed")
 	}
 	out.Reset()
-	err = appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODLAMP", "--by", "U1", "--from", "all", "--yes"}, &out)
+	err = appSlackIngestCommand([]string{"orders", "add", "C0PRODLAMP", "--by", "U1", "--from", "all", "--yes"}, &out)
 	if err != nil || !strings.Contains(out.String(), "posts a welcome there") || !strings.Contains(out.String(), "reads the history in the background") {
 		t.Fatalf("add on the command line: %v\n%s", err, out.String())
 	}
-	if err := appSlackIngestCommand([]string{"mech-rms", "add", "C0PRODHUB1", "--by", "U2"}, &out); err == nil || !strings.Contains(err.Error(), "isn't an owner") {
+	if err := appSlackIngestCommand([]string{"orders", "add", "C0PRODHUB1", "--by", "U2"}, &out); err == nil || !strings.Contains(err.Error(), "isn't an owner") {
 		t.Errorf("a developer's --by: %v", err)
 	}
 }
@@ -492,7 +492,7 @@ func TestSlackIngestReadAPI(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "files", "F0SPEC01-spec.pdf"), []byte("%PDF"), 0o600)
 	os.MkdirAll(filepath.Join(slackIngestDir("C0SECRET01"), "files"), 0o700)
 	os.WriteFile(filepath.Join(slackIngestDir("C0SECRET01"), "files", "F0SECRET1-x.txt"), []byte("no"), 0o600)
-	b := &appBroker{team: "mech-rms"}
+	b := &appBroker{team: "orders"}
 	handler := b.slackIngestHandler()
 	get := func(path string) (int, map[string]any, string) {
 		t.Helper()
@@ -516,7 +516,7 @@ func TestSlackIngestReadAPI(t *testing.T) {
 	}
 	// No further back than this app's owners asked for, though the log,
 	// which is one for every app that records the channel, has more.
-	config := mustLoadApp(t, "mech-rms")
+	config := mustLoadApp(t, "orders")
 	for i := range config.SlackIngest {
 		config.SlackIngest[i].From = "7d"
 	}
@@ -539,7 +539,7 @@ func TestSlackIngestReadAPI(t *testing.T) {
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Errorf("a POST: %d", recorder.Code)
 	}
-	if env := appBoxOwnEnv("mech-rms", appSlotProduction, 3000); env["HI_SLACK_URL"] != "http://127.0.0.1:3129/hi/slack" {
+	if env := appBoxOwnEnv("orders", appSlotProduction, 3000); env["HI_SLACK_URL"] != "http://127.0.0.1:3129/hi/slack" {
 		t.Errorf("HI_SLACK_URL %q", env["HI_SLACK_URL"])
 	}
 	if _, err := os.Stat(slackIngestDir("C0PRODLAMP")); err != nil {

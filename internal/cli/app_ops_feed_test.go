@@ -46,15 +46,15 @@ func TestAppPostOpsInTheFeed(t *testing.T) {
 			return nil
 		},
 	}
-	ts, err := appPostOps(poster, "patman", true, ":broom: hi removed a box.\nIt kept the workers.")
+	ts, err := appPostOps(poster, "payments", true, ":broom: hi removed a box.\nIt kept the workers.")
 	if err != nil || ts != ts1 {
 		t.Fatal(ts, err)
 	}
-	if strings.Join(calls, "|") != "post *patman* · :broom: hi removed a box.|postIn "+ts1+" It kept the workers." {
+	if strings.Join(calls, "|") != "post *payments* · :broom: hi removed a box.|postIn "+ts1+" It kept the workers." {
 		t.Fatal(calls)
 	}
-	if !appOwnsOpsThread("patman", ts) || appOwnsOpsThread("mech", ts) || appOwnsOpsThread("patman", ts2) {
-		t.Fatal("the thread isn't patman's alone")
+	if !appOwnsOpsThread("payments", ts) || appOwnsOpsThread("mech", ts) || appOwnsOpsThread("payments", ts2) {
+		t.Fatal("the thread isn't payments's alone")
 	}
 	// In an app's own ops channel: no name, and no thread kept.
 	calls = nil
@@ -64,8 +64,8 @@ func TestAppPostOpsInTheFeed(t *testing.T) {
 	}
 	// Threads older than 90 days are no one's.
 	old := appSlackTS(time.Now().Add(-100 * 24 * time.Hour))
-	appNoteOpsThread("patman", old)
-	if appOwnsOpsThread("patman", old) {
+	appNoteOpsThread("payments", old)
+	if appOwnsOpsThread("payments", old) {
 		t.Fatal("an old thread stays the app's")
 	}
 }
@@ -75,19 +75,19 @@ func TestAppPostOpsInTheFeed(t *testing.T) {
 func TestSlackRouterOpsFeed(t *testing.T) {
 	setupAppTest(t)
 	ts1, ts2 := appFeedTestTS(100), appFeedTestTS(200)
-	appNoteOpsThread("patman", ts1)
+	appNoteOpsThread("payments", ts1)
 	appNoteOpsThread("mech", ts2)
-	r := &slackRouter{channels: map[string]string{"C1": "patman", "C3": "mech"}, feed: "CF", feedApps: []string{"mech", "patman"}}
+	r := &slackRouter{channels: map[string]string{"C1": "payments", "C3": "mech"}, feed: "CF", feedApps: []string{"mech", "payments"}}
 	for _, c := range []struct{ name, kind, payload, app string }{
-		{"a reply in patman's thread", "events_api", `{"event":{"type":"message","channel":"CF","ts":"1764500001.000001","thread_ts":"` + ts1 + `","text":"why?"}}`, "patman"},
+		{"a reply in payments's thread", "events_api", `{"event":{"type":"message","channel":"CF","ts":"1764500001.000001","thread_ts":"` + ts1 + `","text":"why?"}}`, "payments"},
 		{"a mention in mech's thread", "events_api", `{"event":{"type":"app_mention","channel":"CF","ts":"1764500001.000002","thread_ts":"` + ts2 + `","text":"<@U0HI> why?"}}`, "mech"},
-		{"a reaction on patman's line", "events_api", `{"event":{"type":"reaction_added","item":{"channel":"CF","ts":"` + ts1 + `"}}}`, "patman"},
+		{"a reaction on payments's line", "events_api", `{"event":{"type":"reaction_added","item":{"channel":"CF","ts":"` + ts1 + `"}}}`, "payments"},
 		{"a thread of no app", "events_api", `{"event":{"type":"app_mention","channel":"CF","ts":"1764500001.000003","thread_ts":"1764500000.000900","text":"<@U0HI> hi"}}`, ""},
 		{"a new message to no app", "events_api", `{"event":{"type":"app_mention","channel":"CF","ts":"1764500001.000004","text":"<@U0HI> what is this?"}}`, ""},
-		{"hi's own line", "events_api", `{"event":{"type":"message","channel":"CF","ts":"1764500001.000005","bot_id":"B1","text":"*patman* · ok"}}`, ""},
+		{"hi's own line", "events_api", `{"event":{"type":"message","channel":"CF","ts":"1764500001.000005","bot_id":"B1","text":"*payments* · ok"}}`, ""},
 		{"a button on mech's line", "interactive", `{"type":"block_actions","channel":{"id":"CF"},"container":{"channel_id":"CF","message_ts":"` + ts2 + `"}}`, "mech"},
 		{"a button elsewhere in the feed", "interactive", `{"type":"block_actions","channel":{"id":"CF"},"container":{"channel_id":"CF","message_ts":"1764500000.000900"}}`, ""},
-		{"patman's own channel still", "events_api", `{"event":{"type":"message","channel":"C1","text":"hi"}}`, "patman"},
+		{"payments's own channel still", "events_api", `{"event":{"type":"message","channel":"C1","text":"hi"}}`, "payments"},
 	} {
 		if app, _ := r.route(slackTestRequest(c.kind, "e", c.payload)); app != c.app {
 			t.Errorf("%s: %q", c.name, app)
@@ -182,7 +182,7 @@ func TestSetOpsChannel(t *testing.T) {
 	t.Cleanup(func() { appSlack, appSlackInvite = previousSlack, previousInvite })
 	appSlack = fakeAppSlack{}
 	appSlackInvite = func(token, channel string, people []string) error { return nil }
-	for _, app := range []struct{ name, channel, ops string }{{"patman", "C0PAT", "C0FEED"}, {"mech", "C0MECH", "C0MECHOPS"}} {
+	for _, app := range []struct{ name, channel, ops string }{{"payments", "C0PAT", "C0FEED"}, {"mech", "C0MECH", "C0MECHOPS"}} {
 		config := testAppConfig()
 		config.Name, config.Channel, config.OpsChannel, config.Slack = app.name, app.channel, app.ops, appSlackServer
 		os.MkdirAll(appKeysDir(app.name), 0o700)
@@ -206,20 +206,20 @@ func TestSetOpsChannel(t *testing.T) {
 		t.Fatal(text, err)
 	}
 	env, _ := os.ReadFile(filepath.Join(appKeysDir("mech"), boxSlackEnv))
-	if router.feed != "C0FEED" || strings.Join(slices.Sorted(slices.Values(router.feedApps)), ",") != "mech,patman" || !strings.Contains(string(env), boxSlackFeedKey+"=C0FEED") {
+	if router.feed != "C0FEED" || strings.Join(slices.Sorted(slices.Values(router.feedApps)), ",") != "mech,payments" || !strings.Contains(string(env), boxSlackFeedKey+"=C0FEED") {
 		t.Fatalf("router %q %v, env %s", router.feed, router.feedApps, env)
 	}
 	if config, _ := loadSlackConfig(ts.dir); config.Channel != "C0FEED" || config.OpsChannel != "" || ts.server.bridge().channel() != "C0FEED" {
 		t.Fatal(config, ts.server.bridge().channel())
 	}
 	text, err = ts.server.setOpsChannel("C0NEWOPS")
-	if err != nil || !strings.Contains(text, "mech, patman moved") {
+	if err != nil || !strings.Contains(text, "mech, payments moved") {
 		t.Fatal(text, err)
 	}
-	patman, _ := loadApp("patman")
+	payments, _ := loadApp("payments")
 	mech, _ := loadApp("mech")
-	if patman.OpsChannel != "C0NEWOPS" || mech.OpsChannel != "C0NEWOPS" || router.feed != "C0NEWOPS" {
-		t.Fatal(patman.OpsChannel, mech.OpsChannel, router.feed)
+	if payments.OpsChannel != "C0NEWOPS" || mech.OpsChannel != "C0NEWOPS" || router.feed != "C0NEWOPS" {
+		t.Fatal(payments.OpsChannel, mech.OpsChannel, router.feed)
 	}
 }
 

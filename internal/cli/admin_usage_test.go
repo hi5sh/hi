@@ -98,9 +98,9 @@ func TestAdminUsageOfTheMachineAndItsApps(t *testing.T) {
 }
 
 func TestAdminBoxApp(t *testing.T) {
-	apps := []string{"cart", "cartman", "goat"}
+	apps := []string{"cart", "demo", "goat"}
 	for box, want := range map[string]string{
-		"hi-box-app-cartman-dev":        "cartman",
+		"hi-box-app-demo-dev":           "demo",
 		"hi-box-app-cart":               "cart",
 		"hi-box-app-cart-proxy":         "cart",
 		"hi-box-app-goat-app-preview-1": "goat",

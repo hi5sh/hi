@@ -391,7 +391,7 @@ func (b *appBroker) forkPreviewLocked() (appDataCopy, error) {
 // and no release or copy took the preview's data to production. hi
 // doesn't fork over it on its own, after a release or for new work: the
 // app makes an empty database in production as it starts, so production
-// having data doesn't mean it has the preview's. On team mech-rms the
+// having data doesn't mean it has the preview's. On team orders the
 // first release forked that empty database over 271 items the preview
 // had gathered, and copying the preview to production then copied the
 // empty fork. An owner copies the preview's data to production, or gives

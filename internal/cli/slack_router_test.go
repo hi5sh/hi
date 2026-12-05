@@ -24,24 +24,24 @@ func slackTestRequest(kind, envelope, payload string) socketmode.Request {
 // names, or to the channel's app for an app's words; the rest is the
 // server's.
 func TestSlackRouterRoutes(t *testing.T) {
-	r := &slackRouter{channels: map[string]string{"C1": "patman", "C2": "patman", "C3": "mech"}}
+	r := &slackRouter{channels: map[string]string{"C1": "payments", "C2": "payments", "C3": "mech"}}
 	for _, c := range []struct {
 		name, kind, payload, app, has string
 	}{
-		{"a message", "events_api", `{"event":{"type":"message","channel":"C1","text":"hi"}}`, "patman", `"envelope_id":"e"`},
+		{"a message", "events_api", `{"event":{"type":"message","channel":"C1","text":"hi"}}`, "payments", `"envelope_id":"e"`},
 		{"a reaction", "events_api", `{"event":{"type":"reaction_added","item":{"channel":"C3"}}}`, "mech", ""},
 		{"another channel", "events_api", `{"event":{"type":"message","channel":"C9"}}`, "", ""},
 		{"the Home tab", "events_api", `{"event":{"type":"app_home_opened","channel":"C1"}}`, "", ""},
-		{"/hi patman dev", "slash_commands", `{"command":"/hi","text":"patman dev","channel_id":"C9"}`, "patman", `"command":"/hi-patman","text":"dev"`},
+		{"/hi payments dev", "slash_commands", `{"command":"/hi","text":"payments dev","channel_id":"C9"}`, "payments", `"command":"/hi-payments","text":"dev"`},
 		{"/hi dev in its channel", "slash_commands", `{"command":"/hi","text":"dev","channel_id":"C3"}`, "mech", `"command":"/hi-mech"`},
-		{"/hi in its channel", "slash_commands", `{"command":"/hi","text":"","channel_id":"C1"}`, "patman", ""},
-		{"/hi link alone", "slash_commands", `{"command":"/hi","text":"link","channel_id":"C1"}`, "patman", ""},
+		{"/hi in its channel", "slash_commands", `{"command":"/hi","text":"","channel_id":"C1"}`, "payments", ""},
+		{"/hi link alone", "slash_commands", `{"command":"/hi","text":"link","channel_id":"C1"}`, "payments", ""},
 		{"/hi link <user>", "slash_commands", `{"command":"/hi","text":"link bob","channel_id":"C1"}`, "", ""},
 		{"/hi status", "slash_commands", `{"command":"/hi","text":"status","channel_id":"C1"}`, "", ""},
 		{"/hi dev here in its channel", "slash_commands", `{"command":"/hi","text":"dev here","channel_id":"C3"}`, "", ""},
-		{"/hi patman dev here", "slash_commands", `{"command":"/hi","text":"patman dev here","channel_id":"C9"}`, "", ""},
+		{"/hi payments dev here", "slash_commands", `{"command":"/hi","text":"payments dev here","channel_id":"C9"}`, "", ""},
 		{"/hi dev elsewhere", "slash_commands", `{"command":"/hi","text":"dev","channel_id":"C9"}`, "", ""},
-		{"a button in a channel", "interactive", `{"type":"block_actions","channel":{"id":"C2"}}`, "patman", ""},
+		{"a button in a channel", "interactive", `{"type":"block_actions","channel":{"id":"C2"}}`, "payments", ""},
 		{"a button on the Home tab", "interactive", `{"type":"block_actions","container":{"type":"view"}}`, "", ""},
 		{"a form", "interactive", `{"type":"view_submission","channel":{"id":"C1"}}`, "", ""},
 	} {
@@ -63,8 +63,8 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	ts.server.bridge().config.Channel = "C0OPS"
 	ts.server.bridge().mu.Unlock()
 	config := testAppConfig()
-	config.Name, config.Channel, config.OpsChannel, config.Slack = "patman", "C1", "C2", appSlackServer
-	os.MkdirAll(appDir("patman"), 0o700)
+	config.Name, config.Channel, config.OpsChannel, config.Slack = "payments", "C1", "C2", appSlackServer
+	os.MkdirAll(appDir("payments"), 0o700)
 	if err := saveApp(config); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	ts.server.bridge().router = router
 	router.refresh()
 	t.Cleanup(router.close)
-	if apps := router.apps(); strings.Join(apps, ",") != "patman" {
+	if apps := router.apps(); strings.Join(apps, ",") != "payments" {
 		t.Fatalf("apps: %v", apps)
 	}
 	var mu sync.Mutex
@@ -95,21 +95,21 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 
 	// No lead yet: a command hears it isn't running; a mention, once.
 	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
-		Request: ptr(slackTestRequest("slash_commands", "s0", `{"command":"/hi","text":"patman dev","channel_id":"C9"}`))}, ack)
+		Request: ptr(slackTestRequest("slash_commands", "s0", `{"command":"/hi","text":"payments dev","channel_id":"C9"}`))}, ack)
 	eventually(t, ts, "the command's answer", func() bool {
-		return strings.Contains(acked(), "s0 [{\"response_type\":\"ephemeral\",\"text\":\"The patman app's lead isn't running")
+		return strings.Contains(acked(), "s0 [{\"response_type\":\"ephemeral\",\"text\":\"The payments app's lead isn't running")
 	})
 	mention := `{"event":{"type":"app_mention","channel":"C1","ts":"5.1","text":"<@UHI> help"}}`
 	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m0", mention))}, ack)
 	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeEventsAPI, Request: ptr(slackTestRequest("events_api", "m1", mention))}, ack)
 	eventually(t, ts, "one notice in the thread", func() bool {
 		_, _, threads, _ := fake.snapshot()
-		return len(threads) == 1 && strings.Contains(threads[0], "5.1: The patman app's lead isn't running")
+		return len(threads) == 1 && strings.Contains(threads[0], "5.1: The payments app's lead isn't running")
 	})
 
 	// The lead connects: hello, then its channels' events, and its answer
 	// to a command is Slack's ack.
-	conn, err := net.Dial("unix", appSlackSocketPath("patman"))
+	conn, err := net.Dial("unix", appSlackSocketPath("payments"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	}
 	ts.server.bridge().dispatch(socketmode.Event{Type: socketmode.EventTypeSlashCommand,
 		Request: ptr(slackTestRequest("slash_commands", "s1", `{"command":"/hi","text":"dev","channel_id":"C1"}`))}, ack)
-	if frame := next(); !strings.Contains(frame, `"command":"/hi-patman"`) {
+	if frame := next(); !strings.Contains(frame, `"command":"/hi-payments"`) {
 		t.Fatal(frame)
 	}
 	conn.Write([]byte(`{"envelope_id":"s1","payload":{"response_type":"ephemeral","text":"One moment…"}}` + "\n"))
@@ -163,7 +163,7 @@ func TestSlackRouterHandsLeadsTheirEvents(t *testing.T) {
 	config.Slack = ""
 	saveApp(config)
 	router.refresh()
-	if _, err := os.Stat(appSlackSocketPath("patman")); !os.IsNotExist(err) {
+	if _, err := os.Stat(appSlackSocketPath("payments")); !os.IsNotExist(err) {
 		t.Fatal("the socket stayed", err)
 	}
 }
@@ -229,12 +229,12 @@ func TestSlackOffKeepsTheTokens(t *testing.T) {
 	}
 
 	app := testAppConfig()
-	app.Name, app.Channel, app.Slack = "patman", "C1", appSlackServer
-	os.MkdirAll(appDir("patman"), 0o700)
+	app.Name, app.Channel, app.Slack = "payments", "C1", appSlackServer
+	os.MkdirAll(appDir("payments"), 0o700)
 	if err := saveApp(app); err != nil {
 		t.Fatal(err)
 	}
-	if err := orgSlackOnOff(ts.dir, false, &out); err == nil || !strings.Contains(err.Error(), "patman") {
+	if err := orgSlackOnOff(ts.dir, false, &out); err == nil || !strings.Contains(err.Error(), "payments") {
 		t.Fatalf("off with an app on it: %v", err)
 	}
 }
@@ -247,7 +247,7 @@ func TestSlackRouterTwoAppsOnOneChannel(t *testing.T) {
 	ts.server.bridge().mu.Lock()
 	ts.server.bridge().config.Channel = "C0OPS"
 	ts.server.bridge().mu.Unlock()
-	for _, each := range []struct{ name, channel, ops string }{{"patman", "C1", "C2"}, {"zeta", "C1", "C8"}} {
+	for _, each := range []struct{ name, channel, ops string }{{"payments", "C1", "C2"}, {"zeta", "C1", "C8"}} {
 		config := testAppConfig()
 		config.Name, config.Channel, config.OpsChannel, config.Slack = each.name, each.channel, each.ops, appSlackServer
 		os.MkdirAll(appDir(each.name), 0o700)
@@ -262,10 +262,10 @@ func TestSlackRouterTwoAppsOnOneChannel(t *testing.T) {
 		router.mu.Lock()
 		channels := maps.Clone(router.channels)
 		router.mu.Unlock()
-		if channels["C1"] != "patman" || channels["C2"] != "patman" || channels["C8"] != "zeta" {
+		if channels["C1"] != "payments" || channels["C2"] != "payments" || channels["C8"] != "zeta" {
 			t.Fatalf("channels: %v", channels)
 		}
-		if apps := router.apps(); strings.Join(apps, ",") != "patman,zeta" {
+		if apps := router.apps(); strings.Join(apps, ",") != "payments,zeta" {
 			t.Fatalf("sockets: %v", apps)
 		}
 	}

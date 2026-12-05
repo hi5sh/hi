@@ -50,18 +50,18 @@ section turns apps on and off and shows each app's last copy.
 
 ```
 s3://hi5-backups/                 one bucket, several servers
-  aiw11/                          the server's name (its machine's short hostname)
+  prod1/                          the server's name (its machine's short hostname)
     hi-server.json                who owns this folder: server ID, hostname, since when
     server/                       the server's state (restic), release 2
     apps/
-      aitools/                    restic repository, as today
-      aitools/hi-key.sealed       as today: the app's key, sealed to the recovery key
-      patman/
+      reports/                    restic repository, as today
+      reports/hi-key.sealed       as today: the app's key, sealed to the recovery key
+      payments/
       …
-  aiw9/
+  dev1/
     hi-server.json
     apps/…
-  vmhiserver/
+  hub1/
     server/
 ```
 
@@ -69,7 +69,7 @@ s3://hi5-backups/                 one bucket, several servers
   admin can change it once, at setup. After the first copy it is fixed,
   since moving a folder in a bucket means copying it.
 - **`hi-server.json` claims the folder.** If a different server already
-  claims it, hi refuses with "aiw11/ in this bucket belongs to another
+  claims it, hi refuses with "prod1/ in this bucket belongs to another
   server (ID …, last copy …)". That stops two machines with the same
   hostname from writing over each other.
   - A machine rebuilt after a loss sees its old folder there. That is
@@ -84,7 +84,7 @@ Two ways. Both work, and the page explains both:
 
 | | One key for all servers | One key per server (recommended) |
 |---|---|---|
-| Setup | Paste the same key ID and secret on each server | In Backblaze, make a key per server with **File name prefix** `aiw11/` |
+| Setup | Paste the same key ID and secret on each server | In Backblaze, make a key per server with **File name prefix** `prod1/` |
 | If one machine is broken into | The attacker can delete every server's backups (they can't read them: each app's data is encrypted with its own key) | Only that server's folder is at risk |
 | Rotating | One key, changed on every server | One server at a time |
 
@@ -144,16 +144,16 @@ A new server section beside Vault and Keys. Simple, not Proxmox:
 ```
 Backups
 ───────────────────────────────────────────────────────────────────────
-Bucket   s3.eu-central-003.backblazeb2.com / hi5-backups / aiw11/
+Bucket   s3.eu-central-003.backblazeb2.com / hi5-backups / prod1/
          Reached 2 min ago ✓                         [Change…]  [Test]
 Plan     Daily at 03:00 · offsite after each · keep 7d 4w 6m
          New apps: on                                [Change…]
 
   App          Backups   Last snapshot     Offsite            In bucket   Next
-  ☐ aitools    On        Today 03:12 ✓     Today 03:20 ✓      14.7 GB     Tomorrow 03:00   [Back up now]
-  ☐ patman     On        Today 03:02 ✓     Failed 03:05 ⚠     —           Tomorrow 03:00   [Back up now]
-  ☐ mech-rms   Off       Today 03:00 ✓     —                  —           —                [Turn on]
-  ☐ align      Own bucket  …                                               [Use server's]
+  ☐ reports    On        Today 03:12 ✓     Today 03:20 ✓      14.7 GB     Tomorrow 03:00   [Back up now]
+  ☐ payments   On        Today 03:02 ✓     Failed 03:05 ⚠     —           Tomorrow 03:00   [Back up now]
+  ☐ orders     Off       Today 03:00 ✓     —                  —           —                [Turn on]
+  ☐ ledger     Own bucket  …                                               [Use server's]
   ☐ This server (vault, admins, settings)   Today 03:30 ✓     2 MB        release 2
 
   [Turn on] [Turn off] for the selected apps
@@ -198,25 +198,25 @@ hi app backups <app>                            as today; --offsite server goes 
   default) copies their history across with `restic copy`, which
   re-encrypts. The old repository stays where it is: hi says so, and the
   admin deletes it in the old bucket when ready.
-- **aitools today** has a bucket address with no bucket in it (saved
+- **reports today** has a bucket address with no bucket in it (saved
   before v2.6.267). Release 1 treats an address with no bucket as unset.
 
 ## Moves between servers
 
-An app moved from aiw9 to aiw11 has its history in `aiw9/apps/<app>/`.
+An app moved from dev1 to prod1 has its history in `dev1/apps/<app>/`.
 
 - **Release 1:** the app's repository address is pinned at its first
   copy. After a move it keeps copying there, with the old server's keys
   copied over like any shared key a move needs (hi_server_vault.md,
   Snapshots, backups, and moves). That fails with a per-server key
-  limited to `aiw9/`. Then the page says "can't reach aiw9/…: Start new
+  limited to `dev1/`. Then the page says "can't reach dev1/…: Start new
   here" and copies the history across as above.
 - **Later:** `hi app move` copies the repository to the new server's
   folder as part of the move.
 
 ## After losing a machine (release 3)
 
-On a new machine, `hi server restore --from s3:https://<host>/<bucket>/aiw11`
+On a new machine, `hi server restore --from s3:https://<host>/<bucket>/prod1`
 asks for the bucket's keys and the recovery key. It puts the server's
 state back (the vault opens with the recovery key), then restores each
 app from `apps/<app>/`, using its `hi-key.sealed`. Today that takes
@@ -248,7 +248,7 @@ one `hi app restore` per app, and the server's state is gone.
 
 ## Open questions
 
-1. **The server's name in the bucket:** the short hostname (`aiw11`),
+1. **The server's name in the bucket:** the short hostname (`prod1`),
    changeable only at setup. Or the server's NetBird name?
 2. **One key for all servers, or one per server?** The draft recommends
    per server, limited by prefix, and allows both.
@@ -257,7 +257,7 @@ one `hi app restore` per app, and the server's state is gone.
 4. **New apps on by default?** The draft says yes.
 5. **Keep "own bucket" per app at all?** The draft keeps it as an
    override, but less visible.
-6. **Should vmhiserver (no apps) back up its server state** in release 2
+6. **Should hub1 (no apps) back up its server state** in release 2
    too? The draft says yes: it is the cheapest copy to lose.
 
 ## As built (release 1)

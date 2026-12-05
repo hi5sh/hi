@@ -155,8 +155,8 @@ func adminDomainLabel(config adminConfig) string {
 
 // adminDefaultDomainLabel is the page's name under the machine's domain
 // when none is set: its NetBird peer's, so the page has one name on the
-// network and in DNS (aiw11-server.corp.example, as the peer is
-// aiw11-server.netbird.cloud), and machines that share the domain don't
+// network and in DNS (prod1-server.corp.example, as the peer is
+// prod1-server.netbird.cloud), and machines that share the domain don't
 // want the same name.
 func adminDefaultDomainLabel(config adminConfig) string {
 	var name string

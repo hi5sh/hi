@@ -214,7 +214,7 @@ func TestAppPreviewAfterRelease(t *testing.T) {
 
 	// The app made an empty database in production as it started: the
 	// preview still keeps what it gathered, at a release and for new
-	// work, so copying it to production copies it (team mech-rms).
+	// work, so copying it to production copies it (team orders).
 	writeAppTestData(t, appSlotProduction, map[string]string{"app.db": "production's empty one"})
 	appTestMerge(t, b, "Add a search")
 	result, err = b.release(appReleaseRequest{host: "Olga", Notes: "Search."})

@@ -64,22 +64,22 @@ func TestServerBackupsBucket(t *testing.T) {
 	if err := serverBackupsCommand([]string{"--bucket", "s3:" + service.URL}, strings.NewReader("SRVKEY\nS\n"), &out); err == nil || !strings.Contains(err.Error(), "no bucket") {
 		t.Fatal(err)
 	}
-	if err := serverBackupsCommand([]string{"--bucket", address, "--name", "aiw11"}, strings.NewReader("WRONG\nS\n"), &out); err == nil || !strings.Contains(err.Error(), "403") {
+	if err := serverBackupsCommand([]string{"--bucket", address, "--name", "prod1"}, strings.NewReader("WRONG\nS\n"), &out); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatal(err)
 	}
 	if loadServerBackups().on() {
 		t.Fatal("saved after a failure")
 	}
-	if err := serverBackupsCommand([]string{"--bucket", address, "--name", "aiw11"}, strings.NewReader("SRVKEY\nSRVSECRET\n"), &out); err != nil {
+	if err := serverBackupsCommand([]string{"--bucket", address, "--name", "prod1"}, strings.NewReader("SRVKEY\nSRVSECRET\n"), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
 	b := loadServerBackups()
-	if b.Bucket != address || b.Name != "aiw11" || b.Claim == "" {
+	if b.Bucket != address || b.Name != "prod1" || b.Claim == "" {
 		t.Fatalf("%+v", b)
 	}
 	var claim serverClaim
-	if err := json.Unmarshal(stored["/hi5-backups/aiw11/hi-server.json"], &claim); err != nil || claim.Claim != b.Claim {
-		t.Fatal(string(stored["/hi5-backups/aiw11/hi-server.json"]), err)
+	if err := json.Unmarshal(stored["/hi5-backups/prod1/hi-server.json"], &claim); err != nil || claim.Claim != b.Claim {
+		t.Fatal(string(stored["/hi5-backups/prod1/hi-server.json"]), err)
 	}
 	// The keys are a secret, not in backups.json.
 	if data, _ := os.ReadFile(filepath.Join(serverBackupsDir(), serverBackupsFile)); strings.Contains(string(data), "SRVSECRET") {
@@ -130,9 +130,9 @@ func TestServerBackupsWhereAnAppCopies(t *testing.T) {
 	}
 	// No server bucket: nowhere.
 	check(appOffsiteNone, "")
-	server = serverBackups{Bucket: "s3:https://s3.eu-central-003.backblazeb2.com/hi5", Name: "aiw11", Claim: "c"}
+	server = serverBackups{Bucket: "s3:https://s3.eu-central-003.backblazeb2.com/hi5", Name: "prod1", Claim: "c"}
 	// An app that hasn't chosen follows the server, with its region.
-	check(appOffsiteServer, "s3:https://s3.eu-central-003.backblazeb2.com/hi5/aiw11/apps/payments")
+	check(appOffsiteServer, "s3:https://s3.eu-central-003.backblazeb2.com/hi5/prod1/apps/payments")
 	if b := config.backupsWith(server); !b.Server || b.Region != "eu-central-003" {
 		t.Fatalf("%+v", b)
 	}
@@ -146,7 +146,7 @@ func TestServerBackupsWhereAnAppCopies(t *testing.T) {
 	check(appOffsiteOwn, "s3:https://s3.example.com/mine")
 	config.Backups = &appBackups{Offsite: "s3:https://s3.eu-central-003.backblazeb2.com", Region: "eu-central-003"}
 	saveApp(config)
-	check(appOffsiteServer, "s3:https://s3.eu-central-003.backblazeb2.com/hi5/aiw11/apps/payments")
+	check(appOffsiteServer, "s3:https://s3.eu-central-003.backblazeb2.com/hi5/prod1/apps/payments")
 	config.Backups = &appBackups{Use: "off"}
 	saveApp(config)
 	check(appOffsiteOff, "")
@@ -176,7 +176,7 @@ func TestServerBackupsOnOffNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	service, _ := fakeS3(t, "SRVKEY")
-	if err := serverBackupsCommand([]string{"--bucket", "s3:" + service.URL + "/hi5", "--name", "aiw11"}, strings.NewReader("SRVKEY\nSRVSECRET\n"), &out); err != nil {
+	if err := serverBackupsCommand([]string{"--bucket", "s3:" + service.URL + "/hi5", "--name", "prod1"}, strings.NewReader("SRVKEY\nSRVSECRET\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	// An app with its own bucket goes to the server's when turned on.
@@ -210,7 +210,7 @@ func TestServerBackupsOnOffNow(t *testing.T) {
 		t.Fatal(restic.calls)
 	}
 	env := strings.Join(restic.envs[copied], " ")
-	if !strings.Contains(env, "RESTIC_REPOSITORY=s3:"+service.URL+"/hi5/aiw11/apps/payments") || !strings.Contains(env, "AWS_ACCESS_KEY_ID=SRVKEY") || !strings.Contains(env, "AWS_SECRET_ACCESS_KEY=SRVSECRET") {
+	if !strings.Contains(env, "RESTIC_REPOSITORY=s3:"+service.URL+"/hi5/prod1/apps/payments") || !strings.Contains(env, "AWS_ACCESS_KEY_ID=SRVKEY") || !strings.Contains(env, "AWS_SECRET_ACCESS_KEY=SRVSECRET") {
 		t.Fatal(env)
 	}
 	if !strings.Contains(out.String(), "is in the bucket") {
@@ -218,7 +218,7 @@ func TestServerBackupsOnOffNow(t *testing.T) {
 	}
 	// The listing shows it copied.
 	out.Reset()
-	if err := serverBackupsCommand(nil, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "server's bucket") || !strings.Contains(out.String(), "aiw11/") {
+	if err := serverBackupsCommand(nil, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "server's bucket") || !strings.Contains(out.String(), "prod1/") {
 		t.Fatal(err, out.String())
 	}
 	// Off: no copy, snapshots go on.
@@ -301,8 +301,8 @@ func TestAdminBackups(t *testing.T) {
 		args   string
 		stdin  string
 	}{
-		{map[string]any{"what": "bucket", "bucket": "s3:https://s3.eu-central-003.backblazeb2.com/hi5", "region": "eu-central-003", "name": "aiw11", "key_id": "K", "secret": "S"},
-			"server backups --bucket s3:https://s3.eu-central-003.backblazeb2.com/hi5 --region eu-central-003 --name aiw11", "K\nS\n"},
+		{map[string]any{"what": "bucket", "bucket": "s3:https://s3.eu-central-003.backblazeb2.com/hi5", "region": "eu-central-003", "name": "prod1", "key_id": "K", "secret": "S"},
+			"server backups --bucket s3:https://s3.eu-central-003.backblazeb2.com/hi5 --region eu-central-003 --name prod1", "K\nS\n"},
 		{map[string]any{"what": "bucket", "bucket": "s3:https://h/b", "key_id": "K", "secret": "S", "take_over": true}, "server backups --bucket s3:https://h/b --take-over", "K\nS\n"},
 		{map[string]any{"what": "off"}, "server backups --bucket off", ""},
 		{map[string]any{"what": "plan", "at": "02:00", "keep": "14,8,12", "apps_default": "off", "limit_upload": "5000"}, "server backups --at 02:00 --keep 14,8,12 --apps-default off --limit-upload 5000", ""},
@@ -432,7 +432,7 @@ func TestServerBackupsDailyRun(t *testing.T) {
 	var staged []string
 	inner := appRestic
 	appRestic = func(env []string, dir string, args ...string) (string, error) {
-		if args[0] == "backup" && slices.Contains(args, "hi-server-aiw11") {
+		if args[0] == "backup" && slices.Contains(args, "hi-server-prod1") {
 			filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 				if err == nil && !entry.IsDir() {
 					rel, _ := filepath.Rel(dir, path)
@@ -450,7 +450,7 @@ func TestServerBackupsDailyRun(t *testing.T) {
 	t.Cleanup(func() { appPause, serverAppUp = savedPause, savedUp })
 	service, stored := fakeS3(t, "SRVKEY")
 	var out bytes.Buffer
-	if err := serverBackupsCommand([]string{"--bucket", "s3:" + service.URL + "/hi5", "--name", "aiw11", "--limit-upload", "4000"}, strings.NewReader("SRVKEY\nSRVSECRET\n"), &out); err != nil {
+	if err := serverBackupsCommand([]string{"--bucket", "s3:" + service.URL + "/hi5", "--name", "prod1", "--limit-upload", "4000"}, strings.NewReader("SRVKEY\nSRVSECRET\n"), &out); err != nil {
 		t.Fatal(err, out.String())
 	}
 	out.Reset()
@@ -489,11 +489,11 @@ func TestServerBackupsDailyRun(t *testing.T) {
 	if staging, _ := serverStateStaging(); fileExists(staging) {
 		t.Fatal("the staging folder stayed")
 	}
-	if _, ok := stored["/hi5/aiw11/server/hi-key.sealed"]; !ok {
+	if _, ok := stored["/hi5/prod1/server/hi-key.sealed"]; !ok {
 		t.Fatal("no sealed key beside the server's state")
 	}
 	key, _ := readSecretFile(serverStateKeySecret(serverBackupsDir()))
-	if opened, app, err := appOpenSealedKey(stored["/hi5/aiw11/server/hi-key.sealed"], vaultTestWords(t)); err != nil || !bytes.Equal(opened, bytes.TrimSpace(key)) || app != "hi-server:aiw11" {
+	if opened, app, err := appOpenSealedKey(stored["/hi5/prod1/server/hi-key.sealed"], vaultTestWords(t)); err != nil || !bytes.Equal(opened, bytes.TrimSpace(key)) || app != "hi-server:prod1" {
 		t.Fatal(app, err)
 	}
 	if fileExists(serverStateKeySecret(serverBackupsDir()).disk) {
@@ -525,7 +525,7 @@ func TestServerBackupsDailyRun(t *testing.T) {
 	if err := serverBackupsCommand([]string{"now", "--server"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if slices.ContainsFunc(restic.calls, func(c []string) bool { return c[0] == "copy" }) || !slices.ContainsFunc(restic.calls, func(c []string) bool { return c[0] == "backup" && slices.Contains(c, "hi-server-aiw11") }) {
+	if slices.ContainsFunc(restic.calls, func(c []string) bool { return c[0] == "copy" }) || !slices.ContainsFunc(restic.calls, func(c []string) bool { return c[0] == "backup" && slices.Contains(c, "hi-server-prod1") }) {
 		t.Fatal(restic.calls)
 	}
 	// The page sees it.

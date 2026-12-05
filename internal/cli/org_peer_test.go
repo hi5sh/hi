@@ -832,7 +832,7 @@ func TestServerPeerCarriesTheAdminPage(t *testing.T) {
 }
 
 // A peer still joining its network says no name: the last name stays, and
-// the page carried by it keeps its domain (on aiw11 the page dropped its
+// the page carried by it keeps its domain (on prod1 the page dropped its
 // domain whenever the peer started, which made the peer again, every 30 to
 // 60 seconds).
 func TestServerPeerNameStaysThroughAStart(t *testing.T) {

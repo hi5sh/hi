@@ -2,7 +2,7 @@ package cli
 
 // Ingestion channels (docs/specs/approved/hi_slack_ingest.md): Slack
 // channels an app records without taking part, such as a product's
-// channel that mech-rms keeps the requirements of. An owner who is in the
+// channel that orders keeps the requirements of. An owner who is in the
 // channel adds it on the dev page or with hi app slack ingest, after
 // someone invited @hi there. The server, which holds the one Socket Mode
 // connection, records each channel once, however many apps read it: the

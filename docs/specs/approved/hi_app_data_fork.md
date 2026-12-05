@@ -171,7 +171,7 @@ A preview that gathered data production never got is not forked over on
 its own, at a release or for new work: it isn't on a fork, it has data,
 and no release or copy took the preview's data to production. Production
 having data says nothing here: the app makes an empty database as it
-starts. On mech-rms the first release went out without the preview's
+starts. On orders the first release went out without the preview's
 data, the fork replaced 271 gathered items with that empty database, and
 copying the preview to production then copied the empty fork. The data
 was still in `run/preview-data-before/`. Now the preview keeps it until
