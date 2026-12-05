@@ -5,13 +5,12 @@
 // whether it has one.
 
 const allNewSteps = [
-  ["lead", "Lead"], ["slack", "Slack app"], ["channel", "Channel"], ["people", "People"],
+  ["channel", "Channel"], ["people", "People"],
   ["members", "Agents"], ["models", "Models"], ["code", "Code"], ["network", "Network"], ["heartbeats", "Heartbeats"],
 ];
-// A new app on the server's Slack app, @hi, has no Slack app step
-// (hi_slack_one_app.md), and no lead step: its lead is @hi in Slack.
-const onServerSlack = (d) => !!(d && d.config && d.config.slack === "server");
-function newSteps() { return onServerSlack(draft) ? allNewSteps.filter(([key]) => key !== "slack" && key !== "lead") : allNewSteps; }
+// A new app's bot is the server's Slack app, @hi: there is no Slack app
+// step (hi_slack_one_app.md), and no lead step.
+function newSteps() { return allNewSteps; }
 let draft = null;      // the open new app, as the machine keeps it
 let newStep = 0;       // its step on the page; newSteps().length is the review
 let newHome = null;    // /api/new
@@ -39,7 +38,7 @@ function renderNewHome() {
   const box = $("newapp");
   const parts = [el("div", { class: "admin-head" }, el("h1", { class: "admin-title" }, "New app"))];
   parts.push(el("p", { class: "purpose" }, "An app serves the people in one Slack channel. It has a lead, members and a project. The steps are the same as in hi app new. hi saves each step, so you can stop and continue later."));
-  const name = el("input", { id: "new-name", required: true, maxlength: "20", pattern: "[a-z][a-z0-9-]*", placeholder: "App name, for example payments", "aria-label": "App name", autocomplete: "off" });
+  const name = el("input", { id: "new-name", required: true, maxlength: "20", pattern: "[a-z][a-z0-9\\-]*", placeholder: "App name, for example payments", "aria-label": "App name", autocomplete: "off" });
   const folder = el("input", { id: "new-folder", maxlength: "300", placeholder: (newHome.folder || "~") + "/app-<name>", "aria-label": "App folder", autocomplete: "off" });
   const file = el("input", { id: "new-file", type: "file", accept: ".json,application/json", "aria-label": "Answers from a file" });
   const error = el("p", { class: "error small" });
@@ -71,8 +70,7 @@ function renderNewHome() {
   if (newHome.drafts.length) {
     const list = el("ul", { class: "list" });
     for (const d of newHome.drafts) {
-      const steps = onServerSlack(d) ? allNewSteps.filter(([key]) => key !== "slack" && key !== "lead") : allNewSteps;
-      const done = steps.filter(([key]) => d.done && d.done[key]).length;
+      const done = allNewSteps.filter(([key]) => d.done && d.done[key]).length;
       list.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, d.name), " ", el("span", { class: "muted small" }, d.job_state === "running" ? "hi is making it" : d.job_state === "failed" ? "failed. See Jobs" : done + " of " + steps.length + " steps"),
         el("span", { class: "muted small block" }, "started by " + (d.by || "?") + " " + ago(d.started) + " · " + d.folder)),
         el("span", { class: "actions" }, el("button", { onclick: () => openNew(d.name) }, "Continue"),
@@ -330,44 +328,20 @@ function renderDraft() {
   const m = d.machine;
   const key = newStep < newSteps().length ? newSteps()[newStep][0] : "review";
   switch (key) {
-    case "lead": {
-      const lead = input({ id: "s-lead", maxlength: "40", value: (c.members.lead && c.members.lead.name) || "", placeholder: d.name });
-      body.append(el("p", {}, "The lead talks with the people in the Slack channel of the app. Its name is the name of the Slack app. Give it a name, for example a person's name. Or keep " + d.name + "."),
-        field("Lead name", lead, "In Slack, the lead is @" + d.handle + (d.done.lead ? "" : " (after Next, it uses the name you give)") + ". Its command is " + d.slash + "."));
-      collect = () => ({ lead_name: lead.value.trim() });
-      break;
-    }
-    case "slack": {
-      const bot = input({ id: "s-bot", type: "password", placeholder: d.has_bot ? "Saved. Paste a new value to change it." : "xoxb-…" });
-      const app = input({ id: "s-app", type: "password", placeholder: d.has_app ? "Saved. Paste a new value to change it." : "xapp-…" });
-      body.append(el("p", {}, "Each app has its own Slack app. hi writes the manifest for it."),
-        el("ol", { class: "how" },
-          el("li", {}, "Click ", el("a", { class: "button-like rainbow", href: d.manifest_url, target: "_blank", rel: "noopener noreferrer" }, "Create the Slack app ↗"), ". Slack opens with the manifest filled in. Pick the workspace, then click ", el("strong", {}, "Create"), "."),
-          el("li", {}, "On the page that Slack opens, go to ", el("strong", {}, "Basic Information → App-Level Tokens"), ". Generate an app token with the connections:write scope (xapp-…)."),
-          el("li", {}, "Click ", el("strong", {}, "Install to Workspace"), ", and allow it. Copy the bot token from ", el("strong", {}, "OAuth & Permissions"), " (xoxb-…).")),
-        el("details", { class: "small" }, el("summary", { class: "muted" }, "Manifest to paste by hand (api.slack.com/apps → Create New App → From a manifest → JSON)"), el("pre", { class: "job-output manifest" }, d.manifest)),
-        field("App token", app), field("Bot token", bot),
-        d.workspace ? el("p", { class: "muted small" }, "Both tokens work, in the workspace " + d.workspace + ".") : "");
-      collect = () => ({ bot_token: bot.value.trim(), app_token: app.value.trim() });
-      break;
-    }
     case "channel": {
       const main = el("select", { id: "s-channel", "aria-label": "App channel" });
-      const ops = el("select", { id: "s-ops", "aria-label": "Ops channel" });
       const fill = () => {
         const list = slackLists.channels || [];
         // The server's ops channel is every app's (hi_slack_one_ops_channel.md).
         const label = (ch) => (ch.private ? "🔒 " : "#") + ch.name + (d.ops_feed && ch.id === d.ops_feed ? " (the ops channel of all apps)" : "");
         const options = (value, none, skip) => [none ? el("option", { value: "" }, none) : el("option", { value: "" }, "Choose a channel"), ...list.filter((ch) => ch.id !== skip).map((ch) => el("option", { value: ch.id, selected: ch.id === value }, label(ch)))];
         main.replaceChildren(...options(c.channel, "", d.ops_feed));
-        ops.replaceChildren(...options(c.ops_channel, onServerSlack(d) ? "" : "None. All messages go to the main channel."));
-        if (c.ops_channel && !list.some((ch) => ch.id === c.ops_channel)) ops.append(el("option", { value: c.ops_channel, selected: true }, c.ops_channel));
         if (c.channel && !list.some((ch) => ch.id === c.channel)) main.append(el("option", { value: c.channel, selected: true }, c.channel));
       };
       fill();
       const refresh = el("button", { type: "button", class: "small", onclick: async () => { await loadSlack("channels"); fill(); note.textContent = slackLists.error || "The app is in " + (slackLists.channels || []).length + " channels."; } }, "Read again");
       const note = el("p", { class: "muted small" }, slackLists.error || (slackLists.channels ? "The app is in " + slackLists.channels.length + " channels." : "…"));
-      if (onServerSlack(d)) {
+      {
         // The server's bot: hi makes the app's channel, or @hi is invited
         // to one people have. Operations go to the server's ops channel
         // (hi_slack_one_ops_channel.md).
@@ -390,7 +364,6 @@ function renderDraft() {
           renderDraft();
         } }, "Make the channel");
         const feedName = (slackLists.channels || []).find((ch) => ch.id === d.ops_feed);
-        ops.hidden = true;
         body.append(el("p", {}, "The app has a channel for the people who use it. Its incidents and warnings go to the server's ops channel" + (feedName ? ", #" + feedName.name : "") + "."),
           el("h2", {}, "Make a new channel"),
           field("App channel", mainName),
@@ -402,14 +375,9 @@ function renderDraft() {
           el("p", { class: "small" }, "In the channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channel."),
           el("div", { class: "data-actions" }, refresh), note,
           field("App channel", main));
-      } else {
-        body.append(el("p", {}, "First, invite the Slack app to the app channel. In the channel, type ", el("code", {}, "/invite @" + d.handle), ". Then click Read again, and pick the channel."),
-          el("div", { class: "data-actions" }, refresh), note,
-          field("App channel", main),
-          field("Ops channel, for operations and security (optional)", ops, "hi sends incidents, warnings, downtime, advisories, key changes and access changes here. Use a private channel for owners and developers. Invite the app to it too."));
       }
       if (!slackLists.channels) loadSlack("channels").then(() => { if (key === "channel" && newSteps()[newStep][0] === "channel") { fill(); note.textContent = slackLists.error || "The app is in " + slackLists.channels.length + " channels."; } });
-      collect = () => ({ channel: main.value, ops_channel: ops.value });
+      collect = () => ({ channel: main.value });
       break;
     }
     case "people": {
@@ -764,7 +732,6 @@ function renderReview(body, d) {
   fact("Name", d.name + " · @" + d.handle + " · " + d.slash);
   fact("Folder", d.folder);
   if (c.purpose) fact("Purpose", c.purpose);
-  fact("Slack", d.workspace ? "workspace " + d.workspace : "");
   fact("Channel", c.channel + (c.ops_channel ? ", ops " + c.ops_channel : ""));
   fact("Owners", (c.owners || []).join(", "));
   for (const role of Object.keys(c.members).sort((a, b) => (a === "lead" ? -1 : b === "lead" ? 1 : a.localeCompare(b)))) {

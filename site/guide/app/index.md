@@ -92,7 +92,7 @@ settings.
 
 | Page | What it covers |
 |---|---|
-| [Set up an app](/guide/app/setup/) | What to install, the setup's ten questions, starting and stopping, GitHub, and changing a member |
+| [Set up an app](/guide/app/setup/) | What to install, the setup's seven questions, starting and stopping, GitHub, and changing a member |
 | [Start from someone else's project](/guide/app/adopt/) | `hi app adopt`: an app on a project found on GitHub, its own copy, a survey in the dev box, and keeping up with upstream |
 | [How the app works](/guide/app/how-it-works/) | From a request to production: tasks, the dev box, the dev page, who may do what, and the lead's memory |
 | [Build in the dev box](/guide/app/dev/) | The dev box, `hi dev`, the dev page, and the agents' skills |

@@ -290,7 +290,7 @@ func TestVaultAppSecrets(t *testing.T) {
 		t.Fatalf("%s\n%s\n%v", before, after, err)
 	}
 	store, _ := openVault()
-	for path, name := range map[string]string{"hi/app/payments/shared": "WEATHER_API_KEY", "hi/app/payments/production": "DB_URL", "hi/app/payments/hi": "slack_bot_token"} {
+	for path, name := range map[string]string{"hi/app/payments/shared": "WEATHER_API_KEY", "hi/app/payments/production": "DB_URL", "hi/app/payments/hi": "openrouter_api_key"} {
 		if data, _, _, _ := store.get(path); data.Values[name] == "" {
 			t.Fatalf("%s has no %s: %+v", path, name, data)
 		}

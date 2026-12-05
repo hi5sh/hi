@@ -37,7 +37,7 @@ description: The environment variables hi reads and the files it writes.
 | `HI_ADMIN_DIR`          | Where the admin page keeps its files; default `~/.local/share/hi/admin` |
 | `HI_VAULT_DIR`, `HI_VAULT_KEY_DIR` | Where the vault and its key file are; default `~/.local/state/hi/vault` and `~/.config/hi/vault-key` |
 | `BAO_ADDR`, `VAULT_ADDR` | `hi server vault connect` and `move`: the store's address, without `--address` |
-| `HI_APP_SLACK_BOT_TOKEN`, `HI_APP_SLACK_APP_TOKEN`, `HI_APP_OPENROUTER_API_KEY` | `hi app new --from`: the app's Slack tokens and OpenRouter key, so the file holds no secrets |
+| `HI_APP_OPENROUTER_API_KEY` | `hi app new --from`: the app's own OpenRouter key, so the file holds no secrets |
 | `HI_APP_CLAUDE_TOKEN`, `HI_APP_CHATGPT_AUTH` | `hi app new --from`: a member's Claude token, and a ChatGPT `auth.json` for members on ChatGPT |
 | `HI_APP_S3_ACCESS_KEY_ID`, `HI_APP_S3_SECRET_ACCESS_KEY` | `hi app backups --offsite`: the bucket's keys, instead of asking |
 | `HI_S3_ACCESS_KEY_ID`, `HI_S3_SECRET_ACCESS_KEY` | `hi server backups --bucket`: the bucket's keys, instead of asking |

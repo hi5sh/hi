@@ -290,7 +290,7 @@ function orgNetBlock(n) {
   const move = inlineForm([
     { name: "key", type: "password", placeholder: "Setup key from the NetBird dashboard (Setup Keys)", required: true },
     { name: "url", placeholder: "Management server, if not the NetBird cloud, for example https://netbird.example.com" },
-    { name: "name", placeholder: "Peer name (optional, default " + ((p && p.name) || "<machine>-server") + ")", max: "63", pattern: "[a-z0-9]([a-z0-9-]*[a-z0-9])?" },
+    { name: "name", placeholder: "Peer name (optional, default " + ((p && p.name) || "<machine>-server") + ")", max: "63", pattern: "[a-z0-9]([a-z0-9\\-]*[a-z0-9])?" },
   ], async (v) => {
     toast("Joining the network. This can take up to 90 seconds…", true);
     const answer = await orgDo({ what: "net", action: "join", key: v.key, url: v.url, name: v.name }, "");

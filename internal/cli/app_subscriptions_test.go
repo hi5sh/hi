@@ -52,8 +52,7 @@ func TestAppWizardPutsTheLeadOnChatGPT(t *testing.T) {
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
 	signIns := fakeChatGPTChoices(t, map[string]bool{"~openai/gpt-sol-latest": true, "anthropic/claude-opus-5.5": true, "openai/gpt-5.5": true})
 	answers := strings.Join([]string{
-		"", // the lead's name: the team's
-		"xapp-app", "xoxb-bot", "C07PAYMENTS", "", "U07OWNER1",
+		"n", "C07PAYMENTS", "U07OWNER1",
 		"", // the lead: Hermes, as offered
 		"chatgpt",
 		"",                              // the team's own sign-in

@@ -172,7 +172,7 @@ func TestAppAdoptInTheWizard(t *testing.T) {
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
 	upstream := makeTestUpstream(t)
 	fakeAdoptGitHub(t, upstream, appRepoInfo{Description: "A kanban board for small teams", DefaultBranch: "main"}, false)
-	wizard := []string{"xapp-app", "xoxb-bot", "C07PAYMENTS", "", "U07OWNER1", "", "", "", "", "", "", "", "", ""} // the members, their providers, sign-ins, and efforts as offered
+	wizard := []string{"n", "C07PAYMENTS", "U07OWNER1", "", "", "", "", "", "", "", "", ""} // the members, their providers, sign-ins, and efforts as offered
 
 	// hi app adopt asks before the wizard, and takes the description as
 	// the purpose.

@@ -213,7 +213,7 @@ function adminPageAddress(n) {
       el("li", {}, "A name your IT team keeps: hi server address <host>.")));
     return parts;
   }
-  const name = el("input", { value: n.page_name || "", placeholder: n.page_default || "", "aria-label": "Name of the admin page", pattern: "[a-z0-9]([a-z0-9-]*[a-z0-9])?", maxlength: "63" });
+  const name = el("input", { value: n.page_name || "", placeholder: n.page_default || "", "aria-label": "Name of the admin page", pattern: "[a-z0-9]([a-z0-9\\-]*[a-z0-9])?", maxlength: "63" });
   const save = async () => {
     const v = name.value.trim().toLowerCase() || n.page_default;
     if (!v || v === n.page_name) return;

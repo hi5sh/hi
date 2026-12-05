@@ -72,6 +72,18 @@ func TestAppKey(t *testing.T) {
 
 func TestAppKeySlack(t *testing.T) {
 	newAppKeysTest(t)
+	// An app from before the server's Slack app, with one of its own.
+	config, _ := loadApp("payments")
+	config.Slack, config.OpsChannel = "", ""
+	if err := saveApp(config); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateAppSecretsFile("payments", func(secrets *appSecrets) error {
+		secrets.SlackBotToken, secrets.SlackAppToken = "xoxb-bot", "xapp-app"
+		return nil
+	}, false); err != nil {
+		t.Fatal(err)
+	}
 	saved := appSystemctl
 	appSystemctl = func(args ...string) (string, error) { return "inactive", nil }
 	defer func() { appSystemctl = saved }()
@@ -118,7 +130,7 @@ func TestAppEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets, _ := loadAppSecrets("payments")
-	if secrets.Env["WEATHER_API_KEY"] != "w-123" || secrets.Env["MAPS_KEY"] != "m-456" || secrets.SlackBotToken != "xoxb-bot" {
+	if secrets.Env["WEATHER_API_KEY"] != "w-123" || secrets.Env["MAPS_KEY"] != "m-456" || secrets.OpenRouterAPIKey != "sk-or-team" {
 		t.Fatalf("%+v", secrets)
 	}
 	// They reach the boxes' settings files; nothing restarts unless the

@@ -210,11 +210,11 @@ with coding agents in the app's dev box and release it from the dev page; a lead
 watches the app.
 
 usage:
-  hi app new <name>                a step-by-step setup: Slack app, channel, people, members, code,
-                                   in a new folder ./app-<name>
+  hi app new <name>                a step-by-step setup: channel, people, members, code,
+                                   in a new folder ./app-<name>; the app's bot is the server's
+                                   Slack app, @hi
       [--dir <folder>]             the app's folder somewhere else
-      [--from <file.json>]         the answers from a file; the Slack tokens from
-                                   HI_APP_SLACK_BOT_TOKEN and HI_APP_SLACK_APP_TOKEN, the
+      [--from <file.json>]         the answers from a file; the
                                    app's own OpenRouter key from HI_APP_OPENROUTER_API_KEY, and
                                    its ChatGPT sign-in from HI_APP_CHATGPT_AUTH (an auth.json), and
                                    its Claude token from HI_APP_CLAUDE_TOKEN

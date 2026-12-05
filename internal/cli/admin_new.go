@@ -28,7 +28,7 @@ import (
 // adminNewSteps are the steps, in order, as the page names them.
 // The purpose is no step: an adopted project's GitHub description, or
 // none. On @hi, the lead and Slack app steps are done at the start.
-var adminNewSteps = []string{"lead", "slack", "channel", "people", "members", "models", "code", "network", "heartbeats"}
+var adminNewSteps = []string{"channel", "people", "members", "models", "code", "network", "heartbeats"}
 
 // adminDraft is drafts/<name>.json: a new app's answers so far, and the
 // secrets given for it. It stays on the machine, 0600; the page gets
@@ -44,9 +44,6 @@ type adminDraft struct {
 	// Job is the job that creates it, once Create was pressed.
 	Job string `json:"job,omitempty"`
 
-	BotToken      string `json:"bot_token,omitempty"`
-	AppToken      string `json:"app_token,omitempty"`
-	Workspace     string `json:"workspace,omitempty"`
 	OpenRouterKey string `json:"openrouter_key,omitempty"`
 	OwnKey        bool   `json:"own_key,omitempty"`
 	ClaudeToken   string `json:"claude_token,omitempty"`
@@ -143,11 +140,6 @@ type adminDraftView struct {
 	Code          adminDraftCode    `json:"code"`
 	Handle        string            `json:"handle"`
 	Slash         string            `json:"slash"`
-	ManifestURL   string            `json:"manifest_url"`
-	Manifest      string            `json:"manifest"`
-	Workspace     string            `json:"workspace,omitempty"`
-	HasBot        bool              `json:"has_bot"`
-	HasApp        bool              `json:"has_app"`
 	HasOwnKey     bool              `json:"has_own_key"`
 	OwnKey        bool              `json:"own_key"`
 	HasClaude     bool              `json:"has_claude"`
@@ -245,16 +237,13 @@ func adminDraftViewOf(draft adminDraft) adminDraftView {
 	config := draft.Answers.appConfig
 	config.Name = draft.Name
 	view := adminDraftView{Name: draft.Name, Folder: draft.Folder, By: draft.By, Started: draft.Started, Updated: draft.Updated,
-		Done: draft.Done, Config: config, Handle: appBotHandle(config), Slash: map[bool]string{true: "/hi " + draft.Name, false: appSlashCommand(draft.Name)}[appUsesServerSlack(config)],
-		Workspace: draft.Workspace, HasBot: draft.BotToken != "", HasApp: draft.AppToken != "",
+		Done: draft.Done, Config: config, Handle: appBotHandle(config), Slash: "/hi " + draft.Name,
 		HasOwnKey: draft.OpenRouterKey != "", OwnKey: draft.OwnKey, HasClaude: draft.ClaudeToken != "",
 		ChatGPTSignIn: draft.ChatGPTSignIn, ChatGPTModels: draft.ChatGPTModels, ChatGPTError: draft.ChatGPTError,
 		HasNetBird: draft.Answers.NetBirdKey != "", NetBirdFrom: draft.Answers.NetBirdFrom, Heartbeat: draft.Answers.HeartbeatURL, MachineBeat: draft.Answers.MachineHeartbeatURL,
 		Job: draft.Job, Look: draft.Look, Machine: adminNewMachineOf(draft.Name)}
 	view.Config.Members = config.Members
-	if appUsesServerSlack(config) {
-		view.OpsFeed = appServerOpsFeed()
-	}
+	view.OpsFeed = appServerOpsFeed()
 	if draft.ChatGPT != nil {
 		view.ChatGPT = chatGPTPlanName(*draft.ChatGPT)
 	} else if draft.ChatGPTCode != "" && time.Now().Before(draft.ChatGPTEnds) {
@@ -265,8 +254,6 @@ func adminDraftViewOf(draft adminDraft) adminDraftView {
 			view.JobState = job.State
 		}
 	}
-	view.Manifest = appManifest(config)
-	view.ManifestURL = slackManifestURL(view.Manifest)
 	answers := draft.Answers
 	switch {
 	case answers.Adopt != "":
@@ -387,18 +374,14 @@ func adminStartDraft(name, folder, by string, from json.RawMessage) (adminDraft,
 	}
 	// The server's Slack app is the new app's bot when it can be
 	// (hi_slack_one_app.md): no Slack app step.
-	if _, err := appServerSlackReady(); err == nil {
-		draft.Answers.Slack = appSlackServer
-		draft.Done["slack"] = true
-		// The lead's name would be only what it calls itself: in Slack
-		// it is @hi, and its command /hi <app>.
-		draft.Done["lead"] = true
-		// Its operations go to the server's ops channel, the one for all
-		// apps (hi_slack_one_ops_channel.md).
-		draft.Answers.OpsChannel = appServerOpsFeed()
-	} else if draft.Answers.Slack == appSlackServer {
-		draft.Answers.Slack = ""
+	if _, err := appServerSlackReady(); err != nil {
+		return adminDraft{}, err
 	}
+	// The lead has no name step: in Slack it is @hi, and its command
+	// /hi <app>. Its operations go to the server's ops channel, the one
+	// for all apps (hi_slack_one_ops_channel.md).
+	draft.Answers.Slack = appSlackServer
+	draft.Answers.OpsChannel = appServerOpsFeed()
 	return draft, saveAdminDraft(draft)
 }
 
@@ -487,13 +470,7 @@ type adminStepInput struct {
 	Name string `json:"name"`
 	Step string `json:"step"`
 
-	LeadName string `json:"lead_name"`
-
-	BotToken string `json:"bot_token"`
-	AppToken string `json:"app_token"`
-
-	Channel    string `json:"channel"`
-	OpsChannel string `json:"ops_channel"`
+	Channel string `json:"channel"`
 
 	Owners []string `json:"owners"`
 
@@ -532,62 +509,28 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 		config.Name = draft.Name
 		handle := appBotHandle(*config)
 		switch input.Step {
-		case "lead":
-			name := strings.TrimSpace(input.LeadName)
-			lead := config.Members["lead"]
-			if name == "" || name == draft.Name {
-				lead.Name = ""
-			} else {
-				if err := appCheckLeadName(name); err != nil {
-					return err
-				}
-				lead.Name = name
-			}
-			config.Members["lead"] = lead
-		case "slack":
-			if appUsesServerSlack(*config) {
-				return nil // the server's bot: nothing to give
-			}
-			bot, app := strings.TrimSpace(firstNonEmpty(input.BotToken, draft.BotToken)), strings.TrimSpace(firstNonEmpty(input.AppToken, draft.AppToken))
-			if bot == "" || app == "" {
-				return errors.New("give both tokens: the app token (xapp-…) and the bot token (xoxb-…)")
-			}
-			workspace, err := appCheckBotToken(bot)
-			if err != nil {
-				return err
-			}
-			if err := appCheckAppToken(app); err != nil {
-				return err
-			}
-			draft.BotToken, draft.AppToken, draft.Workspace = bot, app, workspace
 		case "channel":
 			token, err := adminDraftSlackToken(*draft)
 			if err != nil {
 				return err
 			}
-			channel, ops := strings.TrimSpace(input.Channel), strings.TrimSpace(input.OpsChannel)
+			channel := strings.TrimSpace(input.Channel)
 			if _, err := appCheckChannel(handle, token, channel); err != nil {
 				return err
 			}
 			if other := appChannelApp(channel, draft.Name); other != "" {
 				return fmt.Errorf("that's the %s app's channel; an app's channel is its own", other)
 			}
-			if appUsesServerSlack(*config) {
-				// The server's ops channel, always (hi_slack_one_ops_channel.md).
-				if ops = appServerOpsFeed(); ops == "" {
-					return errors.New("the server's Slack app has no ops channel: Server → Slack")
-				}
-				if channel == ops {
-					return errors.New("that's the server's ops channel, every app's; the app channel is the app's own")
-				}
+			// The server's ops channel, always (hi_slack_one_ops_channel.md).
+			ops := appServerOpsFeed()
+			if ops == "" {
+				return errors.New("the server's Slack app has no ops channel: Server → Slack")
 			}
-			if ops != "" {
-				if ops == channel {
-					return errors.New("that's the main channel; the ops channel is a second one")
-				}
-				if _, err := appCheckChannel(handle, token, ops); err != nil {
-					return fmt.Errorf("the ops channel: %w", err)
-				}
+			if channel == ops {
+				return errors.New("that's the server's ops channel, every app's; the app channel is the app's own")
+			}
+			if _, err := appCheckChannel(handle, token, ops); err != nil {
+				return fmt.Errorf("the ops channel: %w", err)
 			}
 			config.Channel, config.OpsChannel = channel, ops
 		case "people":
@@ -595,7 +538,7 @@ func adminSaveStep(input adminStepInput) (adminDraft, error) {
 				return err
 			}
 			config.Owners = slices.Compact(slices.Sorted(slices.Values(input.Owners)))
-			if appUsesServerSlack(*config) && config.Channel != "" {
+			if config.Channel != "" {
 				// The owners into the app's channel (hi_slack_one_app.md);
 				// the server's admins add people to the ops channel
 				// themselves (hi_slack_one_ops_channel.md).
@@ -999,13 +942,7 @@ var adminChatGPTStart = chatGPTDeviceStart
 // adminDraftSlackToken is the bot token a new app's pickers and checks
 // use: the server's, on its Slack app, else the draft's own.
 func adminDraftSlackToken(draft adminDraft) (string, error) {
-	if appUsesServerSlack(draft.Answers.appConfig) {
-		return appServerSlackToken()
-	}
-	if draft.BotToken == "" {
-		return "", errors.New("give the Slack app's tokens first (Slack app)")
-	}
-	return draft.BotToken, nil
+	return appServerSlackToken()
 }
 
 // adminMakeDraftChannels is Make it for me: the app's channel, named as
@@ -1018,9 +955,6 @@ func adminMakeDraftChannels(name, mainName string, private bool, admin adminPers
 	draft, err := loadAdminDraft(name)
 	if err != nil {
 		return draft, err
-	}
-	if !appUsesServerSlack(draft.Answers.appConfig) {
-		return draft, errors.New("hi makes the channels for an app on the server's Slack app; invite this app's own instead")
 	}
 	if mainName, err = appSlackChannelName(firstNonEmpty(strings.TrimSpace(mainName), name)); err != nil {
 		return draft, err
@@ -1136,9 +1070,6 @@ func (s *adminServer) adminCreate(name string, admin adminPerson) (adminJob, err
 	}
 	adminDraftMu.Unlock()
 	for _, step := range adminNewSteps {
-		if appUsesServerSlack(draft.Answers.appConfig) && (step == "lead" || step == "slack") {
-			continue // nothing to give on @hi
-		}
 		if !draft.Done[step] {
 			return adminJob{}, fmt.Errorf("the step %s isn't done yet", step)
 		}
@@ -1173,9 +1104,6 @@ func (s *adminServer) adminCreate(name string, admin adminPerson) (adminJob, err
 		return adminJob{}, err
 	}
 	env := map[string]string{}
-	if !appUsesServerSlack(answers.appConfig) {
-		env["HI_APP_SLACK_BOT_TOKEN"], env["HI_APP_SLACK_APP_TOKEN"] = draft.BotToken, draft.AppToken
-	}
 	if draft.OwnKey && draft.OpenRouterKey != "" {
 		env["HI_APP_OPENROUTER_API_KEY"] = draft.OpenRouterKey
 	}

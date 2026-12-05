@@ -342,7 +342,7 @@ people in one Slack channel, on a machine of yours:
   repository from your template, and the app is one folder.
 
 ```sh
-hi app new onboarding           # ten questions: the lead, purpose, Slack app, channel, people, members, models, code, network, heartbeats
+hi app new onboarding           # seven questions: channel, people, members, models, code, network, heartbeats
 hi app up onboarding            # start it, now and at boot
 hi app owners onboarding key U07ANNA "$(cat anna.pub)"   # an owner's SSH key for the dev box
 hi app dev onboarding           # the dev box, and how to get in

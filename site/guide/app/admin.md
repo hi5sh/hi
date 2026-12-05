@@ -111,7 +111,7 @@ admin page."
 ## New apps
 
 **+ New app** (on Home, in the middle and on the left) makes one without
-a terminal: hi app new's ten steps as pages, with **Back** and **Next**. Each answer
+a terminal: hi app new's seven steps as pages, with **Back** and **Next**. Each answer
 is checked by the machine as it's given, the same checks as the
 terminal's, and kept, so a reload or a closed laptop loses nothing: the
 new apps under way are listed to carry on with, or discard.
@@ -126,15 +126,11 @@ hi, typed on the page: it goes to `sudo` for that job alone, and is
 never written to disk or a log. Start and Create wait until nothing is
 missing. The machine's view has the same list.
 
-1. **Lead:** its name, and the bot's handle it gives.
-2. **Purpose:** one sentence.
-3. **Slack app:** **Create the Slack app** opens Slack with the manifest
-   filled in; then **Install to Workspace**, and the two tokens, each
-   checked as it's given.
-4. **Channel:** after `/invite @bot` in it, picked from the channels the
-   bot is in, and an ops channel the same way.
-5. **People:** the owners, picked by name from the workspace's people.
-6. **Agents:** each role's agent, model, who pays, and effort. The model
+1. **Channel:** the app's bot is the server's Slack app, `@hi`. **Make
+   the channel** makes the app's channel, or pick one `@hi` is in
+   (`/invite @hi` there first). The ops channel is the server's.
+2. **People:** the owners, picked by name from the workspace's people.
+3. **Agents:** each role's agent, model, who pays, and effort. The model
    box searches the models the agent can run as you type: OpenRouter's,
    the ChatGPT plan's, or Claude's; a model not on the list is refused.
    A ChatGPT
@@ -142,16 +138,16 @@ missing. The machine's view has the same list.
    page sees when it's done; a Claude token is pasted, picked from the
    vault's shared keys, or the machine's sign-in used. Each role's
    fallback on OpenRouter is checked.
-7. **Models:** the app's own OpenRouter key, the machine's, or a shared
+4. **Models:** the app's own OpenRouter key, the machine's, or a shared
    key from the vault. **New shared key**, beside a shared key's list,
    makes one in place.
-8. **Code:** a new web app, an empty repository, a template, or someone's
+5. **Code:** a new web app, an empty repository, a template, or someone's
    project to adopt (GitHub, a URL, or a folder here), with **Look at it**
    first: what GitHub says of it, or what the folder holds. Kept on
    GitHub or GitLab too, if you like.
-9. **Network:** the NetBird setup key, or later, and how the addresses
+6. **Network:** the NetBird setup key, or later, and how the addresses
    are named.
-10. **Heartbeats:** the app's, and the machine's if it has none.
+7. **Heartbeats:** the app's, and the machine's if it has none.
 
 **Create** makes it as `hi app new --from` would with the same answers,
 then starts it, as a job: Jobs follows it, and the app opens when it's

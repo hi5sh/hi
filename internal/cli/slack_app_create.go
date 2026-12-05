@@ -280,10 +280,6 @@ func (b *slackBridge) appCreateRun(form appCreateForm, person adminPerson) {
 		failed(err)
 		return
 	}
-	if !appUsesServerSlack(draft.Answers.appConfig) {
-		failed(errors.New("the server's Slack app isn't ready for apps: Server → Slack on the admin page"))
-		return
-	}
 	purpose := form.Purpose
 	if form.Kind == appCreateKindServer {
 		purpose = strings.TrimSpace(strings.TrimRight(purpose, ".") + ". " + appCreateServerPurpose)

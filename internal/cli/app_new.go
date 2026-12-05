@@ -526,14 +526,12 @@ func appAnswersFromFile(name, path string) (appAnswers, appSecrets, error) {
 	if answers.Members == nil {
 		answers.Members = defaultAppMembers()
 	}
-	secrets := appSecrets{SlackBotToken: os.Getenv("HI_APP_SLACK_BOT_TOKEN"), SlackAppToken: os.Getenv("HI_APP_SLACK_APP_TOKEN"),
-		OpenRouterAPIKey: os.Getenv("HI_APP_OPENROUTER_API_KEY")}
-	if appUsesServerSlack(answers.appConfig) {
-		// The server's bot (hi_slack_one_app.md): no tokens of its own.
-		secrets.SlackBotToken, secrets.SlackAppToken = "", ""
-	} else if secrets.SlackBotToken == "" || secrets.SlackAppToken == "" {
-		return answers, secrets, errors.New("set HI_APP_SLACK_BOT_TOKEN and HI_APP_SLACK_APP_TOKEN to the Slack app's tokens")
+	// The server's bot (hi_slack_one_app.md): no tokens of its own.
+	answers.Slack = appSlackServer
+	if answers.OpsChannel == "" {
+		answers.OpsChannel = appServerOpsFeed()
 	}
+	secrets := appSecrets{OpenRouterAPIKey: os.Getenv("HI_APP_OPENROUTER_API_KEY")}
 	if token := os.Getenv("HI_APP_CLAUDE_TOKEN"); token != "" {
 		if err := appCheckClaudeToken(token); err != nil {
 			return answers, secrets, err
@@ -565,20 +563,15 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 	var err error
 
 	appSetupBanner(stdout, styled, name, dir)
-	// On the server's Slack app when it can be the app's bot
-	// (hi_slack_one_app.md); else a Slack app of the app's own.
-	serverToken, serverErr := appServerSlackReady()
-	if serverErr == nil {
-		config.Slack = appSlackServer
+	// The app's bot is the server's Slack app (hi_slack_one_app.md): the
+	// lead has no name or Slack app of its own to give, and the purpose
+	// is no step (the GitHub description, when adopted, or none).
+	serverToken, err := appServerSlackReady()
+	if err != nil {
+		return answers, secrets, err
 	}
-
-	// The steps: on @hi the lead has no name or Slack app of its own to
-	// give, and the purpose is no step (the GitHub description, when
-	// adopted, or none).
-	total, n := 9, 0
-	if serverErr == nil {
-		total = 7
-	}
+	config.Slack = appSlackServer
+	total, n := 7, 0
 	step := func(title string) {
 		n++
 		appStep(stdout, styled, fmt.Sprintf("%d/%d %s", n, total, title))
@@ -586,79 +579,8 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 	if adopt != nil {
 		config.Purpose = adopt.summary.Description
 	}
-	handle := appBotHandle(*config)
-	if serverErr != nil {
-		step("Lead")
-		appSay(stdout, styled, "The lead talks with the people in the app's Slack channel. Its name is the Slack app's name.",
-			"Give it a name of its own, such as a person's, or press Enter to call it "+name+".")
-		leadName, err := appAskUntil(stdin, stdout, "Lead's name ["+name+"]", false, appCheckLeadName)
-		if err != nil {
-			return answers, secrets, err
-		}
-		if leadName != "" && leadName != name {
-			lead := config.Members["lead"]
-			lead.Name = leadName
-			config.Members["lead"] = lead
-		}
-		handle = appBotHandle(*config)
-		appSay(stdout, styled, "In Slack it's @"+handle+".")
-	}
-
-	if serverErr == nil {
-		if err := appWizardServerSlack(stdin, stdout, styled, config, serverToken, step); err != nil {
-			return answers, secrets, err
-		}
-	} else {
-		step("Slack app")
-		appSay(stdout, styled, "Each app has a Slack app of its own. Create it from this manifest:",
-			"  api.slack.com/apps → Create New App → From a manifest → YAML → paste it → Create.")
-		if err := appShowManifest(stdin, stdout, styled, *config); err != nil {
-			return answers, secrets, err
-		}
-		appSay(stdout, styled, "The app token is on the page Slack opens, Basic Information → App-Level Tokens:",
-			"generate one with the connections:write scope (xapp-…).")
-		if secrets.SlackAppToken, err = appAskUntil(stdin, stdout, "App token", true, appCheckAppToken); err != nil {
-			return answers, secrets, err
-		}
-		appSay(stdout, styled, "Then Install to Workspace; the bot token is under OAuth & Permissions (xoxb-…).")
-		workspace := ""
-		if secrets.SlackBotToken, err = appAskUntil(stdin, stdout, "Bot token", true, func(token string) error {
-			workspace, err = appCheckBotToken(token)
-			return err
-		}); err != nil {
-			return answers, secrets, err
-		}
-		appSay(stdout, styled, fmt.Sprintf("Slack: both tokens work, in workspace %s.", workspace))
-
-		step("Channel")
-		appSay(stdout, styled, "Invite the Slack app to the app's channel first: /invite @"+handle,
-			"Then copy the channel's ID: click the channel's name; the ID is at the bottom (C…).")
-		channel := ""
-		if config.Channel, err = appAskUntil(stdin, stdout, "Channel ID", false, func(id string) error {
-			channel, err = appCheckChannel(handle, secrets.SlackBotToken, id)
-			return err
-		}); err != nil {
-			return answers, secrets, err
-		}
-		appSay(stdout, styled, fmt.Sprintf("Slack: the app is in #%s.", channel))
-		appSay(stdout, styled, "A second channel for operations and security, optional: incidents, warnings, downtime,",
-			"advisories, keys, and access, for the people with the know-how. A private one, for owners and developers.",
-			"Without it, all of that goes to the main channel. Invite the app there too.")
-		if config.OpsChannel, err = appAskUntil(stdin, stdout, "Ops channel ID [Enter: none]", false, func(id string) error {
-			if id == "" {
-				return nil
-			}
-			if id == config.Channel {
-				return errors.New("that's the main channel; the ops channel is a second one")
-			}
-			channel, err = appCheckChannel(handle, secrets.SlackBotToken, id)
-			return err
-		}); err != nil {
-			return answers, secrets, err
-		}
-		if config.OpsChannel != "" {
-			appSay(stdout, styled, fmt.Sprintf("Slack: the app is in #%s, for operations.", channel))
-		}
+	if err := appWizardServerSlack(stdin, stdout, styled, config, serverToken, step); err != nil {
+		return answers, secrets, err
 	}
 
 	step("People")
@@ -669,12 +591,10 @@ func appWizard(name, dir string, adopt *appAdoption, stdin io.Reader, stdout io.
 		return answers, secrets, err
 	}
 	config.Owners = splitList(owners)
-	if appUsesServerSlack(*config) {
-		// The owners into the app's channel (hi_slack_one_app.md); the
-		// server's admins add people to the ops channel themselves.
-		if err := appSlackInvite(serverToken, config.Channel, appSlackIDs(config.Owners)); err != nil {
-			appSay(stdout, styled, fmt.Sprintf("Slack didn't invite the owners to %s: %v. Invite them there yourself.", config.Channel, err))
-		}
+	// The owners into the app's channel (hi_slack_one_app.md); the
+	// server's admins add people to the ops channel themselves.
+	if err := appSlackInvite(serverToken, config.Channel, appSlackIDs(config.Owners)); err != nil {
+		appSay(stdout, styled, fmt.Sprintf("Slack didn't invite the owners to %s: %v. Invite them there yourself.", config.Channel, err))
 	}
 
 	step("Agents")

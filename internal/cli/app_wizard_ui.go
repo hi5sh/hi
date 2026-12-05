@@ -1,11 +1,9 @@
 package cli
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -172,41 +170,6 @@ func appSay(stdout io.Writer, styled bool, lines ...string) {
 		}
 		fmt.Fprintln(stdout, line)
 	}
-}
-
-// appShowManifest shows the Slack app's manifest, in YAML, which is half
-// the lines of the JSON, and at a terminal offers to copy it.
-func appShowManifest(stdin io.Reader, stdout io.Writer, styled bool, config appConfig) error {
-	manifest := appManifestYAML(config)
-	fmt.Fprintln(stdout)
-	fmt.Fprintln(stdout, manifest)
-	if !styled {
-		return nil
-	}
-	answer, err := appChoose(stdin, stdout, "The manifest", []appOption{
-		{"copy", "copy it to the clipboard"},
-		{"skip", "I've copied it myself"},
-	}, "copy")
-	if err != nil {
-		return err
-	}
-	if answer == "copy" {
-		appCopy(stdout, manifest+"\n")
-		appSay(stdout, true, "Copied, if this terminal lets programs copy (most do, over SSH too). If not, select the text above.")
-	}
-	return nil
-}
-
-// appCopy puts text on the clipboard of the terminal the person sits at,
-// with OSC 52, through tmux and SSH too.
-func appCopy(stdout io.Writer, text string) {
-	sequence := "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\a"
-	if os.Getenv("TMUX") != "" {
-		// tmux takes it with set-clipboard on, and passes it on to the
-		// terminal outside with allow-passthrough on: both, then.
-		sequence += "\x1bPtmux;" + strings.ReplaceAll(sequence, "\x1b", "\x1b\x1b") + "\x1b\\"
-	}
-	fmt.Fprint(stdout, sequence)
 }
 
 // appManifestYAML is appManifest in YAML, which Slack takes too: lists of

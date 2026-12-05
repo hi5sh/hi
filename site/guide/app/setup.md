@@ -1,6 +1,6 @@
 ---
 title: Set up an app
-description: "Install what a hi app needs, answer the setup's ten questions with hi app new, start and stop the app, put its project on GitHub, and change the agents and sign-ins its members stand for."
+description: "Install what a hi app needs, answer the setup's seven questions with hi app new, start and stop the app, put its project on GitHub, and change the agents and sign-ins its members stand for."
 ---
 
 ## Before you start
@@ -36,43 +36,27 @@ hi app new payments
 
 Without a name, `hi app new` asks for it first. At a terminal the
 questions look like `hi install`'s: a field at a time, checked as you
-answer, and a list where the answer is one of a few. The setup asks ten
+answer, and a list where the answer is one of a few. The setup asks seven
 things, one at a time:
 
-1. **Lead.** What the lead goes by in Slack: a name of its own, such as
-   a person's (`Maja Ström`), or Enter for the app's. Its Slack handle is
-   the name in the letters Slack allows (`@maja-strom`); the
-   `/hi-payments` command keeps the app's name.
-2. **Purpose.** One sentence; the lead starts from it.
-3. **Slack app.** On a server whose Slack app is set up from its newest
-   manifest, there is nothing to do: the app's bot is the server's, `@hi`
-   ([below](#on-the-servers-slack-app)), and step 4 makes or takes two
-   channels. Otherwise hi prints a manifest in YAML named after the lead, and
-   offers to copy it to the clipboard (it works over SSH too, in
-   terminals that let programs copy). In Slack, create a new app from it
-   (From a manifest → YAML), install it to the workspace, and paste its
-   bot token (`xoxb-…`, under OAuth & Permissions) and an app-level token
-   with `connections:write` (`xapp-…`, under Basic Information). Neither
-   shows as you paste it.
-4. **Channel.** Invite the app to the channel (`/invite @payments`, or the
-   lead's handle) and paste the channel's ID (`C…`). Then, optionally, a
-   second channel for operations and security: incidents, warnings,
-   downtime, advisories, keys, access, and the dev box's site asks, which
-   need technical know-how. Make it private, for owners and developers, and
-   invite the app there too. Without it, all of that goes to the main
-   channel. `hi app ops <app> <channel ID>` adds it later, and
-   `hi app ops <app> off` takes it away.
-5. **People.** The owners' Slack member IDs (`U…`): the app's
+1. **Channel.** The app's bot is the server's Slack app, `@hi`
+   ([below](#on-the-servers-slack-app)), so the server's Slack app must
+   be set up first (Server → Slack on the admin page). hi offers to make
+   the app's channel. Or use one you have: invite the bot
+   (`/invite @hi`) and paste the channel's ID (`C…`). The app's
+   incidents, warnings, keys, and access go to the server's ops channel,
+   with the other apps'.
+2. **People.** The owners' Slack member IDs (`U…`): the app's
    developers, who build in the dev box and release from the dev page.
    Everyone in the channel may talk with the lead.
-6. **Agents.** Each role's agent and model, who pays for it, and how
+3. **Agents.** Each role's agent and model, who pays for it, and how
    hard it thinks (its effort); Enter keeps what's offered. The members decide the app's sign-ins (see
    [Change a member](#change-a-member)).
-7. **Models.** An OpenRouter key of the app's own, so its use is billed
+4. **Models.** An OpenRouter key of the app's own, so its use is billed
    and limited apart; Enter uses this machine's, from Hermes. When the
    server's vault has shared keys, a shared key's name uses it. No box ever
    holds it (see [Keys and settings](/guide/app/keys/)).
-8. **Code.** Enter starts a new web app to build on: a
+5. **Code.** Enter starts a new web app to build on: a
    welcome page on Bun that points people at Feedback, with a
    database and tests (the `webapp` template in
    [Projects](/guide/projects/#templates)).
@@ -89,7 +73,7 @@ things, one at a time:
    A new repository can go on GitHub too: give `owner/name`, and hi
    creates a private repository with this machine's `gh` sign-in.
 
-9. **Network.** A NetBird setup key: the app's addresses and its dev
+6. **Network.** A NetBird setup key: the app's addresses and its dev
    box are on your NetBird network, and only there until an owner makes
    one public (see [Joining NetBird](/guide/app/dev/#joining-netbird)).
    Enter skips it, and `hi app dev <app> netbird` asks again later.
@@ -120,7 +104,7 @@ things, one at a time:
 
    `hi app addresses <app> [domain|netbird|<host>|names ...]` changes it
    later, and restarts the app to move them.
-10. **Heartbeats.** Optional: so someone hears when the app, or the
+7. **Heartbeats.** Optional: so someone hears when the app, or the
     machine, stops. hi sends a GET to a URL at an interval, and an outside
     service such as [healthchecks.io](https://healthchecks.io) (free for
     20 checks, or self-hosted), Better Stack, Cronitor, or Uptime Kuma
@@ -135,21 +119,14 @@ things, one at a time:
     `test` sends one now. Only the URL's host is ever shown: the URL is
     the secret.
 
-hi checks both tokens, that the app is in the channel, and that the bot
-token has every scope the lead needs, before it writes anything. An app
-made from an older or another manifest can lack one, such as `files:read`,
-and then the lead gets an error on every file people share; hi names the
-missing scopes, and adding them under OAuth & Permissions and reinstalling
-the app fixes it. `hi app up` checks again and warns, for apps made
-before. The app has Slack's Agent experience and its MCP server off: the
-lead shows it's working with a reaction on the message. For Slack's
-"thinking…" line under the reply box too, turn Agent experience on in the
-app's settings and add the `assistant:write` scope. Without a terminal, give the answers in
-a file and the tokens in
-`HI_APP_SLACK_BOT_TOKEN` and `HI_APP_SLACK_APP_TOKEN` (and, if the app
-has its own, its OpenRouter key in `HI_APP_OPENROUTER_API_KEY`, its
-Claude token in `HI_APP_CLAUDE_TOKEN`, and the path of its ChatGPT
-`auth.json` in `HI_APP_CHATGPT_AUTH`):
+hi checks that `@hi` is in the app's channel and in the ops channel, and
+that the server's Slack app has every scope a lead needs, before it
+writes anything. A server's Slack app from an older manifest can lack
+one; hi names the missing scopes, and `hi server slack manifest` prints
+the manifest to paste in Slack. Without a terminal, give the answers in
+a file (and, if the app has its own, its OpenRouter key in
+`HI_APP_OPENROUTER_API_KEY`, its Claude token in `HI_APP_CLAUDE_TOKEN`,
+and the path of its ChatGPT `auth.json` in `HI_APP_CHATGPT_AUTH`):
 
 ```sh
 hi app new payments --from payments.json

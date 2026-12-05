@@ -8509,3 +8509,18 @@ which a busy build machine didn't make.
   places), one reads a flag's value, one reads a yes to a `[y/N]`
   question (10 places), and one builds a git command in a folder (13
   places). No change in what any command does.
+
+### v2.6.416 — A new app is always on the server's Slack app
+
+- [x] `hi app new` and the admin page's New app make every app on the
+  server's Slack app, `@hi`. The steps Lead and Slack app are gone:
+  seven steps, not ten. Set up the server's Slack app first.
+- [x] `hi app new --from` no longer reads `HI_APP_SLACK_BOT_TOKEN` and
+  `HI_APP_SLACK_APP_TOKEN`.
+- [x] An app that has a Slack app of its own keeps working. Move it
+  with `hi app slack shared <name>`; that code goes in a later release.
+- [x] The admin page checks an app's name, a peer's name and the page's
+  name as you type again. The browser dropped those three checks
+  because of a `-` in the pattern. The machine still checked them.
+- [x] The help and the guide no longer list `--ops` and `--make-ops`
+  for `hi app slack shared`.

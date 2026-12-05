@@ -341,7 +341,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 
 | Command | What it does |
 |---|---|
-| `hi app new <name> [--dir <folder>] [--from <file.json>]` | Set up an app: its Slack app, channel, owners, members, and code, and a NetBird key for its dev box |
+| `hi app new <name> [--dir <folder>] [--from <file.json>]` | Set up an app on the server's Slack app: its channel, owners, members, and code, and a NetBird key for its dev box |
 | `hi app adopt <name> <source> [--ref <branch\|tag\|commit>] [--github <owner/name>] [--shallow\|--full] [--dir <folder>] [--from <file.json>] [--no-survey] [--yes]` | The same setup for a project someone else wrote (`github.com/owner/name`, `owner/name`, or a URL), fetched without running anything from it: the app keeps its own copy, with the project as `upstream` that never takes a push, and an owner's agent surveys it in the dev box; see [Start from someone else's project](/guide/app/adopt/); `--no-survey` starts no survey |
 | `hi app adopt <name> <folder> [--github <owner/name>] [--full] [--dir <folder>] [--from <file.json>] [--no-survey] [--yes]` | The same for a folder on this machine, copied without its history: what git would commit, leaving `.git`, files that look like secrets, and links outside it behind; the folder doesn't change, and there's no upstream; `--no-survey` starts no survey |
 | `hi app up [<name>]`                     | Start or restart it as a systemd user service, also at boot; without a name, pick it from a list |

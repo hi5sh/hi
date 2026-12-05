@@ -54,11 +54,14 @@ func setupAppTest(t *testing.T) string {
 	t.Setenv("HI_APPS_DIR", filepath.Join(dir, "teams"))
 	// No test reaches this machine's server for its Slack app.
 	savedServerSlack := appServerSlackToken
-	appServerSlackToken = func() (string, error) { return "", errors.New("no server's Slack app in tests") }
+	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
 	t.Cleanup(func() { appServerSlackToken = savedServerSlack })
 	savedOpsFeed := appServerOpsFeed
-	appServerOpsFeed = func() string { return "" }
+	appServerOpsFeed = func() string { return testOpsFeed }
 	t.Cleanup(func() { appServerOpsFeed = savedOpsFeed })
+	savedInvite := appSlackInvite
+	appSlackInvite = func(string, string, []string) error { return nil }
+	t.Cleanup(func() { appSlackInvite = savedInvite })
 	savedNetBird := serverNetBirdKeyOf
 	serverNetBirdKeyOf = func() (string, error) { return "", errors.New("no server's NetBird key in tests") }
 	t.Cleanup(func() { serverNetBirdKeyOf = savedNetBird })
@@ -130,6 +133,9 @@ func setupAppTest(t *testing.T) string {
 	t.Cleanup(func() { appDependencyAdvisories = lookup })
 	return dir
 }
+
+// testOpsFeed is the ops channel of the tests' server.
+const testOpsFeed = "C07OPSFEED"
 
 func testAppConfig() appConfig {
 	return appConfig{Name: "payments", Purpose: "Track supplier payments", Channel: "C07PAYMENTS", Owners: []string{"U07OWNER1"},
@@ -218,10 +224,8 @@ func TestAppWizard(t *testing.T) {
 	appCheckOpenRouterKey = func(string) error { return nil }
 	t.Cleanup(func() { appCheckOpenRouterKey = saved })
 	answers := strings.Join([]string{
-		"Åsa Berg", // the lead's name
-		"xapp-app", "xoxb-bot",
-		"\x1b[201~C07PAYMENTS", // the end of a pasted token's marker, left over
-		"C07PAYOPS",            // the ops channel
+		"n",                    // a channel that is there, not one hi makes
+		"\x1b[201~C07PAYMENTS", // the end of a paste's marker, left over
 		"U07OWNER1, U07OWNER2",
 		"", "", "", // the lead, its provider and effort, as offered
 		"", "", "high", // the coder and its Claude sign-in as offered, thinking harder
@@ -236,16 +240,16 @@ func TestAppWizard(t *testing.T) {
 	if err := appNew([]string{"payments"}, strings.NewReader(answers), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	// The manifest is YAML, named after the lead, with its handle.
-	if !strings.Contains(out.String(), "\n  name: Åsa Berg\n") || !strings.Contains(out.String(), "display_name: asa-berg") ||
-		!strings.Contains(out.String(), "/invite @asa-berg") || !strings.Contains(out.String(), "hi app up payments") {
+	// The bot is the server's: no manifest, no tokens asked.
+	if strings.Contains(out.String(), "display_name") || strings.Contains(out.String(), "App token") ||
+		!strings.Contains(out.String(), "/invite @hi") || !strings.Contains(out.String(), "hi app up payments") {
 		t.Fatal(out.String())
 	}
 	config, err := loadApp("payments")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.Channel != "C07PAYMENTS" || config.OpsChannel != "C07PAYOPS" || len(config.Owners) != 2 || config.Branch != "main" || config.Members["lead"].Name != "Åsa Berg" || config.Addresses != "payments.corp.example" ||
+	if config.Channel != "C07PAYMENTS" || config.OpsChannel != testOpsFeed || !appUsesServerSlack(config) || len(config.Owners) != 2 || config.Branch != "main" || config.Members["lead"].Name != "" || config.Addresses != "payments.corp.example" ||
 		config.Members["reviewer"].Model != "gpt-5.5" || config.Members["coder"].Agent != "claude" || config.Members["lead"].Model != "gpt-sol-latest" ||
 		config.Members["coder"].Effort != "high" || config.Members["lead"].Effort != "" || config.Members["reviewer"].Effort != "" ||
 		config.Members["coder"].Bundle != "web,data" || config.Members["reviewer"].Bundle != "web,data" || config.Members["lead"].Bundle != "" {
@@ -258,7 +262,7 @@ func TestAppWizard(t *testing.T) {
 		}
 	}
 	secrets, _ := loadAppSecrets("payments")
-	if secrets.SlackBotToken != "xoxb-bot" || secrets.SlackAppToken != "xapp-app" || secrets.OpenRouterAPIKey != "sk-or-wizard" {
+	if secrets.SlackBotToken != "xoxb-server" || secrets.SlackAppToken != "" || secrets.OpenRouterAPIKey != "sk-or-wizard" {
 		t.Fatalf("%+v", secrets)
 	}
 	repo := filepath.Join(appDir("payments"), "repo")
@@ -291,7 +295,7 @@ func TestAppWizard(t *testing.T) {
 	}
 	soul, _ := os.ReadFile(filepath.Join(appDir("payments"), "lead", "SOUL.md"))
 	if !strings.Contains(string(soul), "<@U07OWNER1>") || !strings.Contains(string(soul), "may not read code") ||
-		!strings.HasPrefix(string(soul), "# Åsa Berg, the payments app's lead\n\nYou are Åsa Berg, the payments app's lead: its helper") {
+		!strings.HasPrefix(string(soul), "# ") || !strings.Contains(string(soul), "the payments app's lead") {
 		t.Fatal(string(soul))
 	}
 	// The folder is where hi app new ran, and hi finds it by name.
@@ -309,21 +313,23 @@ func TestAppNewChecksSlack(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "app.json")
 	writeSkillTestFile(t, file, `{"purpose": "x", "channel": "C07PAYMENTS", "owners": ["U07OWNER1"]}`, 0o600)
 	var out bytes.Buffer
-	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "HI_APP_SLACK_BOT_TOKEN") {
+	// No server's Slack app, no app.
+	ready := appServerSlackToken
+	appServerSlackToken = func() (string, error) { return "", errors.New("none") }
+	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "set up the server's Slack app first") {
 		t.Fatal(err)
 	}
-	t.Setenv("HI_APP_SLACK_BOT_TOKEN", "xoxb-bot")
-	t.Setenv("HI_APP_SLACK_APP_TOKEN", "xapp-app")
+	appServerSlackToken = ready
 	appSlack = fakeAppSlack{notMember: true}
-	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "/invite @payments") {
+	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "/invite @hi") {
 		t.Fatal(err)
 	}
 	if fileExists(appDir("payments")) {
 		t.Fatal("a failed setup leaves no folder")
 	}
-	// An app made from another manifest lacks scopes the lead needs.
+	// A server's Slack app from an older manifest lacks scopes the lead needs.
 	appSlack = fakeAppSlack{fewScopes: true}
-	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "lacks app_mentions:read, channels:read, commands, files:read") {
+	if err := appNew([]string{"payments", "--from", file}, strings.NewReader(""), &out); err == nil || !strings.Contains(err.Error(), "the server's Slack app lacks app_mentions:read, groups:history, files:read") {
 		t.Fatal(err)
 	}
 	appSlack = fakeAppSlack{}
@@ -835,7 +841,7 @@ func TestAppMovedFolder(t *testing.T) {
 
 func TestAppWizardRefusesAWrongAnswer(t *testing.T) {
 	setupAppTest(t)
-	answers := "\nxapp-app\nxoxb-bot\n#payments\n"
+	answers := "n\n#payments\n"
 	var out bytes.Buffer
 	err := appNew([]string{"payments"}, strings.NewReader(answers), &out)
 	if err == nil || !strings.Contains(err.Error(), `a channel ID looks like C07ABC123, not "#payments"`) {

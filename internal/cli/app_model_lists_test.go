@@ -139,9 +139,7 @@ func TestAdminModelsAndTheAgentsStep(t *testing.T) {
 		return code, ""
 	}
 	for _, s := range []map[string]any{
-		{"step": "lead", "lead_name": "Ada"},
-		{"step": "slack", "bot_token": "xoxb-orders", "app_token": "xapp-orders"},
-		{"step": "channel", "channel": "C07ORDERS", "ops_channel": "C07OPS"},
+		{"step": "channel", "channel": "C07ORDERS"},
 		{"step": "people", "owners": []string{"U07OWNER1"}},
 	} {
 		if code, err := step(s); code != http.StatusOK {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +37,12 @@ func newAppTest(t *testing.T) (adminTest, *http.Cookie) {
 	t.Cleanup(func() {
 		appCheckOpenRouterKey, adminSlackChannels, adminSlackPeople, adminLookAt = check, channels, people, look
 	})
+	// The server's Slack app is every new app's bot.
+	token, feed, invite := appServerSlackToken, appServerOpsFeed, appSlackInvite
+	appServerSlackToken = func() (string, error) { return "xoxb-server", nil }
+	appServerOpsFeed = func() string { return "C07OPS" }
+	appSlackInvite = func(string, string, []string) error { return nil }
+	t.Cleanup(func() { appServerSlackToken, appServerOpsFeed, appSlackInvite = token, feed, invite })
 	return a, a.signIn(t, "Olga")
 }
 
@@ -55,14 +60,8 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 		t.Fatalf("start: %d %+v", code, view)
 	}
 	// Its folder goes beside the machine's other apps'.
-	if view.Folder != filepath.Join(filepath.Dir(appDir("payments")), "app-orders") || view.Handle == "" || !strings.Contains(view.ManifestURL, "manifest_json=") {
+	if view.Folder != filepath.Join(filepath.Dir(appDir("payments")), "app-orders") || view.Handle != "hi" || view.Config.Slack != appSlackServer || view.Slash != "/hi orders" {
 		t.Fatalf("draft: %+v", view)
-	}
-	// Slack's dialog turns newlines into spaces: the link's manifest is compact.
-	link, _ := url.Parse(view.ManifestURL)
-	if manifest := link.Query().Get("manifest_json"); !json.Valid([]byte(manifest)) || strings.ContainsAny(manifest, "\n\t") ||
-		strings.Contains(manifest, "  ") || !strings.Contains(view.Manifest, "\n") {
-		t.Fatalf("the link's manifest: %s", view.ManifestURL)
 	}
 	step := func(answers map[string]any) (int, string) {
 		t.Helper()
@@ -74,29 +73,16 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 		}
 		return code, ""
 	}
-	for _, s := range []map[string]any{
-		{"step": "lead", "lead_name": "Ada"},
-	} {
-		if code, err := step(s); code != http.StatusOK {
-			t.Fatalf("%s: %s", s["step"], err)
-		}
-	}
-	if code, err := step(map[string]any{"step": "slack", "bot_token": "nope", "app_token": "xapp-1"}); code == http.StatusOK || !strings.Contains(err, "xoxb-") {
-		t.Fatalf("a bad bot token: %d %s", code, err)
-	}
-	if code, err := step(map[string]any{"step": "slack", "bot_token": "xoxb-orders", "app_token": "xapp-orders"}); code != http.StatusOK {
-		t.Fatal(err)
-	}
-	// The pickers read Slack with the draft's bot token.
+	// The pickers read Slack with the server's bot token.
 	var channels []adminSlackChannel
 	if code := a.get(t, olga, "/api/new/slack?name=orders&what=channels", &channels); code != http.StatusOK || len(channels) != 2 {
 		t.Fatalf("channels: %d %+v", code, channels)
 	}
-	if code, err := step(map[string]any{"step": "channel", "channel": "C07ORDERS", "ops_channel": "C07ORDERS"}); code == http.StatusOK || !strings.Contains(err, "main channel") {
-		t.Fatalf("the same channel twice: %d %s", code, err)
+	if code, err := step(map[string]any{"step": "channel", "channel": "C07OPS"}); code == http.StatusOK || !strings.Contains(err, "server's ops channel") {
+		t.Fatalf("the ops channel as the app's: %d %s", code, err)
 	}
 	for _, s := range []map[string]any{
-		{"step": "channel", "channel": "C07ORDERS", "ops_channel": "C07OPS"},
+		{"step": "channel", "channel": "C07ORDERS"},
 		{"step": "people", "owners": []string{"U07OWNER1", "U07SAM"}},
 		{"step": "members", "members": map[string]any{
 			"lead":     map[string]any{"agent": "hermes", "model": "openai/gpt-6.1-sol", "effort": "high"},
@@ -130,13 +116,13 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 	}
 	body, _ := io.ReadAll(response.Body)
 	response.Body.Close()
-	for _, secret := range []string{"xoxb-orders", "xapp-orders", "sk-or-orders", "sk-ant-oat-orders", "NB-SETUP-KEY-0123456789"} {
+	for _, secret := range []string{"xoxb-server", "sk-or-orders", "sk-ant-oat-orders", "NB-SETUP-KEY-0123456789"} {
 		if strings.Contains(string(body), secret) {
 			t.Fatalf("the page got %s: %s", secret, body)
 		}
 	}
 	json.Unmarshal(body, &view)
-	if !view.HasBot || !view.HasOwnKey || !view.HasClaude || !view.HasNetBird || view.Config.Members["lead"].Name != "Ada" || view.Code.Kind != "adopt" {
+	if !view.HasOwnKey || !view.HasClaude || !view.HasNetBird || view.Code.Kind != "adopt" {
 		t.Fatalf("view: %+v", view)
 	}
 
@@ -164,7 +150,7 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 	var env map[string]string
 	data, _ = os.ReadFile(launched.Env)
 	json.Unmarshal(data, &env)
-	if env["HI_APP_SLACK_BOT_TOKEN"] != "xoxb-orders" || env["HI_APP_OPENROUTER_API_KEY"] != "sk-or-orders" || env["HI_APP_CLAUDE_TOKEN"] != "sk-ant-oat-orders" {
+	if env["HI_APP_SLACK_BOT_TOKEN"] != "" || env["HI_APP_OPENROUTER_API_KEY"] != "sk-or-orders" || env["HI_APP_CLAUDE_TOKEN"] != "sk-ant-oat-orders" {
 		t.Fatalf("env: %v", env)
 	}
 	// hi app new --from reads them, with the secrets as the runner gives them.
@@ -172,7 +158,7 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 		t.Setenv(name, value)
 	}
 	fromFile, secrets, err := appAnswersFromFile("orders", launched.Args[6])
-	if err != nil || fromFile.Adopt != answers.Adopt || secrets.SlackBotToken != "xoxb-orders" || secrets.ClaudeToken != "sk-ant-oat-orders" || fromFile.Members["lead"].Name != "Ada" {
+	if err != nil || fromFile.Adopt != answers.Adopt || secrets.SlackBotToken != "" || !appUsesServerSlack(fromFile.appConfig) || fromFile.OpsChannel != "C07OPS" || secrets.ClaudeToken != "sk-ant-oat-orders" {
 		t.Fatalf("--from: %v %+v %+v", err, fromFile, secrets)
 	}
 	// The runner reads the secrets once, runs new then up, and drops the
@@ -190,7 +176,7 @@ func TestAdminNewAppThroughItsSteps(t *testing.T) {
 	if code := adminJobMain([]string{launched.ID}, io.Discard); code != 0 {
 		t.Fatal(code)
 	}
-	if len(ran) != 2 || ran[1][1] != "up" || !strings.Contains(strings.Join(gotEnv, " "), "HI_APP_SLACK_APP_TOKEN=xapp-orders") {
+	if len(ran) != 2 || ran[1][1] != "up" || !strings.Contains(strings.Join(gotEnv, " "), "HI_APP_OPENROUTER_API_KEY=sk-or-orders") {
 		t.Fatalf("ran %v", ran)
 	}
 	for _, path := range append(launched.Remove, launched.Env, adminDraftPath("orders")) {
@@ -264,9 +250,7 @@ func TestAdminNewLeadOnChatGPTTakesThePlansFirstModel(t *testing.T) {
 		return code, ""
 	}
 	for _, s := range []map[string]any{
-		{"step": "lead", "lead_name": "Ada"},
-		{"step": "slack", "bot_token": "xoxb-orders", "app_token": "xapp-orders"},
-		{"step": "channel", "channel": "C07ORDERS", "ops_channel": "C07OPS"},
+		{"step": "channel", "channel": "C07ORDERS"},
 		{"step": "people", "owners": []string{"U07OWNER1"}},
 	} {
 		if code, err := step(s); code != http.StatusOK {
@@ -328,7 +312,7 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 	if code := a.post(t, olga, "/api/new", map[string]any{"action": "start", "name": "orders"}, &view); code != http.StatusOK {
 		t.Fatalf("start: %d", code)
 	}
-	if view.Config.Slack != appSlackServer || !view.Done["slack"] || view.Handle != "hi" || view.Slash != "/hi orders" {
+	if view.Config.Slack != appSlackServer || view.Handle != "hi" || view.Slash != "/hi orders" {
 		t.Fatalf("draft: %+v", view)
 	}
 	step := func(answers map[string]any) (int, string) {
@@ -376,11 +360,10 @@ func TestAdminNewAppOnTheServersSlack(t *testing.T) {
 	if code, err := step(map[string]any{"step": "people", "owners": []string{"U07OWNER1", "U07SAM"}}); code != http.StatusOK {
 		t.Fatal(err)
 	}
-	if strings.Join(invited, ";") != "xoxb-server C0SALES U07OWNER1,U07SAM" || !view.Done["lead"] {
+	if strings.Join(invited, ";") != "xoxb-server C0SALES U07OWNER1,U07SAM" {
 		t.Fatalf("invited: %v", invited)
 	}
 	for _, s := range []map[string]any{
-		{"step": "lead"},
 		{"step": "members", "members": map[string]any{
 			"lead":     map[string]any{"agent": "hermes", "model": "openai/gpt-6.1-sol", "effort": "high"},
 			"coder":    map[string]any{"agent": "claude", "model": "opus"},
