@@ -256,6 +256,9 @@ type appReleaseRequest struct {
 	// DataFrom is "preview" for a release that gives production a copy of
 	// the preview's data, under the same yes.
 	DataFrom string `json:"data_from,omitempty"`
+	// Quiet publishes without a post in the channel: the dev page's
+	// Publish, unless its Notify in Slack is checked.
+	Quiet bool `json:"quiet,omitempty"`
 	// host is an owner on the machine, through the host's socket, who
 	// needs no yes in the channel. The lead's socket never sets it.
 	host string
@@ -312,7 +315,7 @@ func (b *appBroker) release(request appReleaseRequest) (appReleaseResult, error)
 			}
 		}
 	}
-	if configErr == nil {
+	if configErr == nil && !request.Quiet {
 		headline := appReleaseHeadline(result, app, docs)
 		if appReleaseOneLine(result, docs) {
 			// A plain release is its one line: what it brings is on the

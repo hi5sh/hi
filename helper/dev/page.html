@@ -659,8 +659,9 @@
 <dialog id="release-dialog">
   <form method="dialog" id="release-form">
     <h2 id="release-title">Publish</h2>
-    <p class="muted">Write what changes for the users, in words they know. hi posts this in the app's channel after the publish.</p>
+    <p class="muted">Write what changes for the users, in words they know. hi keeps this with the version.</p>
     <textarea id="release-notes" rows="8" required></textarea>
+    <label class="check"><input type="checkbox" id="release-notify"> Notify in Slack: post the new version in the app's channel</label>
     <label class="check" id="release-clean-box" hidden><input type="checkbox" id="release-clean" checked> <span id="release-clean-text">Then close the published tasks and remove their workspaces</span></label>
     <label class="check" id="release-data-box" hidden><input type="checkbox" id="release-data"> Start production with a copy of the preview data</label>
     <p id="release-error" class="error"></p>

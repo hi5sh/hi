@@ -305,6 +305,19 @@ func TestAppDevPageSettingsAndRelease(t *testing.T) {
 	if code, _ := appTestDevPageCall(t, handler, appTestAskerKey, "POST", "api/release", map[string]string{"notes": "Suppliers"}); code != http.StatusUnauthorized {
 		t.Fatal("an asker released")
 	}
+	channel := &fakeAppChannel{}
+	b.channel = channel
+	prod := func() bool {
+		channel.mu.Lock()
+		defer channel.mu.Unlock()
+		for _, call := range channel.calls {
+			if strings.Contains(call, "PROD") {
+				return true
+			}
+		}
+		return false
+	}
+	// A publish says nothing in the channel, unless Notify in Slack is checked.
 	code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/release", map[string]string{"notes": "- Suppliers"})
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
@@ -312,6 +325,16 @@ func TestAppDevPageSettingsAndRelease(t *testing.T) {
 	versions, _ := loadAppVersions("payments")
 	if versions.Production != 1 || versions.Releases[0].Approval == nil || versions.Releases[0].Approval.Name != "Olga on the dev page" {
 		t.Fatalf("%+v", versions)
+	}
+	if prod() {
+		t.Fatalf("a publish without Notify posted: %q", channel.calls)
+	}
+	appTestMerge(t, b, "Search")
+	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/release", map[string]any{"notes": "- Search", "notify": true}); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if !prod() {
+		t.Fatalf("a publish with Notify didn't post: %q", channel.calls)
 	}
 }
 

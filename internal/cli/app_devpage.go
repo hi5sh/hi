@@ -395,13 +395,16 @@ type appDevChange struct {
 	By      string    `json:"by,omitempty"`
 	Started string    `json:"started,omitempty"`
 	At      time.Time `json:"at,omitempty"`
+	// Work is the branch it came from: the page shows a branch added
+	// more than once as one change.
+	Work string `json:"work,omitempty"`
 }
 
 // appDevChangeOf is a change on the preview, with who put it there: the
 // person who added it on the dev page, else the one whose yes started
 // it, else the one who started its work in the dev box.
 func appDevChangeOf(task appTask, starters map[string]string) appDevChange {
-	change := appDevChange{ID: task.ID, Title: task.Title, At: task.Finished}
+	change := appDevChange{ID: task.ID, Title: task.Title, At: task.Finished, Work: task.Branch}
 	started := starters[strings.TrimPrefix(task.Branch, "box/")]
 	change.By = task.AddedBy
 	if change.By == "" && task.Approval != nil {

@@ -8549,3 +8549,16 @@ which a busy build machine didn't make.
   `@hi` in the app's channel.
 - [x] `hi app slack shared <name>` stays, to move an older app.
 - [x] The guide says `/hi <app>` everywhere, not `/hi-<app>`.
+
+### v2.6.419 — Publish is quiet in Slack; Merge waits for the agent
+
+- [x] The dev page's Publish dialog has a box, Notify in Slack. It is
+  not checked at the start. Check it to post the new version in the
+  app's channel. Without it, hi posts nothing. `hi app release` and
+  Roll back still post.
+- [x] Merge into preview leaves out work whose agent is still working
+  or waits for an answer. That work says so, and its Add to Preview
+  is a plain button: press it only if what is committed is a change
+  of its own.
+- [x] Work added to the preview more than once shows as one change,
+  with all its ids. The publish notes name it once.

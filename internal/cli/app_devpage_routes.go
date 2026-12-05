@@ -648,6 +648,10 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 			// PreviewData starts production with a copy of the preview's
 			// data, at the first release.
 			PreviewData bool `json:"preview_data,omitempty"`
+			// Notify posts the new version in the app's channel. Off
+			// unless the builder checks it: a post for each version is
+			// noise that hides the channel's talk.
+			Notify bool `json:"notify,omitempty"`
 		}
 		if !decode(w, r, &request) {
 			return
@@ -658,7 +662,7 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 			return
 		}
 		// The builder's click is the yes, logged with their name.
-		release := appReleaseRequest{Notes: request.Notes, host: person.Name + " on the dev page"}
+		release := appReleaseRequest{Notes: request.Notes, Quiet: !request.Notify, host: person.Name + " on the dev page"}
 		if request.PreviewData {
 			release.DataFrom = appSlotPreview
 		}

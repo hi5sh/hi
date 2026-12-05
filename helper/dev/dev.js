@@ -570,7 +570,7 @@
         stage.text ? el("div", { class: "small " + stage.tone, text: stage.text }) : null,
       ]);
       var actions = [el("button", { text: "Open", busy: "focus:" + space.id, onclick: function () { focus(space); } })];
-      if (stage.add) actions.push(addButton(space));
+      if (stage.add) actions.push(addButton(space, agentBusy(space)));
       if (stage.done) actions.push(finishButton(space, false));
       var more = [];
       if (stage.add && space.ahead > 0) more.push({ text: "Preview only this change", pro: true, title: "Show only this change on the preview, without the rest of the next version. This adds nothing.", run: function () { previewOnly(space); } });
@@ -1048,11 +1048,12 @@
   }
   // Add to Preview: its commits join the next version (hi dev ship), which
   // goes on the preview; its task's title is the change's.
-  function addButton(space) {
+  function addButton(space, early) {
     // Taken out of the preview, it's no longer the next step: a plain Add
-    // again, so it isn't pressed by mistake right after the swap.
+    // again, so it isn't pressed by mistake right after the swap. Nor is
+    // it while its agent is still on it (early).
     var again = space.out && !space.ahead;
-    return el("button", { class: again ? "" : "primary", text: again ? "Add again" : "Add to Preview", busy: "ship:" + space.id, title: again ? "Put it back on the preview, in the next version" : "Add it to the next version on the preview, with the other changes. Publish sends the next version to production.", onclick: function () {
+    return el("button", { class: again || early ? "" : "primary", text: again ? "Add again" : "Add to Preview", busy: "ship:" + space.id, title: again ? "Put it back on the preview, in the next version" : early ? "The agent is still working on it. Add it now only if what it committed so far is a change of its own." : "Add it to the next version on the preview, with the other changes. Publish sends the next version to production.", onclick: function () {
       addToPreview(space, "");
     } });
   }
@@ -1260,6 +1261,23 @@
     });
   }
 
+  // sameWork shows the changes from one piece of work, added to the
+  // preview more than once, as one: its last addition, with every id.
+  function sameWork(changes) {
+    var out = [], at = {};
+    changes.forEach(function (c) {
+      var key = c.work || c.id;
+      if (!(key in at)) {
+        at[key] = out.length;
+        out.push(Object.assign({}, c, { times: 1 }));
+        return;
+      }
+      var first = out[at[key]];
+      out[at[key]] = Object.assign({}, c, { id: first.id + ", " + c.id, times: first.times + 1 });
+    });
+    return out;
+  }
+
   // renderFlow draws the way to production: the work not on the preview
   // yet, each with Add to Preview; the preview, the next version, with
   // its changes and Publish; and production.
@@ -1284,8 +1302,9 @@
     if (work.length || pushed.length) {
       // Merge changes into preview: each waiting one in turn, as Add to
       // Preview does, stopping at one that clashes (its dialog says why).
-      // Not the ones taken out of it: they were, on purpose.
-      var mergeable = work.filter(function (space) { return space.ahead > 0; });
+      // Not the ones taken out of it: they were, on purpose. Nor the ones
+      // an agent is still on.
+      var mergeable = mergeableWork();
       var merge = mergeable.length > 1 ? el("button", { class: "primary flow-merge", busy: "merge-all", title: "Add each of these to the preview, one after another", onclick: function () { mergeAll(mergeable); } }, [
         mergeIcon(), el("span", { text: "Merge " + mergeable.length + " changes into preview" }),
       ]) : null;
@@ -1294,9 +1313,10 @@
         return el("li", {}, [
           el("span", { class: "flow-name" }, [el("span", { text: workName(space) }), ticketOf(space) ? el("span", { class: "muted", text: " #" + ticketOf(space) }) : null,
             space.out && !space.ahead ? el("span", { class: "small muted flow-sub", text: "Taken out of the preview" }) : null,
-            space.dirty ? el("span", { class: "small warn flow-sub", text: "Changes not committed. Ask the agent to commit them." }) : null]),
+            space.dirty ? el("span", { class: "small warn flow-sub", text: "Changes not committed. Ask the agent to commit them." }) : null,
+            stage.add && agentBusy(space) ? el("span", { class: "small muted flow-sub", text: agentName(space.agent) + " is still working on it." }) : null]),
           stage.add ? tryButton(space) : null,
-          stage.add ? addButton(space) : null,
+          stage.add ? addButton(space, agentBusy(space)) : null,
         ]);
       })) : null, merge, pushed.length ? renderPushed(pushed) : null]);
     }
@@ -1313,15 +1333,15 @@
       preview.push(el("div", { class: "muted small", text: "Nothing on it yet." }));
     }
     if (!s.preview_branch && !s.preview_old && s.preview) {
-      preview.push(el("div", { class: "flow-what", text: changes.length ? "The next version: v" + (s.production || 0) + " + " + plural(changes.length, "change", "changes") : s.production ? "The same as production (v" + s.production + "). Nothing is new." : "The first version" }));
+      preview.push(el("div", { class: "flow-what", text: changes.length ? "The next version: v" + (s.production || 0) + " + " + plural(sameWork(changes).length, "change", "changes") : s.production ? "The same as production (v" + s.production + "). Nothing is new." : "The first version" }));
     }
-    if (changes.length) preview.push(el("ul", { class: "flow-changes" }, changes.map(function (c) {
+    if (changes.length) preview.push(el("ul", { class: "flow-changes" }, sameWork(changes).map(function (c) {
       var when = c.at && !/^0001/.test(c.at) ? new Date(c.at) : null;
       var title = (c.by ? "Added to the preview by " + c.by : "") + (c.started ? ". Work started by " + c.started : "") + (when ? ", " + when.toLocaleString() : "");
       return el("li", { class: "flow-change" }, [el("span", { class: "flow-change-title", text: c.title }),
         el("span", { class: "flow-change-who" }, [c.by ? el("span", { class: "muted small", text: "added by" }) : null, whoPill(c.by, title),
           c.started ? el("span", { class: "muted small", text: "started by" }) : null, whoPill(c.started, "Work started by " + c.started),
-          el("span", { class: "muted small", text: c.id }),
+          el("span", { class: "muted small", text: c.id, title: c.times > 1 ? "Added " + c.times + " times from the same work" : "" }),
           when ? el("span", { class: "muted small", title: when.toLocaleString(), text: when.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) }) : null])]);
     })));
     var next = (s.production || 0) + 1;
@@ -1472,6 +1492,18 @@
   function waitingWork() {
     return workSpaces().filter(function (space) { return workStage(space).add || (space.path && space.checked && space.dirty); });
   }
+  // agentBusy says the work's agent is still on it: working, or waiting
+  // for an answer. What it committed so far may be half of the work.
+  function agentBusy(space) {
+    return !!space.agent && (space.status === "working" || space.status === "blocked");
+  }
+  // mergeableWork is what Merge into preview adds: work with commits of
+  // its own, and an agent that is done. Work an agent is still on stays
+  // out, so one piece of work doesn't go in as two half changes; its own
+  // Add to Preview still adds it, on purpose.
+  function mergeableWork() {
+    return waitingWork().filter(function (space) { return space.ahead > 0 && !agentBusy(space); });
+  }
   // The Preview view's one button, beside what it shows: Merge into
   // preview while work waits, then Publish the next version, which shows
   // production once it's out; nothing when there's nothing new.
@@ -1479,7 +1511,7 @@
     var box = $("preview-act");
     if (!state) return;
     var s = state.status || {}, changes = state.changes || [];
-    var mergeable = waitingWork().filter(function (space) { return space.ahead > 0; });
+    var mergeable = mergeableWork();
     var next = (s.production || 0) + 1;
     var kind = releasing ? "publishing" : mergeable.length ? "merge" : changes.length || (!s.production && s.preview) ? "publish" : "";
     var sig = kind + "|" + mergeable.map(function (space) { return space.id; }).join(",") + "|" + next + "|" + releasing;
@@ -2346,7 +2378,9 @@
   function openRelease() {
     var next = ((state.status || {}).production || 0) + 1;
     $("release-title").textContent = "Publish v" + next;
-    $("release-notes").value = (state.changes || []).map(function (task) { return "- " + task.title; }).join("\n");
+    $("release-notes").value = sameWork(state.changes || []).map(function (task) { return "- " + task.title; }).join("\n");
+    // A post in the channel for each version is noise: only on purpose.
+    $("release-notify").checked = false;
     $("release-error").textContent = "";
     $("release-go").disabled = false;
     // The first release may take what Stage gathered along, once.
@@ -2385,7 +2419,7 @@
     if (state.status) renderOwnerActions();
     renderPreviewAct();
     var clean = !$("release-clean-box").hidden && $("release-clean").checked ? publishedWork() : [];
-    api("POST", "release", { notes: $("release-notes").value, preview_data: $("release-data").checked }).then(function (result) {
+    api("POST", "release", { notes: $("release-notes").value, preview_data: $("release-data").checked, notify: $("release-notify").checked }).then(function (result) {
       releasing = 0;
       showPreviewSlot("production");
       toast("Production runs v" + result.release.version + " now." + (result.warning ? " " + result.warning : "") + (clean.length ? " Closing " + clean.length + (clean.length === 1 ? " finished workspace…" : " finished workspaces…") : ""));
@@ -4906,7 +4940,7 @@
     if (space.path && space.branch && view.ahead > 0) {
       var shipping = Object.assign({}, space, { ahead: view.ahead, dirty: all > 0 });
       ship.appendChild(el("button", { text: "Preview only this", busy: "ship:" + space.id, title: "Show only this branch on the preview, without the rest of the next version", onclick: function () { previewOnly(shipping); } }));
-      ship.appendChild(addButton(shipping));
+      ship.appendChild(addButton(shipping, agentBusy(shipping)));
     }
     var commit = $("git-commit");
     commit.textContent = view.staged.length ? "Commit" : "Commit all";
