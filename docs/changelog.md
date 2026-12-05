@@ -8562,3 +8562,23 @@ which a busy build machine didn't make.
   of its own.
 - [x] Work added to the preview more than once shows as one change,
   with all its ids. The publish notes name it once.
+
+### v2.6.420 — Developer cost: the time people spend on an app
+
+- [x] The dev page has a new view on the right, Developer cost (a
+  person with a dollar). At the top: the cost in all, and in the last
+  12 months. Then the cost by month, and by day for a month. Then the
+  hours of each person: an owner sees everyone, a developer sees their
+  own.
+- [x] hi counts the time a person uses an app's dev page: the page is
+  open and shown, with a key, a click or a scroll in the last 3
+  minutes. hi keeps each stretch, from now on.
+- [x] The rules that make hours of the stretches, with fair defaults:
+  a pause of up to 30 min still counts; a session counts at least
+  30 min, rounded up to 15 min; a visit under 1 min does not count;
+  a person counts at most 8 h a day. Time on two apps at the same time
+  counts once: each app gets half.
+- [x] The admin page has Server → Developer cost: the hourly cost
+  (50 USD by default), the currency (pick one or type a code), and the
+  rules, with examples that change as you type. A change applies to
+  all the history. The same on the machine: `hi server devcost`.

@@ -986,4 +986,5 @@ func (s *adminServer) orgRoutes(mux *http.ServeMux, reply func(http.ResponseWrit
 	s.adminWallRoutes(mux, reply)
 	s.backupsRoutes(mux, reply, decode, signedIn)
 	s.firecrawlRoutes(mux, reply, decode, signedIn)
+	s.devCostRoutes(mux, reply, decode, signedIn)
 }

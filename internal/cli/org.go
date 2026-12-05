@@ -62,6 +62,7 @@ func orgCommands() []subcommand {
 		{names: []string{"vault"}, run: func(c commandCall) error { return vaultCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"backups"}, run: func(c commandCall) error { return serverBackupsCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"firecrawl"}, run: func(c commandCall) error { return serverFirecrawlCommand(c.rest, c.stdout) }},
+		{names: []string{"devcost"}, run: func(c commandCall) error { return serverDevCostCommand(c.rest, c.stdout) }},
 		{names: []string{"restore"}, run: func(c commandCall) error { return serverRestoreCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"__page"}, hidden: true, run: func(c commandCall) error { return adminServe(c.stderr) }},
 		{names: []string{"__job"}, hidden: true, status: func(c commandCall) int { return adminJobMain(c.rest, c.stderr) }},
@@ -160,6 +161,9 @@ On the server box:
                                        channel and the server's hear of credits, and what Firecrawl says is left
   hi server firecrawl [--local on|off] [--local-countries <code>,...]
                                        Firecrawl Local on this machine reads first, for visitors from these countries
+  hi server devcost [--rate <amount>] [--currency <code>] [--pause|--minimum|--round|--shortest <minutes>] [--daily <hours>]
+                                       The hourly cost of the people who build the apps, and how hi counts their
+                                       time on the dev pages; --defaults puts hi's rules back
   hi server restore --from s3:https://<host>/<bucket>/<server>
                                        On a new machine: the server, its vault, admin page, and apps, from the bucket
   hi server sites [allow <site> [--why W] | remove <site> | org on|off]

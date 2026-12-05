@@ -2375,6 +2375,101 @@
     }
   }
 
+  // ---- Developer cost: the time people spend building the app, at the
+  // hourly cost the admins set (app_devcost.go). An owner sees each
+  // person's time; a developer sees their own.
+  var devCostMonth = "year";
+  function devMoney(amount, currency, cents) {
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: currency, minimumFractionDigits: 0, maximumFractionDigits: cents ? 2 : 0 }).format(amount || 0);
+    } catch (e) { return (cents ? Math.round((amount || 0) * 100) / 100 : Math.round(amount || 0)) + " " + currency; }
+  }
+  function devHours(h) {
+    h = h || 0;
+    return (h >= 100 ? Math.round(h) : Math.round(h * 10) / 10) + " h";
+  }
+  function devMinutes(n) { return n >= 60 && n % 60 === 0 ? n / 60 + " h" : n + " min"; }
+  function refreshDevCost() {
+    api("GET", "devcost" + (devCostMonth !== "year" ? "?month=" + encodeURIComponent(devCostMonth) : "")).then(renderDevCost).catch(function (error) {
+      $("devcost-note").textContent = error.message;
+    });
+  }
+  function renderDevCost(v) {
+    $("devcost-note").textContent = "";
+    var r = v.rules, year = v.month === "year";
+    function money(amount) { return devMoney(amount, r.currency); }
+    var box = $("devcost-body");
+    box.textContent = "";
+    // In all, and the last 12 months.
+    function stat(label, sum, sub) {
+      return el("div", { class: "devcost-stat" }, [el("span", { class: "muted small", text: label }), el("strong", { class: "spend-total", text: money(sum.cost) }),
+        el("span", { class: "muted small", text: devHours(sum.hours) + (sub ? ", " + sub : "") })]);
+    }
+    var since = v.since ? new Date(v.since).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+    box.appendChild(el("div", { class: "devcost-stats" }, [stat("In all", v.total, since ? "since " + since : ""), stat("Last 12 months", v.year)]));
+    box.appendChild(el("p", { class: "muted small", text: devMoney(r.rate, r.currency, true) + " an hour." + (v.set ? "" : " This is hi's default. An admin can change it on the admin page.") }));
+    if (!v.total.hours && !v.total.active_hours) {
+      box.appendChild(el("p", { class: "muted small", text: "No time yet. hi counts the time on this page from now on." }));
+      renderDevCostHow(r);
+      return;
+    }
+    // By month: a bar each of the last 12; a bar opens its month. By day,
+    // for a month.
+    var months = ["year"].concat(v.months || []);
+    if (months.indexOf(v.month) < 0) months.splice(1, 0, v.month);
+    var pick = el("select", { "aria-label": "Period" }, months.map(function (m) {
+      var option = el("option", { value: m, text: spendMonthName(m) });
+      option.selected = m === v.month;
+      return option;
+    }));
+    pick.addEventListener("change", function () { devCostMonth = pick.value; refreshDevCost(); });
+    box.appendChild(el("div", { class: "spend-head devcost-head" }, [el("h3", { text: year ? "By month" : "By day" }), el("span", { class: "grow" }), pick]));
+    var rows = year ? v.by_month || [] : v.by_day || [];
+    var most = Math.max.apply(null, rows.map(function (row) { return row.hours; }).concat([0.0001]));
+    var bars = el("div", { class: "spend-days" + (year ? " spend-months" : ""), role: year ? null : "img", "aria-label": year ? null : "Hours by day" });
+    rows.forEach(function (row) {
+      var label = (year ? spendMonthName(row.name) : row.name) + ": " + money(row.cost) + ", " + devHours(row.hours);
+      var bar = el("span", { style: "height:" + (row.hours ? Math.max(2, Math.round(60 * row.hours / most)) : 0) + "px" });
+      if (year) {
+        var button = el("button", { type: "button", class: "spend-day spend-month", title: label, "aria-label": label, onclick: function () { devCostMonth = row.name; refreshDevCost(); } },
+          [bar, el("small", { class: "muted", text: spendMonthName(row.name, true) })]);
+        button.disabled = !row.hours && !row.active_hours;
+        bars.appendChild(button);
+      } else {
+        bars.appendChild(el("div", { class: "spend-day", title: label }, [bar]));
+      }
+    });
+    box.appendChild(bars);
+    box.appendChild(el("p", { class: "muted small", text: year ? "Select a month to see it by day." : spendMonthName(v.month) + ": " + money(v.period.cost) + ", " + devHours(v.period.hours) + "." }));
+    // By person, in the period.
+    if (v.people && v.people.length) {
+      var t = el("table", { class: "people-table spend-table" });
+      t.appendChild(el("tr", {}, [el("th", { text: "Person" }), el("th", { text: "Hours", title: "The hours that count, with the rules below" }), el("th", { text: "On the page", title: "The time with the page in use, without the rules" }), el("th", { text: "Cost" })]));
+      v.people.forEach(function (p) {
+        t.appendChild(el("tr", {}, [el("td", { text: p.name + (p.you && !v.own ? " (you)" : "") }), el("td", { text: devHours(p.hours) }), el("td", { text: devHours(p.active_hours) }), el("td", { text: money(p.cost) })]));
+      });
+      box.appendChild(el("h3", { text: v.own ? "Your time" : "By person" }));
+      box.appendChild(el("div", { class: "spend-scroll" }, [t]));
+      if (v.own) box.appendChild(el("p", { class: "muted small", text: "You see your own time. The owners see the time of each person." }));
+    }
+    renderDevCostHow(r);
+  }
+  // The rules in force, in words, under the numbers.
+  function renderDevCostHow(r) {
+    var how = $("devcost-how");
+    how.textContent = "";
+    [
+      "hi counts the time you use this page: it is open and shown, and you typed, clicked or scrolled in the last 3 minutes.",
+      r.pause_minutes ? "A pause of up to " + devMinutes(r.pause_minutes) + " counts too. People think, test, and talk about the app away from the page." : "A pause does not count.",
+      r.minimum_minutes || r.round_minutes ? "A session counts" + (r.minimum_minutes ? " at least " + devMinutes(r.minimum_minutes) : "") + (r.round_minutes ? (r.minimum_minutes ? "," : "") + " rounded up to " + devMinutes(r.round_minutes) : "") + "." : "",
+      r.shortest_minutes ? "A visit of less than " + devMinutes(r.shortest_minutes) + " on the page does not count." : "",
+      r.daily_hours ? "A person counts at most " + r.daily_hours + " h in a day, for all apps together." : "",
+      "Time on two apps at the same time counts once. Each app gets half.",
+      "On the page is the time with the page in use, without these rules.",
+      "An admin sets the hourly cost and the rules on the admin page, in Server, Developer cost. A change applies to all the history.",
+    ].forEach(function (line) { if (line) how.appendChild(el("li", { text: line })); });
+  }
+
   function openRelease() {
     var next = ((state.status || {}).production || 0) + 1;
     $("release-title").textContent = "Publish v" + next;
@@ -2532,9 +2627,9 @@
   var MODE_PARTS = [
     { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"], ["slack", "Slack"]] },
     { group: "The middle", items: [["terminal", "Terminal"], ["editor", "Editor ↗"]] },
-    { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["spend", "Cost"], ["system", "System"]] },
+    { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["spend", "Cost"], ["devcost", "Developer cost"], ["system", "System"]] },
   ];
-  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "slack", "editor", "git", "logs", "data", "spend", "system"];
+  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "slack", "editor", "git", "logs", "data", "spend", "devcost", "system"];
   // MODE_KEYS are the parts there are now; known, kept with the mode, the
   // parts there were when the person last chose. A part added since (such
   // as Sign-in, hi 2.6.300) starts hidden in Vibe mode, as for everyone.
@@ -2670,7 +2765,7 @@
   });
   var paneViews = {
     left: ["tasks", "spaces", "files", "search", "checks", "decisions", "people", "signin", "security", "slack"],
-    right: ["git", "logs", "preview", "release", "data", "spend", "system"],
+    right: ["git", "logs", "preview", "release", "data", "spend", "devcost", "system"],
   };
   var paneIds = {
     left: { panel: "left-side", toggle: "left-toggle", close: "left-close", resize: "left-resize", width: 300 },
@@ -4774,6 +4869,7 @@
     if (view === "signin" && !developer()) refreshSignIn();
     if (view === "slack") refreshSlack();
     if (view === "spend") refreshSpend();
+    if (view === "devcost") refreshDevCost();
   }
   // setSide opens a view in its panel, or with view null, shows or hides
   // the panel which. On a narrow screen, opening one hides the other.

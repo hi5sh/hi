@@ -25,6 +25,9 @@ type appsSettings struct {
 	// Firecrawl is the apps' web reads' defaults and warnings
 	// (server_firecrawl.go).
 	Firecrawl *appsFirecrawl `json:"firecrawl,omitempty"`
+	// DevCost is the hourly cost of the people who build the apps, and
+	// the rules that count their time (app_devcost.go).
+	DevCost *appsDevCost `json:"dev_cost,omitempty"`
 }
 
 func appsSettingsPath() string { return filepath.Join(appsDir(), "settings.json") }

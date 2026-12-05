@@ -70,3 +70,33 @@ func TestAppFaceTimeFile(t *testing.T) {
 		t.Fatalf("%+v", times)
 	}
 }
+
+// The stretches for the developer cost: each as it grows, with the same
+// start, and its end less the quiet before it went idle.
+func TestPresenceSpans(t *testing.T) {
+	board := newPresenceBoard()
+	board.record = func(string, time.Duration) {}
+	type span struct {
+		name       string
+		start, end time.Time
+	}
+	got := map[string][]span{}
+	board.span = func(who, name string, start, end time.Time) { got[who] = append(got[who], span{name, start, end}) }
+	one, _ := board.join("olga", "Olga")
+	board.mu.Lock()
+	board.active["olga"].start = board.active["olga"].start.Add(-10 * time.Minute)
+	board.active["olga"].since = board.active["olga"].since.Add(-10 * time.Minute)
+	board.tally(time.Now(), false)
+	board.mu.Unlock()
+	board.setIdle(one, true, 3*time.Minute)
+	spans := got["olga"]
+	if len(spans) != 2 || spans[0].start != spans[1].start || spans[1].name != "Olga" {
+		t.Fatalf("%+v", spans)
+	}
+	if d := spans[0].end.Sub(spans[0].start); d < 10*time.Minute-time.Second || d > 10*time.Minute+time.Second {
+		t.Fatalf("as it grew: %v", d)
+	}
+	if d := spans[1].end.Sub(spans[1].start); d < 7*time.Minute-time.Second || d > 7*time.Minute+time.Second {
+		t.Fatalf("at its end: %v", d)
+	}
+}

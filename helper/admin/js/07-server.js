@@ -191,7 +191,7 @@ function plus(title, form) { return el("button", { class: "side-icon", title, "a
 // the server, opened: its sections in the middle and on the bar, as an app's.
 // Someone who isn't one of the server's admins sees them, and changes nothing.
 
-const orgSectionNames = { overview: "Overview", vault: "Vault", backups: "Backups", firecrawl: "Firecrawl", users: "Users", admins: "Admins", policy: "Budgets and approval", keys: "Keys", templates: "Templates", data: "Data", models: "Models", slack: "Slack", walls: "Wall screens" };
+const orgSectionNames = { overview: "Overview", vault: "Vault", backups: "Backups", firecrawl: "Firecrawl", devcost: "Developer cost", users: "Users", admins: "Admins", policy: "Budgets and approval", keys: "Keys", templates: "Templates", data: "Data", models: "Models", slack: "Slack", walls: "Wall screens" };
 for (const chip of document.querySelectorAll("#org-sections [data-org-section]")) {
   chip.addEventListener("click", () => openOrg(chip.dataset.orgSection));
 }
@@ -209,6 +209,7 @@ function openOrg(section) {
   if (orgSection === "vault") { vaultHistory = null; refreshVault(); }
   else if (orgSection === "backups") refreshBackups();
   else if (orgSection === "firecrawl") refreshFirecrawl();
+  else if (orgSection === "devcost") refreshDevCostAdmin();
   else if (orgSection !== "overview" || !orgSettings) refreshOrgSettings();
 }
 
@@ -234,6 +235,7 @@ function renderOrgSection() {
   else if (orgSection === "vault") parts.push(vaultBlock(true));
   else if (orgSection === "backups") parts.push(...backupsBlock());
   else if (orgSection === "firecrawl") parts.push(...firecrawlBlock());
+  else if (orgSection === "devcost") parts.push(...devCostBlock());
   else if (!s) parts.push(el("p", { class: "muted" }, "…"));
   else {
     const build = { users: orgUsers, admins: orgAdmins, keys: orgKeys, templates: orgTemplates, data: orgData, models: orgModels, slack: orgSlack, walls: orgWalls }[orgSection];

@@ -41,6 +41,10 @@ type presenceBoard struct {
 	// with a window in use (their face time), a stretch at a time; a
 	// stretch can be negative, to take back time that was idle after all.
 	record func(who string, d time.Duration)
+	// span, when set, is told each stretch in use as it grows: who, their
+	// name, its start and its end so far (app_devcost.go). A stretch told
+	// again has the same start.
+	span   func(who, name string, start, end time.Time)
 	active map[string]*presenceStretch
 	// quiet is how long the window that just went idle was without
 	// input, by person: the time its stretch gives back if it ends.
@@ -49,7 +53,10 @@ type presenceBoard struct {
 
 // presenceStretch is a person's time in use, since a window of theirs
 // became active; since is how far record has been told.
-type presenceStretch struct{ start, since time.Time }
+type presenceStretch struct {
+	start, since time.Time
+	name         string
+}
 
 type presenceTab struct {
 	who, name string
@@ -85,17 +92,20 @@ func (p *presenceBoard) tally(now time.Time, all bool) {
 	if p.record == nil {
 		return
 	}
-	using := map[string]bool{}
+	using := map[string]string{} // who, and their name
 	for _, tab := range p.tabs {
 		if !tab.idle {
-			using[tab.who] = true
+			using[tab.who] = tab.name
 		}
 	}
 	for who, stretch := range p.active {
-		if using[who] {
+		if _, ok := using[who]; ok {
 			if all || now.Sub(stretch.since) >= presenceTallyEvery {
 				p.record(who, now.Sub(stretch.since))
 				stretch.since = now
+				if p.span != nil {
+					p.span(who, stretch.name, stretch.start, now)
+				}
 			}
 			continue
 		}
@@ -104,11 +114,14 @@ func (p *presenceBoard) tally(now time.Time, all bool) {
 		if d := now.Sub(stretch.since) - back; d != 0 {
 			p.record(who, d)
 		}
+		if p.span != nil {
+			p.span(who, stretch.name, stretch.start, now.Add(-back))
+		}
 		delete(p.active, who)
 	}
-	for who := range using {
+	for who, name := range using {
 		if p.active[who] == nil {
-			p.active[who] = &presenceStretch{start: now, since: now}
+			p.active[who] = &presenceStretch{start: now, since: now, name: name}
 		}
 	}
 }
@@ -284,6 +297,7 @@ func devPresenceOf(team string) *presenceBoard {
 	if devPresence.boards[team] == nil {
 		board := newPresenceBoard()
 		board.record = func(who string, d time.Duration) { appFaceTimeAdd(team, who, d) }
+		board.span = func(who, name string, start, end time.Time) { appDevTimeRecord(team, who, name, start, end) }
 		devPresence.boards[team] = board
 	}
 	return devPresence.boards[team]

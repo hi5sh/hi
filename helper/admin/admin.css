@@ -455,4 +455,5 @@ button.spend-month:not(:disabled):hover span { opacity: 0.8; }
 
 /* Firecrawl: the apps' web reads. */
 .firecrawl-table .small-input { width: 6em; }
+.devcost-label { min-width: 17em; }
 .firecrawl-table .firecrawl-robots td { padding-top: 0; white-space: normal; }
