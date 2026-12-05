@@ -4,6 +4,9 @@ Planned work for `hi`, as `[ ]` items. Detailed behavior and acceptance
 criteria live in `docs/specs/`. What was released, version by version, is
 in [changelog.md](changelog.md).
 
+Cleanup, refactors and bug hunts are not here: they are in
+[upkeep/](upkeep/README.md), the journal of the weekly cleanup sprint.
+
 Only work with an accepted specification in `specs/approved/` is listed below.
 Drafts in `specs/ideas/` remain outside the roadmap until approved.
 
