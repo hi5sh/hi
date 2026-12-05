@@ -243,7 +243,7 @@ one `hi app restore` per app, and the server's state is gone.
 | `vault_offsite.go` | the bucket's keys come from `hi/server/backups` for `use: server`; the sealed key is unchanged |
 | `org_server.go` | `serverConfig.Backups`; release 2's queue and timer |
 | new `server_backups.go` | the command, the claim, the status of every app |
-| `admin_*.go`, `helper/admin/admin.js` | the Backups section, its API, on/off in bulk |
+| `admin_*.go`, `helper/admin/js/11-backups.js` | the Backups section, its API, on/off in bulk |
 | `admin_network.go` | the app's Copy offsite… becomes Use another bucket… |
 
 ## Open questions

@@ -8367,3 +8367,11 @@ left on the admin page, both "seen" minutes ago.
   sections, with no line lost.
 - [x] A test of the spend reports failed when it ran in the six
   minutes after midnight. Its run now stays within the day.
+
+### v2.6.402 — The admin page's script in 14 parts
+
+- [x] No change in what the page does: it gets the same script, byte
+  for byte.
+- [x] The script was one file of 5,641 lines. It is 14 files in
+  `helper/admin/js/`, one per part of the page, joined in the order of
+  their names. A test holds them to that.

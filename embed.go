@@ -80,14 +80,18 @@ var AppFontMono []byte
 //go:embed helper/icons/*.png
 var AppIcons embed.FS
 
-// AdminPageHTML, AdminPageScript, and AdminPageStyle are the admin page
+// AdminPageHTML, AdminPageScripts, and AdminPageStyle are the admin page
 // (hi admin), which loads the dev page's stylesheet too.
 //
 //go:embed helper/admin/page.html
 var AdminPageHTML []byte
 
-//go:embed helper/admin/admin.js
-var AdminPageScript []byte
+// AdminPageScripts are the admin page's script, in parts, one per part
+// of the page: the page gets them as one script, in the order of their
+// names (admin.js).
+//
+//go:embed helper/admin/js/*.js
+var AdminPageScripts embed.FS
 
 //go:embed helper/admin/admin.css
 var AdminPageStyle []byte

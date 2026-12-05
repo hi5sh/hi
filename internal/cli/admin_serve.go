@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -34,7 +35,7 @@ import (
 
 var (
 	adminPageHTML   = hi.AdminPageHTML
-	adminPageScript = hi.AdminPageScript
+	adminPageScript = adminJoinScripts(hi.AdminPageScripts, "helper/admin/js")
 	adminPageStyle  = hi.AdminPageStyle
 	adminWallHTML   = hi.AdminWallHTML
 	adminWallScript = hi.AdminWallScript
@@ -1323,4 +1324,22 @@ func adminUpgradeUnit(stderr io.Writer) {
 	}
 	appSystemctl("daemon-reload")
 	fmt.Fprintf(stderr, "hi: %s runs hi server __page from its next start\n", adminUnit)
+}
+
+// adminJoinScripts is the page's script from its parts, in the order of
+// their names: one script, as the page asks for it.
+func adminJoinScripts(parts fs.FS, dir string) []byte {
+	entries, err := fs.ReadDir(parts, dir)
+	if err != nil {
+		panic(err) // the files are part of hi
+	}
+	var script []byte
+	for _, entry := range entries { // ReadDir sorts by name
+		data, err := fs.ReadFile(parts, dir+"/"+entry.Name())
+		if err != nil {
+			panic(err)
+		}
+		script = append(script, data...)
+	}
+	return script
 }

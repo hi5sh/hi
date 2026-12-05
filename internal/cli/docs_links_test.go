@@ -69,3 +69,32 @@ func TestLLMsPageNamesEveryGuidePage(t *testing.T) {
 		return nil
 	})
 }
+
+// The admin page's script is its parts in the order of their names, and
+// each part after the first starts at a section's heading.
+func TestAdminScriptIsItsPartsInOrder(t *testing.T) {
+	entries, err := os.ReadDir(repoPath("helper", "admin", "js"))
+	if err != nil || len(entries) < 2 {
+		t.Fatal(err, len(entries))
+	}
+	var joined []byte
+	for i, entry := range entries {
+		data, err := os.ReadFile(repoPath("helper", "admin", "js", entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && !strings.HasPrefix(string(data), `"use strict";`) {
+			t.Errorf("%s is first and doesn't start the script", entry.Name())
+		}
+		if i > 0 && !strings.HasPrefix(string(data), "// ----") {
+			t.Errorf("%s doesn't start at a section's heading", entry.Name())
+		}
+		if !regexp.MustCompile(`^\d\d-[a-z-]+\.js$`).MatchString(entry.Name()) {
+			t.Errorf("%s: a part is named NN-name.js, so the order is plain", entry.Name())
+		}
+		joined = append(joined, data...)
+	}
+	if string(joined) != string(adminPageScript) {
+		t.Fatal("the page's script isn't its parts in order")
+	}
+}
