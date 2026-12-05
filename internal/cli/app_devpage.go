@@ -572,9 +572,7 @@ func appDevStartersPath(team string) string {
 // machine's admin.
 func appDevStarters(team string) map[string]string {
 	starters := map[string]string{}
-	if data, err := os.ReadFile(appDevStartersPath(team)); err == nil {
-		json.Unmarshal(data, &starters)
-	}
+	readJSONFile(appDevStartersPath(team), &starters)
 	return starters
 }
 
@@ -1378,7 +1376,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		return person, true
 	}
 	decode := func(w http.ResponseWriter, r *http.Request, into any) bool {
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(into); err != nil {
+		if err := decodeBody(r, 64<<10, into); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return false
 		}

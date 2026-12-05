@@ -44,9 +44,7 @@ type qServerCache struct {
 func loadQServerCache() qServerCache {
 	var cache qServerCache
 	if path, err := qStatePath("server.json"); err == nil {
-		if data, err := os.ReadFile(path); err == nil {
-			json.Unmarshal(data, &cache)
-		}
+		readJSONFile(path, &cache)
 	}
 	return cache
 }

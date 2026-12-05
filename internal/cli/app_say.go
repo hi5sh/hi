@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,9 +54,7 @@ func appSayPath(team string) string { return filepath.Join(appDir(team), "run", 
 
 func loadAppSaid(team string) []appSaid {
 	var said []appSaid
-	if data, err := os.ReadFile(appSayPath(team)); err == nil {
-		json.Unmarshal(data, &said)
-	}
+	readJSONFile(appSayPath(team), &said)
 	return said
 }
 

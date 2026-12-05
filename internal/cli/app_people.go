@@ -3,10 +3,8 @@ package cli
 import (
 	"crypto/subtle"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -79,9 +77,7 @@ func appPeoplePath(team string) string { return filepath.Join(appDir(team), "peo
 
 func loadAppPeople(team string) appPeopleFile {
 	var people appPeopleFile
-	if data, err := os.ReadFile(appPeoplePath(team)); err == nil {
-		json.Unmarshal(data, &people)
-	}
+	readJSONFile(appPeoplePath(team), &people)
 	return people
 }
 

@@ -431,7 +431,7 @@ func (b *appBroker) leadMCPRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var message appMCPMessage
-	if err := json.NewDecoder(io.LimitReader(r.Body, appMCPMaxBody)).Decode(&message); err != nil {
+	if err := decodeBody(r, appMCPMaxBody, &message); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return

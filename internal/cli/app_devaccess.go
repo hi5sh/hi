@@ -12,7 +12,6 @@ package cli
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -137,9 +136,7 @@ func appDevAllowFile(team string) string {
 
 func loadAppDevAccess(team string) appDevAccess {
 	var access appDevAccess
-	if data, err := os.ReadFile(appDevAccessPath(team)); err == nil {
-		json.Unmarshal(data, &access)
-	}
+	readJSONFile(appDevAccessPath(team), &access)
 	return access
 }
 

@@ -233,9 +233,7 @@ const verifiedName = ".hi-verified.json"
 
 func loadVerified(dir string) map[string]verifiedFile {
 	verified := map[string]verifiedFile{}
-	if data, err := os.ReadFile(filepath.Join(dir, verifiedName)); err == nil {
-		json.Unmarshal(data, &verified)
-	}
+	readJSONFile(filepath.Join(dir, verifiedName), &verified)
 	return verified
 }
 

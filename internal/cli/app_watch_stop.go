@@ -53,9 +53,7 @@ type appWatchStopState struct {
 
 func loadAppWatchStop(team string) appWatchStopState {
 	var state appWatchStopState
-	if data, err := os.ReadFile(appWatchStopPath(team)); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(appWatchStopPath(team), &state)
 	return state
 }
 

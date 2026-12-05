@@ -36,9 +36,7 @@ func appSSOProvidersPath() string { return filepath.Join(appsDir(), "sso-provide
 
 func loadAppSSOProviders() map[string]appSSOProvider {
 	providers := map[string]appSSOProvider{}
-	if data, err := os.ReadFile(appSSOProvidersPath()); err == nil {
-		json.Unmarshal(data, &providers)
-	}
+	readJSONFile(appSSOProvidersPath(), &providers)
 	return providers
 }
 

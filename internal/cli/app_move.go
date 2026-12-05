@@ -602,9 +602,7 @@ func appMoveToPath() string { return filepath.Join(appMoveDir(), "to.json") }
 
 func loadAppMoveTo() []appMoveTo {
 	var machines []appMoveTo
-	if data, err := os.ReadFile(appMoveToPath()); err == nil {
-		json.Unmarshal(data, &machines)
-	}
+	readJSONFile(appMoveToPath(), &machines)
 	return machines
 }
 

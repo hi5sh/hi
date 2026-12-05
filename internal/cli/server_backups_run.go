@@ -335,9 +335,7 @@ type serverStateStatus struct {
 
 func loadServerStateStatus() serverStateStatus {
 	var status serverStateStatus
-	if data, err := os.ReadFile(filepath.Join(serverBackupsDir(), serverStateStatusFile)); err == nil {
-		json.Unmarshal(data, &status)
-	}
+	readJSONFile(filepath.Join(serverBackupsDir(), serverStateStatusFile), &status)
 	return status
 }
 

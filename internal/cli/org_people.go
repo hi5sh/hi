@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -62,9 +61,7 @@ func orgPeoplePath(dir string) string { return filepath.Join(dir, "people.json")
 
 func loadOrgPeople(dir string) orgPeople {
 	var people orgPeople
-	if data, err := os.ReadFile(orgPeoplePath(dir)); err == nil {
-		json.Unmarshal(data, &people)
-	}
+	readJSONFile(orgPeoplePath(dir), &people)
 	return people
 }
 
@@ -282,7 +279,7 @@ func (s *orgServer) peopleAdminRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/people", func(w http.ResponseWriter, r *http.Request) {
 		var input orgPeopleInput
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		if input.As == "" {
 			writeAPIError(w, http.StatusBadRequest, "say who is acting with --as")
 			return

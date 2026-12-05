@@ -524,9 +524,7 @@ func adminCheckNameFree(config adminConfig, domain hiDomain) error {
 	}
 	ip, _ := adminDomainTarget(config)
 	var record appHTTPSRecord
-	if data, err := os.ReadFile(adminHTTPSRecordFile()); err == nil {
-		json.Unmarshal(data, &record)
-	}
+	readJSONFile(adminHTTPSRecordFile(), &record)
 	var mine []string
 	if !record.Marked {
 		mine = record.Names

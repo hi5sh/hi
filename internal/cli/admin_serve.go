@@ -272,7 +272,7 @@ func (s *adminServer) routes() http.Handler {
 		reply(w, status, map[string]string{"error": err.Error()})
 	}
 	decode := func(w http.ResponseWriter, r *http.Request, into any) bool {
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(into); err != nil {
+		if err := decodeBody(r, 64<<10, into); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return false
 		}

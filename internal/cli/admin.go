@@ -213,9 +213,7 @@ func saveAdminConfig(config adminConfig) error {
 	if config.org != "" && !config.OrgApart {
 		// The org keeps its admins; admin.json keeps what it had.
 		var own adminConfig
-		if data, err := os.ReadFile(adminConfigPath()); err == nil {
-			json.Unmarshal(data, &own)
-		}
+		readJSONFile(adminConfigPath(), &own)
 		config.Admins = own.Admins
 	} else {
 		// Only the machine's own: the org keeps its admins.

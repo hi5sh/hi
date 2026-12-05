@@ -369,7 +369,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 			return refuse(http.StatusMethodNotAllowed, `POST {"query": "...", "channels": [...], "labels": [...]} as JSON`)
 		}
 		var request appSlackSearchRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, 64<<10, &request); err != nil {
 			return refuse(http.StatusBadRequest, `the body isn't JSON like {"query": "..."}: %v`, err)
 		}
 		answer, err := appSlackSearch(config, request, rest == "/reflect", appSlackIngestAccess(config, r))
@@ -1051,7 +1051,7 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 			Remove string  `json:"remove"`
 			Memory *string `json:"memory"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

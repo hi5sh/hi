@@ -51,7 +51,10 @@ func (b *appBroker) fetchDevBranch(branch string) (string, error) {
 	if !fileExists(filepath.Join(clone, ".git")) {
 		return "", errors.New("the dev box has no clone of the project yet")
 	}
-	if boxGit(clone, "rev-parse", "--verify", "-q", "refs/heads/"+branch) == "" {
+	// The clone is the dev box's to write, its git settings too: git on
+	// this machine reads it with the two settings that run a command
+	// turned off.
+	if boxGit(clone, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "rev-parse", "--verify", "-q", "refs/heads/"+branch) == "" {
 		return "", fmt.Errorf("the dev box's clone has no branch %s; commit on it first", branch)
 	}
 	ref := "refs/heads/" + appDevBranchRef(branch)
@@ -438,7 +441,7 @@ func (b *appBroker) devHandler() http.Handler {
 	}
 	decode := func(r *http.Request, into any) error {
 		// Attached files come base64-encoded, a third larger.
-		return json.NewDecoder(io.LimitReader(r.Body, appMaxAttachments*4/3+1<<20)).Decode(into)
+		return decodeBody(r, appMaxAttachments*4/3+1<<20, into)
 	}
 	// The app's ingestion channels, as the app reads them (app_slack_ingest.go).
 	mux.Handle("GET "+appSlackIngestPath+"/", b.slackIngestHandler())
@@ -554,7 +557,7 @@ func (b *appBroker) devHandler() http.Handler {
 	})
 	mux.HandleFunc("POST /hook", func(w http.ResponseWriter, r *http.Request) {
 		var event appDevHookEvent
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&event); err != nil {
+		if err := decodeBody(r, 64<<10, &event); err != nil {
 			reply(w, nil, err)
 			return
 		}

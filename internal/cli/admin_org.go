@@ -556,9 +556,7 @@ func adminOrgIncidents(now time.Time) []adminIncident {
 		Leases   map[string]*serverLease `json:"leases"`
 		Unleased map[string]time.Time    `json:"unleased"`
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, "state.json")); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(filepath.Join(dir, "state.json"), &state)
 	list := []adminIncident{}
 	seen := map[string]bool{}
 	for _, lease := range state.Leases {

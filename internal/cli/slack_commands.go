@@ -280,7 +280,7 @@ func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
 	// every app's operations. The apps move with it.
 	mux.HandleFunc("POST /admin/slack/ops", func(w http.ResponseWriter, r *http.Request) {
 		var input slackSetupInput
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		s.slackSetup.Lock()
 		defer s.slackSetup.Unlock()
 		text, err := s.setOpsChannel(strings.TrimSpace(input.Channel))
@@ -322,7 +322,7 @@ func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /admin/slack/check", func(w http.ResponseWriter, r *http.Request) {
 		var input slackSetupInput
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		config, err := merge(input)
 		if err != nil {
 			writeAPIError(w, http.StatusBadRequest, err.Error())
@@ -357,7 +357,7 @@ func (s *orgServer) slackSetupHandler(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/slack", func(w http.ResponseWriter, r *http.Request) {
 		var input slackSetupInput
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		s.slackSetup.Lock()
 		defer s.slackSetup.Unlock()
 		config, err := merge(input)
@@ -609,7 +609,7 @@ func (s *orgServer) approversHandler(mux *http.ServeMux) {
 			Name   string `json:"name"`
 			Action string `json:"action"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		config, err := loadSlackConfig(s.dir)
 		if err != nil || config == nil {
 			writeAPIError(w, http.StatusBadRequest, "Slack is not set up; run `hi server slack setup` first")

@@ -3,10 +3,8 @@ package cli
 import (
 	"crypto/ed25519"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -44,7 +42,7 @@ func (s *orgServer) adminHandler() http.Handler {
 			Group  string `json:"group"`
 			Reason string `json:"reason"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		decision := r.PathValue("decision")
 		if decision != "approve" && decision != "deny" {
 			writeAPIError(w, http.StatusNotFound, "unknown decision")
@@ -78,7 +76,7 @@ func (s *orgServer) adminHandler() http.Handler {
 			User string `json:"user"`
 			All  bool   `json:"all"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		s.mu.Lock()
 		var chosen []serverLease
 		for _, lease := range s.state.Leases {
@@ -128,7 +126,7 @@ func (s *orgServer) adminHandler() http.Handler {
 			Group string `json:"group"`
 			Key   string `json:"key"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		if !validServerName(input.Name) || input.Group == "" {
 			writeAPIError(w, http.StatusBadRequest, "give a user name and --group")
 			return
@@ -201,7 +199,7 @@ func (s *orgServer) adminHandler() http.Handler {
 			Name string `json:"name"`
 			Key  string `json:"key"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		if _, ok := serverProviderFactories[input.Name]; !ok {
 			writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("%q can't be managed yet; managed providers: %s",
 				input.Name, strings.Join(managedProviderNames(), ", ")))

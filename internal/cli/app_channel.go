@@ -424,9 +424,7 @@ func appPollChannel(team, channel string, source appChannelSource, now time.Time
 		return err
 	}
 	var state appChannelState
-	if data, err := os.ReadFile(filepath.Join(dir, ".watch.json")); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(filepath.Join(dir, ".watch.json"), &state)
 	if state.Threads == nil {
 		state.Threads = map[string]string{}
 	}

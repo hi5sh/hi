@@ -76,9 +76,7 @@ var serverAIModels struct {
 
 func readServerAISettings(dir string) serverAISettings {
 	settings := serverAISettings{URL: serverAIDefaultURL, Model: serverAIDefaultModel}
-	if data, err := os.ReadFile(filepath.Join(dir, "ai.json")); err == nil {
-		json.Unmarshal(data, &settings)
-	}
+	readJSONFile(filepath.Join(dir, "ai.json"), &settings)
 	if settings.URL == "" {
 		settings.URL = serverAIDefaultURL
 	}
@@ -423,7 +421,7 @@ func (s *orgServer) aiAdminRoutes(mux *http.ServeMux) {
 			Off   *bool  `json:"off"`
 			NoKey *bool  `json:"no_key"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		settings := readServerAISettings(s.dir)
 		// The key kept is for its endpoint's host: another host gets the
 		// key it is given, or none.

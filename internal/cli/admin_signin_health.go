@@ -176,9 +176,7 @@ func (s *adminServer) tellSignins(now time.Time) {
 		}
 	}
 	told := map[string]adminSigninTold{}
-	if data, err := os.ReadFile(adminSigninToldPath()); err == nil {
-		json.Unmarshal(data, &told)
-	}
+	readJSONFile(adminSigninToldPath(), &told)
 	changed := false
 	for _, id := range sortedKeys(groups) {
 		group := groups[id]

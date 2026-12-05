@@ -142,9 +142,7 @@ var vaultSourcesMu sync.Mutex
 
 func loadVaultSources() map[string]*vaultSourceState {
 	states := map[string]*vaultSourceState{}
-	if data, err := os.ReadFile(vaultSourcesFile()); err == nil {
-		json.Unmarshal(data, &states)
-	}
+	readJSONFile(vaultSourcesFile(), &states)
 	return states
 }
 

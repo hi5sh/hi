@@ -169,9 +169,7 @@ func (b *appBroker) jobsUnlock() {
 
 func loadAppJobsState(team string) appJobsState {
 	var state appJobsState
-	if data, err := os.ReadFile(appJobsStatePath(team)); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(appJobsStatePath(team), &state)
 	if state.Jobs == nil {
 		state.Jobs = map[string]*appJobWatch{}
 	}
@@ -685,9 +683,7 @@ func appJobCommand(args []string, stdout io.Writer) error {
 	name := args[0]
 	path := filepath.Join(dir, name+".json")
 	var job appJob
-	if data, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(data, &job)
-	}
+	readJSONFile(path, &job)
 	job.Job = name
 	state := ""
 	number := func(value string) (int64, error) {

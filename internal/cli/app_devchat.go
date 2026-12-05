@@ -1107,7 +1107,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 			return
 		}
 		var body map[string]any
-		if err := json.NewDecoder(io.LimitReader(r.Body, appDevChatTextMax+appDevChatFilesMax/3*4+64<<10)).Decode(&body); err != nil {
+		if err := decodeBody(r, appDevChatTextMax+appDevChatFilesMax/3*4+64<<10, &body); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -1171,7 +1171,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 			Workspace string `json:"workspace"`
 			UUID      string `json:"uuid"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&body); err != nil {
+		if err := decodeBody(r, 4<<10, &body); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -1239,7 +1239,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 			return
 		}
 		var body map[string]any
-		if err := json.NewDecoder(io.LimitReader(r.Body, appDevChatFilesMax/3*4+64<<10)).Decode(&body); err != nil {
+		if err := decodeBody(r, appDevChatFilesMax/3*4+64<<10, &body); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -1317,7 +1317,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 			return
 		}
 		var body struct{ Workspace, UUID, Mode string }
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		if err := decodeBody(r, 4096, &body); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

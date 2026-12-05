@@ -104,9 +104,7 @@ func appWriteBudget(team string, now time.Time) error {
 		}
 	}
 	var told appBudgetTold
-	if data, err := os.ReadFile(appBudgetToldPath(team)); err == nil {
-		json.Unmarshal(data, &told)
-	}
+	readJSONFile(appBudgetToldPath(team), &told)
 	before := told
 	say := func(text string) { appOpsSay(config, text) }
 	if state.Monthly > 0 {

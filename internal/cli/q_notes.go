@@ -72,9 +72,7 @@ type qNotesDecisions map[string]struct {
 func loadQNotesDecisions() qNotesDecisions {
 	decisions := qNotesDecisions{}
 	if path, err := qStatePath("notes.json"); err == nil {
-		if data, err := os.ReadFile(path); err == nil {
-			json.Unmarshal(data, &decisions)
-		}
+		readJSONFile(path, &decisions)
 	}
 	return decisions
 }

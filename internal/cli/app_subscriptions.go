@@ -711,9 +711,7 @@ func appEventsDir(name string) string { return filepath.Join(appDir(name), "run"
 
 func loadAppSubscriptions(name string) appSubscriptionsState {
 	var state appSubscriptionsState
-	if data, err := os.ReadFile(appSubscriptionsPath(name)); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(appSubscriptionsPath(name), &state)
 	return state
 }
 

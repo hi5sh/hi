@@ -346,6 +346,14 @@ func TestAppFreezeAndPause(t *testing.T) {
 	if data, _ := os.ReadFile(boxStateFile("payments-t-1", "allow")); len(data) != 0 {
 		t.Fatalf("%q", data)
 	}
+	// Frozen, the box's list takes no new host: hi box allow added one,
+	// and the box was out again.
+	if app := boxFrozenBy(boxStateFile("payments-t-1", "allow")); app != "payments" {
+		t.Fatalf("the frozen box's list is held by %q", app)
+	}
+	if app := boxFrozenBy(boxStateFile("another-1", "allow")); app != "" {
+		t.Fatalf("a box of no frozen app: %q", app)
+	}
 	if strings.Join(engine, "; ") != "pause hi-box-app-payments-app-production-4100" {
 		t.Fatal(engine)
 	}

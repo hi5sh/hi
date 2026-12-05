@@ -158,9 +158,7 @@ func appRulesPath(team string) string { return filepath.Join(appIncidentsDir(tea
 
 func loadAppRules(team string) []appJobRule {
 	var rules []appJobRule
-	if data, err := os.ReadFile(appRulesPath(team)); err == nil {
-		json.Unmarshal(data, &rules)
-	}
+	readJSONFile(appRulesPath(team), &rules)
 	return rules
 }
 
@@ -914,7 +912,7 @@ func appIncidentsCommand(args []string, stdout io.Writer) error {
 
 func (b *appBroker) incidentRoutes(mux *http.ServeMux, reply func(http.ResponseWriter, any, error)) {
 	readJSON := func(r *http.Request, into any) error {
-		return json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(into)
+		return decodeBody(r, 64<<10, into)
 	}
 	mux.HandleFunc("GET /jobs", func(w http.ResponseWriter, r *http.Request) {
 		slot := appSlotProduction

@@ -8,7 +8,6 @@ package cli
 // signs in by email wherever they have a level.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -101,9 +100,7 @@ func machinePeopleLock() func() {
 
 func loadMachinePeople() machinePeople {
 	var people machinePeople
-	if data, err := os.ReadFile(machinePeoplePath()); err == nil {
-		json.Unmarshal(data, &people)
-	}
+	readJSONFile(machinePeoplePath(), &people)
 	if people.People == nil {
 		people.People = []machinePerson{}
 	}

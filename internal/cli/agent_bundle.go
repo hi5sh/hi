@@ -627,9 +627,7 @@ func bundleImageUses() string {
 
 func readBundleImageUses() map[string]time.Time {
 	uses := map[string]time.Time{}
-	if data, err := os.ReadFile(bundleImageUses()); err == nil {
-		json.Unmarshal(data, &uses)
-	}
+	readJSONFile(bundleImageUses(), &uses)
 	return uses
 }
 

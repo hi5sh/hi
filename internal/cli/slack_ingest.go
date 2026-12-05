@@ -1051,9 +1051,7 @@ func (g *slackIngest) catchUpLocked(channel string, state *slackIngestChannel, n
 	}
 	var watch appChannelState
 	watchPath := filepath.Join(slackIngestDir(channel), slackIngestWatchFile)
-	if data, err := os.ReadFile(watchPath); err == nil {
-		json.Unmarshal(data, &watch)
-	}
+	readJSONFile(watchPath, &watch)
 	if watch.Threads == nil {
 		watch.Threads = map[string]string{}
 	}

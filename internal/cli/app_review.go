@@ -73,9 +73,7 @@ func appReviewsPath(team string) string { return filepath.Join(appDir(team), "re
 
 func loadAppDeepReviews(team string) []appDeepReview {
 	var reviews []appDeepReview
-	if data, err := os.ReadFile(appReviewsPath(team)); err == nil {
-		json.Unmarshal(data, &reviews)
-	}
+	readJSONFile(appReviewsPath(team), &reviews)
 	return reviews
 }
 

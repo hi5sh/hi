@@ -9,10 +9,8 @@ package cli
 // the roles pick theirs on each app's Agents card.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,9 +70,7 @@ func serverModelsPath() string {
 func loadServerModels() serverModels {
 	var models serverModels
 	if path := serverModelsPath(); path != "" {
-		if data, err := os.ReadFile(path); err == nil {
-			json.Unmarshal(data, &models)
-		}
+		readJSONFile(path, &models)
 	}
 	if models.Memory.Model == "" {
 		models.Memory = serverModelChoice{Model: defaultMemoryModel, Thinking: firstNonEmpty(models.Memory.Thinking, defaultMemoryThinking)}

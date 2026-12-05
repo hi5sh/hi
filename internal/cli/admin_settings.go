@@ -10,7 +10,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -122,9 +121,7 @@ type adminAdopted struct {
 // (hi app watch --auto-freeze), as its watch/config.json says.
 func adminAutoFreeze(name string) bool {
 	var config watchConfig
-	if data, err := os.ReadFile(filepath.Join(appDir(name), "watch", "config.json")); err == nil {
-		json.Unmarshal(data, &config)
-	}
+	readJSONFile(filepath.Join(appDir(name), "watch", "config.json"), &config)
 	return config.AutoFreeze != "off"
 }
 

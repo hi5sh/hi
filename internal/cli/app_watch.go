@@ -75,9 +75,7 @@ var appWatchStateMu sync.Mutex
 
 func loadAppWatchState(team string) appWatchState {
 	var state appWatchState
-	if data, err := os.ReadFile(appWatchStatePath(team)); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(appWatchStatePath(team), &state)
 	return state
 }
 

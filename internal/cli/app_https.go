@@ -13,7 +13,6 @@ package cli
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -216,9 +215,7 @@ func (b *appBroker) applyHTTPS() error {
 		names = append(names, domain.addressNames(b.team, address)...)
 	}
 	var record appHTTPSRecord
-	if data, err := os.ReadFile(appHTTPSRecordFile(b.team)); err == nil {
-		json.Unmarshal(data, &record)
-	}
+	readJSONFile(appHTTPSRecordFile(b.team), &record)
 	if strings.Join(record.Names, " ") != strings.Join(names, " ") || record.IP != ip.String() || !record.Marked {
 		// Another machine on the domain, or the IT team, may have a name
 		// already (net_domain_owner.go).

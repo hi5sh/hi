@@ -9,7 +9,6 @@ package cli
 // helper's Ask and Feedback.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -396,7 +395,7 @@ func (b *appBroker) devPeopleRoutes(mux *http.ServeMux, builder func(http.Respon
 			User  string `json:"user"`
 			Level string `json:"level"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -428,7 +427,7 @@ func (b *appBroker) devPeopleRoutes(mux *http.ServeMux, builder func(http.Respon
 			Key    string `json:"key"`
 			Remove bool   `json:"remove,omitempty"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, 16<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

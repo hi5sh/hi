@@ -6,10 +6,8 @@ package cli
 // in the dev box, on the workspace's worktree, as the agents' git does.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"path"
 	"strconv"
@@ -334,7 +332,7 @@ func (b *appBroker) devGitRoutes(mux *http.ServeMux, builder func(http.ResponseW
 			return
 		}
 		var request appDevGitRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, 256<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

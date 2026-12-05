@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -57,9 +56,7 @@ func appPushedStatePath(team string) string {
 
 func loadAppPushedState(team string) appPushedState {
 	var state appPushedState
-	if data, err := os.ReadFile(appPushedStatePath(team)); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(appPushedStatePath(team), &state)
 	return state
 }
 

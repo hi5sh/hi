@@ -267,6 +267,9 @@ func allowBox(options boxOptions, stdout io.Writer) error {
 	if !boxDomainPattern.MatchString(domain) {
 		return fmt.Errorf("%q is not a domain such as files.pythonhosted.org", domain)
 	}
+	if app := boxFrozenBy(boxStateFile(meta.Name, "allow")); app != "" {
+		return fmt.Errorf("%s is a box of the app %s, which is frozen: its boxes reach nothing until hi app unfreeze %s", meta.Name, app, app)
+	}
 	file, err := os.OpenFile(boxStateFile(meta.Name, "allow"), os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -367,4 +370,17 @@ func mergeBundleNames(project, flags []string) []string {
 		}
 	}
 	return names
+}
+
+// boxFrozenBy names the app whose freeze emptied this allowlist, or "".
+// A host added to it then would let the box out again, until the app's
+// service next started and emptied the list once more.
+func boxFrozenBy(allowFile string) string {
+	for _, app := range adminAppNames() {
+		state := loadAppWatchStop(app)
+		if _, held := state.Allow[allowFile]; held && state.Frozen {
+			return app
+		}
+	}
+	return ""
 }

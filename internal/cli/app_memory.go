@@ -159,9 +159,7 @@ func writeAppHindsightConfig(lead, team, bank, memoryIP string) error {
 		return err
 	}
 	settings := map[string]any{}
-	if data, err := os.ReadFile(filepath.Join(dir, "config.json")); err == nil {
-		json.Unmarshal(data, &settings) // the lead's own tuning stays
-	}
+	readJSONFile(filepath.Join(dir, "config.json"), &settings) // the lead's own tuning stays
 	settings["mode"] = "local_external"
 	settings["api_url"] = fmt.Sprintf("http://%s:%d", memoryIP, appHindsightPort)
 	settings["bank_id"] = "team-" + bank

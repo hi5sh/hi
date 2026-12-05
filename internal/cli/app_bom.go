@@ -681,9 +681,7 @@ func appAdvisoriesIgnoredPath(team string) string {
 
 func loadAppAdvisoriesIgnored(team string) []appAdvisoryIgnore {
 	var ignored []appAdvisoryIgnore
-	if data, err := os.ReadFile(appAdvisoriesIgnoredPath(team)); err == nil {
-		json.Unmarshal(data, &ignored)
-	}
+	readJSONFile(appAdvisoriesIgnoredPath(team), &ignored)
 	return ignored
 }
 

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -64,4 +66,10 @@ func newInjector(target *url.URL, change func(r *http.Request)) *httputil.Revers
 		request.Out.Host = target.Host
 		change(request.Out)
 	}}
+}
+
+// decodeBody reads a request's JSON body into a value, and no more of
+// it than limit bytes: a larger body is an error of its JSON, cut off.
+func decodeBody(r *http.Request, limit int64, into any) error {
+	return json.NewDecoder(io.LimitReader(r.Body, limit)).Decode(into)
 }

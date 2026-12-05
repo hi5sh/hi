@@ -9,7 +9,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -600,7 +599,7 @@ func (s *orgServer) templateAdminRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/templates", func(w http.ResponseWriter, r *http.Request) {
 		var input struct{ As, Name, URL, Ref, Token string }
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		source, err := s.addTemplateSource(input.Name, input.URL, input.Ref, input.Token, input.As)
 		if err != nil {
 			writeAPIError(w, http.StatusBadRequest, err.Error())
@@ -617,7 +616,7 @@ func (s *orgServer) templateAdminRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/templates/{name}/rename", func(w http.ResponseWriter, r *http.Request) {
 		var input struct{ As, To string }
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		if err := s.renameTemplateSource(r.PathValue("name"), input.To, input.As); err != nil {
 			writeAPIError(w, http.StatusBadRequest, err.Error())
 			return
@@ -626,7 +625,7 @@ func (s *orgServer) templateAdminRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/templates/sync", func(w http.ResponseWriter, r *http.Request) {
 		var input struct{ As, Name string }
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		results, err := s.syncTemplateSources(input.Name, input.As)
 		if err != nil {
 			writeAPIError(w, http.StatusBadRequest, err.Error())

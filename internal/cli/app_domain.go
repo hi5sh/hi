@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -32,9 +31,7 @@ func appsSettingsPath() string { return filepath.Join(appsDir(), "settings.json"
 
 func loadAppsSettings() appsSettings {
 	var settings appsSettings
-	if data, err := os.ReadFile(appsSettingsPath()); err == nil {
-		json.Unmarshal(data, &settings)
-	}
+	readJSONFile(appsSettingsPath(), &settings)
 	return settings
 }
 

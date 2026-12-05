@@ -38,9 +38,7 @@ func appHeartbeatEvery(config appConfig) time.Duration {
 
 func loadAppHeartbeatLast(team string) heartbeatLast {
 	var last heartbeatLast
-	if data, err := os.ReadFile(appHeartbeatLastPath(team)); err == nil {
-		json.Unmarshal(data, &last)
-	}
+	readJSONFile(appHeartbeatLastPath(team), &last)
 	return last
 }
 

@@ -182,9 +182,7 @@ func appDevStarterUsersPath(team string) string {
 // their name in dev-starts.json: for the DM when its agent waits.
 func appDevStarterUsers(team string) map[string]string {
 	users := map[string]string{}
-	if data, err := os.ReadFile(appDevStarterUsersPath(team)); err == nil {
-		json.Unmarshal(data, &users)
-	}
+	readJSONFile(appDevStarterUsersPath(team), &users)
 	return users
 }
 

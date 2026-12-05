@@ -383,7 +383,7 @@ func (b *appBroker) handler() http.Handler {
 	// The lead files what the people ask for; it doesn't close tickets.
 	mux.HandleFunc("POST /ticket", func(w http.ResponseWriter, r *http.Request) {
 		var request appTicketRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, appMaxAttachments*4/3+1<<20)).Decode(&request); err != nil {
+		if err := decodeBody(r, appMaxAttachments*4/3+1<<20, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -414,7 +414,7 @@ func (b *appBroker) handler() http.Handler {
 	})
 	mux.HandleFunc("POST /agy", func(w http.ResponseWriter, r *http.Request) {
 		var request appAgyRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&request); err != nil {
+		if err := decodeBody(r, 1<<20, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -454,7 +454,7 @@ func (b *appBroker) handler() http.Handler {
 			User string `json:"user"`
 			Dev  bool   `json:"dev,omitempty"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -466,7 +466,7 @@ func (b *appBroker) handler() http.Handler {
 			User     string `json:"user"`
 			Provider string `json:"provider"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -481,7 +481,7 @@ func (b *appBroker) handler() http.Handler {
 			Allow  bool   `json:"allow"`
 			Action string `json:"action"` // keep or undo, on what hi's check allowed
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -511,7 +511,7 @@ func (b *appBroker) handler() http.Handler {
 			Number int    `json:"number"`
 			User   string `json:"user"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}

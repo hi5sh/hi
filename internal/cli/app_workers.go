@@ -86,9 +86,7 @@ func readAppWorkersYield(dir string, now time.Time) (appWorkersYield, bool) {
 
 func readAppWorkersHolder(dir string) appWorkersHolder {
 	var holder appWorkersHolder
-	if data, err := os.ReadFile(filepath.Join(dir, "holder")); err == nil {
-		json.Unmarshal(data, &holder)
-	}
+	readJSONFile(filepath.Join(dir, "holder"), &holder)
 	return holder
 }
 

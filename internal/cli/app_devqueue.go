@@ -81,9 +81,7 @@ func (q *appDevQueueState) load(team string) {
 	}
 	q.loaded = true
 	q.queues, q.sent = map[string][]appDevQueued{}, map[string]time.Time{}
-	if data, err := os.ReadFile(appDevQueueFile(team)); err == nil {
-		json.Unmarshal(data, &q.queues)
-	}
+	readJSONFile(appDevQueueFile(team), &q.queues)
 }
 
 // save writes the file; with nothing queued, the file goes.

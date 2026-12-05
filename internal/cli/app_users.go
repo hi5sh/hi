@@ -19,7 +19,6 @@ package cli
 // within minutes.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -853,7 +852,7 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 			Slot string `json:"slot"`
 			Who  string `json:"who"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, 16<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

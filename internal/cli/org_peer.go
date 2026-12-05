@@ -165,9 +165,7 @@ func updateServerConfig(dir string, change func(*serverConfig) error) (serverCon
 		return config, err
 	}
 	raw := map[string]json.RawMessage{}
-	if data, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(data, &raw)
-	}
+	readJSONFile(path, &raw)
 	if err := change(&config); err != nil {
 		return config, err
 	}
@@ -1117,7 +1115,7 @@ func (s *orgServer) netRoutes(mux *http.ServeMux) {
 			Target string `json:"target"`
 			Detail string `json:"detail"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		switch input.Action {
 		case "audit":
 			s.audit(input.As, input.What, input.Target, input.Detail)

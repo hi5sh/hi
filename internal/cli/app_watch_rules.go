@@ -11,7 +11,6 @@ package cli
 // Spec: docs/specs/approved/hi_watch.md, and hi_app_ops.md (release 3).
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -212,12 +211,8 @@ type appWatcher struct {
 func openAppWatcher(appFolder string) *appWatcher {
 	w := &appWatcher{dir: filepath.Join(appFolder, "watch")}
 	w.feeds = &advisoryFeeds{dir: filepath.Join(w.dir, "feeds")}
-	if data, err := os.ReadFile(filepath.Join(w.dir, "config.json")); err == nil {
-		json.Unmarshal(data, &w.config)
-	}
-	if data, err := os.ReadFile(filepath.Join(w.dir, "state.json")); err == nil {
-		json.Unmarshal(data, &w.state)
-	}
+	readJSONFile(filepath.Join(w.dir, "config.json"), &w.config)
+	readJSONFile(filepath.Join(w.dir, "state.json"), &w.state)
 	if w.state.Teams == nil {
 		w.state.Teams = map[string]*watchApp{}
 	}
@@ -225,9 +220,7 @@ func openAppWatcher(appFolder string) *appWatcher {
 		w.state.Incidents = map[string]*watchIncident{}
 	}
 	for name, team := range w.state.Teams {
-		if data, err := os.ReadFile(w.advisoriesPath(name)); err == nil {
-			json.Unmarshal(data, &team.Advisories)
-		}
+		readJSONFile(w.advisoriesPath(name), &team.Advisories)
 		// A match that didn't end, such as one the server was stopped in,
 		// is tried again now rather than in an hour.
 		if team.Bom != "" && team.MatchTried.After(team.Matched) {

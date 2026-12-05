@@ -451,9 +451,7 @@ func (s *adminServer) applyHTTPS(config adminConfig) (bool, error) {
 	name := adminDomainLabel(config) + "." + domain.Domain
 	recordPath := adminHTTPSRecordFile()
 	var record appHTTPSRecord
-	if data, err := os.ReadFile(recordPath); err == nil {
-		json.Unmarshal(data, &record)
-	}
+	readJSONFile(recordPath, &record)
 	if strings.Join(record.Names, " ") != name || record.IP != ip.String() || !record.Marked {
 		takenFile := adminHTTPSTakenFile()
 		if why := hiDomainTakenNow(takenFile); why != "" {

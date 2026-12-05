@@ -561,7 +561,7 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	})
 	mux.HandleFunc("POST "+appHelperPrefix+"api/report", func(w http.ResponseWriter, r *http.Request) {
 		var send appFeedbackSend
-		if err := json.NewDecoder(io.LimitReader(r.Body, appWebMaxUpload*4/3+(1<<20))).Decode(&send); err != nil {
+		if err := decodeBody(r, appWebMaxUpload*4/3+(1<<20), &send); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -574,7 +574,7 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	})
 	mux.HandleFunc("POST "+appHelperPrefix+"api/help", func(w http.ResponseWriter, r *http.Request) {
 		var ask appHelpAsk
-		if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&ask); err != nil {
+		if err := decodeBody(r, 256<<10, &ask); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

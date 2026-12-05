@@ -86,9 +86,7 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 	// The owners' choice of automatic freezes, from the file, which
 	// hi app watch writes.
 	var config watchConfig
-	if data, err := os.ReadFile(filepath.Join(w.dir, "config.json")); err == nil {
-		json.Unmarshal(data, &config)
-	}
+	readJSONFile(filepath.Join(w.dir, "config.json"), &config)
 	w.config.AutoFreeze = config.AutoFreeze
 	team := w.state.Teams[b.team]
 	hostname, _ := os.Hostname()
@@ -234,9 +232,7 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 	}
 	dir := filepath.Join(appDir(name), "watch")
 	var config watchConfig
-	if data, err := os.ReadFile(filepath.Join(dir, "config.json")); err == nil {
-		json.Unmarshal(data, &config)
-	}
+	readJSONFile(filepath.Join(dir, "config.json"), &config)
 	if len(args) == 3 {
 		config.AutoFreeze = map[string]string{"on": "", "off": "off"}[args[2]]
 		if err := os.MkdirAll(dir, 0o700); err != nil {

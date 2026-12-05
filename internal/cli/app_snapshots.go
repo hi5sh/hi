@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -210,9 +209,7 @@ func appSnapshotKey(team string) string { return filepath.Join(appSnapshotsDir(t
 
 func loadAppSnapshotStatus(team string) appSnapshotStatus {
 	var status appSnapshotStatus
-	if data, err := os.ReadFile(filepath.Join(appSnapshotsDir(team), "status.json")); err == nil {
-		json.Unmarshal(data, &status)
-	}
+	readJSONFile(filepath.Join(appSnapshotsDir(team), "status.json"), &status)
 	return status
 }
 

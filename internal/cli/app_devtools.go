@@ -541,9 +541,7 @@ func appDevRequestLogFile(expose string) string {
 	var state struct {
 		Name string `json:"name"`
 	}
-	if data, err := os.ReadFile(filepath.Join(netExposeDir(), expose+".json")); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(filepath.Join(netExposeDir(), expose+".json"), &state)
 	if state.Name == "" {
 		return ""
 	}

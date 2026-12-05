@@ -8407,3 +8407,15 @@ left on the admin page, both "seen" minutes ago.
   of them is 158 lines.
 - [x] The admin page's routes for the machine and for an app's spend
   are groups too, as its other parts already were.
+
+### v2.6.406 — A frozen app's box takes no new host
+
+- [x] `hi box allow <box> <domain>` is refused for a box of a frozen
+  app. It added the host, and the box was out again until the app's
+  service next started.
+- [x] git on the machine reads the dev box's clone with the two
+  settings that can run a command turned off. The box writes that
+  clone's settings.
+- [x] One function reads a JSON file (67 places) and one reads a
+  request's JSON body up to a limit (61 places). No change in what
+  they do.

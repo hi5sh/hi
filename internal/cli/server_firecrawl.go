@@ -88,9 +88,7 @@ func appWebTell(team string, now time.Time) {
 	percent := machineFirecrawl().appWarnPercent()
 	month := now.UTC().Format("2006-01")
 	var told appWebTold
-	if data, err := os.ReadFile(appWebToldPath(team)); err == nil {
-		json.Unmarshal(data, &told)
-	}
+	readJSONFile(appWebToldPath(team), &told)
 	before := told
 	switch {
 	case spent >= limit && told.Stop != month:
@@ -184,9 +182,7 @@ func firecrawlAccounts(fresh time.Duration) map[string]firecrawlAccount {
 	firecrawlAccountsMu.Lock()
 	defer firecrawlAccountsMu.Unlock()
 	accounts := map[string]firecrawlAccount{}
-	if data, err := os.ReadFile(firecrawlAccountsPath()); err == nil {
-		json.Unmarshal(data, &accounts)
-	}
+	readJSONFile(firecrawlAccountsPath(), &accounts)
 	changed := false
 	names := firecrawlKeyNames()
 	for name := range accounts {
@@ -250,9 +246,7 @@ func checkFirecrawl(now time.Time) []string {
 		return nil
 	}
 	var told firecrawlTold
-	if data, err := os.ReadFile(firecrawlToldPath()); err == nil {
-		json.Unmarshal(data, &told)
-	}
+	readJSONFile(firecrawlToldPath(), &told)
 	if told.Low == nil {
 		told.Low = map[string]bool{}
 	}

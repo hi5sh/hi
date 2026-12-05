@@ -273,7 +273,7 @@ func (s *orgServer) vaultRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/vault/open", func(w http.ResponseWriter, r *http.Request) {
 		var request vaultVersionRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&request); err != nil {
+		if err := decodeBody(r, 8<<20, &request); err != nil {
 			writeAPIError(w, http.StatusBadRequest, "bad request")
 			return
 		}
@@ -297,7 +297,7 @@ func (s *orgServer) vaultRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/vault/seal", func(w http.ResponseWriter, r *http.Request) {
 		var request vaultVersionRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&request); err != nil {
+		if err := decodeBody(r, 8<<20, &request); err != nil {
 			writeAPIError(w, http.StatusBadRequest, "bad request")
 			return
 		}
@@ -315,7 +315,7 @@ func (s *orgServer) vaultRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/vault/unlock", func(w http.ResponseWriter, r *http.Request) {
 		var request vaultSecretRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&request); err != nil {
+		if err := decodeBody(r, 1<<16, &request); err != nil {
 			writeAPIError(w, http.StatusBadRequest, "bad request")
 			return
 		}
@@ -346,7 +346,7 @@ func (s *orgServer) vaultRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/vault/slot", func(w http.ResponseWriter, r *http.Request) {
 		var request vaultSecretRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&request); err != nil {
+		if err := decodeBody(r, 1<<16, &request); err != nil {
 			writeAPIError(w, http.StatusBadRequest, "bad request")
 			return
 		}
@@ -696,9 +696,7 @@ func vaultRemindDue(now time.Time) bool {
 	var last struct {
 		At time.Time `json:"at"`
 	}
-	if data, err := os.ReadFile(vaultRemindFile()); err == nil {
-		json.Unmarshal(data, &last)
-	}
+	readJSONFile(vaultRemindFile(), &last)
 	if !last.At.IsZero() {
 		return now.Sub(last.At) >= vaultRemindEvery
 	}

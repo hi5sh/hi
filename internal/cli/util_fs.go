@@ -74,3 +74,12 @@ func lockFile(path string) (func(), error) {
 		file.Close()
 	}, nil
 }
+
+// readJSONFile reads a JSON file into a value, and says whether it did.
+// A file that isn't there, or isn't JSON, leaves the value as far as it
+// was read: most of hi's files start empty, and their readers go on
+// with what they have.
+func readJSONFile(path string, into any) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && json.Unmarshal(data, into) == nil
+}

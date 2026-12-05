@@ -36,9 +36,7 @@ func vaultSharedFile() string { return filepath.Join(vaultDir(), "shared.json") 
 
 func loadVaultShared() map[string]*vaultSharedGrant {
 	grants := map[string]*vaultSharedGrant{}
-	if data, err := os.ReadFile(vaultSharedFile()); err == nil {
-		json.Unmarshal(data, &grants)
-	}
+	readJSONFile(vaultSharedFile(), &grants)
 	return grants
 }
 

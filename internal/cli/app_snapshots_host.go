@@ -32,7 +32,7 @@ func (b *appBroker) hostHandler() http.Handler {
 	}
 	mux.HandleFunc("POST /snapshot", func(w http.ResponseWriter, r *http.Request) {
 		var request appSnapshotRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -44,7 +44,7 @@ func (b *appBroker) hostHandler() http.Handler {
 	})
 	mux.HandleFunc("POST /rollback", func(w http.ResponseWriter, r *http.Request) {
 		var request appHostRollback
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -53,7 +53,7 @@ func (b *appBroker) hostHandler() http.Handler {
 	})
 	mux.HandleFunc("POST /data/copy", func(w http.ResponseWriter, r *http.Request) {
 		var request appDataCopyRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -68,7 +68,7 @@ func (b *appBroker) hostHandler() http.Handler {
 			User string `json:"user"`
 			By   string `json:"by"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -81,7 +81,7 @@ func (b *appBroker) hostHandler() http.Handler {
 		var request struct {
 			Email string `json:"email"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -95,7 +95,7 @@ func (b *appBroker) hostHandler() http.Handler {
 	})
 	mux.HandleFunc("POST /say", func(w http.ResponseWriter, r *http.Request) {
 		var request appSayRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, 64<<10, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -104,7 +104,7 @@ func (b *appBroker) hostHandler() http.Handler {
 	})
 	mux.HandleFunc("POST /greet", func(w http.ResponseWriter, r *http.Request) {
 		var request appGreetRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, 4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}
@@ -113,7 +113,7 @@ func (b *appBroker) hostHandler() http.Handler {
 	// The coder's work in a Slack window (app_devwatch.go).
 	mux.HandleFunc("POST /devwatch", func(w http.ResponseWriter, r *http.Request) {
 		var request appDevWatchRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, appDevChatTextMax+4096)).Decode(&request); err != nil {
+		if err := decodeBody(r, appDevChatTextMax+4096, &request); err != nil {
 			reply(w, nil, err)
 			return
 		}

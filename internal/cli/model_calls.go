@@ -370,9 +370,7 @@ func appSpendMonthPath(team, month string) string {
 
 func loadModelMonth(team, month string) modelMonth {
 	m := modelMonth{Month: month}
-	if data, err := os.ReadFile(appSpendMonthPath(team, month)); err == nil {
-		json.Unmarshal(data, &m)
-	}
+	readJSONFile(appSpendMonthPath(team, month), &m)
 	m.Month = month
 	return m
 }
@@ -403,9 +401,7 @@ func appSpendHoursPath(team string) string { return filepath.Join(appModelsDirOf
 
 func loadModelHours(team string) modelHours {
 	hours := modelHours{}
-	if data, err := os.ReadFile(appSpendHoursPath(team)); err == nil {
-		json.Unmarshal(data, &hours)
-	}
+	readJSONFile(appSpendHoursPath(team), &hours)
 	return hours
 }
 
@@ -460,9 +456,7 @@ func appSumModelCalls(team string) error {
 		os.Remove(journalPath)
 	}
 	offsets := map[string]int64{}
-	if data, err := os.ReadFile(offsetsPath); err == nil {
-		json.Unmarshal(data, &offsets)
-	}
+	readJSONFile(offsetsPath, &offsets)
 	now := time.Now().UTC()
 	months := map[string]*modelMonth{}
 	hours := loadModelHours(team)
@@ -892,9 +886,7 @@ func sharedOutsidePath() string { return filepath.Join(vaultDir(), "shared-outsi
 
 func loadSharedOutside() map[string]sharedOutside {
 	outside := map[string]sharedOutside{}
-	if data, err := os.ReadFile(sharedOutsidePath()); err == nil {
-		json.Unmarshal(data, &outside)
-	}
+	readJSONFile(sharedOutsidePath(), &outside)
 	return outside
 }
 

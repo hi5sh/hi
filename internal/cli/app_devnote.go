@@ -34,9 +34,7 @@ func appDevNotesPath(team string) string { return filepath.Join(appDir(team), "r
 // appDevNotes is every workspace's note, by its branch or label.
 func appDevNotes(team string) map[string]appDevNote {
 	notes := map[string]appDevNote{}
-	if data, err := os.ReadFile(appDevNotesPath(team)); err == nil {
-		json.Unmarshal(data, &notes)
-	}
+	readJSONFile(appDevNotesPath(team), &notes)
 	return notes
 }
 

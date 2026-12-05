@@ -86,9 +86,7 @@ func appAgyBox(team, id string) string { return team + "-agy-" + strings.TrimPre
 
 func loadAppAgys(team string) []appAgy {
 	var all []appAgy
-	if data, err := os.ReadFile(appAgyPath(team)); err == nil {
-		json.Unmarshal(data, &all)
-	}
+	readJSONFile(appAgyPath(team), &all)
 	return all
 }
 

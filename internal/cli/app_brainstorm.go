@@ -65,9 +65,7 @@ func appBrainstormsPath(team string) string { return filepath.Join(appDir(team),
 
 func loadAppBrainstorms(team string) []appBrainstorm {
 	var all []appBrainstorm
-	if data, err := os.ReadFile(appBrainstormsPath(team)); err == nil {
-		json.Unmarshal(data, &all)
-	}
+	readJSONFile(appBrainstormsPath(team), &all)
 	return all
 }
 

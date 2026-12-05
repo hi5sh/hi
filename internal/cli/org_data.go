@@ -934,7 +934,7 @@ func (s *orgServer) dataAdminRoutes(mux *http.ServeMux) {
 			Orgs  []string
 			Token string
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		results, err := s.addDataOrgs(input.Orgs, input.Token, input.As)
 		if err != nil {
 			writeAPIError(w, http.StatusBadRequest, err.Error())
@@ -951,7 +951,7 @@ func (s *orgServer) dataAdminRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /admin/data/test", func(w http.ResponseWriter, r *http.Request) {
 		var input struct{ Org string }
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		results, err := s.testDataOrgs(input.Org)
 		if err != nil {
 			writeAPIError(w, http.StatusBadRequest, err.Error())

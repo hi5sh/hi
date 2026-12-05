@@ -65,7 +65,7 @@ func (s *orgServer) netBirdKeyRoutes(mux *http.ServeMux) {
 			As  string `json:"as"`
 			Key string `json:"key"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		key := strings.TrimSpace(input.Key)
 		if !appNetBirdKeyPattern.MatchString(key) {
 			writeAPIError(w, http.StatusBadRequest, "that isn't a NetBird setup key: copy it from NetBird's dashboard, Setup Keys")

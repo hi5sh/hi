@@ -222,9 +222,7 @@ var appSiteFactsMu sync.Mutex
 
 func loadAppSiteFacts() appSiteFactsCache {
 	var cache appSiteFactsCache
-	if data, err := os.ReadFile(appSiteFactsPath()); err == nil {
-		json.Unmarshal(data, &cache)
-	}
+	readJSONFile(appSiteFactsPath(), &cache)
 	if cache.Names == nil {
 		cache.Names = map[string]appSiteNameFacts{}
 	}

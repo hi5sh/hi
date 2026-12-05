@@ -77,9 +77,7 @@ func serverBackupsDir() string {
 func loadServerBackups() serverBackups {
 	var b serverBackups
 	if dir := serverBackupsDir(); dir != "" {
-		if data, err := os.ReadFile(filepath.Join(dir, serverBackupsFile)); err == nil {
-			json.Unmarshal(data, &b)
-		}
+		readJSONFile(filepath.Join(dir, serverBackupsFile), &b)
 	}
 	return b
 }

@@ -225,9 +225,7 @@ func appSlackMemoryStatePath(team string) string {
 
 func loadAppSlackMemory(team string) appSlackMemoryState {
 	var state appSlackMemoryState
-	if data, err := os.ReadFile(appSlackMemoryStatePath(team)); err == nil {
-		json.Unmarshal(data, &state)
-	}
+	readJSONFile(appSlackMemoryStatePath(team), &state)
 	if state.Channels == nil {
 		state.Channels = map[string]*appSlackMemoryChannel{}
 	}

@@ -160,9 +160,7 @@ func boxDomainDecision(root string, domains []string, keys io.Reader, stdout io.
 		Sum     string `json:"sum"`
 		Allowed bool   `json:"allowed"`
 	}{}
-	if data, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(data, &decisions)
-	}
+	readJSONFile(path, &decisions)
 	if entry, ok := decisions[root]; ok && entry.Sum == sum {
 		return entry.Allowed
 	}

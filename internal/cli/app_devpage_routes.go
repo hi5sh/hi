@@ -3,7 +3,6 @@ package cli
 import (
 	"cmp"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -108,7 +107,7 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 			Files []appAttachment `json:"files,omitempty"`
 		}
 		// The files come base64 in the JSON: a third more than they are.
-		if err := json.NewDecoder(io.LimitReader(r.Body, appMaxAttachments/3*4+64<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, appMaxAttachments/3*4+64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -209,7 +208,7 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 			Body   string          `json:"body"`
 			Files  []appAttachment `json:"files,omitempty"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, appMaxAttachments/3*4+64<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, appMaxAttachments/3*4+64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -272,7 +271,7 @@ func (b *appBroker) devStartRoutes(mux *http.ServeMux, builder func(http.Respons
 			Agent string          `json:"agent"`
 			Files []appAttachment `json:"files,omitempty"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, appMaxAttachments/3*4+64<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, appMaxAttachments/3*4+64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -628,7 +627,7 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 		}
 		var request appDevPageSetting
 		// A file setting is up to appFileSettingMax, as base64.
-		if err := json.NewDecoder(io.LimitReader(r.Body, appFileSettingMax/3*4+64<<10)).Decode(&request); err != nil {
+		if err := decodeBody(r, appFileSettingMax/3*4+64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}

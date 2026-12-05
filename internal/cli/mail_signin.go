@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -104,9 +103,7 @@ func mailCode() string {
 
 func (s *mailSigninStore) load() mailSigninFile {
 	var file mailSigninFile
-	if data, err := os.ReadFile(s.path); err == nil {
-		json.Unmarshal(data, &file)
-	}
+	readJSONFile(s.path, &file)
 	now := time.Now()
 	file.Pending = slices.DeleteFunc(file.Pending, func(p mailSignin) bool { return now.After(p.Ends) })
 	return file
@@ -291,7 +288,7 @@ func (f mailSigninFlow) start(w http.ResponseWriter, r *http.Request) {
 		Email string `json:"email"`
 		Via   string `json:"via"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+	if err := decodeBody(r, 4096, &request); err != nil {
 		mailReply(w, http.StatusBadRequest, map[string]string{"error": "give your email address"})
 		return
 	}
@@ -386,7 +383,7 @@ func (f mailSigninFlow) code(w http.ResponseWriter, r *http.Request) {
 		Request string `json:"request"`
 		Code    string `json:"code"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&request); err != nil {
+	if err := decodeBody(r, 4096, &request); err != nil {
 		mailReply(w, http.StatusBadRequest, map[string]string{"error": "give the code from the email"})
 		return
 	}

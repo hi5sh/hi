@@ -632,7 +632,7 @@ func (s *orgServer) policyAdminRoutes(mux *http.ServeMux) {
 			As   string `json:"as"`
 			Text string `json:"text"`
 		}
-		json.NewDecoder(io.LimitReader(r.Body, serverMaxBody)).Decode(&input)
+		decodeBody(r, serverMaxBody, &input)
 		policy, err := parsePolicy([]byte(input.Text))
 		if err != nil {
 			writeAPIError(w, http.StatusBadRequest, err.Error())

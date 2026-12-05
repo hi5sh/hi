@@ -337,9 +337,7 @@ func (f *advisoryFeeds) scores(cves []string, now time.Time) map[string]float64 
 	path := filepath.Join(f.dir, "epss.json")
 	if f.epss == nil {
 		f.epss = map[string]advisoryEPSS{}
-		if data, err := os.ReadFile(path); err == nil {
-			json.Unmarshal(data, &f.epss)
-		}
+		readJSONFile(path, &f.epss)
 	}
 	today := now.UTC().Format("2006-01-02")
 	var ask []string

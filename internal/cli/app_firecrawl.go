@@ -395,7 +395,7 @@ func newAppFirecrawlRelay(team, slot string) http.Handler {
 			return
 		}
 		var body map[string]any
-		if err := json.NewDecoder(io.LimitReader(r.Body, appWebMaxBody)).Decode(&body); err != nil {
+		if err := decodeBody(r, appWebMaxBody, &body); err != nil {
 			refuse(http.StatusBadRequest, "the request isn't JSON: "+err.Error())
 			return
 		}
