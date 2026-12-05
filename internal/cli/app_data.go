@@ -85,6 +85,21 @@ func appDataUsage(dir string) (bytes int64, files int, changed time.Time) {
 	return bytes, files, changed
 }
 
+// appDirHasFile says a folder holds a file, at any depth, and stops at
+// the first: the dev page asks on every look, and counting every file
+// of a large data folder each time was its slowest step.
+func appDirHasFile(dir string) bool {
+	found := false
+	filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
 // appDataFolders lists the team's data folders, production first.
 func appDataFolders(team string, running func(string) bool) []appDataFolder {
 	var folders []appDataFolder

@@ -187,10 +187,8 @@ func orgInitCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) er
 		if err := os.WriteFile(orgUserUnitPath(), []byte(orgUserUnitText(executable, dir)), 0o644); err != nil {
 			return err
 		}
-		for _, step := range [][]string{{"daemon-reload"}, {"enable", orgUnit}, {"restart", orgUnit}} {
-			if out, err := appSystemctl(step...); err != nil {
-				return fmt.Errorf("systemctl --user %s: %s", strings.Join(step, " "), qFirstLine(out, err.Error()))
-			}
+		if err := startUserUnit(orgUnit); err != nil {
+			return err
 		}
 		fmt.Fprintf(stdout, "The server runs, as the user service %s (journalctl --user -u %s says how it goes).\n", orgUnit, orgUnit)
 		started = true

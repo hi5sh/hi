@@ -483,15 +483,8 @@ func (b *appBroker) listenWeb(ctx context.Context) ([]func() error, error) {
 
 func (b *appBroker) webHandler(slot string) http.Handler {
 	mux := http.NewServeMux()
-	reply := func(w http.ResponseWriter, status int, value any) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(value)
-	}
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	reply := replyJSON
+	failure := replyError
 	// An owner's one-time page for the team's Claude token
 	// (app_signin_slack.go).
 	mux.HandleFunc("GET "+appHelperPrefix+"signin/{id}", b.claudeSigninPage)

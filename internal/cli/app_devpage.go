@@ -786,8 +786,7 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 			view.Pushed = &pushed
 		}
 	}
-	_, files, _ := appDataUsage(appSlotDataDir(b.team, appSlotPreview))
-	view.PreviewData = files > 0 || appPreviewOverlay(b.team)
+	view.PreviewData = appDirHasFile(appSlotDataDir(b.team, appSlotPreview)) || appPreviewOverlay(b.team)
 	view.Box = "running"
 	if !b.running(appDevContainer(b.team)) {
 		view.Box = "The dev box isn't running; an admin of the machine starts it: hi app dev " + b.team + " restart"
@@ -1321,15 +1320,8 @@ func appDevPageManifest(team string) []byte {
 
 func (b *appBroker) devPageHandler() http.Handler {
 	mux := http.NewServeMux()
-	reply := func(w http.ResponseWriter, status int, value any) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(value)
-	}
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	reply := replyJSON
+	failure := replyError
 	assets := map[string]bool{}
 	asset := func(path, kind string, data []byte) {
 		assets["GET "+appDevPagePrefix+path] = true

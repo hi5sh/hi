@@ -423,9 +423,7 @@ func adminSlackEveryone() []adminSlackPerson {
 func (s *adminServer) peopleRoutes(mux *http.ServeMux, reply func(http.ResponseWriter, int, any),
 	decode func(http.ResponseWriter, *http.Request, any) bool,
 	signedIn func(func(http.ResponseWriter, *http.Request, adminPerson)) http.HandlerFunc) {
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	failure := replyError
 	mux.HandleFunc("GET /api/people/slack", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		reply(w, http.StatusOK, adminSlackEveryone())
 	}))

@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -185,5 +186,31 @@ func TestAppDevChatQueueKeepsToItsWork(t *testing.T) {
 	b.sendDevQueue(time.Now().Add(appDevQueueGap))
 	if prompts() != 0 || len(b.devQueue("w2")) != 0 || b.sendDevQueue(time.Now().Add(2*appDevQueueGap)) {
 		t.Fatalf("a gone workspace's queue stayed: %+v", b.devQueue("w2"))
+	}
+}
+
+// A folder's newest session is looked up once in a while, not on each
+// of the chat's looks.
+func TestAppDevLatestSessionIsKept(t *testing.T) {
+	setupAppTest(t)
+	saved := appDevLatestKept
+	appDevLatestKept = time.Hour
+	t.Cleanup(func() { appDevLatestKept = saved; delete(appDevLatest.found, "payments\x00/box/repo\x00claude") })
+	host, _ := appDevHostPath("payments", appDevClaudeDir("/box/repo"))
+	os.MkdirAll(host, 0o700)
+	os.WriteFile(filepath.Join(host, "one.jsonl"), nil, 0o600)
+	first := appDevLatestOf("payments", "/box/repo", "claude")
+	if !strings.HasSuffix(first, "/one.jsonl") {
+		t.Fatal(first)
+	}
+	later := time.Now().Add(time.Minute)
+	os.WriteFile(filepath.Join(host, "two.jsonl"), nil, 0o600)
+	os.Chtimes(filepath.Join(host, "two.jsonl"), later, later)
+	if got := appDevLatestOf("payments", "/box/repo", "claude"); got != first {
+		t.Fatalf("looked again within the time kept: %s", got)
+	}
+	appDevLatestKept = 0
+	if got := appDevLatestOf("payments", "/box/repo", "claude"); !strings.HasSuffix(got, "/two.jsonl") {
+		t.Fatalf("after the time kept: %s", got)
 	}
 }

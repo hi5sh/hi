@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -779,17 +780,11 @@ func (b *appBroker) devChatLog(workspace, known, turns string, offset int64) (ap
 		// No agent, or one herdr doesn't know the session of: the
 		// folder's newest, of the agent running, else of either.
 		cwd := appDevSpaceCWD(b.team, workspace)
-		claude, codex := "", ""
-		if !agent.Running || agent.Agent == "claude" {
-			claude = appDevLatestSession(b.team, cwd)
+		kind := ""
+		if agent.Running {
+			kind = agent.Agent
 		}
-		if !agent.Running || agent.Agent == "codex" {
-			codex = appDevLatestCodexSession(b.team, cwd)
-		}
-		session = appDevNewer(b.team, claude, codex)
-		if !agent.Running || agent.Agent == "agy" {
-			session = appDevNewer(b.team, session, appDevLatestAgySession(b.team, cwd))
-		}
+		session = appDevLatestOf(b.team, cwd, kind)
 	}
 	if session == "" {
 		view.Note = "No session here yet."
@@ -1426,4 +1421,53 @@ func appDevStopAgent(team, workspace string, agent appDevChatAgent) (appDevChatA
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// appDevLatestKept is how long the newest session of a folder is kept
+// before hi looks again. The chat asks every second and a half, from
+// every tab, and each look read every Codex session's first line.
+var appDevLatestKept = 5 * time.Second
+
+var appDevLatest = struct {
+	sync.Mutex
+	found map[string]appDevLatestFound
+}{found: map[string]appDevLatestFound{}}
+
+type appDevLatestFound struct {
+	session string
+	at      time.Time
+}
+
+// appDevLatestOf is a folder's newest session: of the agent that runs
+// there (kind), or with none running, of any of the three.
+func appDevLatestOf(team, cwd, kind string) string {
+	key := team + "\x00" + cwd + "\x00" + kind
+	appDevLatest.Lock()
+	kept, ok := appDevLatest.found[key]
+	appDevLatest.Unlock()
+	if ok && time.Since(kept.at) < appDevLatestKept {
+		return kept.session
+	}
+	claude, codex := "", ""
+	if kind == "" || kind == "claude" {
+		claude = appDevLatestSession(team, cwd)
+	}
+	if kind == "" || kind == "codex" {
+		codex = appDevLatestCodexSession(team, cwd)
+	}
+	session := appDevNewer(team, claude, codex)
+	if kind == "" || kind == "agy" {
+		session = appDevNewer(team, session, appDevLatestAgySession(team, cwd))
+	}
+	appDevLatest.Lock()
+	// Folders come and go with the work: the map holds the ones asked
+	// about lately, no more.
+	for other, found := range appDevLatest.found {
+		if time.Since(found.at) > time.Minute {
+			delete(appDevLatest.found, other)
+		}
+	}
+	appDevLatest.found[key] = appDevLatestFound{session: session, at: time.Now()}
+	appDevLatest.Unlock()
+	return session
 }

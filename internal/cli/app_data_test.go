@@ -274,3 +274,20 @@ func TestAppDataCommands(t *testing.T) {
 		t.Fatal(code, out.String())
 	}
 }
+
+// A folder has a file when one is anywhere under it; empty folders
+// aren't data.
+func TestAppDirHasFile(t *testing.T) {
+	dir := t.TempDir()
+	if appDirHasFile(dir) || appDirHasFile(filepath.Join(dir, "none")) {
+		t.Fatal("an empty or missing folder has a file")
+	}
+	os.MkdirAll(filepath.Join(dir, "a", "b"), 0o700)
+	if appDirHasFile(dir) {
+		t.Fatal("folders alone are a file")
+	}
+	os.WriteFile(filepath.Join(dir, "a", "b", "data.db"), []byte("x"), 0o600)
+	if !appDirHasFile(dir) {
+		t.Fatal("the file under two folders isn't seen")
+	}
+}

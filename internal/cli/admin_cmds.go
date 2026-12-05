@@ -190,10 +190,8 @@ func adminStart(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err := os.WriteFile(adminUnitPath(), []byte(adminUnitText(executable)), 0o644); err != nil {
 		return err
 	}
-	for _, step := range [][]string{{"daemon-reload"}, {"enable", adminUnit}, {"restart", adminUnit}} {
-		if out, err := appSystemctl(step...); err != nil {
-			return fmt.Errorf("systemctl --user %s: %s", strings.Join(step, " "), qFirstLine(out, err.Error()))
-		}
+	if err := startUserUnit(adminUnit); err != nil {
+		return err
 	}
 	if made.Name != "" {
 		adminRecord(made.Name, "", "set up the admin page, with "+made.Name+" its first admin")

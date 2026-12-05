@@ -648,9 +648,7 @@ func (s *adminServer) adminBom(w http.ResponseWriter, admin adminPerson, name, r
 func (s *adminServer) networkRoutes(mux *http.ServeMux, reply func(http.ResponseWriter, int, any),
 	decode func(http.ResponseWriter, *http.Request, any) bool,
 	signedIn func(func(http.ResponseWriter, *http.Request, adminPerson)) http.HandlerFunc) {
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	failure := replyError
 	mux.HandleFunc("GET /api/app/network", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		view, err := s.appNetwork(r.URL.Query().Get("name"), admin)
 		if err != nil {

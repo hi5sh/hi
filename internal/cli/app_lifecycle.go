@@ -85,7 +85,7 @@ func appUp(name string, stdout io.Writer) error {
 	if err := os.WriteFile(unit, []byte(appUnit(config, executable)), 0o644); err != nil {
 		return err
 	}
-	steps := [][]string{{"daemon-reload"}, {"enable", appUnitName(name)}, {"restart", appUnitName(name)}}
+	var timer [][]string
 	if serverBackupsQueued() {
 		// The server's queue takes the daily snapshot (hi-backups.timer).
 		if fileExists(appSnapshotTimerPath(name)) {
@@ -95,12 +95,10 @@ func appUp(name string, stdout io.Writer) error {
 		if err := appInstallSnapshotTimer(config, executable); err != nil {
 			return err
 		}
-		steps = append(steps, []string{"enable", "--now", appSnapshotUnitName(name) + ".timer"})
+		timer = append(timer, []string{"enable", "--now", appSnapshotUnitName(name) + ".timer"})
 	}
-	for _, args := range steps {
-		if out, err := appSystemctl(args...); err != nil {
-			return fmt.Errorf("systemctl --user %s: %s", strings.Join(args, " "), qFirstLine(out, err.Error()))
-		}
+	if err := startUserUnit(appUnitName(name), timer...); err != nil {
+		return err
 	}
 	fmt.Fprintf(stdout, "App %s is starting. It answers in its Slack channel in a minute or so.\n", name)
 	if secrets, err := loadAppSecrets(name); err == nil && !appUsesServerSlack(config) {

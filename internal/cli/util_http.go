@@ -73,3 +73,17 @@ func newInjector(target *url.URL, change func(r *http.Request)) *httputil.Revers
 func decodeBody(r *http.Request, limit int64, into any) error {
 	return json.NewDecoder(io.LimitReader(r.Body, limit)).Decode(into)
 }
+
+// replyJSON answers a page's request with a value as JSON, which no
+// browser or proxy keeps.
+func replyJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(value)
+}
+
+// replyError answers with an error's text, as {"error": …}.
+func replyError(w http.ResponseWriter, status int, err error) {
+	replyJSON(w, status, map[string]string{"error": err.Error()})
+}

@@ -262,15 +262,8 @@ func adminSecure(r *http.Request) bool {
 
 func (s *adminServer) routes() http.Handler {
 	mux := http.NewServeMux()
-	reply := func(w http.ResponseWriter, status int, value any) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(value)
-	}
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	reply := replyJSON
+	failure := replyError
 	decode := func(w http.ResponseWriter, r *http.Request, into any) bool {
 		if err := decodeBody(r, 64<<10, into); err != nil {
 			failure(w, http.StatusBadRequest, err)

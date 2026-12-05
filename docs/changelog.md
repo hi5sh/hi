@@ -8436,3 +8436,13 @@ left on the admin page, both "seen" minutes ago.
 - [x] The server's AI usage log goes aside when its month is over
   (`ai_usage-2026-11.jsonl`), 12 months kept. The live view read the
   whole file.
+
+### v2.6.408 — The dev page asks less of the machine
+
+- [x] Each look of the dev page counted every file of the preview's
+  data. It stops at the first file now.
+- [x] The chat looked for a folder's newest session every second and
+  a half, from every tab. One look is kept for five seconds.
+- [x] One function answers a page's request with JSON, one with an
+  error (15 copies), and one starts a user service (4 copies). No
+  change in what they do.

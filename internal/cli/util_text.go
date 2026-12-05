@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -64,4 +65,16 @@ func unitEnvironment(name, value string) string {
 	}
 	value = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`).Replace(value)
 	return "Environment=\"" + name + "=" + value + "\"\n"
+}
+
+// startUserUnit has systemd read the unit files again, start the unit
+// at login, and start it now, or again when it runs.
+func startUserUnit(unit string, more ...[]string) error {
+	steps := append([][]string{{"daemon-reload"}, {"enable", unit}, {"restart", unit}}, more...)
+	for _, step := range steps {
+		if out, err := appSystemctl(step...); err != nil {
+			return fmt.Errorf("systemctl --user %s: %s", strings.Join(step, " "), qFirstLine(out, err.Error()))
+		}
+	}
+	return nil
 }

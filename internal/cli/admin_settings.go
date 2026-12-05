@@ -758,9 +758,7 @@ func adminPageFor(slackID string) string {
 func (s *adminServer) settingsRoutes(mux *http.ServeMux, reply func(http.ResponseWriter, int, any),
 	decode func(http.ResponseWriter, *http.Request, any) bool,
 	signedIn func(func(http.ResponseWriter, *http.Request, adminPerson)) http.HandlerFunc) {
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	failure := replyError
 	mux.HandleFunc("GET /api/app/settings", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		view, err := s.appSettings(r.URL.Query().Get("name"))
 		if err != nil {

@@ -14,6 +14,8 @@ import (
 // test run's own. A test that needs another sets it with t.Setenv.
 func TestMain(m *testing.M) {
 	// Short, for the sockets under it: a Unix socket's path has ~100 bytes.
+	// A session a test just wrote is the newest at once.
+	appDevLatestKept = 0
 	// A slash command's answer is there when dispatch returns.
 	slackOffReaderLive = slackOffReader
 	slackOffReader = func(work func()) { work() }

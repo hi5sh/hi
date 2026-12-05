@@ -1346,9 +1346,7 @@ func (s *adminServer) adminAppChange(admin adminPerson, action, app, to, folder 
 func (s *adminServer) newRoutes(mux *http.ServeMux, reply func(http.ResponseWriter, int, any),
 	decode func(http.ResponseWriter, *http.Request, any) bool,
 	signedIn func(func(http.ResponseWriter, *http.Request, adminPerson)) http.HandlerFunc) {
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	failure := replyError
 	mux.HandleFunc("GET /api/new", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		reply(w, http.StatusOK, map[string]any{"drafts": adminDrafts(), "back": adminBackCandidates(), "folder": filepath.Dir(adminNewFolder("x"))})
 	}))

@@ -894,9 +894,7 @@ func (s *adminServer) adminWallRoutes(mux *http.ServeMux, reply func(http.Respon
 func (s *adminServer) orgRoutes(mux *http.ServeMux, reply func(http.ResponseWriter, int, any),
 	decode func(http.ResponseWriter, *http.Request, any) bool,
 	signedIn func(func(http.ResponseWriter, *http.Request, adminPerson)) http.HandlerFunc) {
-	failure := func(w http.ResponseWriter, status int, err error) {
-		reply(w, status, map[string]string{"error": err.Error()})
-	}
+	failure := replyError
 	noOrg := func(w http.ResponseWriter) bool {
 		if adminOrgDir() == "" {
 			failure(w, http.StatusNotFound, errors.New("this machine runs no server"))
