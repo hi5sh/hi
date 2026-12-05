@@ -547,6 +547,11 @@ libraries.
 
 ### Later — `hi compute`
 
+- [ ] A `--max` watcher comes back at boot. Today it comes back the
+  next time someone runs a `hi compute` command, so a machine that
+  restarts with nobody at it can run past its `--max`. A systemd user
+  unit, written when `--max` is first used, runs the same check once at
+  boot.
 - [ ] Runs to completion on RunPod, Shadeform, and managed providers:
   `hi compute run` there refuses today. Spec:
   [hi_compute_ssh_run.md](specs/ideas/hi_compute_ssh_run.md) (draft).

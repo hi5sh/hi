@@ -299,7 +299,7 @@ usage:
   hi app ops <name> [<channel ID>|off]  a second channel for incidents, warnings, security, keys,
                                    and access; without one they go to the main channel
   hi app slack <name>              which Slack app the app's bot is
-  hi app slack shared <name> [--ops <channel ID> | --make-ops]
+  hi app slack shared <name>
                                    the server's Slack app, @hi, for the app: no Slack app of its own
   hi app slack ingest <name> [add <channel> --by <owner> [--label L] [--from now|7d|30d|90d|all|<date>]
                                    | remove <channel>]  the Slack channels the app records without

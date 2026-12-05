@@ -169,16 +169,15 @@ apps](https://github.com/hi5sh/hi/blob/main/docs/specs/approved/hi_slack_one_app
 
 ```sh
 hi app slack payments                       # which Slack app the app's bot is
-hi app slack shared payments --make-ops     # move it to @hi, and make #payments-ops
-hi app slack shared payments --ops C0123456789   # or use an ops channel you made
+hi app slack shared payments                # move it to @hi
 ```
 
 - The server's Slack app must be set up (Server → Slack on the admin
   page), from its newest manifest: `hi app slack shared` says when Slack
   lacks a scope.
-- The app has two channels, its main one and its ops one, with `@hi` in
-  both: type `/invite @hi` in each first. `--make-ops` makes a private
-  `#<app>-ops` and invites the owners.
+- The app has two channels: its own, and the server's ops channel,
+  which every app on `@hi` shares. `@hi` must be in both: type
+  `/invite @hi` in the app's channel first.
 - People write to `@hi` in the app's channels; the server hands the
   lead what is said there. Nobody DMs the lead. hi's own DMs (links,
   sign-ins) come from `@hi`, and start with the app's name.
