@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -58,12 +57,7 @@ type geminiBoxHostKey struct{}
 // the proxy's, so the upload goes through it too.
 func newBoxGeminiInjector(keyFile, upstream string, log *boxNetworkLog) http.Handler {
 	target, _ := url.Parse(upstream)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.FlushInterval = -1
-	director := proxy.Director
-	proxy.Director = func(r *http.Request) {
-		director(r)
-		r.Host = target.Host
+	proxy := newInjector(target, func(r *http.Request) {
 		r.Header.Del("Authorization")
 		if data, err := os.ReadFile(keyFile); err == nil {
 			r.Header.Set("X-Goog-Api-Key", strings.TrimSpace(string(data)))
@@ -71,7 +65,7 @@ func newBoxGeminiInjector(keyFile, upstream string, log *boxNetworkLog) http.Han
 			log.record("gemini-key-problem", err.Error())
 		}
 		log.record("gemini", r.Method+" "+r.URL.Path)
-	}
+	})
 	proxy.ModifyResponse = func(response *http.Response) error {
 		if session := response.Header.Get("X-Goog-Upload-Url"); session != "" {
 			if host, ok := response.Request.Context().Value(geminiBoxHostKey{}).(string); ok {

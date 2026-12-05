@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
 	"slices"
@@ -459,12 +458,7 @@ func (p *boxEgressProxy) hijack(w http.ResponseWriter) net.Conn {
 // the host is picked up.
 func newBoxClaudeInjector(secret, upstream string, log *boxNetworkLog) http.Handler {
 	target, _ := url.Parse(upstream)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.FlushInterval = -1
-	director := proxy.Director
-	proxy.Director = func(r *http.Request) {
-		director(r)
-		r.Host = target.Host
+	proxy := newInjector(target, func(r *http.Request) {
 		// secret may name several files, the first that has a token winning:
 		// a team's own token, then this machine's sign-in.
 		var token string
@@ -485,7 +479,7 @@ func newBoxClaudeInjector(secret, upstream string, log *boxNetworkLog) http.Hand
 		r.Header.Del("X-Api-Key")
 		appPlainAnswers(r.Header)
 		log.record("claude", r.URL.Path)
-	}
+	})
 	// What each call used, in tokens: a sign-in's plan pays it.
 	proxy.ModifyResponse = func(response *http.Response) error {
 		if !strings.HasSuffix(response.Request.URL.Path, "/messages") {
@@ -509,12 +503,7 @@ func newBoxClaudeInjector(secret, upstream string, log *boxNetworkLog) http.Hand
 // request; only OPENROUTER_API_KEY is taken from them.
 func newBoxOpenRouterInjector(env, upstream string, log *boxNetworkLog) http.Handler {
 	target, _ := url.Parse(upstream)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.FlushInterval = -1
-	director := proxy.Director
-	proxy.Director = func(r *http.Request) {
-		director(r)
-		r.Host = target.Host
+	proxy := newInjector(target, func(r *http.Request) {
 		var key string
 		var err error
 		for _, file := range strings.Split(env, ",") {
@@ -537,7 +526,7 @@ func newBoxOpenRouterInjector(env, upstream string, log *boxNetworkLog) http.Han
 		}
 		appPlainAnswers(r.Header)
 		log.record("openrouter", r.URL.Path)
-	}
+	})
 	// What each call used and cost, as a line of its own, so a team's
 	// watcher and its sums count what the key spent through hi
 	// (model_calls.go).
@@ -588,12 +577,7 @@ const boxOriginatorEnv = "HI_BOX_ORIGINATOR"
 func newBoxChatGPTInjector(tokenFile, upstream, originator string, log *boxNetworkLog) http.Handler {
 	latest := &boxChatGPTLatest{}
 	target, _ := url.Parse(upstream)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.FlushInterval = -1
-	director := proxy.Director
-	proxy.Director = func(r *http.Request) {
-		director(r)
-		r.Host = target.Host
+	proxy := newInjector(target, func(r *http.Request) {
 		var key struct {
 			AccessToken string `json:"access_token"`
 			AccountID   string `json:"account_id"`
@@ -614,7 +598,7 @@ func newBoxChatGPTInjector(tokenFile, upstream, originator string, log *boxNetwo
 		}
 		appPlainAnswers(r.Header)
 		log.record("chatgpt", r.URL.Path)
-	}
+	})
 	proxy.ModifyResponse = func(response *http.Response) error {
 		// Only model calls count: Hermes also looks for paths ChatGPT
 		// hasn't, such as a model list, which say nothing of the sign-in.

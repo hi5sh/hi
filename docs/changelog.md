@@ -8375,3 +8375,14 @@ left on the admin page, both "seen" minutes ago.
 - [x] The script was one file of 5,641 lines. It is 14 files in
   `helper/admin/js/`, one per part of the page, joined in the order of
   their names. A test holds them to that.
+
+### v2.6.403 — A key the caller can't take out again
+
+- [x] The proxies that put a key into a box's model calls (Claude,
+  ChatGPT, OpenRouter, Gemini, an app's models) put it in last. A caller
+  that named the key's header in `Connection` had it taken out again,
+  and the call failed.
+- [x] The model services are no longer told the box's address
+  (`X-Forwarded-For`).
+- [x] The five proxies are one function, on Go's `Rewrite`. The check
+  for deprecated calls is on again, and finds none.

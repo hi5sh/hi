@@ -19,7 +19,6 @@ import (
 	"maps"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -392,19 +391,14 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 // stop for the day once they cost the team's limit.
 func newAppModelsProxy(team, upstream, slot string) http.Handler {
 	target, _ := url.Parse(upstream)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.FlushInterval = -1
-	director := proxy.Director
-	proxy.Director = func(r *http.Request) {
-		director(r)
-		r.Host = target.Host
+	proxy := newInjector(target, func(r *http.Request) {
 		r.Header.Del("Authorization")
 		appPlainAnswers(r.Header)
 		openRouterAskCost(r)
 		if key, err := appOpenRouterKey(team); err == nil {
 			r.Header.Set("Authorization", "Bearer "+key)
 		}
-	}
+	})
 	// What each call cost goes in the team's spend log, which hi watch
 	// compares with what OpenRouter counts on the key (app_watch.go).
 	proxy.ModifyResponse = func(response *http.Response) error {

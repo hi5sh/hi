@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"time"
 )
@@ -47,4 +49,19 @@ func unixHTTPCallClient(socket string, timeout time.Duration) *http.Client {
 	transport := unixTransport(socket)
 	transport.DisableKeepAlives = true
 	return &http.Client{Timeout: timeout, Transport: transport}
+}
+
+// newInjector is a proxy to target that changes each request on its way
+// out, to put a key in it: the box's caller never has the key.
+//
+// change runs after the proxy has taken out the headers a caller names
+// in Connection, so a caller can't have a header change sets taken out
+// again. The service doesn't get X-Forwarded-For: the caller's address
+// is a box's, and nothing of the service's.
+func newInjector(target *url.URL, change func(r *http.Request)) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{FlushInterval: -1, Rewrite: func(request *httputil.ProxyRequest) {
+		request.SetURL(target)
+		request.Out.Host = target.Host
+		change(request.Out)
+	}}
 }

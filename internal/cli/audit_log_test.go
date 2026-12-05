@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -140,5 +141,39 @@ func TestServerSlackBridgeIsSetWhileRead(t *testing.T) {
 	<-done
 	if server.bridge() == nil {
 		t.Fatal("no bridge after it was set")
+	}
+}
+
+// A caller in a box can't have the key the proxy puts in taken out
+// again by naming its header in Connection, and the service isn't told
+// the box's address.
+func TestInjectedKeyStaysWhateverTheCallerSends(t *testing.T) {
+	var key, forwarded, host string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key, forwarded, host = r.Header.Get("X-Goog-Api-Key"), r.Header.Get("X-Forwarded-For"), r.Host
+	}))
+	defer upstream.Close()
+	keyFile := filepath.Join(t.TempDir(), "key")
+	os.WriteFile(keyFile, []byte("real-key\n"), 0o600)
+	var logged bytes.Buffer
+	injector := httptest.NewServer(newBoxGeminiInjector(keyFile, upstream.URL, &boxNetworkLog{file: &logged}))
+	defer injector.Close()
+	request, _ := http.NewRequest(http.MethodPost, injector.URL+"/v1beta/models/x:generateContent?alt=sse", strings.NewReader("{}"))
+	request.Header.Set("Connection", "X-Goog-Api-Key")
+	request.Header.Set("X-Goog-Api-Key", "the-box's-own")
+	request.Header.Set("X-Forwarded-For", "10.9.9.9")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if key != "real-key" {
+		t.Fatalf("the service got the key %q", key)
+	}
+	if forwarded != "" {
+		t.Fatalf("the service was told the caller's address: %q", forwarded)
+	}
+	if host != strings.TrimPrefix(upstream.URL, "http://") {
+		t.Fatalf("the service was asked as %q", host)
 	}
 }
