@@ -2470,6 +2470,147 @@
     ].forEach(function (line) { if (line) how.appendChild(el("li", { text: line })); });
   }
 
+  // ---- Usage: how much people use the app, and which of its parts, as
+  // the relay in front of it counts them (app_usage.go).
+  var usageSlot = "production", usagePeriod = "30d", usageAll = false;
+  // usageTime is minutes as "3 h 5 min"; short, from 10 h, as "32 h".
+  function usageTime(minutes, short) {
+    var m = Math.round(minutes || 0);
+    if (m < 60) return m + " min";
+    if (short && m >= 600) return Math.round(m / 60).toLocaleString() + " h";
+    return Math.floor(m / 60).toLocaleString() + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+  }
+  // usagePartName is a part's method and path, the path breaking only
+  // after a slash.
+  function usagePartName(name) {
+    var cut = name.indexOf(" "), node = el("span", { class: "usage-part" }, [el("span", { class: "usage-method", text: name.slice(0, cut) + "\u00a0" })]);
+    name.slice(cut + 1).split("/").forEach(function (piece, i) {
+      if (i) { node.appendChild(document.createTextNode("/")); node.appendChild(document.createElement("wbr")); }
+      node.appendChild(document.createTextNode(piece));
+    });
+    return node;
+  }
+  function usageCount(n, one, many) { return (n || 0).toLocaleString() + " " + (n === 1 ? one : many); }
+  function usageDayName(date) {
+    return new Date(date + "T00:00:00Z").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  }
+  function usageWhen(time) {
+    var then = new Date(time), days = Math.floor((Date.now() - then.getTime()) / 86400000);
+    if (isNaN(days)) return "";
+    if (days < 1 && then.getDate() === new Date().getDate()) return "today";
+    if (days < 2) return "yesterday";
+    if (days < 60) return days + " days ago";
+    return then.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  }
+  function refreshUsage() {
+    api("GET", "usage?slot=" + encodeURIComponent(usageSlot) + "&period=" + encodeURIComponent(usagePeriod)).then(renderUsage).catch(function (error) {
+      $("usage-note").textContent = error.message;
+    });
+  }
+  function renderUsage(v) {
+    $("usage-note").textContent = "";
+    var box = $("usage-body"), year = v.period === "year", month = !year && v.period !== "30d";
+    box.textContent = "";
+    // Production, or the preview.
+    box.appendChild(el("div", { class: "chips", role: "group", "aria-label": "Which address" }, [["production", "Production"], ["preview", "Preview"]].map(function (slot) {
+      return el("button", { type: "button", text: slot[1], "aria-pressed": String(v.slot === slot[0]), onclick: function () { usageSlot = slot[0]; usageAll = false; refreshUsage(); } });
+    })));
+    // The last 30 days, and the last 12 months.
+    function stat(label, sum) {
+      return el("div", { class: "devcost-stat" }, [el("span", { class: "muted small", text: label }), el("strong", { class: "spend-total", text: usageTime(sum.minutes, true), title: usageTime(sum.minutes) }),
+        el("span", { class: "muted small", text: usageCount(sum.people, "person", "people") + ", " + usageCount(sum.visits, "visit", "visits") })]);
+    }
+    box.appendChild(el("div", { class: "devcost-stats" }, [stat("Last 30 days", v.last30), stat("Last 12 months", v.year)]));
+    if (!v.since) {
+      box.appendChild(el("p", { class: "muted small", text: "No use yet. hi counts from hi 2.6.421 on: open the app at its address, and the count starts." }));
+      renderUsageHow(v);
+      return;
+    }
+    // By day, or by month: a month's bar opens it.
+    var periods = [["30d", "Last 30 days"], ["year", "Last 12 months"]].concat((v.months || []).map(function (m) { return [m, spendMonthName(m)]; }));
+    var pick = el("select", { "aria-label": "Period" }, periods.map(function (p) {
+      var option = el("option", { value: p[0], text: p[1] });
+      option.selected = p[0] === v.period;
+      return option;
+    }));
+    pick.addEventListener("change", function () { usagePeriod = pick.value; usageAll = false; refreshUsage(); });
+    box.appendChild(el("div", { class: "spend-head devcost-head" }, [el("h3", { text: year ? "By month" : "By day" }), el("span", { class: "grow" }), pick]));
+    var rows = v.bars || [];
+    var most = Math.max.apply(null, rows.map(function (row) { return row.minutes; }).concat([0.0001]));
+    var bars = el("div", { class: "spend-days" + (year ? " spend-months" : ""), role: year ? null : "img", "aria-label": year ? null : "Time of use by day" });
+    rows.forEach(function (row) {
+      var label = (year ? spendMonthName(row.name) : usageDayName(row.name)) + ": " + usageTime(row.minutes) + ", " + usageCount(row.people, "person", "people") + ", " + usageCount(row.requests, "request", "requests");
+      var bar = el("span", { style: "height:" + (row.minutes ? Math.max(2, Math.round(60 * row.minutes / most)) : 0) + "px" });
+      if (year) {
+        var button = el("button", { type: "button", class: "spend-day spend-month", title: label, "aria-label": label, onclick: function () { usagePeriod = row.name; refreshUsage(); } },
+          [bar, el("small", { class: "muted", text: spendMonthName(row.name, true) })]);
+        button.disabled = !row.requests;
+        bars.appendChild(button);
+      } else {
+        bars.appendChild(el("div", { class: "spend-day", title: label }, [bar]));
+      }
+    });
+    box.appendChild(bars);
+    var sum = v.sum, line = [usageTime(sum.minutes) + " of use", usageCount(sum.people, "person", "people"), usageCount(sum.visits, "visit", "visits"), usageCount(sum.pages, "page", "pages") + " opened",
+      usageCount(sum.requests, "request", "requests") + (sum.programs ? " (" + sum.programs.toLocaleString() + " from programs)" : "")];
+    if (sum.errors) line.push(usageCount(sum.errors, "failed", "failed"));
+    var name = year ? "In the last 12 months" : month ? "In " + spendMonthName(v.period) : "In the last 30 days";
+    box.appendChild(el("p", { class: "muted small", text: (year ? "Select a month to see it by day. " : "") + name + ": " + line.join(", ") + "." }));
+    if (sum.team_minutes) box.appendChild(el("p", { class: "muted small", text: "Of the time, " + usageTime(sum.team_minutes) + " is the app's owners and developers (" + usageCount(sum.team_people, "person", "people") + ")." }));
+
+    // The parts people use, most people first.
+    box.appendChild(el("h3", { text: "What people use" }));
+    var parts = v.parts || [];
+    if (!parts.length) {
+      box.appendChild(el("p", { class: "muted small", text: "Nothing in this period." }));
+    } else {
+      var shown = usageAll ? parts : parts.slice(0, 25);
+      var t = el("table", { class: "people-table spend-table" });
+      t.appendChild(el("tr", {}, [el("th", { text: "Part" }), el("th", { text: "People" }), el("th", { text: "Requests" }), el("th", { text: "Last used" })]));
+      shown.forEach(function (row) {
+        var cell = el("td", {}, [usagePartName(row.name), row.page ? el("span", { class: "usage-tag", text: "page" }) : null,
+          row.errors ? el("span", { class: "usage-tag usage-failed", text: row.errors.toLocaleString() + " failed", title: "Answers of 500 and up: the app failed" }) : null]);
+        t.appendChild(el("tr", {}, [cell, el("td", { text: String(row.people) }),
+          el("td", { text: row.requests.toLocaleString(), title: row.programs ? row.programs.toLocaleString() + " from programs" : null }), el("td", { text: usageWhen(row.last) })]));
+      });
+      box.appendChild(el("div", { class: "spend-scroll" }, [t]));
+      if (parts.length > shown.length || v.more) {
+        box.appendChild(el("button", { type: "button", class: "small", text: "Show all " + (parts.length + (v.more || 0)).toLocaleString(), onclick: function () { usageAll = true; renderUsage(v); } }));
+      }
+    }
+    // The parts used before, but not lately: perhaps no one needs them.
+    box.appendChild(el("h3", { text: "Not used in " + v.quiet_days + " days" }));
+    var quiet = v.quiet || [];
+    if (!quiet.length) {
+      var since = new Date(v.since + "T00:00:00Z");
+      box.appendChild(el("p", { class: "muted small", text: (Date.now() - since.getTime()) / 86400000 < v.quiet_days ? "A part that no one uses for " + v.quiet_days + " days shows here." : "None: every part used before was used in the last " + v.quiet_days + " days." }));
+    } else {
+      var q = el("table", { class: "people-table spend-table" });
+      q.appendChild(el("tr", {}, [el("th", { text: "Part" }), el("th", { text: "Last used" }), el("th", { text: "Requests before" })]));
+      quiet.forEach(function (row) {
+        q.appendChild(el("tr", {}, [el("td", {}, [usagePartName(row.name), row.page ? el("span", { class: "usage-tag", text: "page" }) : null]),
+          el("td", { text: usageWhen(row.last) }), el("td", { text: row.requests.toLocaleString() })]));
+      });
+      box.appendChild(el("div", { class: "spend-scroll" }, [q]));
+    }
+    renderUsageHow(v);
+  }
+  // How it counts, in words, under the numbers.
+  function renderUsageHow(v) {
+    var how = $("usage-how");
+    how.textContent = "";
+    [
+      "hi counts each request to the app at its addresses. The app needs no code for it. The numbers change within a minute.",
+      "A visit starts when a person opens the app, and goes on while they click, type or open pages. A pause of up to " + v.rules.pause_minutes + " min keeps it going: people read the page.",
+      "A visit counts at least " + v.rules.least_minutes + " min.",
+      "Requests a page makes by itself on a timer, such as a check every 10 seconds, are not a person. A tab left open does not count.",
+      "Scripts, styles, pictures and fonts are not parts. A part is a page or a call. A number or a key in its address is :id, so /orders/12 and /orders/13 are one part.",
+      "A request from a program, not a browser, counts in its part, apart from the people, and has no time.",
+      "People are one person in each browser, or by their email when the app's sign-in is on. hi keeps a code for each, not who they are.",
+      "A page the app shows without loading a new one, in a single-page app, is not a request. Its calls are.",
+    ].forEach(function (line) { how.appendChild(el("li", { text: line })); });
+  }
+
   function openRelease() {
     var next = ((state.status || {}).production || 0) + 1;
     $("release-title").textContent = "Publish v" + next;
@@ -2627,9 +2768,9 @@
   var MODE_PARTS = [
     { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"], ["slack", "Slack"]] },
     { group: "The middle", items: [["terminal", "Terminal"], ["editor", "Editor ↗"]] },
-    { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["spend", "Cost"], ["devcost", "Developer cost"], ["system", "System"]] },
+    { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["spend", "Cost"], ["devcost", "Developer cost"], ["usage", "Usage"], ["system", "System"]] },
   ];
-  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "slack", "editor", "git", "logs", "data", "spend", "devcost", "system"];
+  var VIBE_HIDES = ["files", "search", "checks", "decisions", "people", "signin", "security", "slack", "editor", "git", "logs", "data", "spend", "devcost", "usage", "system"];
   // MODE_KEYS are the parts there are now; known, kept with the mode, the
   // parts there were when the person last chose. A part added since (such
   // as Sign-in, hi 2.6.300) starts hidden in Vibe mode, as for everyone.
@@ -2765,7 +2906,7 @@
   });
   var paneViews = {
     left: ["tasks", "spaces", "files", "search", "checks", "decisions", "people", "signin", "security", "slack"],
-    right: ["git", "logs", "preview", "release", "data", "spend", "devcost", "system"],
+    right: ["git", "logs", "preview", "release", "data", "spend", "devcost", "usage", "system"],
   };
   var paneIds = {
     left: { panel: "left-side", toggle: "left-toggle", close: "left-close", resize: "left-resize", width: 300 },
@@ -4870,6 +5011,7 @@
     if (view === "slack") refreshSlack();
     if (view === "spend") refreshSpend();
     if (view === "devcost") refreshDevCost();
+    if (view === "usage") refreshUsage();
   }
   // setSide opens a view in its panel, or with view null, shows or hides
   // the panel which. On a narrow screen, opening one hides the other.

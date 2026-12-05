@@ -88,6 +88,7 @@ func appCommands() []subcommand {
 		{names: []string{"ls", "list"}, run: func(c commandCall) error { return appList(c.stdout) }},
 		{names: []string{"status"}, run: named(func(name string, c commandCall) error { return appStatus(name, c.stdout) })},
 		{names: []string{"logs"}, run: func(c commandCall) error { return appLogs(c.rest, c.stdout, c.stderr) }},
+		{names: []string{"usage"}, run: func(c commandCall) error { return appUsageCommand(c.rest, c.stdout) }},
 		{names: []string{"upstream"}, run: func(c commandCall) error { return appUpstreamCommand(c.rest, c.stdout) }},
 		{names: []string{"branches"}, run: func(c commandCall) error { return appBranchesCommand(c.rest, c.stdout) }},
 		{names: []string{"jobs"}, run: func(c commandCall) error { return appJobsCommand(c.rest, c.stdout) }},
@@ -249,6 +250,8 @@ usage:
   hi app ls                        apps on this machine
   hi app status <name>             whether it is up, and its members
   hi app logs <name> [-f]          the lead's log; -f follows it
+  hi app usage <name> [--preview] [--month YYYY-MM] [--json]
+                                   how much people use the app, and which of its parts
   hi app say <name> <text|->       tell the lead something from this machine: hi posts it in the
                                    channel, and the lead answers in its thread; what it asks to
                                    change, the lead files as a task

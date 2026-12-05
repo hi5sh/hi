@@ -274,6 +274,7 @@ func (b *appBroker) listenInternal(ctx context.Context, log io.Writer) ([]func()
 			slot := address
 			helper.Users = func() bool { return b.usersOn(slot) }
 			helper.Who = func(key string) (netExposeIdentity, bool) { return b.usersWho(slot, key) }
+			helper.Usage = b.usageOf(ctx, slot)
 		}
 		relays[address] = newNetExposeRelayTo(appInternalTarget(b.team, address), "", time.Time{}, io.Discard, helper, nil)
 	}

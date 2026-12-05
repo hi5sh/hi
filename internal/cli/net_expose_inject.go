@@ -77,14 +77,20 @@ type netExposeHelper struct {
 	// lets in, for the app (hi app users; signIn).
 	Users func() bool
 	Who   func(key string) (netExposeIdentity, bool)
+	// Usage counts the requests to the service, when set (app_usage.go).
+	Usage *usageCounter
 	log   func(format string, args ...any)
 }
 
 func newNetExposeHelper(options netExposeOptions, log func(string, ...any)) *netExposeHelper {
-	if len(options.Routes) == 0 && options.Inject == "" {
+	if len(options.Routes) == 0 && options.Inject == "" && options.Usage == "" {
 		return nil
 	}
-	return &netExposeHelper{Routes: options.Routes, Inject: options.Inject, InjectIf: options.InjectIf, log: log}
+	helper := &netExposeHelper{Routes: options.Routes, Inject: options.Inject, InjectIf: options.InjectIf, log: log}
+	if options.Usage != "" {
+		helper.Usage = newUsageCounter(options.Usage)
+	}
+	return helper
 }
 
 // parseNetExposeRoute reads --route <prefix>=unix:<socket>.

@@ -164,6 +164,7 @@ body.mode-hide-release .side-tabs [data-side="release"],
 body.mode-hide-data .side-tabs [data-side="data"],
 body.mode-hide-spend .side-tabs [data-side="spend"],
 body.mode-hide-devcost .side-tabs [data-side="devcost"],
+body.mode-hide-usage .side-tabs [data-side="usage"],
 body.mode-hide-system .side-tabs [data-side="system"],
 body.mode-hide-terminal #code-view [data-view="terminal"],
 body.mode-hide-editor .editor-split,
@@ -1017,6 +1018,11 @@ button.spend-month:disabled { cursor: default; }
 .devcost-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface1); min-width: 0; }
 .devcost-head { margin-top: 16px; }
 .devcost-head h3 { margin: 0; }
+/* Usage: how much people use the app, and its parts (app_usage.go). */
+.usage-part { font-family: var(--mono); font-size: 12px; overflow-wrap: break-word; }
+.usage-tag { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: var(--pill); background: var(--secondary); font: 10px/1.6 var(--sans); color: var(--muted); }
+.usage-failed { color: var(--bad); }
+.usage-method { color: var(--muted); }
 .spend-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .spend-table td:first-child { white-space: normal; }
 .spend-table td:first-child .muted { display: block; }

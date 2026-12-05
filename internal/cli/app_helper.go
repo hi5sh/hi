@@ -161,7 +161,8 @@ func appExposeHelperArgs(team, slot string) []string {
 		"--route-always", appHelperPrefix + "snap.js=unix:" + appWebSocket(team, slot),
 		"--inject", appHelperPrefix + "helper.js",
 		"--inject-if", appHelperFile(team, slot),
-		"--sso", appSSOFile(team)}
+		"--sso", appSSOFile(team),
+		"--usage", appUsageDir(team, slot)}
 }
 
 // appRelayStamp is what a slot's relay routes to hi, and how, in short:

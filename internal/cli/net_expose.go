@@ -105,6 +105,9 @@ type netExposeOptions struct {
 	// SSO is a file with an OIDC provider and rules: people sign in there
 	// as another way in beside the key, on --domain (net_expose_sso.go).
 	SSO string `json:"sso,omitempty"`
+	// Usage is a folder the relay counts the service's use in: how much
+	// people use it, and which parts (app_usage.go).
+	Usage string `json:"usage,omitempty"`
 }
 
 // netExposeState is a running exposure, in the state folder.
@@ -167,6 +170,8 @@ options:
   --route-always <prefix>=unix:<socket>  the same, whatever --inject-if says
   --inject <url>       add <script src="<url>" defer> to each page the browser loads
   --inject-if <file>   inject and route only while this file exists
+  --usage <folder>     count the service's use in the folder: people's time, and
+                       each page and call (hi app usage reads it)
   --sso <file>         with --link and --domain, people may also sign in with the
                        OIDC provider and rules in this file (hi app sso writes
                        it), read again when it changes; no file, only the key
@@ -256,6 +261,7 @@ func parseNetExpose(args []string) (netExposeOptions, bool, error) {
 	inject := flags.String("inject", "", "a script for each page")
 	injectIf := flags.String("inject-if", "", "inject only while this file exists")
 	sso := flags.String("sso", "", "a file with an OIDC provider and rules")
+	usage := flags.String("usage", "", "a folder to count the use in")
 	detach := flags.Bool("detach", false, "run in the background")
 	asJSON := flags.Bool("json", false, "JSON output")
 	positional, err := flags.parse(args)
@@ -272,7 +278,7 @@ func parseNetExpose(args []string) (netExposeOptions, bool, error) {
 	if port == adminPort && fileExists(adminConfigPath()) {
 		return netExposeOptions{}, false, fmt.Errorf("port %d is the admin page's (hi server status), which can do anything this account can; it is never public", adminPort)
 	}
-	options := netExposeOptions{Port: port, Host: *host, Max: maxLifetime.value, JSON: *asJSON, Follow: *follow, Inject: *inject, InjectIf: *injectIf, SSO: *sso,
+	options := netExposeOptions{Port: port, Host: *host, Max: maxLifetime.value, JSON: *asJSON, Follow: *follow, Inject: *inject, InjectIf: *injectIf, SSO: *sso, Usage: *usage,
 		Domain: strings.ToLower(strings.TrimSpace(*domain))}
 	if options.Domain != "" && !netExposeDomainName.MatchString(options.Domain) {
 		return options, false, fmt.Errorf("--domain %q isn't a name such as app.example.com", options.Domain)
@@ -459,6 +465,12 @@ func netExposeRun(options netExposeOptions, background bool, stdout, stderr io.W
 		defer logMu.Unlock()
 		fmt.Fprintf(stdout, format+"\n", args...)
 	})
+	if helper != nil && helper.Usage != nil {
+		stopCounting := make(chan struct{})
+		counted := make(chan struct{})
+		go func() { helper.Usage.loop(stopCounting); close(counted) }()
+		defer func() { close(stopCounting); <-counted }()
+	}
 	// Behind NetBird's proxy, --allow-ip waits for NetBird to have the rule;
 	// on the VPN the relay keeps it itself.
 	var open atomic.Bool

@@ -355,6 +355,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app ls`                              | Apps on this machine |
 | `hi app status <name>`                   | Up or down, its members, production's version and what dev has on top of it, backups, and the helper |
 | `hi app logs <name> [-f]`                | The lead's log; `-f` follows it |
+| `hi app usage <name> [--preview] [--month YYYY-MM] [--json]` | How much people use the app: the time, people and visits in the last 30 days or a month, each part (a page or a call) by how many people use it, and the parts not used in 30 days; the dev page's Usage shows the same |
 | `hi app channel [<name>] [--since 2h \| --new] [--ids]` | What was said in the app's channel, threads and shared files included; `--ids` adds each message's Slack timestamp. In the lead's box the name is left out, and `--new` shows what the lead has not read yet |
 | `hi app key <name> openrouter [--unset]` | Give the app an OpenRouter key of its own (asked for, never an argument), or go back to this machine's; no box holds it |
 | `hi app key <name> openrouter --from shared/<name>` | The app's agents use a shared key as their OpenRouter key, by reference, in place of its own: a new value reaches them within a minute. It must be shared to the app first |
@@ -532,6 +533,7 @@ hi net status | down | reconnect
 | ↳ `--follow <file>`                                 | Relay to the port written in this file, read again when it changes |
 | ↳ `--route <prefix>=unix:<socket>`, `--route-always …` | Serve paths under `/prefix/` from a socket instead; `--route-always` whatever `--inject-if` says |
 | ↳ `--inject <url>`, `--inject-if <file>`            | Add a `<script src>` to each page the browser loads; inject and route only while the file exists |
+| ↳ `--usage <folder>`                                | Count the service's use in the folder: the time people spend with it, and each page and call, with a cookie of hi's the service never sees (`hi app usage` reads it) |
 | ↳ `--key <key>`                                     | With `--link`, this key instead of a new one, so links already given out keep working |
 | ↳ `--key-file <file>`                               | The same, with the key in a file: other users of the machine can read a command's options |
 | ↳ `--detach`, `--json`                              | Run in the background; print JSON                    |

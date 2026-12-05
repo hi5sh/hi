@@ -183,13 +183,23 @@ func newNetExposeRelayTo(target func() string, key string, expires time.Time, lo
 			},
 			FlushInterval: -1,
 		}
+		// The app's use, with --usage: its requests, not hi's own paths.
+		var use *usageEvent
 		if handler == nil {
 			handler = proxy
 			if inject {
 				proxy.ModifyResponse = func(response *http.Response) error { return helper.modify(response, framed) }
 			}
+			if helper != nil && helper.Usage != nil && !netExposeIsProbe(r) {
+				seen := usageSee(recorder, r, helper.Plain)
+				use = &seen
+			}
 		}
 		handler.ServeHTTP(recorder, r)
+		if use != nil {
+			use.Status = recorder.status
+			helper.Usage.add(*use)
+		}
 		if netExposeIsProbe(r) {
 			return // hi's own check that the address works
 		}

@@ -223,6 +223,9 @@ type appBroker struct {
 	// lead answers a message from the app's chat as the lead, calling delta
 	// with its text as it comes; tests replace it (app_helper.go).
 	lead func(ctx context.Context, conversation, input string, pictures []appLeadPicture, delta func(string)) (string, error)
+	// usage counts the use of each slot's internal relay (app_usage.go).
+	usageMu sync.Mutex
+	usage   map[string]*usageCounter
 	// webMu guards the helper's feedback and its files (app_feedback.go).
 	webMu sync.Mutex
 	// sayMu guards run/say.json, the messages from hi app say.

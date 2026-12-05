@@ -8582,3 +8582,28 @@ which a busy build machine didn't make.
   (50 USD by default), the currency (pick one or type a code), and the
   rules, with examples that change as you type. A change applies to
   all the history. The same on the machine: `hi server devcost`.
+
+### v2.6.421 — Usage: how much people use an app, and which parts
+
+- [x] The dev page has a new view on the right, Usage (a pulse line).
+  At the top: the time of use in the last 30 days and in the last 12
+  months, with people and visits. Then the time by day, or by month.
+  Production or the preview.
+- [x] What people use: each part of the app, a page or a call, with
+  how many people used it, the requests, failures, and when it was last
+  used. Not used in 30 days: the parts used before but not lately,
+  which may be parts no one needs.
+- [x] hi's relay in front of the app counts it, so the app needs no
+  code. A visit goes on while a person clicks, types or opens pages,
+  with a pause of up to 10 min, and counts at least 1 min. Requests
+  a page makes by itself on a timer are not a person, so a tab left
+  open does not count. Files are not parts, and a program's requests
+  count apart from the people, with no time.
+- [x] A number or a key in an address is `:id`, and 30 or more names
+  in one place are `:name`, so `/orders/12` and `/orders/13` are one
+  part.
+- [x] People are a salted code: by email when the app's sign-in is on,
+  else by a cookie of hi's (`hi_seen`) that the app never sees.
+- [x] `hi app usage <name>` prints the same; `hi net expose --usage
+  <folder>` counts any exposure. Each app's relays restart once, to
+  count.
