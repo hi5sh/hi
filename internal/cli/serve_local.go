@@ -393,9 +393,7 @@ func serveLocalCommand(request localRequest, stdin io.Reader, stdout, stderr io.
 	if err := startLocal(record, stdout); err != nil {
 		return err
 	}
-	if err := finishLocalStart(record, m, stdout); err != nil {
-		return err
-	}
+	finishLocalStart(record, m, stdout)
 	if record.Shared {
 		printShareHandOver(record, readServeKey(name, serveSharedKey), stdout)
 	}
@@ -509,7 +507,8 @@ func startLocal(record servedModel, stdout io.Writer) error {
 	return nil
 }
 
-func finishLocalStart(record servedModel, m serveMachine, stdout io.Writer) error {
+// finishLocalStart says a model is ready, and how to look at it and stop it.
+func finishLocalStart(record servedModel, m serveMachine, stdout io.Writer) {
 	fmt.Fprintf(stdout, "  ready      OpenAI-compatible API: http://127.0.0.1:%d/v1   model: %s\n", record.Port, record.Model)
 	if !record.Deadline.IsZero() {
 		fmt.Fprintf(stdout, "\nIt stops at %s (--max).\n", record.Deadline.Format("2006-01-02 15:04"))
@@ -520,7 +519,6 @@ func finishLocalStart(record servedModel, m serveMachine, stdout io.Writer) erro
 	if !m.lingers {
 		fmt.Fprintf(stdout, "\nIt stops when you log out, and doesn't start at boot, until you run:\n  sudo loginctl enable-linger %s\n", currentUserName())
 	}
-	return nil
 }
 
 // waitForLocal polls the server's health through its front until it

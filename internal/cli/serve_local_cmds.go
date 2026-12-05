@@ -103,9 +103,7 @@ func serveStartCommand(args []string, stdout, stderr io.Writer) error {
 	if err := startLocal(record, stdout); err != nil {
 		return err
 	}
-	if err := finishLocalStart(record, m, stdout); err != nil {
-		return err
-	}
+	finishLocalStart(record, m, stdout)
 	if record.Shared {
 		fmt.Fprintf(stdout, "\nShared, with the same key, at %s.\n", record.sharedURL())
 	}

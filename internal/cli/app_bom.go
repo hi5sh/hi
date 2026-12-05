@@ -775,9 +775,6 @@ func appAdvisoriesReport(team string) appAdvisoriesView {
 
 func printAppAdvisories(view appAdvisoriesView, w io.Writer) {
 	switch {
-	case !view.Watched:
-		fmt.Fprintln(w, "No advisories: this machine isn't connected to a hi server (hi server join), which matches production's packages against them every night.")
-		return
 	case view.Bom == "":
 		fmt.Fprintln(w, "Nothing is released, so production runs no packages to match.")
 		return
