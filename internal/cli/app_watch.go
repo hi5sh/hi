@@ -509,26 +509,18 @@ func appGatewayPart(team string, now time.Time) apiWatchPart {
 // sendHeartbeat sends one heartbeat, with the network log from where the
 // server has it, and opens or closes the incidents its answer tells of.
 // It says whether more of the network log waits.
-func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
-	if stopping != "" {
-		// Nothing outside waits for a last word: a stopped team is the
-		// outside heartbeat's to notice (app_heartbeat.go).
-		return false, nil
-	}
+func (b *appBroker) sendHeartbeat() (bool, error) {
 	appWatchStateMu.Lock()
 	state := loadAppWatchState(b.team)
 	now := time.Now()
 	beat := b.heartbeat(&state, appWatchMachine, now)
-	beat.Stopping = stopping
 	bomPath := ""
-	if stopping == "" {
-		// Production's bill, made the first time after a release.
-		if path, version, err := appProductionBom(b.team, appBomTools); err == nil {
-			bomPath, beat.Bom, beat.BomVersion = path, appBomDigest(path), version
-		}
-		beat.Ignored = loadAppAdvisoriesIgnored(b.team)
-		beat.Undeclared = state.Undeclared
+	// Production's bill, made the first time after a release.
+	if path, version, err := appProductionBom(b.team, appBomTools); err == nil {
+		bomPath, beat.Bom, beat.BomVersion = path, appBomDigest(path), version
 	}
+	beat.Ignored = loadAppAdvisoriesIgnored(b.team)
+	beat.Undeclared = state.Undeclared
 	stop := loadAppWatchStop(b.team)
 	beat.Stop = apiWatchStop{Frozen: stop.Frozen, Paused: stop.Paused, Done: stop.Done}
 	network, more := appReadNetwork(appNetworkLogPath(b.team), state.Kept, watchNetworkLinesMax)
@@ -574,16 +566,14 @@ func (b *appBroker) sendHeartbeat(stopping string) (bool, error) {
 	for name, kept := range reply.LogsKept {
 		state.LogsKept[name] = kept
 	}
-	if stopping == "" {
-		b.tellLocal(&state, events)
-		state.Advisories, state.AdvisoryCounts, state.AdvisoriesAt = reply.Advisories, reply.Counts, now.UTC()
-		// The week's advisories for the app's packages are none urgent
-		// (the urgent ones are incidents): Activity keeps them, and the
-		// admin page's Advisories and hi app advisories list them.
-		if reply.Report != nil && reply.Report.ID != state.Reported {
-			appRecord(b.team, reply.Report.Text)
-			state.Reported = reply.Report.ID
-		}
+	b.tellLocal(&state, events)
+	state.Advisories, state.AdvisoryCounts, state.AdvisoriesAt = reply.Advisories, reply.Counts, now.UTC()
+	// The week's advisories for the app's packages are none urgent
+	// (the urgent ones are incidents): Activity keeps them, and the
+	// admin page's Advisories and hi app advisories list them.
+	if reply.Report != nil && reply.Report.ID != state.Reported {
+		appRecord(b.team, reply.Report.Text)
+		state.Reported = reply.Report.ID
 	}
 	saveAppWatchState(b.team, state)
 	if reply.Do != nil {
@@ -656,7 +646,7 @@ func (b *appBroker) lookAtProduction() {
 func (b *appBroker) keepWatched(done <-chan struct{}, stderr io.Writer) {
 	failing := false
 	for {
-		more, err := b.sendHeartbeat("")
+		more, err := b.sendHeartbeat()
 		switch {
 		case err != nil && !failing:
 			fmt.Fprintf(stderr, "hi: the app's watcher: %v\n", err)

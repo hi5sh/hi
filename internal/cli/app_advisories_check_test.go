@@ -36,7 +36,7 @@ func TestAdvisoriesCheckNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveAppVersions("payments", appVersions{Production: 2, Releases: []appRelease{{Version: 2, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	w := appLocalWatcher("payments")
 	matched := func() time.Time {
 		w.mu.Lock()
@@ -48,7 +48,7 @@ func TestAdvisoriesCheckNow(t *testing.T) {
 	}
 	appTestEventually(t, "never matched", func() bool { return !matched().IsZero() })
 	first := matched()
-	b.sendHeartbeat("") // saves the watcher's state, which the page reads
+	b.sendHeartbeat() // saves the watcher's state, which the page reads
 	if check := adminAdvisoryCheckOf("payments", "v2"); !check.Up || check.Matched.IsZero() || !check.Asked.IsZero() {
 		t.Fatalf("%+v", check)
 	}
@@ -58,7 +58,7 @@ func TestAdvisoriesCheckNow(t *testing.T) {
 	fake.mu.Lock()
 	fake.vulns["npm react 19.3.0"] = testOSVRecord("GHSA-r3ac-t000-0002", "npm", "react", "19.3.1", "CVE-2026-2223", "LOW", "2026-10-02T00:00:00Z")
 	fake.mu.Unlock()
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	time.Sleep(50 * time.Millisecond)
 	if !matched().Equal(first) {
 		t.Fatal("matched again without an ask")
@@ -70,14 +70,14 @@ func TestAdvisoriesCheckNow(t *testing.T) {
 	if check := adminAdvisoryCheckOf("payments", "v2"); check.Asked.IsZero() || !check.Started.IsZero() {
 		t.Fatalf("%+v", check)
 	}
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	appTestEventually(t, "the ask wasn't taken", func() bool { return matched().After(first) })
 	appTestEventually(t, "the ask stayed", func() bool { return !fileExists(appAdvisoriesCheckPath("payments")) })
 	state := loadAppWatchState("payments")
 	if len(state.Advisories) != 1 || state.Advisories[0].ID != "GHSA-r3ac-t000-0002" {
 		t.Fatalf("the new match isn't shown at once: %+v", state.Advisories)
 	}
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	if check := adminAdvisoryCheckOf("payments", "v2"); !check.Asked.IsZero() || check.Error != "" || !check.Matched.After(first) {
 		t.Fatalf("%+v", check)
 	}

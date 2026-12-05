@@ -174,8 +174,6 @@ func appDown(name string, stdout io.Writer) error {
 	// The dev box keeps running when the service restarts, not when the
 	// team stops.
 	appStopDevBox(name)
-	// The org server stops watching for its heartbeat until hi app up.
-	(&appBroker{team: name}).sendHeartbeat("down")
 	if config, err := loadApp(name); err == nil {
 		appHeartbeatDown(config, stdout)
 	}

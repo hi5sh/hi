@@ -337,9 +337,9 @@ func TestAppFreezeAndPause(t *testing.T) {
 	if err := appStopCommand("freeze", []string{"payments"}, io.Discard); err == nil {
 		t.Fatal("a freeze without why")
 	}
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	stop("freeze", "looking into a paste site")
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	if data, _ := os.ReadFile(lead); string(data) != "slack.com\n" {
 		t.Fatalf("%q", data)
 	}
@@ -360,7 +360,7 @@ func TestAppFreezeAndPause(t *testing.T) {
 	if len(channel.calls) == 0 || !strings.Contains(strings.Join(channel.calls, "\n"), "froze the app* (bob on the machine: looking into a paste site)") {
 		t.Fatal(channel.calls)
 	}
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	w := appLocalWatcher("payments")
 	w.mu.Lock()
 	watched := *w.state.Teams["payments"]
@@ -371,11 +371,11 @@ func TestAppFreezeAndPause(t *testing.T) {
 
 	// Pause, then unpause: every box of the team, and only the team's.
 	stop("pause", "a look at memory")
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	stop("unpause", "")
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	stop("unfreeze", "it was a test")
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	if data, _ := os.ReadFile(lead); string(data) != "*\n" {
 		t.Fatalf("%q", data)
 	}
@@ -518,9 +518,9 @@ func TestFreezeEmptiesTheDevBoxAllowlist(t *testing.T) {
 		if err := appStopCommand(action, []string{"payments", "--why", "a test"}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
-		b.sendHeartbeat("")
+		b.sendHeartbeat()
 	}
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	stop("freeze")
 	if data, _ := os.ReadFile(dev); len(data) != 0 {
 		t.Fatalf("frozen, and the dev box may reach:\n%s", data)

@@ -8496,3 +8496,9 @@ which a busy build machine didn't make.
   restore of the app failed, until someone ran `restic unlock` by hand.
   hi now clears the lock of a restic that died, and runs the command
   once more. A lock of a restic that still runs stays.
+
+### v2.6.414 — A heartbeat argument that did nothing
+
+- [x] `hi app down` called the app's heartbeat with "down", which sent
+  nothing. The call and the argument are gone. No change in what hi
+  does.

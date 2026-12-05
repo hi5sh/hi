@@ -108,7 +108,7 @@ func TestAppWatchesItself(t *testing.T) {
 	os.MkdirAll(filepath.Dir(appNetworkLogPath("payments")), 0o700)
 	os.WriteFile(appNetworkLogPath("payments"), []byte("2026-10-22T09:13:02Z allowed api.github.com\n"), 0o600)
 
-	if _, err := b.sendHeartbeat(""); err != nil {
+	if _, err := b.sendHeartbeat(); err != nil {
 		t.Fatal(err)
 	}
 	state := loadAppWatchState("payments")
@@ -125,23 +125,19 @@ func TestAppWatchesItself(t *testing.T) {
 	// A disk too full is an incident here, once, and closes when it has
 	// room again.
 	probe.disk = 0.95
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	incidents := loadAppIncidents("payments")
 	if len(incidents) != 1 || incidents[0].Kind != "watch" || !strings.Contains(incidents[0].Title, "disk is 95% full") {
 		t.Fatalf("%+v", incidents)
 	}
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	if len(loadAppIncidents("payments")) != 1 {
 		t.Fatalf("told twice: %+v", loadAppIncidents("payments"))
 	}
 	probe.disk = 0.5
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	if incident, _ := loadAppIncident("payments", incidents[0].ID); incident.Status != "closed" {
 		t.Fatalf("%+v", incident)
-	}
-	// hi app down sends nothing anywhere.
-	if _, err := b.sendHeartbeat("down"); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -157,7 +153,7 @@ func TestAppWatchTakesOverFromTheServer(t *testing.T) {
 	appWatchMachine = (&appTestProbe{states: map[string]string{"hi-box-app-payments": "running"}, disk: 0.95}).probe()
 	told, _ := b.openIncident(appIncident{Kind: "watch", Slot: appSlotProduction, Title: "payments's disk is 95% full"}, "x", "", nil)
 	saveAppWatchState("payments", appWatchState{Server: "https://hi.example", Told: map[string]string{"w-1": told.ID}})
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	if incident, _ := loadAppIncident("payments", told.ID); incident.Status != "closed" {
 		t.Fatalf("%+v", incident)
 	}

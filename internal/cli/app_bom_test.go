@@ -271,7 +271,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	// The first check hands the watcher production's bill, and it is
 	// matched apart; every advisory loud enough is an incident here, in
 	// ops, the owners named for the exploited one.
-	if _, err := b.sendHeartbeat(""); err != nil {
+	if _, err := b.sendHeartbeat(); err != nil {
 		t.Fatal(err)
 	}
 	w := appLocalWatcher("payments")
@@ -302,7 +302,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 
 	// The next check: an exploited one in the app's own packages freezes
 	// the team.
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	if stop := loadAppWatchStop("payments"); !stop.Frozen || stop.By != "watch" || !strings.Contains(stop.Because, "react 19.3.0") {
 		t.Fatalf("%+v", stop)
 	}
@@ -313,7 +313,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	}
 	// The weekly report, none of it urgent, went to Activity once, and
 	// not to Slack.
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
 	reports := 0
 	for _, record := range records() {
 		if strings.Contains(record, "payments: this week's advisories for the app's packages, none urgent") && strings.Contains(record, "@biomejs/biome 2.5.15") {
@@ -329,8 +329,8 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	if err := appAdvisoryCommand([]string{"payments", "ignore", "GHSA-r3ac-t000-0001", "--because", "we never render untrusted HTML"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	b.sendHeartbeat("")
-	b.sendHeartbeat("")
+	b.sendHeartbeat()
+	b.sendHeartbeat()
 	if incident, _ := loadAppIncident("payments", incidents[0].ID); incident.Status != "closed" {
 		t.Fatalf("%+v", incident)
 	}
