@@ -365,45 +365,7 @@ func skillClaudeLink(base, name string) string {
 // .claude/skills/<name> to it. Symbolic links in the skill are left out.
 func installSkillFiles(base string, skill foundSkill) error {
 	target := skillInstallDir(base, skill.Name)
-	staging := target + ".hi-new"
-	os.RemoveAll(staging)
-	err := filepath.WalkDir(skill.Dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(skill.Dir, path)
-		out := filepath.Join(staging, rel)
-		switch {
-		case entry.IsDir() && path != skill.Dir && (entry.Name() == ".git" || entry.Name() == "node_modules"):
-			return filepath.SkipDir
-		case entry.IsDir():
-			return os.MkdirAll(out, 0o755)
-		case !entry.Type().IsRegular():
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		mode := os.FileMode(0o644)
-		if info.Mode()&0o111 != 0 {
-			mode = 0o755
-		}
-		return os.WriteFile(out, data, mode)
-	})
-	if err != nil {
-		os.RemoveAll(staging)
-		return err
-	}
-	if err := os.RemoveAll(target); err != nil {
-		os.RemoveAll(staging)
-		return err
-	}
-	if err := os.Rename(staging, target); err != nil {
+	if err := copySkillTree(skill.Dir, target); err != nil {
 		return err
 	}
 	link := skillClaudeLink(base, skill.Name)

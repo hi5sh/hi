@@ -861,7 +861,7 @@ func (b *appBroker) devChatLog(workspace, known, turns string, offset int64) (ap
 		view.Model, view.Effort = b.devChatModel(view.ID, host)
 		b.devChatPicker(&view, appClaudeFamily(view.Model), appClaudeLabel(view.Model), view.Effort)
 	case "codex":
-		model, effort, at := appDevCodexNow(host)
+		model, effort, at := appDevCodexNow(appDevHome(b.team), host)
 		model, effort = b.devChatChosen(view.ID, at, model, effort)
 		view.Model, view.Effort = model, effort
 		family, _ := appCodexFamily(model)
@@ -908,14 +908,15 @@ type appDevChoice struct {
 // devChatModel is the model and effort Claude Code answers with in a
 // session: its last answer's, or what was picked since.
 func (b *appBroker) devChatModel(session, host string) (model, effort string) {
-	model, effort, at := appDevChatModel(host)
+	model, effort, at := appDevChatModel(appDevHome(b.team), host)
 	return b.devChatChosen(session, at, model, effort)
 }
 
 // appDevChatModel reads the transcript's last answer for its model and
 // effort.
-func appDevChatModel(host string) (model, effort string, at time.Time) {
-	file, err := os.Open(host)
+// Opened under the dev box's home, as appDevCodexNow.
+func appDevChatModel(home, host string) (model, effort string, at time.Time) {
+	file, err := boxedOpenFile(home, host)
 	if err != nil {
 		return "", "", at
 	}

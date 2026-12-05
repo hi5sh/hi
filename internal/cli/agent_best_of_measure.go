@@ -238,10 +238,12 @@ func bestOfLineCounts(meta boxMeta) (added, removed int) {
 	}
 	added, removed = numstatTotals(boxGit(meta.Workdir, "diff", "--numstat", meta.Base))
 	for _, path := range boxUntracked(meta.Workdir) {
-		if info, err := os.Stat(filepath.Join(meta.Workdir, path)); err != nil || info.Size() > 1<<20 {
+		// The box wrote these: a link there isn't followed, so a file of
+		// the machine's is never read for its lines.
+		if info, err := os.Lstat(filepath.Join(meta.Workdir, path)); err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
 			continue
 		}
-		if data, err := os.ReadFile(filepath.Join(meta.Workdir, path)); err == nil {
+		if data, err := boxedReadFileLimit(meta.Workdir, filepath.Join(meta.Workdir, path), 1<<20); err == nil {
 			added += strings.Count(string(data), "\n")
 			if len(data) > 0 && data[len(data)-1] != '\n' {
 				added++

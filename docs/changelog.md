@@ -8386,3 +8386,14 @@ left on the admin page, both "seen" minutes ago.
   (`X-Forwarded-For`).
 - [x] The five proxies are one function, on Go's `Rewrite`. The check
   for deprecated calls is on again, and finds none.
+
+### v2.6.404 — Two more files of a box read without following its links
+
+- [x] The dev page reads a session's model and effort from a file in
+  the dev box's home. It opened the file plainly, so a link the box
+  put there was followed to a file of the machine's. It opens it under
+  the box's home now, as every other reader does.
+- [x] `hi agent best-of` counts the lines of new files in a box's work
+  folder. It no longer follows a link there.
+- [x] `hi skill add` and the bundles copy a skill's files with one
+  function.

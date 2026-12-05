@@ -18,7 +18,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -327,8 +326,11 @@ func appCodexLabel(model string) string {
 
 // appDevCodexNow reads a Codex session's last turn for its model and
 // effort, and when.
-func appDevCodexNow(host string) (model, effort string, at time.Time) {
-	file, err := os.Open(host)
+//
+// The file is in the dev box's home, which the box writes: it is opened
+// under home, so a link the box put there isn't followed out of it.
+func appDevCodexNow(home, host string) (model, effort string, at time.Time) {
+	file, err := boxedOpenFile(home, host)
 	if err != nil {
 		return "", "", at
 	}

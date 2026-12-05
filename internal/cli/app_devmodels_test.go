@@ -129,8 +129,23 @@ func TestDevPickReading(t *testing.T) {
 {"timestamp":"2026-12-02T10:01:00Z","type":"response_item","payload":{}}
 {"timestamp":"2026-12-02T10:02:00Z","type":"turn_context","payload":{"model":"gpt-6-luna","effort":"high"}}
 `), 0o600)
-	if model, effort, at := appDevCodexNow(host); model != "gpt-6-luna" || effort != "high" || at.IsZero() {
+	if model, effort, at := appDevCodexNow(dir, host); model != "gpt-6-luna" || effort != "high" || at.IsZero() {
 		t.Fatalf("codex: %s %s %v", model, effort, at)
+	}
+	// A link the box put in its home, to a file outside it, isn't read.
+	outside := filepath.Join(t.TempDir(), "outside.jsonl")
+	os.WriteFile(outside, []byte(`{"timestamp":"2026-12-02T10:02:00Z","type":"turn_context","payload":{"model":"secret","effort":"high"}}
+{"type":"assistant","timestamp":"2026-12-02T10:02:00Z","message":{"model":"secret"}}
+`), 0o600)
+	link := filepath.Join(dir, "link.jsonl")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	if model, _, _ := appDevCodexNow(dir, link); model != "" {
+		t.Fatalf("Codex's reader followed a link out of the box's home: %q", model)
+	}
+	if model, _, _ := appDevChatModel(dir, link); model != "" {
+		t.Fatalf("Claude's reader followed a link out of the box's home: %q", model)
 	}
 }
 
