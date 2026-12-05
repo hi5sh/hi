@@ -24,6 +24,32 @@ import (
 // any RESTIC_ or AWS_ settings of the user's, in dir; it returns stdout.
 // Tests replace it.
 var appRestic = func(env []string, dir string, args ...string) (string, error) {
+	return appResticPastStaleLock(appResticOnce, env, dir, args...)
+}
+
+// appResticLocked is restic's exit code when it can't lock the
+// repository.
+const appResticLocked = 11
+
+// appResticPastStaleLock runs restic, and when the repository is locked,
+// clears the locks of restics that died and runs it once more. A restart
+// that cut a forget short left its lock, which shuts everyone out: every
+// snapshot, list and restore after it failed until someone ran restic
+// unlock by hand. unlock leaves a running restic's lock, so then the
+// second run fails as the first did.
+func appResticPastStaleLock(run func([]string, string, ...string) (string, error), env []string, dir string, args ...string) (string, error) {
+	out, err := run(env, dir, args...)
+	var failed appResticError
+	if !errors.As(err, &failed) || failed.code != appResticLocked || args[0] == "unlock" || slices.Contains(args, "--retry-lock") {
+		return out, err
+	}
+	if _, unlockErr := run(env, dir, "unlock", "--quiet"); unlockErr != nil {
+		return out, err
+	}
+	return run(env, dir, args...)
+}
+
+func appResticOnce(env []string, dir string, args ...string) (string, error) {
 	if _, err := exec.LookPath("restic"); err != nil {
 		return "", errors.New("restic isn't installed on this machine; hi install restic adds it")
 	}

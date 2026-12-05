@@ -8485,3 +8485,11 @@ Update such a machine to hi 2.6.408 first.
   run `hi app up <name>` there.
 - [x] The watcher's record of a box under its old name still goes to
   the new name at `hi app up`.
+
+### v2.6.412 — A lock a restart left behind
+
+- [x] A restart that stopped an app while restic removed old snapshots
+  left the repository locked. After that, every snapshot, list and
+  restore of the app failed, until someone ran `restic unlock` by hand.
+  hi now clears the lock of a restic that died, and runs the command
+  once more. A lock of a restic that still runs stays.

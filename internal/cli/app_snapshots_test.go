@@ -802,3 +802,45 @@ func TestRestoreRecoversAWholeSwapThatWasCutOff(t *testing.T) {
 		t.Error("the folder set aside is still there")
 	}
 }
+
+// A forget that a restart cut short leaves a lock that shuts every
+// restic out. hi clears a dead restic's lock and runs the command again;
+// a running restic's lock stays, and the command fails as it did.
+func TestResticGetsPastAStaleLock(t *testing.T) {
+	var ran []string
+	stale := true
+	run := func(env []string, dir string, args ...string) (string, error) {
+		ran = append(ran, args[0])
+		switch {
+		case args[0] == "unlock":
+			return "", nil
+		case stale && len(ran) == 1:
+			return "", appResticError{code: appResticLocked, text: "repository is already locked exclusively"}
+		case !stale:
+			return "", appResticError{code: appResticLocked, text: "repository is already locked exclusively"}
+		}
+		return "the list", nil
+	}
+	if out, err := appResticPastStaleLock(run, nil, "", "snapshots", "--json"); err != nil || out != "the list" || strings.Join(ran, " ") != "snapshots unlock snapshots" {
+		t.Fatal(out, err, ran)
+	}
+	// A restic that runs holds the lock: unlock leaves it.
+	ran, stale = nil, false
+	if _, err := appResticPastStaleLock(run, nil, "", "backup"); err == nil || strings.Join(ran, " ") != "backup unlock backup" {
+		t.Fatal(err, ran)
+	}
+	// A command that waits for the lock itself isn't run twice.
+	ran = nil
+	if _, err := appResticPastStaleLock(run, nil, "", "forget", "--retry-lock", "30m"); err == nil || strings.Join(ran, " ") != "forget" {
+		t.Fatal(err, ran)
+	}
+	// Another failure goes back as it is.
+	ran = nil
+	other := func(env []string, dir string, args ...string) (string, error) {
+		ran = append(ran, args[0])
+		return "", appResticError{code: 10, text: "no repository"}
+	}
+	if _, err := appResticPastStaleLock(other, nil, "", "snapshots"); err == nil || len(ran) != 1 {
+		t.Fatal(err, ran)
+	}
+}
