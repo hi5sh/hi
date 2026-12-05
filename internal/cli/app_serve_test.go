@@ -102,6 +102,9 @@ func TestForgeCallThatHangsEnds(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "no answer") || time.Since(started) > 10*time.Second {
 		t.Fatalf("%v after %s", err, time.Since(started))
 	}
+	// One that answers gets its time: on a busy machine, starting echo
+	// alone took longer than the 100 ms above.
+	appForgeTimeout = time.Minute
 	if out, err := appForgeRun(nil, "echo", "ok"); err != nil || strings.TrimSpace(out) != "ok" {
 		t.Fatal(out, err)
 	}

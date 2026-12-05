@@ -8486,7 +8486,10 @@ Update such a machine to hi 2.6.408 first.
 - [x] The watcher's record of a box under its old name still goes to
   the new name at `hi app up`.
 
-### v2.6.412 — A lock a restart left behind
+### v2.6.413 — A lock a restart left behind
+
+v2.6.412 was tagged and not published: one test gave `echo` 100 ms,
+which a busy build machine didn't make.
 
 - [x] A restart that stopped an app while restic removed old snapshots
   left the repository locked. After that, every snapshot, list and
