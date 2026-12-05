@@ -8356,3 +8356,14 @@ left on the admin page, both "seen" minutes ago.
 - [x] Five more large files are split along their sections, with no
   line lost: `agent_best_of.go`, `serve_local.go`, `net_expose.go`,
   `agent_brainstorm.go`, `box.go`.
+
+### v2.6.401 — The lead's texts in a file of their own
+
+- [x] No change in what hi does. The code moved, nothing else.
+- [x] What the lead is told (its SOUL.md, its skill, its notes) is in
+  `app_lead_text.go`. It was 600 lines in the middle of the code that
+  starts the app's service.
+- [x] `app_move.go`, `admin.go` and `vault.go` are split along their
+  sections, with no line lost.
+- [x] A test of the spend reports failed when it ran in the six
+  minutes after midnight. Its run now stays within the day.

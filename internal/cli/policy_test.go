@@ -87,10 +87,16 @@ func TestPolicyRefusesWhatAGroupMayNeverDo(t *testing.T) {
 // spent records an instance that already ran, so the user has spent money.
 // Keep runs short: a run that began last month counts only its part in this one.
 func (ts *testServer) spent(user string, hours float64, rate string) {
-	now := time.Now()
+	// All of it today: in the minutes after midnight the run would start
+	// yesterday, and a day's report, or a month's budget, has only a part.
+	ended := time.Now()
+	started := ended.Add(-time.Duration(hours * float64(time.Hour)))
+	if midnight := time.Date(ended.Year(), ended.Month(), ended.Day(), 0, 0, 0, 0, ended.Location()); started.Before(midnight) {
+		started, ended = midnight, midnight.Add(ended.Sub(started))
+	}
 	id := newServerID("r")
 	ts.server.state.Requests[id] = &serverRequest{ID: id, Kind: "compute", State: "stopped", User: user,
-		Name: id, Rate: rate, Started: now.Add(-time.Duration(hours * float64(time.Hour))), Ended: now}
+		Name: id, Rate: rate, Started: started, Ended: ended}
 }
 
 func TestOverBudgetWarnsButDoesNotBlock(t *testing.T) {
