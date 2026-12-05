@@ -88,9 +88,6 @@ func createAppFolder(config *appConfig, secrets appSecrets, clone string, empty 
 	if err := saveApp(*config); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "slack-manifest.json"), []byte(appManifest(*config)+"\n"), 0o600); err != nil {
-		return err
-	}
 	return os.WriteFile(filepath.Join(dir, "lead", "SOUL.md"), []byte(appSoul(*config)), 0o600)
 }
 

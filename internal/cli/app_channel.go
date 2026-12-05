@@ -143,9 +143,7 @@ func newLiveAppChannel(botToken string) *liveAppChannel {
 func appLiveChannel(config appConfig, botToken string) *liveAppChannel {
 	l := newLiveAppChannel(botToken)
 	l.app = config.Name
-	if appUsesServerSlack(config) {
-		l.dmApp = config.Name
-	}
+	l.dmApp = config.Name
 	return l
 }
 

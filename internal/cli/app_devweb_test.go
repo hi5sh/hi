@@ -161,17 +161,11 @@ func TestAppDevSignInTold(t *testing.T) {
 	}
 }
 
-// X-Hi-Groups comes from Slack's usergroups.list: both manifests ask for
-// its scope, and the advice for a Slack app without it says what it costs.
+// X-Hi-Groups comes from Slack's usergroups.list: the server's manifest
+// asks for its scope.
 func TestUserGroupsScope(t *testing.T) {
-	if !slices.Contains(appSlackScopes, "usergroups:read") || !slices.Contains(slackServerScopes, "usergroups:read") {
-		t.Fatal("a manifest doesn't ask for usergroups:read")
-	}
-	if advice := appScopesAdvice([]string{"usergroups:read"}); !strings.Contains(advice, "X-Hi-Groups") || !strings.Contains(advice, "Bot Token Scopes") {
-		t.Fatal(advice)
-	}
-	if advice := appScopesAdvice([]string{"users:read.email", "usergroups:read"}); !strings.Contains(advice, "add them") {
-		t.Fatal(advice)
+	if !slices.Contains(slackServerScopes, "usergroups:read") {
+		t.Fatal("the manifest doesn't ask for usergroups:read")
 	}
 }
 

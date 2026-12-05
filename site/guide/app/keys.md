@@ -143,13 +143,9 @@ since the machine's own settings don't reach its box:
 hi app member payments lead --effort high
 ```
 
-**Slack.** When Slack gives the app a new token (after a reinstall, or a
-token you revoked), give it to the app; it asks for the bot token and
-the app token, Enter keeps one, and a running app restarts with them:
-
-```sh
-hi app key payments slack
-```
+**Slack.** The app's bot is the server's Slack app, `@hi`, so the app
+has no Slack tokens of its own. The server's tokens are set on the admin
+page, under Server → Slack.
 
 The lead's box doesn't hold the Slack tokens either. It has placeholders,
 and the app's proxy puts the real tokens on the lead's calls to Slack's

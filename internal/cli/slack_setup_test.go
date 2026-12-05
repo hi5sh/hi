@@ -106,8 +106,8 @@ func TestServerSlackSaysItNeedsTheNewManifest(t *testing.T) {
 	if again := adminServerSlackMissing("xoxb-old"); len(again) != len(missing) {
 		t.Fatal("asked Slack again at once")
 	}
-	// An app's token from before: what only the server's needs.
-	if fresh := adminServerSlackMissing("xoxb-new"); strings.Join(fresh, " ") != "channels:manage groups:write" {
+	// Another token is asked about anew: this one lacks nothing.
+	if fresh := adminServerSlackMissing("xoxb-new"); len(fresh) != 0 {
 		t.Fatalf("a new token: %v", fresh)
 	}
 }

@@ -50,11 +50,9 @@ wider. It has help and feedback, for anyone with the app's link:
 To talk with the lead, people use the app's Slack channel or the bot's
 DM: the helper has no chat with the lead.
 
-**Talk to the lead in a DM.** A contributor, developer, or owner can write to the
-app's bot directly, one to one, so the channel stays for the group. The
-lead answers there without being @-mentioned, and files what they ask for
-as a task, as in the channel. Anyone else gets no answer. The Slack app needs `im:history`, `im:read`, and the `message.im`
-event for this (`hi app manifest <name>`).
+**Talk to the lead in the app's channel.** Nobody DMs the lead: the bot,
+`@hi`, is every app's on the server, and its DMs are hi's own (links
+and sign-ins). Something private goes in a private channel.
 
 **Your own links.** A contributor, developer, or owner types the app's
 command, `/hi <app>` (such as `/hi payments`), in the channel or the

@@ -763,7 +763,7 @@ let creating = null;
 
 // Rename and Remove, from an app's Overview.
 async function renameApp(app) {
-  const answer = await ask({ title: "Rename " + app + "?", text: "The Slack bot, command and service get the new name. The folder also gets it, if the folder has the app name. Memory, tasks and snapshots stay. The app stops during the rename, then starts again. After the rename, update the manifest of the Slack app. Slack shows the new name only after that. Type the app name to continue.", ok: "Rename", field: "New name", fieldCheck: (v) => (/^[a-z][a-z0-9-]{0,19}$/.test(v) && v !== app ? "" : "Give a new name. Use lowercase letters, digits and dashes, up to 20."), typed: app });
+  const answer = await ask({ title: "Rename " + app + "?", text: "The Slack bot, command and service get the new name. The folder also gets it, if the folder has the app name. Memory, tasks and snapshots stay. The app stops during the rename, then starts again. The command becomes /hi <new name>. Type the app name to continue.", ok: "Rename", field: "New name", fieldCheck: (v) => (/^[a-z][a-z0-9-]{0,19}$/.test(v) && v !== app ? "" : "Give a new name. Use lowercase letters, digits and dashes, up to 20."), typed: app });
   if (!answer) return;
   try { const job = await api("/api/apps", { action: "rename", app, to: answer.field }); toast("Renaming " + app + " to " + answer.field + ". See the output in Jobs."); creating = { job: job.id, name: answer.field }; followJob(job); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
 }

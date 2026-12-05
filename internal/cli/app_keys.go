@@ -546,12 +546,9 @@ func appRelay(conn net.Conn, socket string) {
 // ---------------------------------------------------------------------------
 // the commands
 
-// appKey is hi app key <name> openrouter [--unset], or slack.
+// appKey is hi app key <name> openrouter [--unset].
 func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 	usage := usageError{"usage: hi app key <name> openrouter [--unset | --from shared/<name>]\n       hi app key <name> firecrawl [--unset | --from shared/<name> --country <code>]\n       hi app key <name> slack"}
-	if len(args) == 2 && args[1] == "slack" {
-		return appKeySlack(args[0], stdin, stdout)
-	}
 	var words []string
 	unset := false
 	from, country := "", ""
@@ -627,85 +624,6 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "App %s's model calls use its own OpenRouter key now: the lead's, and the app's at $OPENROUTER_BASE_URL.\n", name)
 	}
 	return nil
-}
-
-// appKeySlack is hi app key <name> slack: the Slack app's tokens again,
-// after Slack gave new ones. Each is asked for and checked; Enter keeps the
-// one the team has. A running team restarts with them.
-func appKeySlack(name string, stdin io.Reader, stdout io.Writer) error {
-	config, err := loadApp(name)
-	if err != nil {
-		return err
-	}
-	if appUsesServerSlack(config) {
-		return fmt.Errorf("app %s's bot is the server's Slack app, @%s: its tokens are the server's (Server → Slack on the admin page)", name, appServerBotHandle)
-	}
-	secrets, err := loadAppSecrets(name)
-	if err != nil {
-		return fmt.Errorf("the app's secrets: %w", err)
-	}
-	fmt.Fprintf(stdout, "App %s's Slack app tokens, from its settings at api.slack.com/apps. Enter keeps the one the app has.\n", name)
-	app, err := appAskKeep(stdin, stdout, "App-Level Token (Basic Information, xapp-…)", func(token string) error {
-		if token == "" {
-			return nil
-		}
-		return appCheckAppToken(token)
-	})
-	if err != nil {
-		return err
-	}
-	bot, err := appAskKeep(stdin, stdout, "Bot User OAuth Token (OAuth & Permissions, xoxb-…)", func(token string) error {
-		if token == "" {
-			return nil
-		}
-		if _, err := appCheckBotToken(token); err != nil {
-			return err
-		}
-		_, err := appCheckChannel(appBotHandle(config), token, config.Channel)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	if bot == "" && app == "" {
-		fmt.Fprintln(stdout, "Nothing changed.")
-		return nil
-	}
-	if bot != "" {
-		secrets.SlackBotToken = bot
-	}
-	if app != "" {
-		secrets.SlackAppToken = app
-	}
-	if err := saveAppSecrets(name, secrets); err != nil {
-		return err
-	}
-	if appState(name) != "up" {
-		fmt.Fprintf(stdout, "Saved. App %s uses them from its next start: hi app up %s.\n", name, name)
-		return nil
-	}
-	fmt.Fprintf(stdout, "Saved. App %s restarts with them.\n", name)
-	return appUp(name, stdout)
-}
-
-// appAskKeep asks for a secret that Enter leaves as it is (""), and asks
-// again, at a terminal, while check refuses it.
-func appAskKeep(stdin io.Reader, stdout io.Writer, label string, check func(string) error) (string, error) {
-	if appStyled(stdin, stdout) {
-		return appFieldAsk(stdin, stdout, label, true, check)
-	}
-	for attempt := 1; ; attempt++ {
-		value, err := appReadSecret(stdin, stdout, label)
-		if err == nil {
-			if err = check(value); err == nil {
-				return value, nil
-			}
-		}
-		if !isTerminal(stdin) || attempt == 5 || errors.Is(err, io.EOF) {
-			return "", err
-		}
-		fmt.Fprintf(stdout, "  %v. Try again.\n", err)
-	}
 }
 
 // appEnv is hi app env <name> [--production | --preview] [KEY=VALUE |

@@ -180,10 +180,10 @@ only whether one is set, and whose.
   may cost a day; the boxes' memory; whether the developers pick the dev
   page chat's model and effort (off, the picker isn't there). `hi app
   member`, `key`, `signin`, `limit`, `models`.
-- **Slack:** the bot, the channel, the ops channel, the tokens again when
-  Slack gave new ones, the manifest to paste into the Slack app after an
-  update or a rename, and **Rename…**. `hi app ops`, `key slack`,
-  `manifest`, `rename`.
+- **Slack:** the bot (`@hi`, the server's Slack app), the app's channel,
+  the ops channel, and **Rename…**. An app that still has a Slack app
+  of its own has **Use the server's Slack app** here. `hi app ops`,
+  `slack shared`, `rename`.
 - **Settings:** the settings the app's boxes get, by name only, to add,
   give a new value, or remove, for Stage and production, production's
   own, Stage's own, or the dev box's, and **+ From a shared key** for

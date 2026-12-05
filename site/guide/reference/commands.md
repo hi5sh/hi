@@ -363,7 +363,6 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app signin <name> claude --from shared/<name>` | The app's Claude members use a shared key from the vault as their token, by reference: a new value there reaches them within a minute |
 | `hi app signin <name> agy --file <token> \| --machine \| --unset` | Antigravity (agy) in the dev box, as the app's own Google account: its `~/.gemini/antigravity-cli/antigravity-oauth-token`. The box holds it, so anyone with SSH into the box can copy it; `--machine` uses this machine's agy sign-in, `--unset` none |
 | `hi app member <name> <role> [--provider openrouter\|chatgpt] [--model M] [--fallback M] [--effort L]` | A member's provider, models, and effort (low, medium, high, xhigh, max; medium unless set); on ChatGPT the fallback, the same model on OpenRouter unless given, takes over when the plan refuses; a running app restarts |
-| `hi app key <name> slack` | The Slack app's bot and app tokens again, after Slack gave new ones: asked for and checked, Enter keeps one; a running app restarts with them; the lead's box gets placeholders, and the app's proxy puts the tokens on its calls to Slack |
 | `hi app slack ingest <name>` | The Slack channels the app records without taking part, and how far each is; see [Record Slack channels](/guide/app/slack-channels/) |
 | `hi app slack ingest <name> add <channel> --by <owner> [--label <name>] [--from now\|7d\|30d\|90d\|all\|<date>] [--yes]` | Record a channel, for an owner of the app who is in it: `@hi` posts a welcome there. With history, it first says how much there is; `--yes` adds it |
 | `hi app slack ingest <name> remove <channel>` | Stop recording it; `@hi` says goodbye there, and the log stays |
@@ -431,7 +430,6 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app bom <name> [v<n>|stage]`         | Production's bill of materials (CycloneDX), or a release's, or Stage's |
 | `hi app advisories <name>`               | Known advisories for what production runs, as the server last matched them; the lead has it too |
 | `hi app advisory <name> ignore <id> --because "<why>" [--package <p>]` | An owner's word that an advisory doesn't apply, until the advisory changes; `unignore <id>` takes it back |
-| `hi app manifest <name>`                 | The Slack app manifest again |
 | `hi app github <name> <owner/repo>`      | Put the project on GitHub (a new private repository, or an empty one); the app pushes every merge there |
 | `hi app gitlab <name> <group/project>`   | The same on GitLab, gitlab.com or `host/group/project` on your own, with `glab` |
 | `hi app upstream <name>`                 | For an adopted project: fetch the project it came from, and say which of its versions dev has, how many commits are the app's own, and what it has added since, with its new tags |

@@ -55,12 +55,9 @@ type adminAppSettings struct {
 	OpsChannel string `json:"ops_channel,omitempty"`
 	// OpsFeed is the server's ops feed, which the app may use as its ops
 	// channel (app_ops_feed.go).
-	OpsFeed  string `json:"ops_feed,omitempty"`
-	Handle   string `json:"handle"`
-	Slash    string `json:"slash"`
-	Manifest string `json:"manifest"`
-	HasBot   bool   `json:"has_bot"`
-	HasApp   bool   `json:"has_app"`
+	OpsFeed string `json:"ops_feed,omitempty"`
+	Handle  string `json:"handle"`
+	Slash   string `json:"slash"`
 	// OnServerSlack says the app's bot is the server's Slack app;
 	// ServerSlack is why it can't be yet, or "" when it can
 	// (hi_slack_one_app.md).
@@ -184,7 +181,6 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 	secrets, _ := loadAppSecrets(name)
 	view := adminAppSettings{Name: name, People: []adminAppPerson{}, Members: []adminMemberSetting{}, Env: []adminEnvName{},
 		Channel: config.Channel, OpsChannel: config.OpsChannel, Handle: appBotHandle(config), Slash: appSlashCommand(name),
-		Manifest: appManifest(config), HasBot: secrets.SlackBotToken != "", HasApp: secrets.SlackAppToken != "",
 		OnServerSlack: appUsesServerSlack(config),
 		Remote:        config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Models: !config.LockModels,
 		Heartbeat: appHeartbeatURL(config) != "", Every: config.HeartbeatEvery,
@@ -522,28 +518,11 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 			args = append(args, change.Box, strings.TrimSpace(change.Size))
 			said = "set the " + map[string]string{appBoxDev: "dev box's", appBoxApp: "app's boxes'"}[change.Box] + " memory to " + strings.TrimSpace(change.Size)
 		}
-	case "ops":
-		channel := strings.TrimSpace(change.Channel)
-		if channel == "" {
-			channel = "off"
-		}
-		args = []string{"app", "ops", app, channel}
-		said = "set the app's ops channel"
-		if channel == "off" {
-			said = "turned the ops channel off: all of it goes to the main channel"
-		}
 	case "slack-shared":
 		// Onto the server's Slack app; its operations go to the server's
 		// ops channel (hi_slack_one_ops_channel.md).
 		args = []string{"app", "slack", "shared", app}
 		said = "moved the app to the server's Slack app, @" + appServerBotHandle
-	case "slack":
-		if strings.TrimSpace(change.Bot) == "" && strings.TrimSpace(change.AppKey) == "" {
-			return nil, errors.New("paste the token Slack gave anew")
-		}
-		args = []string{"app", "key", app, "slack"}
-		stdin = strings.TrimSpace(change.AppKey) + "\n" + strings.TrimSpace(change.Bot) + "\n" // as hi app key asks, since v2.6.99
-		said = "gave the app its Slack tokens anew"
 	case "env":
 		key := strings.TrimSpace(change.Name)
 		if !appEnvName.MatchString(key) {

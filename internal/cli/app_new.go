@@ -218,7 +218,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 		}
 	}
 	if !answers.checked {
-		if err := appCheckSlack(config, secrets, stdout); err != nil {
+		if err := appCheckSlack(config, stdout); err != nil {
 			return err
 		}
 	}
@@ -950,30 +950,6 @@ func appAskUntil(stdin io.Reader, stdout io.Writer, question string, secret bool
 	}
 }
 
-func appCheckBotToken(token string) (string, error) {
-	if !strings.HasPrefix(token, "xoxb-") {
-		return "", errors.New("the bot token starts with xoxb-; it is under OAuth & Permissions")
-	}
-	workspace, _, err := appSlack.botIdentity(token)
-	if err != nil {
-		return "", fmt.Errorf("Slack refused the bot token: %w", err)
-	}
-	if missing := appMissingScopes(token); len(missing) > 0 {
-		return "", fmt.Errorf("%s, and paste the bot token again", appScopesAdvice(missing))
-	}
-	return workspace, nil
-}
-
-func appCheckAppToken(token string) error {
-	if !strings.HasPrefix(token, "xapp-") {
-		return errors.New("the app token starts with xapp-; generate one under Basic Information → App-Level Tokens")
-	}
-	if err := appSlack.checkAppToken(token); err != nil {
-		return fmt.Errorf("Slack refused the app token (it needs connections:write, and Socket Mode on): %w", err)
-	}
-	return nil
-}
-
 // appCheckChannel checks the app, @handle in Slack, is in the channel.
 func appCheckChannel(handle, botToken, id string) (string, error) {
 	if !slackIDPattern.MatchString(id) {
@@ -1202,40 +1178,18 @@ func appWizardPickChannel(stdin io.Reader, stdout io.Writer, styled bool, config
 }
 
 // appCheckSlack checks both tokens and that the bot is in the channel.
-func appCheckSlack(config appConfig, secrets appSecrets, stdout io.Writer) error {
-	if appUsesServerSlack(config) {
-		// The server's bot, in both channels.
-		token, err := appServerSlackReady()
+func appCheckSlack(config appConfig, stdout io.Writer) error {
+	// The server's bot, in both channels.
+	token, err := appServerSlackReady()
+	if err != nil {
+		return err
+	}
+	for _, id := range config.appChannels() {
+		channel, err := appCheckChannel(appServerBotHandle, token, id)
 		if err != nil {
 			return err
 		}
-		for _, id := range config.appChannels() {
-			channel, err := appCheckChannel(appServerBotHandle, token, id)
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(stdout, "Slack: @%s is in #%s.\n", appServerBotHandle, channel)
-		}
-		return nil
-	}
-	workspace, err := appCheckBotToken(secrets.SlackBotToken)
-	if err != nil {
-		return err
-	}
-	if err := appCheckAppToken(secrets.SlackAppToken); err != nil {
-		return err
-	}
-	channel, err := appCheckChannel(appBotHandle(config), secrets.SlackBotToken, config.Channel)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "Slack: workspace %s, channel #%s.\n", workspace, channel)
-	if config.OpsChannel != "" {
-		ops, err := appCheckChannel(appBotHandle(config), secrets.SlackBotToken, config.OpsChannel)
-		if err != nil {
-			return fmt.Errorf("the ops channel: %w", err)
-		}
-		fmt.Fprintf(stdout, "Slack: ops channel #%s.\n", ops)
+		fmt.Fprintf(stdout, "Slack: @%s is in #%s.\n", appServerBotHandle, channel)
 	}
 	return nil
 }

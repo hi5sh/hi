@@ -31,7 +31,6 @@ func TestAppRename(t *testing.T) {
 	}
 	os.MkdirAll(filepath.Join(folder, "lead", "skills", appNotesSkill), 0o700)
 	os.WriteFile(filepath.Join(folder, "lead", "skills", appNotesSkill, "SKILL.md"), []byte(appNotes(testAppConfig())), 0o600)
-	os.WriteFile(filepath.Join(folder, "slack-manifest.json"), []byte(appManifest(testAppConfig())+"\n"), 0o600)
 	os.WriteFile(filepath.Join(folder, "lead", "SOUL.md"), []byte(appSoul(testAppConfig())+"\nThe payments team's people like short answers.\n"), 0o600)
 
 	var out bytes.Buffer
@@ -72,9 +71,8 @@ func TestAppRename(t *testing.T) {
 	}
 
 	notes, _ := os.ReadFile(filepath.Join(moved, "lead", "skills", appNotesSkill, "SKILL.md"))
-	manifest, _ := os.ReadFile(filepath.Join(moved, "slack-manifest.json"))
-	if string(notes) != appNotes(config) || string(manifest) != appManifest(config)+"\n" || strings.Contains(string(manifest), "/hi payments") {
-		t.Fatal(string(notes), string(manifest))
+	if string(notes) != appNotes(config) {
+		t.Fatal(string(notes))
 	}
 
 	// The memory bank stays the one it was made with; the context hi wrote

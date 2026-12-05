@@ -70,54 +70,6 @@ func TestAppKey(t *testing.T) {
 	}
 }
 
-func TestAppKeySlack(t *testing.T) {
-	newAppKeysTest(t)
-	// An app from before the server's Slack app, with one of its own.
-	config, _ := loadApp("payments")
-	config.Slack, config.OpsChannel = "", ""
-	if err := saveApp(config); err != nil {
-		t.Fatal(err)
-	}
-	if err := updateAppSecretsFile("payments", func(secrets *appSecrets) error {
-		secrets.SlackBotToken, secrets.SlackAppToken = "xoxb-bot", "xapp-app"
-		return nil
-	}, false); err != nil {
-		t.Fatal(err)
-	}
-	saved := appSystemctl
-	appSystemctl = func(args ...string) (string, error) { return "inactive", nil }
-	defer func() { appSystemctl = saved }()
-	before, _ := loadAppSecrets("payments")
-	var out bytes.Buffer
-	// A token that isn't a bot token isn't taken.
-	if err := appKey([]string{"payments", "slack"}, strings.NewReader("\nxapp-wrong\n"), &out); err == nil || !strings.Contains(err.Error(), "starts with xoxb-") {
-		t.Fatal(err)
-	}
-	// Enter keeps the app token, asked first.
-	if err := appKey([]string{"payments", "slack"}, strings.NewReader("\nxoxb-new-bot\n"), &out); err != nil {
-		t.Fatal(err, out.String())
-	}
-	after, _ := loadAppSecrets("payments")
-	if after.SlackBotToken != "xoxb-new-bot" || after.SlackAppToken != before.SlackAppToken ||
-		!strings.Contains(out.String(), "hi app up payments") || strings.Contains(out.String(), "xoxb-new-bot") {
-		t.Fatalf("%+v %q", after, out.String())
-	}
-	out.Reset()
-	if err := appKey([]string{"payments", "slack"}, strings.NewReader("\n\n"), &out); err != nil || !strings.Contains(out.String(), "Nothing changed") {
-		t.Fatal(err, out.String())
-	}
-	// Slack refusing it, in the end, changes nothing.
-	saved2 := appSlack
-	appSlack = fakeAppSlack{badBot: true}
-	defer func() { appSlack = saved2 }()
-	if err := appKey([]string{"payments", "slack"}, strings.NewReader("\nxoxb-refused\n"), &out); err == nil {
-		t.Fatal("a refused token was taken")
-	}
-	if kept, _ := loadAppSecrets("payments"); kept.SlackBotToken != "xoxb-new-bot" {
-		t.Fatal(kept.SlackBotToken)
-	}
-}
-
 func TestAppEnv(t *testing.T) {
 	newAppKeysTest(t)
 	var out bytes.Buffer

@@ -136,13 +136,9 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	// The lead's box gets placeholders for the Slack tokens, which its
 	// proxy swaps for the real ones (box_slack.go).
 	trustDir, boxSecrets := filepath.Join(dir, "run", "trust"), secrets
-	var sharedChannels []string
-	feed := ""
-	if appUsesServerSlack(config) {
-		sharedChannels = config.appChannels()
-		if appOnOpsFeed(config) {
-			feed = config.OpsChannel
-		}
+	sharedChannels, feed := config.appChannels(), ""
+	if appOnOpsFeed(config) {
+		feed = config.OpsChannel
 	}
 	swapSlack, err := prepareAppSlackSwap(appKeysDir(name), trustDir, secrets, sharedChannels, feed)
 	if err != nil {
@@ -538,14 +534,14 @@ func writeAppLead(config appConfig, secrets appSecrets, proxyIP, memoryIP string
 	env := []string{
 		"OPENROUTER_API_KEY=" + boxClaudePlacehold,
 		"SLACK_BOT_TOKEN=" + secrets.SlackBotToken,
-		"SLACK_APP_TOKEN=" + firstNonEmpty(secrets.SlackAppToken, map[bool]string{true: boxSlackAppPlacehold}[appUsesServerSlack(config)]),
+		"SLACK_APP_TOKEN=" + firstNonEmpty(secrets.SlackAppToken, boxSlackAppPlacehold),
 		// Its channels, the main one and the ops one (app_ops.go), and DMs
 		// with the people who may ask for work: the plugin drops anyone
 		// else's (app_people.go).
 		"SLACK_ALLOWED_CHANNELS=" + strings.Join(config.appChannels(), ","),
 		"SLACK_HOME_CHANNEL=" + config.Channel,
 		// On the server's bot, nobody DMs the lead (hi_slack_one_app.md).
-		"SLACK_DISABLE_DMS=" + fmt.Sprint(appUsesServerSlack(config)),
+		"SLACK_DISABLE_DMS=true",
 		// It answers when @-mentioned, and then follows that thread without
 		// a fresh @, as it does threads it started, except for a reply that
 		// opens by @-mentioning someone else. The broker logs the rest of
@@ -682,42 +678,6 @@ func writeAppSkill(dir, text, notes string) error {
 		return err
 	}
 	return os.WriteFile(stamp, []byte(sum([]byte(text))+"\n"), 0o600)
-}
-
-func appManifest(config appConfig) string {
-	data, _ := json.MarshalIndent(appManifestData(config), "", "  ")
-	return string(data)
-}
-
-// appManifestData is the manifest, for appManifest's JSON and
-// appManifestYAML. The app has the lead's name; its bot, the lead's
-// handle.
-func appManifestData(config appConfig) map[string]any {
-	description := firstNonEmpty(config.Purpose, "A hi app")
-	description = clipRunes(description, 139)
-	lead := "the " + config.Name + " app's lead"
-	if config.Members["lead"].Name != "" {
-		lead = appLeadTitle(config)
-	}
-	manifest := map[string]any{
-		"display_information": map[string]any{"name": appLeadName(config), "description": description, "background_color": "#1a1a2e"},
-		"features": map[string]any{
-			"bot_user": map[string]any{"display_name": appBotHandle(config), "always_online": true},
-			// The DM is hi's, for people's private links: they read it,
-			// and write in the channel.
-			"app_home":       map[string]any{"home_tab_enabled": false, "messages_tab_enabled": true, "messages_tab_read_only_enabled": false},
-			"slash_commands": []map[string]any{{"command": appSlashCommand(config.Name), "description": "A private link to the app's chat with " + lead, "should_escape": false}},
-		},
-		"oauth_config": map[string]any{"scopes": map[string]any{"bot": appSlackScopes}},
-		"settings": map[string]any{
-			"event_subscriptions":    map[string]any{"bot_events": []string{"app_home_opened", "app_mention", "message.channels", "message.groups", "message.im", "reaction_added", "reaction_removed"}},
-			"interactivity":          map[string]any{"is_enabled": true},
-			"org_deploy_enabled":     false,
-			"socket_mode_enabled":    true,
-			"token_rotation_enabled": false,
-		},
-	}
-	return manifest
 }
 
 // updateAppSoul gives a SOUL.md the paragraphs of hi's that changed

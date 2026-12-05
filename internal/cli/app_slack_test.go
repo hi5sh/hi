@@ -103,9 +103,6 @@ func TestAppSlackShared(t *testing.T) {
 	if err := appOpsCommand([]string{"payments", "off"}, io.Discard); err == nil {
 		t.Fatal("turned the ops channel off")
 	}
-	if err := appKeySlack("payments", strings.NewReader("\n\n"), io.Discard); err == nil || !strings.Contains(err.Error(), "server's Slack app") {
-		t.Fatal(err)
-	}
 
 	// The lead: no DMs, an app placeholder for Socket Mode, and channels
 	// only in its skill.

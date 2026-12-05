@@ -91,11 +91,7 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "Renaming app %s to %s:\n", old, name)
 	renamed := config
 	renamed.Name = name
-	if appUsesServerSlack(config) {
-		fmt.Fprintf(stdout, "  its command       /hi %s instead of /hi %s, on the server's Slack app\n", name, old)
-	} else {
-		fmt.Fprintf(stdout, "  its Slack bot     @%s, with %s instead of %s\n", appBotHandle(renamed), appSlashCommand(name), appSlashCommand(old))
-	}
+	fmt.Fprintf(stdout, "  its command       /hi %s instead of /hi %s, on the server's Slack app\n", name, old)
 	fmt.Fprintf(stdout, "  its service       %s\n", appUnitName(name))
 	if moveTo != "" {
 		fmt.Fprintf(stdout, "  its folder        %s\n", moveTo)
@@ -170,9 +166,6 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	appRenameSoul(filepath.Join(folder, "lead"), old, name)
 	appRenameNotes(filepath.Join(folder, "lead"), old, name)
-	if fileExists(filepath.Join(folder, "slack-manifest.json")) {
-		os.WriteFile(filepath.Join(folder, "slack-manifest.json"), []byte(appManifest(config)+"\n"), 0o600)
-	}
 	appRenameMemoryContext(filepath.Join(folder, "lead"), old)
 	if err := appRenameWatch(folder, old, name); err != nil {
 		return fmt.Errorf("the app's watch: %w", err)
@@ -192,12 +185,8 @@ func appRename(args []string, stdin io.Reader, stdout io.Writer) error {
 	} else {
 		fmt.Fprintf(stdout, "hi app up %s starts it.\n", name)
 	}
-	if appUsesServerSlack(config) {
-		// The server's Slack app follows by itself: its router reads app.json.
-		adminOrgCall(http.MethodPost, "/admin/slack/apps", nil, nil)
-		return nil
-	}
-	fmt.Fprintf(stdout, "\nIn Slack, give the Slack app the new name and %s: open the app at https://api.slack.com/apps, choose App Manifest, and paste what this prints:\n  hi app manifest %s\n", appSlashCommand(name), name)
+	// The server's Slack app follows by itself: its router reads app.json.
+	adminOrgCall(http.MethodPost, "/admin/slack/apps", nil, nil)
 	return nil
 }
 

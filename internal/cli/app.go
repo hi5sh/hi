@@ -158,13 +158,6 @@ func appCommands() []subcommand {
 		{names: []string{"addresses"}, run: func(c commandCall) error { return appAddressesCommand(c.rest, c.stdout) }},
 		{names: []string{"allow-ip"}, run: func(c commandCall) error { return appAllowIPCommand(c.rest, c.stdout) }},
 		{names: []string{"sso"}, run: func(c commandCall) error { return appSSOCommand(c.rest, c.stdin, c.stdout) }},
-		{names: []string{"manifest"}, run: named(func(name string, c commandCall) error {
-			config, err := loadApp(name)
-			if err == nil {
-				fmt.Fprintln(c.stdout, appManifestYAML(config))
-			}
-			return err
-		})},
 		{names: []string{"__serve"}, hidden: true, run: named(func(name string, c commandCall) error { return appServe(name, c.stdout, c.stderr) })},
 	}
 }
@@ -294,8 +287,6 @@ usage:
                                    that country; --unset stops it. No box holds the key
   hi app firecrawl <name> [--country <code>] [--monthly-credits <n>]
                                    its country, its month's credits, and the reads that failed
-  hi app key <name> slack          the Slack app's tokens again, when Slack gave new ones (asked
-                                   for and checked; Enter keeps one); a running app restarts
   hi app ops <name> [feed]         where the app's incidents, warnings, security, keys, and access
                                    go: the server's ops channel; feed moves an older app there
   hi app slack <name>              which Slack app the app's bot is
@@ -420,7 +411,6 @@ usage:
   hi app sso <name> on <provider> people without the link sign in to the app, needing
       [--domain <d>] [--group <g>] [--anyone]  these rules; on a name that stays (hi app domain)
   hi app sso [<name> [off]]        the providers and apps; an app's rules and last sign-ins
-  hi app manifest <name>           the Slack app manifest again
   hi app github <name> <owner/repo>  put the project on GitHub (a new private repository, or an
                                    empty one); the app pushes every merge there
   hi app gitlab <name> <group/project | host/group/project>

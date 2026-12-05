@@ -63,7 +63,7 @@ func adminLacksEmailScope(config appConfig) bool {
 		if secrets.SlackBotToken == "" {
 			return false
 		}
-		missing = appMissingScopes(secrets.SlackBotToken)
+		missing = slackMissingScopes(secrets.SlackBotToken, []string{"users:read.email"})
 		adminScopesCache.Lock()
 		adminScopesCache.missing[config.Name], adminScopesCache.at[config.Name] = missing, time.Now()
 		adminScopesCache.Unlock()

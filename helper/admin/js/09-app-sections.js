@@ -427,20 +427,11 @@ function devModelsBlock(s) {
 
 function sectionSlack(s) {
   if (s.on_server_slack) return sectionServerSlack(s);
-  const ops = el("input", { value: s.ops_channel || "", placeholder: "C… (empty for none)", "aria-label": "Ops channel ID", class: "small-input wide-input" });
-  const bot = el("input", { type: "password", placeholder: "xoxb-… (leave empty to keep the current token)", "aria-label": "Bot token" });
-  const appToken = el("input", { type: "password", placeholder: "xapp-… (leave empty to keep the current token)", "aria-label": "App token" });
-  const copy = el("button", { class: "small", onclick: () => copyText(s.manifest) }, "Copy the manifest");
+  // An app from before the server's Slack app: it can't start until it
+  // moves there.
   return [
-    el("dl", { class: "facts" }, el("dt", {}, "Bot"), el("dd", {}, "@" + s.handle + " · " + s.slash), el("dt", {}, "Channel"), el("dd", {}, s.channel), el("dt", {}, "Tokens"), el("dd", {}, (s.has_bot ? "bot token set" : "no bot token") + ", " + (s.has_app ? "app token set" : "no app token"))),
+    el("dl", { class: "facts" }, el("dt", {}, "Bot"), el("dd", {}, "A Slack app of its own. hi no longer runs it."), el("dt", {}, "Channel"), el("dd", {}, s.channel)),
     ...useServerSlack(s),
-    el("h2", {}, "Ops channel"), el("p", { class: "muted small" }, "A second channel for incidents, warnings, security, keys and access. First invite the app with /invite @" + s.handle + " in that channel."),
-    el("div", { class: "data-actions" }, ops, el("button", { class: "small", onclick: () => change("ops", { channel: ops.value.trim() }) }, "Save")),
-    el("h2", {}, "Tokens"), el("p", { class: "muted small" }, "Use this when Slack gives new tokens. The app token is under Basic Information. The bot token is under OAuth & Permissions. hi checks each token, then the app restarts."),
-    field("App token", appToken), field("Bot token", bot), el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => change("slack", { bot: bot.value.trim(), app_token: appToken.value.trim() }, "hi saved the tokens. The app restarts.") }, "Check and save")),
-    el("h2", {}, "Slack app manifest"), el("p", { class: "muted small" }, "Update the Slack app after a hi update or a rename. At api.slack.com/apps, open the app and go to App Manifest. Paste this manifest over the old one and click Save. Reinstall the app if Slack asks."),
-    el("div", { class: "data-actions" }, copy, el("a", { class: "button-like", href: "https://api.slack.com/apps", target: "_blank", rel: "noopener noreferrer" }, "Your Slack apps ↗")),
-    el("details", { class: "small" }, el("summary", { class: "muted" }, "Manifest"), el("pre", { class: "job-output manifest" }, s.manifest)),
     el("h2", {}, "Name"), el("div", { class: "data-actions" }, el("button", { onclick: () => renameApp(s.name) }, "Rename…"))];
 }
 

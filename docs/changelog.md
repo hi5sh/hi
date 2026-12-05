@@ -8535,3 +8535,17 @@ which a busy build machine didn't make.
   there. An app can no longer pick another ops channel, or none.
 - [x] The app's Slack command is always `/hi <name>`.
 - [x] The lead's skill no longer has a part on DMs to an app's own bot.
+
+### v2.6.418 — The code for an app's own Slack app goes
+
+- [x] `hi app key <name> slack` and `hi app manifest <name>` are gone:
+  an app has no Slack app, tokens or manifest of its own. A new app's
+  folder gets no `slack-manifest.json`.
+- [x] The admin page's Slack section for an app no longer has Tokens,
+  Slack app manifest, or an ops channel to type. An app that still has
+  its own Slack app has one button there: Use the server's Slack app.
+- [x] `hi app rename` no longer says to paste a manifest in Slack.
+- [x] The lead never takes DMs, and the links' DM says to write to
+  `@hi` in the app's channel.
+- [x] `hi app slack shared <name>` stays, to move an older app.
+- [x] The guide says `/hi <app>` everywhere, not `/hi-<app>`.

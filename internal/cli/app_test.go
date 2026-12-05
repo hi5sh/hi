@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -23,21 +22,14 @@ import (
 
 // fakeAppSlack answers the wizard's checks.
 type fakeAppSlack struct {
-	badBot, notMember, fewScopes bool
+	notMember, fewScopes bool
 }
 
-func (f fakeAppSlack) botIdentity(string) (string, string, error) {
-	if f.badBot {
-		return "", "", errors.New("invalid_auth")
-	}
-	return "Acme", "UBOT", nil
-}
-func (fakeAppSlack) checkAppToken(string) error { return nil }
 func (f fakeAppSlack) scopes(string) ([]string, error) {
 	if f.fewScopes {
 		return []string{"chat:write", "channels:history"}, nil
 	}
-	return appSlackScopes, nil
+	return slices.Concat(slackServerScopes, appSlackLeadScopes), nil
 }
 func (f fakeAppSlack) channel(_, channel string) (string, bool, error) {
 	return "payments", !f.notMember, nil
@@ -175,38 +167,7 @@ func TestValidateApp(t *testing.T) {
 	}
 }
 
-func TestAppManifest(t *testing.T) {
-	var manifest struct {
-		Display struct {
-			Name string `json:"name"`
-		} `json:"display_information"`
-		OAuth struct {
-			Scopes struct {
-				Bot []string `json:"bot"`
-			} `json:"scopes"`
-		} `json:"oauth_config"`
-		Settings struct {
-			Socket bool `json:"socket_mode_enabled"`
-			Events struct {
-				Bot []string `json:"bot_events"`
-			} `json:"event_subscriptions"`
-		} `json:"settings"`
-	}
-	if err := json.Unmarshal([]byte(appManifest(testAppConfig())), &manifest); err != nil {
-		t.Fatal(err)
-	}
-	if manifest.Display.Name != "payments" || !manifest.Settings.Socket {
-		t.Fatalf("%+v", manifest)
-	}
-	all := strings.Join(append(manifest.OAuth.Scopes.Bot, manifest.Settings.Events.Bot...), " ")
-	// One channel, and the bot's DMs: people talk to the lead there, and
-	// hi checks a yes given in one.
-	if !strings.Contains(all, "im:history") || !strings.Contains(all, "message.im") || !strings.Contains(all, "message.channels") ||
-		!strings.Contains(all, "im:write") || !strings.Contains(all, "commands") || strings.Contains(all, "mpim") ||
-		strings.Contains(all, "assistant:write") || !strings.Contains(all, "app_home_opened") {
-		t.Fatal(all)
-	}
-	manifestText := appManifest(testAppConfig())
+func TestAppSkillNamesTheCommand(t *testing.T) {
 	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "what /hi payments does") || strings.Contains(skill, "%!") {
 		t.Fatal("the skill doesn't name the team's command")
 	}
@@ -216,10 +177,6 @@ func TestAppManifest(t *testing.T) {
 	}
 	if skill := appSkill(testAppConfig()); !strings.Contains(skill, "**Before you file**, run hi app task list") {
 		t.Fatal("the skill doesn't send the lead to the tasks before it files one")
-	}
-	if !strings.Contains(manifestText, `"command": "/hi payments"`) || !strings.Contains(manifestText, `"messages_tab_read_only_enabled": false`) ||
-		strings.Contains(manifestText, `"agent_view"`) || strings.Contains(manifestText, `"assistant_view"`) || strings.Contains(manifestText, "mcp") {
-		t.Fatal(manifestText)
 	}
 }
 
@@ -1469,38 +1426,6 @@ print(SlackAdapter()._early_reject_unauthorized("U1", "C1", False), seen)
 `, filepath.Join(dir, "plugin.py")).CombinedOutput()
 	if err != nil || string(out) != "False ['1.2']\nFalse ['1.2', None]\n" {
 		t.Fatalf("%s: %v", out, err)
-	}
-}
-
-func TestAppManifestYAML(t *testing.T) {
-	config := testOwnSlackConfig()
-	lead := config.Members["lead"]
-	lead.Name = "Maja Ström"
-	config.Members["lead"] = lead
-	manifest := appManifestYAML(config)
-	if strings.Count(manifest, "\n") >= strings.Count(appManifest(config), "\n")/2 {
-		t.Errorf("the YAML is %d lines, the JSON %d", strings.Count(manifest, "\n"), strings.Count(appManifest(config), "\n"))
-	}
-	// Slack reads it as it reads the JSON.
-	cmd := exec.Command("python3", "-c", "import json, sys, yaml; print(json.dumps(yaml.safe_load(sys.stdin), sort_keys=True))")
-	cmd.Stdin = strings.NewReader(manifest)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Skip("no python3 with yaml:", err)
-	}
-	var fromYAML, fromJSON any
-	json.Unmarshal(out, &fromYAML)
-	json.Unmarshal([]byte(appManifest(config)), &fromJSON)
-	if !reflect.DeepEqual(fromYAML, fromJSON) {
-		t.Fatalf("%v\n%s", fromYAML, manifest)
-	}
-	if !strings.Contains(manifest, "display_name: maja-strom") || !strings.Contains(manifest, "chat with Maja Ström, the payments app's lead") {
-		t.Fatal(manifest)
-	}
-	for name, err := range map[string]bool{"Maja": false, "A name far longer than Slack keeps for an app": true, "@maja": true, " Maja": true} {
-		if (appCheckLeadName(name) != nil) != err {
-			t.Error(name)
-		}
 	}
 }
 

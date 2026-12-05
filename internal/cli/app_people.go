@@ -317,12 +317,8 @@ func (b *appBroker) appLinkText(key appPersonKey) string {
 	}
 	text += fmt.Sprintf("They work until <!date^%d^{date_short_pretty}|%s>, and hi updates them here when an address changes. Keep them to yourself: %s. %s gives you new ones and ends these.",
 		key.Ends.Unix(), key.Ends.Format("2 Jan"), keep, appSlashCommand(b.team))
-	if config, err := loadApp(b.team); err == nil && appUsesServerSlack(config) {
-		// Nobody writes in @hi's DM (hi_slack_one_app.md).
-		text += " To talk with the lead, write to @" + appServerBotHandle + " in the app's channel."
-	} else {
-		text += " You can also write to the lead right here."
-	}
+	// Nobody writes in @hi's DM (hi_slack_one_app.md).
+	text += " To talk with the lead, write to @" + appServerBotHandle + " in the app's channel."
 	return text
 }
 

@@ -102,11 +102,6 @@ func appUp(name string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "App %s is starting. It answers in its Slack channel in a minute or so.\n", name)
-	if secrets, err := loadAppSecrets(name); err == nil && !appUsesServerSlack(config) {
-		if missing := appMissingScopes(secrets.SlackBotToken); len(missing) > 0 {
-			fmt.Fprintf(stdout, "\nWarning: %s. The bot token stays the same.\n\n", appScopesAdvice(missing))
-		}
-	}
 	if appHeartbeatURL(config) == "" {
 		fmt.Fprintf(stdout, "\nWarning: the app sends no heartbeat, so nobody would hear that it stopped: hi app heartbeat %s <url>.\n", name)
 	}

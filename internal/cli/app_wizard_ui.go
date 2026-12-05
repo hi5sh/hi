@@ -6,8 +6,6 @@ import (
 	"io"
 	"regexp"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -170,93 +168,6 @@ func appSay(stdout io.Writer, styled bool, lines ...string) {
 		}
 		fmt.Fprintln(stdout, line)
 	}
-}
-
-// appManifestYAML is appManifest in YAML, which Slack takes too: lists of
-// words on a line or two, not one line each.
-func appManifestYAML(config appConfig) string {
-	var b strings.Builder
-	appWriteYAML(&b, appManifestData(config), 0)
-	return strings.TrimRight(b.String(), "\n")
-}
-
-func appWriteYAML(b *strings.Builder, value any, indent int) {
-	pad := strings.Repeat("  ", indent)
-	switch value := value.(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(value))
-		for key := range value {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			switch inner := value[key].(type) {
-			case map[string]any:
-				fmt.Fprintf(b, "%s%s:\n", pad, key)
-				appWriteYAML(b, inner, indent+1)
-			case []map[string]any:
-				fmt.Fprintf(b, "%s%s:\n", pad, key)
-				for _, item := range inner {
-					var nested strings.Builder
-					appWriteYAML(&nested, map[string]any(item), indent+2)
-					// The first key goes on the dash's line.
-					text := nested.String()
-					fmt.Fprintf(b, "%s  - %s", pad, strings.TrimPrefix(text, strings.Repeat("  ", indent+2)))
-				}
-			case []string:
-				fmt.Fprintf(b, "%s%s: %s\n", pad, key, appYAMLList(inner, len(pad)+len(key)+2))
-			default:
-				fmt.Fprintf(b, "%s%s: %s\n", pad, key, appYAMLScalar(inner))
-			}
-		}
-	}
-}
-
-// appYAMLList is a flow list, broken before it runs past 100 columns.
-func appYAMLList(items []string, column int) string {
-	var b strings.Builder
-	b.WriteString("[")
-	width := column + 1
-	for i, item := range items {
-		quoted := strconv.Quote(item)
-		if i > 0 {
-			b.WriteString(",")
-			width++
-			if width+1+len(quoted) > 100 {
-				b.WriteString("\n" + strings.Repeat(" ", column+1))
-				width = column + 1
-			} else {
-				b.WriteString(" ")
-				width++
-			}
-		}
-		b.WriteString(quoted)
-		width += len(quoted)
-	}
-	return b.String() + "]"
-}
-
-var yamlPlain = regexp.MustCompile(`^\p{L}[\p{L}0-9 ,._/'()-]*[\p{L}0-9.)]$`)
-
-func appYAMLScalar(value any) string {
-	text, ok := value.(string)
-	if !ok {
-		return fmt.Sprint(value)
-	}
-	switch strings.ToLower(text) {
-	case "true", "false", "yes", "no", "on", "off", "null", "y", "n":
-		return strconv.Quote(text)
-	}
-	if yamlPlain.MatchString(text) {
-		return text
-	}
-	return strconv.Quote(text)
-}
-
-// appLeadName is what the lead goes by in Slack: the name it was given,
-// such as a person's, or the team's.
-func appLeadName(config appConfig) string {
-	return firstNonEmpty(config.Members["lead"].Name, config.Name)
 }
 
 // appLeadTitle heads what the lead is: "Maja, the payments app's
