@@ -206,9 +206,6 @@ func restartStaleServers(path, newVersion, mode string, stdin io.Reader, stdout,
 			continue
 		}
 		fmt.Fprintf(stdout, "%s runs %s.\n", server.unit, newVersion)
-		if server.team != "" && server.unit == legacyAppUnit(server.team) {
-			fmt.Fprintf(stdout, "  It still has the names from before v2.6.67; hi app up %s moves it to the new ones (its addresses change).\n", server.team)
-		}
 	}
 	if len(failed) > 0 {
 		return errors.New(strings.Join(failed, "\n"))

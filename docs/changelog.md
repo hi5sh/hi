@@ -8475,3 +8475,13 @@ Update such a machine to hi 2.6.408 first.
   ran, are gone. `hi admin` still says where its commands went.
 - [x] The admin page says "none" for a server that is not a user
   service of its account.
+
+### v2.6.411 — The move from team to app goes
+
+- [x] hi no longer moves an app from the names it had before hi
+  2.6.67: `hi-team-<name>` services, `~/.local/share/hi/teams`,
+  `team-snapshots`, `team.json`, the folder `team-<name>`, and its
+  boxes and addresses. Update such a machine to hi 2.6.408 first, and
+  run `hi app up <name>` there.
+- [x] The watcher's record of a box under its old name still goes to
+  the new name at `hi app up`.

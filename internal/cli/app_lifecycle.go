@@ -68,9 +68,7 @@ func appUp(name string, stdout io.Writer) error {
 	if err := appHasOpenRouterKey(name); err != nil {
 		return err
 	}
-	if err := appMigrate(name, stdout); err != nil {
-		return err
-	}
+	migrateAppWatchState(name, appDir(name))
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -135,7 +133,6 @@ func appAdopt(folder string, stdout io.Writer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	migrateAppConfig(dir)
 	data, err := os.ReadFile(filepath.Join(dir, appConfigFile))
 	if err != nil {
 		return "", fmt.Errorf("%s isn't an app's folder: %w", dir, err)
@@ -169,9 +166,6 @@ func appAdopt(folder string, stdout io.Writer) (string, error) {
 func appDown(name string, stdout io.Writer) error {
 	if _, err := loadApp(name); err != nil {
 		return err
-	}
-	if appLegacy(name) {
-		appStopLegacy(name)
 	}
 	if out, err := appSystemctl("disable", "--now", appUnitName(name)); err != nil && fileExists(appUnitPath(name)) {
 		return fmt.Errorf("systemctl --user disable --now %s: %s", appUnitName(name), qFirstLine(out, err.Error()))
@@ -352,9 +346,6 @@ func appRemove(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err := confirm(stdin, stdout, yes, question); err != nil {
 		return err
 	}
-	if appLegacy(name) {
-		appStopLegacy(name)
-	}
 
 	if out, err := appSystemctl("disable", "--now", appUnitName(name)); err != nil && fileExists(appUnitPath(name)) {
 		return fmt.Errorf("systemctl --user disable --now %s: %s", appUnitName(name), qFirstLine(out, err.Error()))
@@ -449,9 +440,6 @@ func appRemoveLeftFolder(path string, purge, yes bool, stdin io.Reader, stdout i
 
 func appState(name string) string {
 	unit := appUnitName(name)
-	if appLegacy(name) && !fileExists(appUnitPath(name)) {
-		unit = legacyAppUnit(name) // until hi app up moves it to the new names
-	}
 	out, _ := appSystemctl("is-active", unit)
 	if out == "" {
 		return "down"

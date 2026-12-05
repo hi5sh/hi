@@ -245,7 +245,7 @@ func appsDir() string {
 		return dir
 	}
 	base, _ := xdgData()
-	return migrateAppsMachine(filepath.Join(base, "hi", "apps"))
+	return filepath.Join(base, "hi", "apps")
 }
 
 // A team's folder is wherever it was made, ./team-<name> by default.
@@ -276,8 +276,9 @@ func appRegister(name, folder string) error {
 
 func appUnitName(name string) string { return "hi-app-" + name + ".service" }
 
-// appConfigFile is an app's settings in its folder; apps made before v2.6.67
-// kept them in team.json, until hi app up moves them (appMigrate).
+// appConfigFile is an app's settings in its folder. Apps made before
+// v2.6.67 kept them in team.json: a snapshot from then still holds one,
+// and a restore leaves it out.
 const (
 	appConfigFile       = "app.json"
 	legacyAppConfigFile = "team.json"
@@ -389,7 +390,6 @@ func loadApp(name string) (appConfig, error) {
 	if !appNamePattern.MatchString(name) {
 		return config, fmt.Errorf("no app named %q", name)
 	}
-	migrateAppConfig(appDir(name))
 	data, err := os.ReadFile(filepath.Join(appDir(name), appConfigFile))
 	if errors.Is(err, os.ErrNotExist) {
 		if target, linkErr := os.Readlink(filepath.Join(appsDir(), name)); linkErr == nil {

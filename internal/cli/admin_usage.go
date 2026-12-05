@@ -156,7 +156,7 @@ func (s *adminServer) sample() {
 	for _, name := range names {
 		var groups []string
 		if base != "" {
-			for _, unit := range []string{appUnitName(name), legacyAppUnit(name)} {
+			for _, unit := range []string{appUnitName(name)} {
 				group := filepath.Join(base, "app.slice", unit)
 				if fileExists(adminCgroupPath(group)) {
 					groups = append(groups, group)
