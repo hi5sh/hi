@@ -235,16 +235,7 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 	options := boxOptions{memory: "16g"}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		value := func() (string, error) {
-			if _, after, ok := strings.Cut(arg, "="); ok {
-				return after, nil
-			}
-			if i+1 >= len(args) {
-				return "", fmt.Errorf("%s needs a value", arg)
-			}
-			i++
-			return args[i], nil
-		}
+		value := func() (string, error) { return flagValue(args, &i) }
 		var err error
 		var text string
 		switch {
@@ -271,31 +262,31 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 			options.detach = true
 		case arg == "--json" && command == "agent":
 			options.json = true
-		case command == "agent" && (arg == "--task-file" || strings.HasPrefix(arg, "--task-file=")):
+		case command == "agent" && (flagIs(arg, "--task-file")):
 			options.taskFile, err = value()
-		case command == "agent" && (arg == "--model" || strings.HasPrefix(arg, "--model=")):
+		case command == "agent" && (flagIs(arg, "--model")):
 			options.model, err = value()
-		case command == "agent" && (arg == "--from" || strings.HasPrefix(arg, "--from=")):
+		case command == "agent" && (flagIs(arg, "--from")):
 			options.from, err = value()
 		case command == "agent" && arg == "--no-project-settings":
 			options.noProjectSettings = true
-		case command == "agent" && (arg == "--effort" || strings.HasPrefix(arg, "--effort=")):
+		case command == "agent" && (flagIs(arg, "--effort")):
 			if options.effort, err = value(); err == nil && !slices.Contains(agentEfforts, options.effort) {
 				err = fmt.Errorf("--effort is %s, not %q", strings.Join(agentEfforts, ", "), options.effort)
 			}
-		case command == "agent" && (arg == "--team" || strings.HasPrefix(arg, "--team=")):
+		case command == "agent" && (flagIs(arg, "--team")):
 			if options.team, err = value(); err == nil {
 				if team, role, ok := strings.Cut(options.team, ":"); !ok || !appNamePattern.MatchString(team) || !appRolePattern.MatchString(role) {
 					err = fmt.Errorf("--team is <team>:<role>, such as payments:coder, not %q", options.team)
 				}
 			}
-		case command == "agent" && (arg == "--max-budget-usd" || strings.HasPrefix(arg, "--max-budget-usd=")):
+		case command == "agent" && (flagIs(arg, "--max-budget-usd")):
 			if text, err = value(); err == nil {
 				if options.budgetUSD, err = strconv.ParseFloat(text, 64); err != nil || options.budgetUSD <= 0 {
 					err = fmt.Errorf("--max-budget-usd is dollars, such as 10, not %q", text)
 				}
 			}
-		case command == "agent" && (arg == "--session" || strings.HasPrefix(arg, "--session=")):
+		case command == "agent" && (flagIs(arg, "--session")):
 			if text, err = value(); err == nil {
 				if options.session, err = filepath.Abs(text); err == nil {
 					if strings.Contains(options.session, ":") {
@@ -305,7 +296,7 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 					}
 				}
 			}
-		case command == "agent" && (arg == "--files" || strings.HasPrefix(arg, "--files=")):
+		case command == "agent" && (flagIs(arg, "--files")):
 			text, err = value()
 			if err == nil {
 				var dir string
@@ -319,27 +310,27 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 					}
 				}
 			}
-		case arg == "--bundle" || strings.HasPrefix(arg, "--bundle="):
+		case flagIs(arg, "--bundle"):
 			text, err = value()
 			for _, name := range strings.Split(text, ",") {
 				if name = strings.TrimSpace(name); name != "" && !slices.Contains(options.bundles, name) {
 					options.bundles = append(options.bundles, name)
 				}
 			}
-		case arg == "--name" || strings.HasPrefix(arg, "--name="):
+		case flagIs(arg, "--name"):
 			options.name, err = value()
-		case arg == "--network" || strings.HasPrefix(arg, "--network="):
+		case flagIs(arg, "--network"):
 			options.network, err = value()
 			if err == nil {
 				if _, ok := boxPresets[options.network]; !ok {
 					return options, fmt.Errorf("--network is locked, dev, or open, not %q", options.network)
 				}
 			}
-		case arg == "--image" || strings.HasPrefix(arg, "--image="):
+		case flagIs(arg, "--image"):
 			options.image, err = value()
-		case arg == "--memory" || strings.HasPrefix(arg, "--memory="):
+		case flagIs(arg, "--memory"):
 			options.memory, err = value()
-		case arg == "--allow" || strings.HasPrefix(arg, "--allow="):
+		case flagIs(arg, "--allow"):
 			text, err = value()
 			options.allow = append(options.allow, text)
 		case strings.HasPrefix(arg, "-") && arg != "-" && command != "run":

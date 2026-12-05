@@ -58,11 +58,11 @@ func appRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			code = true
 		case arg == "--yes" || arg == "-y":
 			yes = true
-		case arg == "--from" || strings.HasPrefix(arg, "--from="):
+		case flagIs(arg, "--from"):
 			from = value()
-		case arg == "--region" || strings.HasPrefix(arg, "--region="):
+		case flagIs(arg, "--region"):
 			region = value()
-		case arg == "--folder" || strings.HasPrefix(arg, "--folder="):
+		case flagIs(arg, "--folder"):
 			folder = value()
 		case strings.HasPrefix(arg, "-"):
 			return usageError{"unknown option " + arg}

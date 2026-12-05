@@ -165,13 +165,13 @@ func appAdoptCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		var err error
 		switch {
-		case arg == "--ref" || strings.HasPrefix(arg, "--ref="):
+		case flagIs(arg, "--ref"):
 			adopt.Ref, err = value()
-		case arg == "--github" || strings.HasPrefix(arg, "--github="):
+		case flagIs(arg, "--github"):
 			adopt.GitHub, err = value()
-		case arg == "--dir" || strings.HasPrefix(arg, "--dir="):
+		case flagIs(arg, "--dir"):
 			folder, err = value()
-		case arg == "--from" || strings.HasPrefix(arg, "--from="):
+		case flagIs(arg, "--from"):
 			from, err = value()
 		case arg == "--shallow":
 			adopt.Shallow = true

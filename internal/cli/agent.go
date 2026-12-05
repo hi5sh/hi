@@ -1140,7 +1140,7 @@ func applyFrontMatter(kind string, options *boxOptions, stdin io.Reader, stdout 
 		return kind, nil
 	}
 	fmt.Fprintf(stdout, "%s asks for %s. Allow it for this box? [y/N] ", source, strings.Join(asks, ", "))
-	if answer := readSkillAnswer(stdin); answer == "y" || answer == "yes" {
+	if answeredYes(stdin) {
 		for _, set := range apply {
 			set()
 		}

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -391,8 +390,7 @@ func confirmReview(rv *review, yes bool, stdin io.Reader, w io.Writer) error {
 		return errors.New("hi agent review needs confirmation; rerun with --yes once the cost is agreed")
 	}
 	fmt.Fprint(w, "Start? [y/N] ")
-	answer, _ := readLine(stdin)
-	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+	if !answeredYes(stdin) {
 		return errors.New("nothing was started")
 	}
 	return nil
@@ -454,7 +452,7 @@ func snapshotReview(rv *review) error {
 func snapshotWorkingTree(root, head, index, name, email, message string) (string, error) {
 	defer os.Remove(index)
 	git := func(args ...string) (string, error) {
-		command := exec.Command("git", append([]string{"-C", root}, args...)...)
+		command := appGitCommand(root, args...)
 		command.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
 		var out, errs bytes.Buffer
 		command.Stdout, command.Stderr = &out, &errs

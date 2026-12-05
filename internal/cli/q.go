@@ -155,16 +155,7 @@ func parseQOptions(args []string) (qOptions, error) {
 	var options qOptions
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		value := func() (string, error) {
-			if _, after, ok := strings.Cut(arg, "="); ok {
-				return after, nil
-			}
-			if i+1 >= len(args) {
-				return "", fmt.Errorf("%s needs a value", arg)
-			}
-			i++
-			return args[i], nil
-		}
+		value := func() (string, error) { return flagValue(args, &i) }
 		var err error
 		switch {
 		case arg == "--":
@@ -182,11 +173,11 @@ func parseQOptions(args []string) (qOptions, error) {
 			options.noContext = true
 		case arg == "--yes" || arg == "-y":
 			options.yes = true
-		case arg == "--explain" || strings.HasPrefix(arg, "--explain="):
+		case flagIs(arg, "--explain"):
 			options.explain, err = value()
-		case arg == "--provider" || strings.HasPrefix(arg, "--provider="):
+		case flagIs(arg, "--provider"):
 			options.provider, err = value()
-		case arg == "--model" || strings.HasPrefix(arg, "--model="):
+		case flagIs(arg, "--model"):
 			options.model, err = value()
 		case strings.HasPrefix(arg, "-"):
 			return options, fmt.Errorf("unknown option %s; put -- before a question that starts with a dash", arg)

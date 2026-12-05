@@ -8502,3 +8502,10 @@ which a busy build machine didn't make.
 - [x] `hi app down` called the app's heartbeat with "down", which sent
   nothing. The call and the argument are gone. No change in what hi
   does.
+
+### v2.6.415 — Shared pieces for flags, prompts and git
+
+- [x] One function says an argument is `--name` or `--name=value` (28
+  places), one reads a flag's value, one reads a yes to a `[y/N]`
+  question (10 places), and one builds a git command in a folder (13
+  places). No change in what any command does.

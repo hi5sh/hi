@@ -558,14 +558,14 @@ func appIsAncestor(repo, branch, of string) bool {
 	if branch == "" {
 		return false
 	}
-	return exec.Command("git", "-C", repo, "merge-base", "--is-ancestor", branch, of).Run() == nil
+	return appGitCommand(repo, "merge-base", "--is-ancestor", branch, of).Run() == nil
 }
 
 // appGit runs git in the repository as the team's lead.
 func appGit(repo string, args ...string) (string, error) {
 	name := firstNonEmpty(boxGit(repo, "config", "user.name"), "hi app")
 	email := firstNonEmpty(boxGit(repo, "config", "user.email"), "team@hi.invalid")
-	out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=" + name, "-c", "user.email=" + email}, args...)...).CombinedOutput()
+	out, err := appGitCommand(repo, append([]string{"-c", "user.name=" + name, "-c", "user.email=" + email}, args...)...).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
 

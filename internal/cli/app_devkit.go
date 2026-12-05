@@ -438,7 +438,7 @@ func appDevKitClient(command string, args []string, stdin io.Reader, stdout io.W
 		// Upstream's branches and tags, from the team's repository into
 		// this clone, for the agent to merge.
 		if repo := boxGit(".", "rev-parse", "--show-toplevel"); repo != "" {
-			if out, err := exec.Command("git", "-C", repo, "fetch", "-q", "origin",
+			if out, err := appGitCommand(repo, "fetch", "-q", "origin",
 				"+refs/remotes/"+appUpstream+"/*:refs/remotes/"+appUpstream+"/*", "+refs/tags/"+appUpstream+"/*:refs/tags/"+appUpstream+"/*").CombinedOutput(); err != nil {
 				fmt.Fprintf(stdout, "Upstream's refs didn't come into this clone: %s\n", strings.TrimSpace(string(out)))
 			} else {
@@ -649,10 +649,10 @@ func appDevReview(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 	}
 	os.Remove(copyDir)
-	if out, err := exec.Command("git", "-C", repo, "worktree", "add", "-q", "--detach", copyDir, head).CombinedOutput(); err != nil {
+	if out, err := appGitCommand(repo, "worktree", "add", "-q", "--detach", copyDir, head).CombinedOutput(); err != nil {
 		return fmt.Errorf("a copy for the reviewer: %s", strings.TrimSpace(string(out)))
 	}
-	defer exec.Command("git", "-C", repo, "worktree", "remove", "--force", copyDir).Run()
+	defer appGitCommand(repo, "worktree", "remove", "--force", copyDir).Run()
 
 	fmt.Fprintf(stdout, "Asking %s for a second opinion on %s commit(s) of %s; it reads, may run the tests, and changes nothing. It takes a few minutes.\n", agent, commits, branch)
 	report, err := appDevReviewer(agent, copyDir, appDevReviewPrompt(branch, dev, base, notes), io.Discard)

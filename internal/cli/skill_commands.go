@@ -63,9 +63,9 @@ func parseSkillOptions(args []string) (skillOptions, error) {
 					options.skills = append(options.skills, name)
 				}
 			}
-		case arg == "--ref" || strings.HasPrefix(arg, "--ref="):
+		case flagIs(arg, "--ref"):
 			options.ref, err = value()
-		case arg == "--limit" || strings.HasPrefix(arg, "--limit="):
+		case flagIs(arg, "--limit"):
 			text, err = value()
 			if err == nil {
 				if options.limit, err = strconv.Atoi(text); err != nil || options.limit < 1 || options.limit > 200 {
@@ -364,7 +364,7 @@ func checkSkillRisk(name, verb string, audits map[string]skillAudit, options ski
 		return fmt.Errorf("%s is rated %s on skills.sh; read its audits, then rerun with --accept-risk to %s it anyway", name, strings.Join(risks, " and "), verb)
 	}
 	fmt.Fprintf(stdout, "%s is rated %s on skills.sh. %s it anyway? [y/N] ", name, strings.Join(risks, " and "), strings.ToUpper(verb[:1])+verb[1:])
-	if answer := readSkillAnswer(stdin); answer != "y" && answer != "yes" {
+	if !answeredYes(stdin) {
 		return errors.New("cancelled")
 	}
 	return nil
@@ -911,7 +911,7 @@ func updateOneSkill(name string, entry skillLockEntry, base, lockDir string, com
 			return skillUpdateResult{outcome: "skipped"}, nil
 		}
 		fmt.Fprintf(stdout, "  It was changed here since it was installed; updating replaces those changes. Update anyway? [y/N] ")
-		if answer := readSkillAnswer(stdin); answer != "y" && answer != "yes" {
+		if !answeredYes(stdin) {
 			return skillUpdateResult{outcome: "skipped"}, nil
 		}
 	}

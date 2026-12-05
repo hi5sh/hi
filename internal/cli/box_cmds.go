@@ -335,8 +335,7 @@ func removeAllBoxes(options boxOptions, stdin io.Reader, stdout io.Writer) error
 			return errors.New("removing every box needs confirmation; rerun with --yes")
 		}
 		fmt.Fprintf(stdout, "Remove %d boxes? Branches with commits are kept. [y/N] ", len(remove))
-		answer, _ := readLine(stdin)
-		if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+		if !answeredYes(stdin) {
 			fmt.Fprintln(stdout, "Nothing removed.")
 			return nil
 		}

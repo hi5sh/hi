@@ -90,7 +90,7 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 	follow := "refs/remotes/" + appUpstream + "/" + adopted.Follow
 	excluded := []string{"."}
 	for _, path := range appOnlyPaths {
-		if exec.Command("git", "-C", b.repo, "cat-file", "-e", follow+":"+path).Run() != nil {
+		if appGitCommand(b.repo, "cat-file", "-e", follow+":"+path).Run() != nil {
 			excluded = append(excluded, ":(exclude)"+path)
 		}
 	}
@@ -124,7 +124,7 @@ func (b *appBroker) propose(request appProposeRequest) (appTask, error) {
 	name := firstNonEmpty(boxGit(".", "config", "user.name"), login)
 	email := firstNonEmpty(boxGit(".", "config", "user.email"), login+"@users.noreply.github.com")
 	message := fmt.Sprintf("%s\n\nFrom the %s app's work (%s).", work.Title, config.Name, work.ID)
-	if out, err := exec.Command("git", "-C", tree, "-c", "user.name="+name, "-c", "user.email="+email, "commit", "-q", "-m", message).CombinedOutput(); err != nil {
+	if out, err := appGitCommand(tree, "-c", "user.name="+name, "-c", "user.email="+email, "commit", "-q", "-m", message).CombinedOutput(); err != nil {
 		return appTask{}, fmt.Errorf("git commit: %s", qFirstLine(strings.TrimSpace(string(out)), err.Error()))
 	}
 	commit := boxGit(tree, "rev-parse", "HEAD")

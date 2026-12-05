@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -109,7 +108,7 @@ func appReleaseTag(version int) string { return fmt.Sprintf("release-%d", versio
 
 // appSameCode says whether two commits differ only in the lead's specs.
 func appSameCode(repo, a, b string) bool {
-	return exec.Command("git", "-C", repo, "diff", "--quiet", a, b, "--", ".", ":(exclude)"+appSpecsPath).Run() == nil
+	return appGitCommand(repo, "diff", "--quiet", a, b, "--", ".", ":(exclude)"+appSpecsPath).Run() == nil
 }
 
 // appDevChanges are the merged tasks that dev has and production hasn't.

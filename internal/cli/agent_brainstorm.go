@@ -563,8 +563,7 @@ func confirmBrainstorm(bs *brainstorm, left []string, yes bool, stdin io.Reader,
 		return errors.New("hi agent brainstorm needs confirmation; rerun with --yes once the cost is agreed")
 	}
 	fmt.Fprint(w, "Start? [y/N] ")
-	answer, _ := readLine(stdin)
-	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+	if !answeredYes(stdin) {
 		return errors.New("nothing was started")
 	}
 	return nil

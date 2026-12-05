@@ -6,7 +6,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -130,7 +129,7 @@ func appHasPart(parts []string, part string) bool {
 // appFolderGit is git in the folder being adopted, with fsmonitor and
 // hooks off, so nothing from the folder's git config runs.
 func appFolderGit(folder string, args ...string) ([]byte, error) {
-	command := exec.Command("git", append([]string{"-C", folder, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
+	command := appGitCommand(folder, append([]string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
 	command.Stderr = io.Discard
 	return command.Output()
 }

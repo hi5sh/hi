@@ -275,8 +275,7 @@ func confirmRemove(question string, options boxOptions, stdin io.Reader, stdout 
 		return errors.New("removing boxes needs confirmation; rerun with --yes")
 	}
 	fmt.Fprintf(stdout, "%s [y/N] ", question)
-	answer, _ := readLine(stdin)
-	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+	if !answeredYes(stdin) {
 		return errors.New("nothing was removed")
 	}
 	return nil

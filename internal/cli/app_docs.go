@@ -12,7 +12,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -142,7 +141,7 @@ func appDocsRead(repo, commit string) *appDocsVersion {
 			}
 		}
 		if len(roots) > 0 {
-			out, err := exec.Command("git", append([]string{"-C", repo, "archive", "--format=tar", commit, "--"}, roots...)...).Output()
+			out, err := appGitCommand(repo, append([]string{"archive", "--format=tar", commit, "--"}, roots...)...).Output()
 			if err == nil {
 				reader, total := tar.NewReader(bytes.NewReader(out)), 0
 				for {

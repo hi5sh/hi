@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -293,7 +292,7 @@ func appStripTrailingCommas(data []byte) []byte {
 }
 
 func appGitShow(repo, rev, file string) (string, bool) {
-	out, err := exec.Command("git", "-C", repo, "show", rev+":"+file).Output()
+	out, err := appGitCommand(repo, "show", rev+":"+file).Output()
 	return string(out), err == nil
 }
 

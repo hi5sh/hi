@@ -174,7 +174,7 @@ func newAppRepo(config appConfig, repo string, empty bool) error {
 	author := []string{"-c", "user.name=" + firstNonEmpty(boxGit(".", "config", "user.name"), "hi app "+config.Name),
 		"-c", "user.email=" + firstNonEmpty(boxGit(".", "config", "user.email"), "team-"+config.Name+"@hi.invalid")}
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, append(author, "commit", "-q", "-m", "Start the "+config.Name+" app's project")} {
-		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+		if out, err := appGitCommand(repo, args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("git %s: %s", args[0], qFirstLine(string(out), err.Error()))
 		}
 	}

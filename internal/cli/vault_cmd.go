@@ -385,8 +385,7 @@ func vaultUnlockWithCommand(args []string, stdin io.Reader, stdout io.Writer) er
 			return err
 		}
 		fmt.Fprintf(stdout, "%s\nRemove %s anyway? [y/N] ", vaultNoAutoWarning, kind)
-		answer, _ := readLine(stdin)
-		if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+		if !answeredYes(stdin) {
 			fmt.Fprintln(stdout, "Nothing changed.")
 			return nil
 		}

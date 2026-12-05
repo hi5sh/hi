@@ -988,7 +988,7 @@ func assessSed(a *qAssessment, args []string) {
 			}
 		case strings.HasPrefix(arg, "--expression="):
 			scripts, explicit = append(scripts, strings.TrimPrefix(arg, "--expression=")), true
-		case arg == "--file" || strings.HasPrefix(arg, "--file=") || arg == "--in-place" || strings.HasPrefix(arg, "--in-place="):
+		case flagIs(arg, "--file") || flagIs(arg, "--in-place"):
 			a.raise(qChanges, "")
 			explicit = true
 		case strings.HasPrefix(arg, "--"):

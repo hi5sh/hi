@@ -322,7 +322,7 @@ func (p *bundlePlan) widen(network string, allowed []string, stdin io.Reader, st
 		fmt.Fprintf(stdout, "  %s\n", reason)
 	}
 	fmt.Fprintf(stdout, "Allow %s for this box? [y/N] ", strings.Join(asks, " and "))
-	if answer := readSkillAnswer(stdin); answer != "y" && answer != "yes" {
+	if !answeredYes(stdin) {
 		return "", nil, errors.New("nothing was started: the box wouldn't have the network its skills need")
 	}
 	return mode, p.hosts, nil
