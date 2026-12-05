@@ -344,9 +344,8 @@ func TestAppContributorLink(t *testing.T) {
 	}
 }
 
-// Vibe Devs are developers since hi 2.6.202: Vibe is a view of the dev
-// page. One kept as a Vibe Dev in app.json gets the terminal and SSH, and
-// "vibe" makes a developer.
+// Vibe is a view of the dev page, not a level: "vibe" makes a developer,
+// with the terminal and SSH.
 func TestAppVibeIsDeveloper(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.running = func(string) bool { return true }
@@ -354,10 +353,7 @@ func TestAppVibeIsDeveloper(t *testing.T) {
 	if text, err := appSetLevel(&config, "U07DEV001", "Vibe Dev"); err != nil || text != "U07DEV001 is a developer of app payments already." {
 		t.Fatal(text, err)
 	}
-	config.Developers, config.VibeDevelopers = nil, []string{"U07DEV001"}
-	saveApp(config)
-	config, _ = loadApp("payments")
-	if !slices.Contains(config.Developers, "U07DEV001") || len(config.VibeDevelopers) != 0 || !appHasShell(config, "U07DEV001") || appLevel(config, "U07DEV001") != appLevelDeveloper {
+	if !appHasShell(config, "U07DEV001") || appLevel(config, "U07DEV001") != appLevelDeveloper {
 		t.Fatalf("%+v", config)
 	}
 	if err := appSetDevKey(config, "U07DEV001", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample dev@laptop"); err != nil {
@@ -446,10 +442,6 @@ func TestAppDevPageDeveloperReleases(t *testing.T) {
 	if code, body := call("api/release", map[string]string{"notes": "Suppliers"}); code != 200 {
 		t.Fatal(code, body)
 	}
-	// A former Vibe Dev, a developer now: the same.
-	config, _ := loadApp("payments")
-	config.Developers, config.VibeDevelopers = nil, []string{"U07DEV001"}
-	saveApp(config)
 	appTestMerge(t, b, "Search")
 	if code, body := call("api/release", map[string]string{"notes": "Search"}); code != 200 {
 		t.Fatal(code, body)
@@ -464,13 +456,13 @@ func TestAppDevPageDeveloperReleases(t *testing.T) {
 	}
 }
 
-// A former Vibe Dev is on the People table, as a developer, even when
-// Slack can't list the channel.
-func TestAppDevPeopleHasVibeDevs(t *testing.T) {
+// A developer is on the People table even when Slack can't list the
+// channel.
+func TestAppDevPeopleHasDevelopers(t *testing.T) {
 	b := appTestDevPageWithDeveloper(t)
 	b.channel = nil
 	config, _ := loadApp("payments")
-	config.VibeDevelopers = []string{"U07VIBE01"}
+	config.Developers = append(config.Developers, "U07VIBE01")
 	saveApp(config)
 	config, _ = loadApp("payments")
 	for _, person := range b.devPeopleView(config).People {
@@ -481,7 +473,7 @@ func TestAppDevPeopleHasVibeDevs(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("the former Vibe Dev isn't on the People table")
+	t.Fatal("the developer isn't on the People table")
 }
 
 // A level is given to one person, kept as hi matches people.

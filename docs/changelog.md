@@ -8446,3 +8446,17 @@ left on the admin page, both "seen" minutes ago.
 - [x] One function answers a page's request with JSON, one with an
   error (15 copies), and one starts a user service (4 copies). No
   change in what they do.
+
+### v2.6.409 — Old paths go
+
+hi works with what hi v2.6.203 and later left on a machine. What only
+an older hi left is no longer read:
+
+- [x] A lead's SOUL.md from before hi 2.4, and one that says `hi team`.
+- [x] The production and preview peers of hi 2.5.0, the dev page's
+  https name file of hi 2.5.46, and code-server's files in a dev box.
+- [x] `hi app key <name> --from-server`.
+- [x] A Hermes that runs from its venv (before September 2026). Install
+  it again with `hi install hermes`.
+- [x] An app's `run/spend.log`, and the `vibe_developers` list in
+  `app.json`. "vibe" still makes a developer.

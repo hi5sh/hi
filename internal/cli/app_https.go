@@ -40,10 +40,6 @@ const (
 // on, and the links are https, while it does.
 func appHTTPSDomainFile(team string) string { return filepath.Join(appDevDir(team), "https-domain") }
 
-// appHTTPSOldHostFile is where hi 2.5.46 kept the dev page's https name,
-// when only the dev page was on https, at <team>.<domain>.
-func appHTTPSOldHostFile(team string) string { return filepath.Join(appDevDir(team), "https-host") }
-
 // appHTTPSDomain is the domain the team's addresses are on over https, or
 // "" while they have none.
 func appHTTPSDomain(team string) string {
@@ -184,14 +180,12 @@ func (b *appBroker) keepHTTPS(done <-chan struct{}, stderr io.Writer) {
 func (b *appBroker) applyHTTPS() error {
 	domain, ok := loadHiDomain()
 	current := appHTTPSDomain(b.team)
-	old := fileExists(appHTTPSOldHostFile(b.team))
 	// A team may keep its addresses off the machine's domain (hi app
 	// addresses).
 	if !ok || !appPeerJoined(b.team) || !appUsesMachineDomain(b.team) {
-		if current != "" || old {
+		if current != "" {
 			// No domain any more: plain http on the NetBird name again.
 			os.Remove(appHTTPSDomainFile(b.team))
-			os.Remove(appHTTPSOldHostFile(b.team))
 			b.httpsCerts.mu.Lock()
 			b.httpsCerts.config, b.httpsCerts.ready = nil, false
 			b.httpsCerts.mu.Unlock()
@@ -261,11 +255,10 @@ func (b *appBroker) applyHTTPS() error {
 		b.httpsCerts.mu.Unlock()
 	}
 	// The peer passes 443 on, and the links are https.
-	if current != domain.Domain || old {
+	if current != domain.Domain {
 		if err := writeFileAtomic(appHTTPSDomainFile(b.team), []byte(domain.Domain+"\n"), 0o600); err != nil {
 			return err
 		}
-		os.Remove(appHTTPSOldHostFile(b.team))
 		b.restartPeer()
 	}
 	return nil

@@ -35,7 +35,6 @@ const (
 )
 
 func appWatchStatePath(team string) string { return filepath.Join(appDir(team), "run", "watch.json") }
-func appSpendLogPath(team string) string   { return filepath.Join(appDir(team), "run", "spend.log") }
 func appServeStartsPath(team string) string {
 	return filepath.Join(appDir(team), "run", "serve-starts.log")
 }
@@ -186,7 +185,6 @@ func appSpendBetween(team string, from, to time.Time) (float64, []apiSpendSource
 			}
 		}
 	}
-	add(appSpendLogPath(team), "", "the app")
 	now := time.Now().UTC()
 	add(appCallsLogPath(team, now), "call", "the app")
 	if from.Month() != now.Month() {

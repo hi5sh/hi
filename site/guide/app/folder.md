@@ -10,7 +10,7 @@ finds it by name from anywhere, through a link in `~/.local/share/hi/apps`.
 | Path | What |
 |---|---|
 | `app.json` | Purpose, channel, owners, members, and the heartbeat's URL. The app's settings, Slack tokens, and keys are in the server's [vault](/guide/reference/vault/), encrypted, at `hi/app/<name>/` (on a machine without one, in `secrets.json` here, readable only by you) |
-| `lead/` | The lead's Hermes home: `SOUL.md`, its memory, its sessions; `SOUL.before-2.4.md` in an older app whose SOUL.md hi replaced |
+| `lead/` | The lead's Hermes home: `SOUL.md`, its memory, its sessions |
 | `repo/` | The project's git repository, which dev and production are branches of; `repo/docs/specs/` holds the specs, one file per feature |
 | `dev/` | The dev box: its home (the agents' conversations, herdr's sessions, the worktrees), its clone of the project, the owners' SSH keys, and its NetBird identity |
 | `versions.json` | The releases: each version's number, notes, and who released it |
@@ -49,10 +49,7 @@ listed in the folder's `.gitignore`, in case the folder sits inside a
 repository. `lead/SOUL.md`
 is the lead's identity: edit it to change how the lead works, then
 `hi app up payments` to restart it. Conversations already going, a DM
-with the lead too, follow the new SOUL.md from their next message. An
-older app's SOUL.md, which still has the lead building, is
-replaced by the new one on the next start, and the old one is kept as
-`lead/SOUL.before-2.4.md`.
+with the lead too, follow the new SOUL.md from their next message.
 
 ## Snapshots and restore
 

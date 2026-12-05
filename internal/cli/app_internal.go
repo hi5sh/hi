@@ -400,14 +400,6 @@ func appPeerStamp(script string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(script)))[:12]
 }
 
-// stopAppPeers removes the production and preview peers v2.5.0 made;
-// since v2.5.1 the team's one peer has every address.
-func stopAppPeers(engine boxEngine, team string) {
-	for _, address := range []string{appSlotProduction, appSlotPreview} {
-		engine.output("rm", "-f", "hi-box-app-"+team+"-peer-"+address)
-	}
-}
-
 // appContainerLabel is one of a container's labels.
 func appContainerLabel(engine boxEngine, container, label string) string {
 	out, err := engine.output("inspect", "-f", "{{index .Config.Labels \""+label+"\"}}", container)

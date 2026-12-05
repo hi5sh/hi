@@ -316,42 +316,6 @@ func TestAppHTTPS(t *testing.T) {
 	}
 }
 
-// A team's dev page on https from hi 2.5.46, at <team>.<domain>, moves to
-// <team>-dev, and production's internal link to https, in place.
-func TestAppHTTPSFromDevPageOnly(t *testing.T) {
-	b, _ := appTestDevPage(t)
-	hiTestDNS = &appTestDNS{}
-	saveHiDomain(hiDomain{Domain: "dev.example.com", Zone: "example.com", Provider: "test", Set: time.Now()})
-	os.MkdirAll(filepath.Join(appDevDir("payments"), "netbird"), 0o700)
-	os.WriteFile(filepath.Join(appDevDir("payments"), "netbird", "default.json"), []byte("{}"), 0o600)
-	os.WriteFile(appHTTPSOldHostFile("payments"), []byte("payments.dev.example.com\n"), 0o600)
-	os.WriteFile(appHTTPSRecordFile("payments"), []byte(`{"name": "payments.dev.example.com", "ip": "100.100.14.131"}`), 0o600)
-	previousIP, previousIssue := appPeerIP, appHTTPSIssue
-	appPeerIP = func(string) (netip.Addr, error) { return netip.MustParseAddr("100.100.14.131"), nil }
-	appHTTPSIssue = func(ctx context.Context, domain hiDomain, provider hiDNSProvider) (*certmagic.Config, error) {
-		return certmagic.NewDefault(), nil
-	}
-	t.Cleanup(func() { hiTestDNS, appPeerIP, appHTTPSIssue = nil, previousIP, previousIssue })
-	production := appPreview{Slot: appSlotProduction, URL: appInternalURL("payments", appSlotProduction), Expose: appInternalExpose + appSlotProduction, Container: "app-1"}
-	os.MkdirAll(filepath.Dir(appSlotPath("payments", appSlotProduction)), 0o700)
-	if err := saveAppSlot("payments", production); err != nil {
-		t.Fatal(err)
-	}
-	b.peerRestart = func() { b.applyInternalLinks() }
-	if err := b.applyHTTPS(); err != nil {
-		t.Fatal(err)
-	}
-	if fileExists(appHTTPSOldHostFile("payments")) || appInternalURL("payments", appAddressDev) != "https://payments-dev.dev.example.com/" {
-		t.Fatal(appInternalURL("payments", appAddressDev))
-	}
-	if state, _ := loadAppSlot("payments", appSlotProduction); state.URL != "https://payments.dev.example.com/" || state.Container != "app-1" {
-		t.Fatalf("%+v", state)
-	}
-	if records := appTestDNSOf(hiTestDNS.(*appTestDNS), "A"); len(records) != 4 {
-		t.Fatalf("%+v", records)
-	}
-}
-
 // appOneConn is a listener with one connection.
 type appOneConn struct {
 	conn net.Conn

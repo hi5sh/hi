@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -224,20 +223,6 @@ people need.`},
 files at most. A turn of yours stops after %d steps and answers with what
 it has.`, appLeadMaxTurns), appSoulAnswerFirst},
 }
-
-// appSoulBuilds says a SOUL.md is from before hi 2.4, when the lead
-// handed tasks to members.
-// Since hi 2.5.14 the lead files tasks with hi app task add, so the marks
-// are what only a SOUL.md from before 2.4 says.
-var appSoulBuilds = []string{"You hand tasks to the members", "The hi-team skill says how: hi team task", "hi team task --small", "## How work is done"}
-
-// appSoulCommands finds the lead's commands as a SOUL.md from before
-// v2.6.67 names them, when hi team became hi app.
-var appSoulCommands = regexp.MustCompile(`\bhi team (task|incidents|jobs|versions|web|channel|alert|agy|data|helper|env|advisories)\b`)
-
-// updateAppSoul gives a SOUL.md from before hi 2.4, which still has the
-// lead building, the lead's new one; the old one is kept beside it, with
-// what the owners wrote in it. A later one gets appSoulRewrites.
 
 // appLeadPromptsScript forgets the stored system prompt of each of the
 // lead's sessions that lacks the current SOUL.md. Hermes keeps a session's

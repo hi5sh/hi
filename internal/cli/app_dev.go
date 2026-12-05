@@ -1027,7 +1027,7 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			return slices.DeleteFunc(slices.Clone(list), func(id string) bool { return id == user })
 		}
 		config.Owners = append(config.Owners, user)
-		config.Developers, config.VibeDevelopers, config.Contributors = without(config.Developers), without(config.VibeDevelopers), without(config.Contributors)
+		config.Developers, config.Contributors = without(config.Developers), without(config.Contributors)
 		if err := saveApp(config); err != nil {
 			return err
 		}

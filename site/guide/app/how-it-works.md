@@ -119,12 +119,12 @@ The memory is for the people and the conversation. Facts about the app
 belong in the project, where the owners' agents read them: the lead puts
 what it learns in the task, and the owners put it in the docs.
 
-## A SOUL.md from an older hi
+## SOUL.md
 
-`lead/SOUL.md` is the lead's identity. A SOUL.md from an older hi,
-which still has the lead handing tasks to members, is replaced by the new
-one on the app's next start; hi keeps the old one beside it as
-`lead/SOUL.before-2.4.md`, so you can carry over what you wrote in it.
+`lead/SOUL.md` is the lead's identity, and yours to edit. When a
+paragraph hi wrote in it changes in a later hi, and you didn't edit that
+paragraph, hi puts the new text in on the app's next start. What you
+wrote stays.
 
 ## The project's map
 

@@ -232,7 +232,6 @@ var appRebuildImage = func(stdout, stderr io.Writer) error {
 var appStopDevBox = func(name string) {
 	if engine, _, err := detectBoxEngine(); err == nil {
 		stopAppDev(engine, name)
-		stopAppPeers(engine, name)
 	}
 }
 
@@ -262,7 +261,6 @@ var appRemoveContainers = func(name string, boxes []string) {
 	stopAppResolver(name)
 	teardownBox(engine, boxMeta{Name: "app-" + name})
 	stopAppDev(engine, name)
-	stopAppPeers(engine, name)
 	for _, box := range boxes {
 		if meta, err := loadBoxMeta(box); err == nil {
 			removeBox(engine, meta, true, io.Discard)

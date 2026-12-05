@@ -48,11 +48,7 @@ type hermesRuntime struct {
 // September 2026) publishes; it says the command it runs.
 func hermesLauncher() string { return filepath.Join(hermesInstallDir(), ".hermes", "bin", "hermes") }
 
-func hermesLegacyPython() string { return filepath.Join(hermesInstallDir(), "venv", "bin", "python") }
-
-func hermesPresent() bool {
-	return fileExists(hermesLauncher()) || fileExists(hermesLegacyPython()) && fileExists(filepath.Join(hermesInstallDir(), "hermes"))
-}
+func hermesPresent() bool { return fileExists(hermesLauncher()) }
 
 // loadHermesRuntime finds the command and the folders it needs; tests
 // replace it.
@@ -60,19 +56,8 @@ var loadHermesRuntime = func() (hermesRuntime, error) {
 	install := hermesInstallDir()
 	home, _ := os.UserHomeDir()
 	var runtime hermesRuntime
-	if !fileExists(hermesLauncher()) {
-		// An older Hermes runs from its venv, whose python is a link to a
-		// Python uv installed in the home folder.
-		if !hermesPresent() {
-			return runtime, errors.New("Hermes is not installed on this machine; install it with hi install hermes")
-		}
-		runtime.Command = []string{hermesLegacyPython(), filepath.Join(install, "hermes")}
-		if resolved, err := filepath.EvalSymlinks(hermesLegacyPython()); err == nil {
-			if root := filepath.Dir(filepath.Dir(filepath.Dir(resolved))); strings.HasPrefix(root, home+"/") {
-				runtime.Mounts = append(runtime.Mounts, root)
-			}
-		}
-		return runtime, nil
+	if !hermesPresent() {
+		return runtime, errors.New("Hermes is not installed on this machine; install it with hi install hermes")
 	}
 	out, err := exec.Command(hermesLauncher(), "--print-runtime-command").Output()
 	if err != nil {

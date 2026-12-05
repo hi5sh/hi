@@ -84,8 +84,7 @@ func setupAppTest(t *testing.T) string {
 	hermes := filepath.Join(dir, "hermes")
 	t.Setenv("HERMES_HOME", hermes)
 	t.Setenv("HERMES_INSTALL_DIR", "")
-	writeSkillTestFile(t, filepath.Join(hermes, "hermes-agent", "venv", "bin", "python"), "", 0o755)
-	writeSkillTestFile(t, filepath.Join(hermes, "hermes-agent", "hermes"), "", 0o755)
+	writeHermesInstall(t, hermes)
 	writeSkillTestFile(t, filepath.Join(hermes, ".env"), "OPENROUTER_API_KEY=sk-or-real\n", 0o600)
 	writeSkillTestFile(t, filepath.Join(hermes, "config.yaml"), "model:\n  default: qwen/qwen3.8-max\n  provider: openrouter\n", 0o600)
 	t.Setenv("GIT_AUTHOR_NAME", "Test")
@@ -365,16 +364,6 @@ func TestWriteAppLead(t *testing.T) {
 	}
 	if soul, _ := os.ReadFile(filepath.Join(lead, "SOUL.md")); string(soul) != "edited by an owner" {
 		t.Fatal("SOUL.md was overwritten")
-	}
-	// A SOUL.md from before hi 2.4, with the lead building, gets the new
-	// one; the old one is kept beside it.
-	writeSkillTestFile(t, filepath.Join(lead, "SOUL.md"), "edited by an owner\n\nYou hand tasks to the members:\n", 0o600)
-	writeAppLead(config, appSecrets{}, "10.234.7.2", "")
-	if soul, _ := os.ReadFile(filepath.Join(lead, "SOUL.md")); string(soul) != appSoul(config) {
-		t.Fatalf("SOUL.md is:\n%s", soul)
-	}
-	if old, _ := os.ReadFile(filepath.Join(lead, "SOUL.before-2.4.md")); !strings.HasPrefix(string(old), "edited by an owner") {
-		t.Fatal("the old SOUL.md isn't kept")
 	}
 	if skill, _ := os.ReadFile(filepath.Join(lead, "skills", "hi-team", "SKILL.md")); !strings.Contains(string(skill), "hi app task add") || !strings.Contains(string(skill), "in the\nhi-team-notes skill") {
 		t.Fatal(string(skill))
@@ -761,21 +750,16 @@ func TestAppBrokerSocket(t *testing.T) {
 	if err := runAppLeadCommand("task", []string{"list"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "Tasks (") {
 		t.Fatal(out.String(), err)
 	}
-	// A SOUL.md that says hi app task isn't taken for one from before 2.4.
+	// A SOUL.md gets hi's paragraphs as they are now (shaping tasks,
+	// starting one); what the owners wrote in it stays.
 	soul := filepath.Join(dir, "SOUL.md")
-	os.WriteFile(soul, []byte(appSoul(testAppConfig())+"\nFile it with hi app task add.\n"), 0o600)
-	if err := updateAppSoul(soul, testAppConfig()); err != nil || fileExists(filepath.Join(dir, "SOUL.before-2.4.md")) {
-		t.Fatal("a new SOUL.md was replaced", err)
-	}
-	// A SOUL.md from 2.4 on gets hi's paragraphs as they are now (shaping
-	// tasks, starting one); what the owners wrote in it stays.
 	current := appSoul(testAppConfig())
 	for _, rewrite := range appSoulRewrites {
 		if !strings.Contains(current, rewrite[1]) {
 			t.Fatalf("SOUL.md hasn't %q", rewrite[1])
 		}
 		os.WriteFile(soul, []byte(strings.Replace(current, rewrite[1], rewrite[0], 1)+"\nThe owners' own words.\n"), 0o600)
-		if err := updateAppSoul(soul, testAppConfig()); err != nil {
+		if err := updateAppSoul(soul); err != nil {
 			t.Fatal(err)
 		}
 		if data, _ := os.ReadFile(soul); string(data) != current+"\nThe owners' own words.\n" {

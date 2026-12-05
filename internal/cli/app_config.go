@@ -57,15 +57,12 @@ type appConfig struct {
 	// Owners set both; being in the channel gives nobody a level
 	// (app_access.go).
 	Developers []string `json:"developers,omitempty"`
-	// VibeDevelopers were Vibe Devs, in the dev page's Chat only, until hi
-	// 2.6.202: loadApp makes them developers, as everyone who builds is.
-	// Vibe and Pro are the dev page's views now, each person's own choice.
-	VibeDevelopers []string             `json:"vibe_developers,omitempty"`
-	Contributors   []string             `json:"contributors,omitempty"`
-	Members        map[string]appMember `json:"members"`
-	Remote         string               `json:"remote,omitempty"` // where repo/ was cloned from
-	Branch         string               `json:"branch"`           // the branch the lead merges into
-	Memory         string               `json:"memory,omitempty"` // "off": Hermes' built-in memory only, no Hindsight
+	// Vibe and Pro are the dev page's views, each person's own choice.
+	Contributors []string             `json:"contributors,omitempty"`
+	Members      map[string]appMember `json:"members"`
+	Remote       string               `json:"remote,omitempty"` // where repo/ was cloned from
+	Branch       string               `json:"branch"`           // the branch the lead merges into
+	Memory       string               `json:"memory,omitempty"` // "off": Hermes' built-in memory only, no Hindsight
 	// MemoryModel is the OpenRouter model Hindsight keeps the lead's memory
 	// with; this machine's Hermes default unless set (app_memory.go).
 	MemoryModel string `json:"memory_model,omitempty"`
@@ -319,7 +316,7 @@ func validateApp(config appConfig) error {
 	if len(config.Owners) == 0 {
 		return errors.New("an app needs at least one owner")
 	}
-	for _, id := range slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors) {
+	for _, id := range slices.Concat(config.Owners, config.Developers, config.Contributors) {
 		if !slackIDPattern.MatchString(id) && !appIsEmail(id) {
 			return fmt.Errorf("people are Slack member IDs, such as U07ABC123, or email addresses, not %q", id)
 		}
@@ -417,13 +414,6 @@ func parseApp(data []byte) (appConfig, error) {
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, fmt.Errorf("app.json: %w", err)
 	}
-	// Vibe Devs are developers since hi 2.6.202: one level for building.
-	for _, id := range config.VibeDevelopers {
-		if !slices.Contains(config.Developers, id) {
-			config.Developers = append(config.Developers, id)
-		}
-	}
-	config.VibeDevelopers = nil
 	return config, nil
 }
 

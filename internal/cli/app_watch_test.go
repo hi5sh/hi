@@ -57,7 +57,8 @@ func TestAppHeartbeatSays(t *testing.T) {
 		[]byte(`{"gateway_state":"running","updated_at":"`+now.UTC().Format(time.RFC3339)+`","platforms":{"slack":{"state":"connected"}}}`), 0o600)
 	os.WriteFile(appServeStartsPath("payments"), []byte("unplanned "+now.Add(-2*time.Hour).UTC().Format(time.RFC3339)+"\nplanned "+now.Add(-time.Minute).UTC().Format(time.RFC3339)+"\n"), 0o600)
 	// Spend through hi: the app's calls, and the lead's in the network log.
-	os.WriteFile(appSpendLogPath("payments"), []byte(now.Add(-10*time.Minute).UTC().Format(time.RFC3339)+" production 0.5\n"+now.Add(-3*time.Hour).UTC().Format(time.RFC3339)+" production 9\n"), 0o600)
+	os.MkdirAll(filepath.Dir(appCallsLogPath("payments", now)), 0o700)
+	os.WriteFile(appCallsLogPath("payments", now), []byte(now.Add(-10*time.Minute).UTC().Format(time.RFC3339)+` call {"who":"production","via":"openrouter","usd":0.5}`+"\n"+now.Add(-3*time.Hour).UTC().Format(time.RFC3339)+` call {"who":"production","via":"openrouter","usd":9}`+"\n"), 0o600)
 	os.WriteFile(appNetworkLogPath("payments"), []byte(now.Add(-5*time.Minute).UTC().Format(time.RFC3339)+" spend 0.25\n"+now.UTC().Format(time.RFC3339)+" openrouter /api/v1/chat\n"), 0o600)
 
 	probe := &appTestProbe{states: map[string]string{"hi-box-app-payments": "running", "hi-box-app-payments-proxy": "running", "box-prod": "running"},

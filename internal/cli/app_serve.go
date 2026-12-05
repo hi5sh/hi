@@ -294,11 +294,6 @@ func appServe(name string, stdout, stderr io.Writer) error {
 		// The org server's freeze or pause holds across the restart: the
 		// boxes this start made, and the dev box, are held again.
 		broker.holdWatchStop(stderr)
-		// v2.5.0's production and preview peers: the team's one peer has
-		// every address now.
-		if engine, _, err := detectBoxEngine(); err == nil {
-			stopAppPeers(engine, name)
-		}
 		keepAppPeer(ctx.Done(), name, hi, stderr)
 	}()
 	startAppResolver(name, hi, ctx.Done(), stderr)
@@ -570,7 +565,7 @@ func writeAppLead(config appConfig, secrets appSecrets, proxyIP, memoryIP string
 		if err := os.WriteFile(filepath.Join(lead, "SOUL.md"), []byte(appSoul(config)), 0o600); err != nil {
 			return err
 		}
-	} else if err := updateAppSoul(filepath.Join(lead, "SOUL.md"), config); err != nil {
+	} else if err := updateAppSoul(filepath.Join(lead, "SOUL.md")); err != nil {
 		return err
 	}
 	if memoryIP != "" {
@@ -722,30 +717,21 @@ func appManifestData(config appConfig) map[string]any {
 	return manifest
 }
 
-func updateAppSoul(path string, config appConfig) error {
+// updateAppSoul gives a SOUL.md the paragraphs of hi's that changed
+// since it was written (appSoulRewrites).
+func updateAppSoul(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	old := false
-	for _, mark := range appSoulBuilds {
-		old = old || strings.Contains(string(data), mark)
+	soul := string(data)
+	for _, rewrite := range appSoulRewrites {
+		soul = strings.Replace(soul, rewrite[0], rewrite[1], 1)
 	}
-	if !old {
-		soul := string(data)
-		for _, rewrite := range appSoulRewrites {
-			soul = strings.Replace(soul, rewrite[0], rewrite[1], 1)
-		}
-		soul = appSoulCommands.ReplaceAllString(soul, "hi app $1")
-		if soul == string(data) {
-			return nil
-		}
-		return os.WriteFile(path, []byte(soul), 0o600)
+	if soul == string(data) {
+		return nil
 	}
-	if err := os.WriteFile(filepath.Join(filepath.Dir(path), "SOUL.before-2.4.md"), data, 0o600); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(appSoul(config)), 0o600)
+	return os.WriteFile(path, []byte(soul), 0o600)
 }
 
 func refreshAppLeadPrompts(lead string) (int, error) {

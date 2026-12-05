@@ -553,15 +553,13 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 		return appKeySlack(args[0], stdin, stdout)
 	}
 	var words []string
-	unset, fromServer := false, false
+	unset := false
 	from, country := "", ""
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
 		case arg == "--unset":
 			unset = true
-		case arg == "--from-server":
-			fromServer = true
 		case arg == "--from" && i+1 < len(args):
 			i++
 			from = args[i]
@@ -575,10 +573,6 @@ func appKey(args []string, stdin io.Reader, stdout io.Writer) error {
 		default:
 			words = append(words, arg)
 		}
-	}
-	if fromServer {
-		// The org server made teams' keys until hi 2.6.34 (hi_app_ops.md).
-		return errors.New("the server no longer makes apps' keys; give the app its own: hi app key <name> openrouter")
 	}
 	if len(words) == 2 && words[1] == "firecrawl" {
 		config, err := loadApp(words[0])

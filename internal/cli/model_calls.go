@@ -412,7 +412,6 @@ func appCallSources(team string, now time.Time) map[string]string {
 	sources := map[string]string{
 		appCallsLogPath(team, now):                   "",
 		appCallsLogPath(team, now.AddDate(0, -1, 0)): "",
-		appSpendLogPath(team):                        "",
 		appNetworkLogPath(team):                      "lead",
 	}
 	if entries, err := os.ReadDir(appEventsDir(team)); err == nil {

@@ -254,7 +254,7 @@ func machineLinkSlack(configs []appConfig) {
 		if secrets.SlackBotToken == "" {
 			continue
 		}
-		for _, id := range slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors) {
+		for _, id := range slices.Concat(config.Owners, config.Developers, config.Contributors) {
 			if appIsEmail(id) || people.find(id) >= 0 || !machineAskSlack(id) {
 				continue
 			}
@@ -393,7 +393,7 @@ func peopleList(stdout io.Writer) error {
 	// Someone with a level the machine knows only by a Slack member ID.
 	var unknown []string
 	for _, config := range configs {
-		for _, id := range slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors) {
+		for _, id := range slices.Concat(config.Owners, config.Developers, config.Contributors) {
 			if people.find(id) < 0 && !slices.Contains(unknown, id) {
 				unknown = append(unknown, id)
 			}

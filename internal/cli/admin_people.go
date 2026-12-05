@@ -111,7 +111,7 @@ func (s *adminServer) peopleView() adminPeopleView {
 		if adminLacksEmailScope(config) {
 			view.NoEmail = append(view.NoEmail, config.Name)
 		}
-		ids := slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors)
+		ids := slices.Concat(config.Owners, config.Developers, config.Contributors)
 		names := s.names.of(config, ids)
 		for _, id := range ids {
 			key := id

@@ -357,7 +357,6 @@ func (b *appBroker) resume() {
 	}
 	b.resumeDeepReviews()
 	b.resumeBrainstorms()
-	b.removeDevCode()
 	for _, record := range loadAppAgys(b.team) {
 		if record.Status == "running" {
 			go b.watchAgy(record.ID)

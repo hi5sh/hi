@@ -29,7 +29,7 @@ const (
 // appBuilds says someone works in the development environment: an owner
 // or a developer.
 func appBuilds(config appConfig, user string) bool {
-	return slices.Contains(config.Owners, user) || slices.Contains(config.Developers, user) || slices.Contains(config.VibeDevelopers, user)
+	return slices.Contains(config.Owners, user) || slices.Contains(config.Developers, user)
 }
 
 // appHasShell says someone gets the dev box's terminal and SSH: whoever
@@ -54,7 +54,7 @@ func appLevel(config appConfig, user string) string {
 	switch {
 	case slices.Contains(config.Owners, user):
 		return appLevelOwner
-	case slices.Contains(config.Developers, user), slices.Contains(config.VibeDevelopers, user):
+	case slices.Contains(config.Developers, user):
 		return appLevelDeveloper
 	case slices.Contains(config.Contributors, user):
 		return appLevelContributor
@@ -91,7 +91,7 @@ func appSetLevel(config *appConfig, user, level string) (string, error) {
 	without := func(list []string) []string {
 		return slices.DeleteFunc(slices.Clone(list), func(id string) bool { return id == user })
 	}
-	config.Developers, config.VibeDevelopers, config.Contributors = without(config.Developers), without(config.VibeDevelopers), without(config.Contributors)
+	config.Developers, config.Contributors = without(config.Developers), without(config.Contributors)
 	switch level {
 	case appLevelDeveloper:
 		config.Developers = append(config.Developers, user)
@@ -244,7 +244,7 @@ func appDeveloperNote(config appConfig) string {
 }
 
 func printAppAccess(config appConfig, stdout io.Writer) {
-	names := appPeopleNames(config, slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors))
+	names := appPeopleNames(config, slices.Concat(config.Owners, config.Developers, config.Contributors))
 	fmt.Fprintf(stdout, "Owners of app %s (an admin changes them: hi app owners):\n", config.Name)
 	for _, owner := range config.Owners {
 		fmt.Fprintf(stdout, "  %s %s\n", appPersonColumn(owner, names), appDevKeyLabel(config.Name, owner))
@@ -348,7 +348,7 @@ func (b *appBroker) devPeopleView(config appConfig) appDevPeopleView {
 		}
 	}
 	seen := map[string]bool{}
-	for _, id := range slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors, sortedKeys(members)) {
+	for _, id := range slices.Concat(config.Owners, config.Developers, config.Contributors, sortedKeys(members)) {
 		if seen[id] {
 			continue
 		}

@@ -69,8 +69,7 @@ func TestHermesBoxSetup(t *testing.T) {
 	t.Setenv("HERMES_INSTALL_DIR", "")
 	writeSkillTestFile(t, filepath.Join(hermes, "config.yaml"), "model:\n  default: google/gemini-3.8-flash\n  provider: openrouter\n", 0o600)
 	writeSkillTestFile(t, filepath.Join(hermes, ".env"), "OPENROUTER_API_KEY=sk-or-real\n", 0o600)
-	writeSkillTestFile(t, filepath.Join(hermes, "hermes-agent", "hermes"), "", 0o755)
-	writeSkillTestFile(t, filepath.Join(hermes, "hermes-agent", "venv", "bin", "python"), "", 0o755)
+	writeHermesInstall(t, hermes)
 	if err := hermesReady(); err != nil {
 		t.Fatal(err)
 	}
@@ -275,4 +274,25 @@ func TestBoxOpenRouterInjectorNotesTheCost(t *testing.T) {
 	if line := logged.String(); !strings.Contains(line, ` call {"who":"box","via":"openrouter","usd":0.0042,"key":"caller"}`) || strings.Contains(line, "sk-or-real") {
 		t.Fatal(line)
 	}
+}
+
+// writeHermesInstall puts a Hermes in a Hermes home as its installer
+// leaves one: the launcher, which says the command it runs, a Python of
+// its own, and its packages in the environment facts.json names.
+func writeHermesInstall(t *testing.T, hermes string) {
+	t.Helper()
+	install := filepath.Join(hermes, "hermes-agent")
+	python := filepath.Join(hermes, "tools", "python-3.14", "bin", "python3")
+	writeSkillTestFile(t, python, "", 0o755)
+	writeSkillTestFile(t, filepath.Join(install, ".hermes", "bin", "hermes"),
+		"#!/bin/sh\n[ \"$1\" = --print-runtime-command ] && echo '[\""+python+"\", \"-I\", \"-c\", \"import hermes_bootstrap; run()\"]'\n", 0o755)
+	resolved, err := filepath.EvalSymlinks(install)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(resolved))
+	state := filepath.Join(hermes, "installs", hex.EncodeToString(sum[:])[:16])
+	environment := filepath.Join(state, "environments", "g1")
+	os.MkdirAll(filepath.Join(environment, "venv"), 0o755)
+	writeSkillTestFile(t, filepath.Join(state, "facts.json"), `{"packages": {"venv": {"environment": "`+environment+`/venv", "resolved_lock": "`+environment+`/workspace/uv.lock"}}, "schema": 1}`, 0o600)
 }

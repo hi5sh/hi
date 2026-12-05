@@ -130,7 +130,7 @@ func adminPageLevel(config appConfig, id string) string {
 	switch {
 	case slices.Contains(config.Owners, id):
 		return "owner"
-	case slices.Contains(config.Developers, id), slices.Contains(config.VibeDevelopers, id):
+	case slices.Contains(config.Developers, id):
 		return "pro"
 	case slices.Contains(config.Contributors, id):
 		return "contributor"
@@ -204,7 +204,7 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 			view.ServerSlack = err.Error()
 		}
 	}
-	ids := slices.Concat(config.Owners, config.Developers, config.VibeDevelopers, config.Contributors)
+	ids := slices.Concat(config.Owners, config.Developers, config.Contributors)
 	names := s.names.of(config, ids)
 	for _, id := range ids {
 		person := adminAppPerson{ID: id, Name: names[id], Level: adminPageLevel(config, id)}
