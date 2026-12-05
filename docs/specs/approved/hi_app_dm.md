@@ -4,6 +4,11 @@ Status: Approved (2026-10-15), built in v0.62.0. Follows
 [hi_app_helper_signin.md](hi_app_helper_signin.md), whose DM so far only
 carried hi's links.
 
+Ended for an app on the server's Slack app, which is every new app
+since v2.6.285: people write to the lead in the app's channels, never
+in a DM ([hi_slack_one_app.md](hi_slack_one_app.md)). An app that still
+has a Slack app of its own keeps the DM.
+
 ## Goal
 
 People who may change the app talk to the lead one to one, in the bot's

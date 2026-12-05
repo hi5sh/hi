@@ -4,6 +4,14 @@ Status: Approved (2026-10-17). Continuing work (idea 6) is built in
 v0.75.0, roles and the map (ideas 1 to 4) in v0.76.0, template roles
 (idea 5) in v0.77.0. Session resume waits for evidence.
 
+Mostly ended. This describes the lead handing tasks to the app's members and
+the review between them, in Slack. That way of building was frozen in
+v2.0.0, when owners began to build in the dev box
+([hi_app_dev.md](hi_app_dev.md)): since then the lead files tasks, and
+the owners' agents do the work. Read it as history. Parts of it may
+still hold (the members' roles in `hi app status`, rules that go in a
+brief), and this text was not checked against the code line by line.
+
 Dependencies: `hi app` (the broker, briefs, the review loop, SOUL.md, the
 lead's Hindsight memory), the `team-app` template (`hi init`), and
 optionally [hi_notes.md](../ideas/hi_notes.md) (accepted notes across projects).

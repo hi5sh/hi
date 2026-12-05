@@ -2,6 +2,14 @@
 
 Status: Approved (2026-10-24). Built in v1.13.0 and v1.14.1.
 
+Mostly ended. This describes the lead handing tasks to the app's members and
+the review between them, in Slack. That way of building was frozen in
+v2.0.0, when owners began to build in the dev box
+([hi_app_dev.md](hi_app_dev.md)): since then the lead files tasks, and
+the owners' agents do the work. Read it as history. Parts of it may
+still hold (the members' roles in `hi app status`, rules that go in a
+brief), and this text was not checked against the code line by line.
+
 Dependencies: [hi_app_rounds.md](hi_app_rounds.md) (two review rounds,
 keywords once, shorter briefs), [hi_app.md](hi_app.md) (the
 broker's review loop, `--on`), [hi_agent.md](hi_agent.md)
