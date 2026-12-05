@@ -200,7 +200,7 @@ func slackIngestTestApps(t *testing.T, from string) {
 		rms.SlackIngest = []appSlackIngest{{Channel: "C0PRODLAMP", Name: "prod-lamp", Label: "lamp", From: from, AddedBy: "U1", Added: time.Now().UTC()}}
 	}
 	writeAppForAdmin(t, rms)
-	writeAppForAdmin(t, appConfig{Name: "payments", Channel: "C0PATMAN01", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U2"},
+	writeAppForAdmin(t, appConfig{Name: "payments", Channel: "C0PAYMENT1", OpsChannel: "C0OPSFEED1", Slack: appSlackServer, Owners: []string{"U2"},
 		Members: defaultAppMembers(), Branch: "main"})
 }
 
@@ -208,7 +208,7 @@ func TestSlackIngestSubsSkipAppChannels(t *testing.T) {
 	setupIngestTest(t)
 	slackIngestTestApps(t, "now")
 	config, _ := loadApp("orders")
-	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PATMAN01", From: "now"}, appSlackIngest{Channel: "C0OPSFEED1", From: "now"})
+	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PAYMENT1", From: "now"}, appSlackIngest{Channel: "C0OPSFEED1", From: "now"})
 	saveApp(config)
 	subs := slackIngestSubs("C0OPSFEED1")
 	if len(subs) != 1 || len(subs["C0PRODLAMP"]) != 1 || subs["C0PRODLAMP"][0].App != "orders" || subs["C0PRODLAMP"][0].AppChannel != "C0MECHRMS1" {
@@ -440,7 +440,7 @@ func TestSlackIngestAddChecks(t *testing.T) {
 		"only the app's owners":     {"C0PRODLAMP", "U2", "now"},
 		"isn't a Slack channel":     {"#prod-lamp", "U1", "now"},
 		"the app's own channel":     {"C0MECHRMS1", "U1", "now"},
-		"the payments app's own":    {"C0PATMAN01", "U1", "now"},
+		"the payments app's own":    {"C0PAYMENT1", "U1", "now"},
 		"/invite @hi":               {"C0NOTHERE1", "U1", "now"},
 		"you must be in #prod-hub":  {"C0PRODHUB1", "U1", "now"},
 		"from is now, 7d, 30d, 90d": {"C0PRODLAMP", "U1", "forever"},

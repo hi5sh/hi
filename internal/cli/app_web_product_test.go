@@ -7,15 +7,15 @@ import "testing"
 // without a price gives nothing.
 func TestAppWebProductOf(t *testing.T) {
 	page := `<html><head><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Shop"},
-{"@type":"Product","name":"Lash Serum &amp; Brow","brand":{"@type":"Brand","name":"UKLASH"},"sku":"UK-3","gtin13":"5060613230008",
+{"@type":"Product","name":"Lash Serum &amp; Brow","brand":{"@type":"Brand","name":"ACME"},"sku":"UK-3","gtin13":"0000000000017",
 "image":["https://shop.example.com/a.jpg"],"offers":[{"@type":"Offer","price":"24.99","priceCurrency":"GBP","availability":"https://schema.org/InStock","itemCondition":"https://schema.org/NewCondition"},
 {"@type":"Offer","sku":"UK-1","price":12,"priceCurrency":"GBP","availability":"http://schema.org/OutOfStock"}]}]}</script></head></html>`
 	p := appWebProductOf(page)
-	if p == nil || p.Title != "Lash Serum & Brow" || p.Brand != "UKLASH" || len(p.Variants) != 2 {
+	if p == nil || p.Title != "Lash Serum & Brow" || p.Brand != "ACME" || len(p.Variants) != 2 {
 		t.Fatalf("%+v", p)
 	}
 	a, b := p.Variants[0], p.Variants[1]
-	if a.Price.Amount != 24.99 || a.Price.Currency != "GBP" || !a.Availability.InStock || a.Condition != "new" || a.GTIN != "5060613230008" || len(a.Images) != 1 {
+	if a.Price.Amount != 24.99 || a.Price.Currency != "GBP" || !a.Availability.InStock || a.Condition != "new" || a.GTIN != "0000000000017" || len(a.Images) != 1 {
 		t.Fatalf("%+v %+v", a, a.Price)
 	}
 	if b.SKU != "UK-1" || b.Price.Amount != 12 || b.Availability.InStock || b.Availability.Text != "Out of stock" {
