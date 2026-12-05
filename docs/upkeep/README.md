@@ -44,9 +44,12 @@ should do.
 - **Say why.** An item left open has its reason on the same line.
 - **Ask before the risky ones.** Items marked *ask first* need the
   owner's word: they change what people see, a file format, or locking.
-- **No secrets, and no open security holes.** This repository is public.
-  A weakness that is not fixed yet goes in the owner's private list, not
-  here. Write only "see the private list" with a count.
+- **No secrets.** This repository is public: no keys, tokens or
+  passwords, ever.
+- **Open security weaknesses are listed here**, under Security in the
+  backlog. The owner decided this on 2026-12-05: the machines are
+  inside a VPN and nobody else uses the system. Say what is weak and
+  where; do not write a working attack.
 - **No real names** of organizations, teams or internal hosts. Say "the
   dev machine" and "the production machine".
 - **Do not reopen what the owner closed** without asking. The backlog

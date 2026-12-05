@@ -122,9 +122,24 @@ or when the owner asks.
 
 ## Security
 
-Open weaknesses are not listed in this public repository.
+Open weaknesses. The machines are inside a VPN and only the owner's
+people use the system today; look at these again before that changes.
 
-- 6 items are in the owner's private list (2026-12-05).
+- [ ] **closed once** The feedback rate limit is keyed on
+      `X-Forwarded-For`, and the first entry is the client's own word.
+      Which entry is right differs between NetBird's proxy and the VPN:
+      it needs a live check. The per-day total still caps.
+- [ ] **closed once** `hi q`: short options are a blocklist per command,
+      not an allowlist as long options are. Brace patterns are not seen
+      by the credential check.
+- [ ] ssh to rented machines runs with `StrictHostKeyChecking=no`. The
+      machines are new and IPs are reused; the providers give no host
+      key to check against.
+- [ ] Directory listings of a box's home follow links in the middle of
+      a path. Names and times only, no file content.
+- [ ] The lead's socket takes the `user` it is given, unchecked.
+- [ ] An abandoned `hi app move`: what `start` already put in the
+      target's vault stays there.
 
 ## Elsewhere
 
