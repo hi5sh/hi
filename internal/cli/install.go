@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	hi "github.com/hi5sh/hi"
@@ -59,7 +60,8 @@ var installItems = []installItem{
 	{id: "docker", title: "Docker", description: "Docker Engine, Buildx, and Compose",
 		packages: []string{"docker-ce"}, keeps: "Docker keeps its images and volumes in /var/lib/docker."},
 	{id: "podman", title: "Podman", description: "rootless containers that run as you, for hi box",
-		packages: []string{"podman"}, keeps: "Podman keeps your images and containers in ~/.local/share/containers."},
+		packages: []string{"podman"}, keeps: "Podman keeps your images and containers in ~/.local/share/containers.",
+		present: func() bool { return packageInstalled("podman") && inotifyRoomy() }},
 	{id: "linger", title: "Start at boot", description: "your services, hi's apps among them, run after you log out and start at boot (loginctl enable-linger)",
 		present: func() bool { return appLingers() }},
 	{id: "claude", title: "Claude Code", description: "Anthropic's coding agent (claude)",
@@ -121,6 +123,20 @@ var itemInstalled = func(item installItem) bool {
 		}
 	}
 	return true
+}
+
+// inotifyRoomy says whether this machine lets a user keep the 1024 inotify
+// instances hi install podman sets: each container's conmon keeps one, and
+// the kernel's default of 128 runs out at about a dozen apps. Below it,
+// Podman counts as not installed, so the admin page offers to install it,
+// which raises the limit.
+func inotifyRoomy() bool {
+	data, err := os.ReadFile("/proc/sys/fs/inotify/max_user_instances")
+	if err != nil {
+		return true
+	}
+	limit, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	return err != nil || limit >= 1024
 }
 
 // localCommand also finds symlinked commands in ~/.local/bin, which

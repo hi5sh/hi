@@ -187,7 +187,10 @@ remove_tool() {
       sudo rm -f /etc/apt/sources.list.d/docker.sources /etc/apt/keyrings/docker.asc
       ;;
     glab) apt_remove glab ;;
-    podman) apt_remove podman ;;
+    podman)
+      apt_remove podman
+      sudo rm -f /etc/sysctl.d/60-hi-inotify.conf
+      ;;
     linger) sudo loginctl disable-linger "$target_user" ;;
     restic) apt_remove restic ;;
     claude)
@@ -368,6 +371,14 @@ if installing podman; then
     fi
   done
   podman system migrate >/dev/null 2>&1 || true
+  # Each container's conmon, and each podman exec's, keeps an inotify
+  # instance open; at the kernel's default of 128 per user, a server with a
+  # dozen apps runs out, and conmon then logs "Failed to create inotify fd".
+  if (( $(sysctl -n fs.inotify.max_user_instances 2>/dev/null || echo 0) < 1024 )); then
+    log "Letting $target_user's containers keep up to 1024 inotify instances"
+    echo 'fs.inotify.max_user_instances = 1024' | sudo tee /etc/sysctl.d/60-hi-inotify.conf >/dev/null
+    sudo sysctl -q -p /etc/sysctl.d/60-hi-inotify.conf
+  fi
 fi
 # The account's services, hi's apps among them, run without a login and
 # start at boot.
