@@ -393,3 +393,56 @@ func TestAppMoveLeavesOverlayWorkOut(t *testing.T) {
 		t.Fatal("the rest didn't go")
 	}
 }
+
+// TestAppMoveCheckGitLabNeedsGlab: an app that pushes to GitLab needs
+// glab signed in to that GitLab on the other machine; gh's sign-in is no
+// help, and a GitHub app is never asked for glab.
+func TestAppMoveCheckGitLabNeedsGlab(t *testing.T) {
+	m, _ := setupMoveTest(t)
+	savedGh, savedGlab, savedLook := appMoveGhStatus, appGlab, appGlabLookPath
+	t.Cleanup(func() { appMoveGhStatus, appGlab, appGlabLookPath = savedGh, savedGlab, savedLook })
+	appMoveGhStatus = func() (string, error) { return "Logged in to github.com", nil }
+	appGlabLookPath = func() (string, error) { return "/usr/bin/glab", nil }
+	signedIn := false
+	appGlab = func(host, dir string, args ...string) (string, error) {
+		if host != "gitlab.example.com" || strings.Join(args, " ") != "auth status --hostname gitlab.example.com" {
+			t.Errorf("glab %s for %s", strings.Join(args, " "), host)
+		}
+		if signedIn {
+			return "Logged in", nil
+		}
+		return "401 Unauthorized", errors.New("exit status 1")
+	}
+	config, _ := loadApp("payments")
+	config.Remote = "https://gitlab.example.com/team/sub/payments.git"
+	if err := saveApp(config); err != nil {
+		t.Fatal(err)
+	}
+	check := func() appMoveReport {
+		needs := appMoveNeedsOf("payments", "/srv/apps/app-payments")
+		needs.Size = 1
+		if needs.GitHub || needs.GitLab != "gitlab.example.com" {
+			t.Fatalf("needs %+v", needs)
+		}
+		data, _ := json.Marshal(needs)
+		var out bytes.Buffer
+		m.on(m.ws2Apps, m.ws2Config, func() { appReceive("ws1", []string{"check"}, bytes.NewReader(data), &out, io.Discard) })
+		var report appMoveReport
+		json.Unmarshal(out.Bytes(), &report)
+		return report
+	}
+	report := check()
+	if problems := strings.Join(report.Problems, "\n"); !strings.Contains(problems, "glab isn't signed in to it") || !strings.Contains(problems, "glab auth login --hostname gitlab.example.com") {
+		t.Fatal(report)
+	}
+	signedIn = true
+	if report := check(); len(report.Problems) != 0 {
+		t.Fatal(report)
+	}
+
+	config.Remote = "https://github.com/acme/payments.git"
+	saveApp(config)
+	if needs := appMoveNeedsOf("payments", "/srv/apps/app-payments"); !needs.GitHub || needs.GitLab != "" {
+		t.Fatalf("needs %+v", needs)
+	}
+}

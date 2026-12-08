@@ -28,6 +28,7 @@ type appMoveNeeds struct {
 	MachineKey bool   `json:"machine_key,omitempty"` // the lead uses the machine's OpenRouter key
 	Domain     string `json:"domain,omitempty"`      // its https names are on this domain
 	GitHub     bool   `json:"github,omitempty"`      // the broker pushes with gh
+	GitLab     string `json:"gitlab,omitempty"`      // the broker pushes to this GitLab with glab
 	Org        string `json:"org,omitempty"`         // the org server it reports to
 	// OrgKey is that server's key: the same server is at 127.0.0.1 on its
 	// own machine, and at its NetBird name on the others.
@@ -163,6 +164,12 @@ var appMoveClaudeHere = func() error {
 	return nil
 }
 
+// appMoveGhStatus asks gh whether it is signed in; tests replace it.
+var appMoveGhStatus = func() (string, error) {
+	out, err := exec.Command("gh", "auth", "status").CombinedOutput()
+	return string(out), err
+}
+
 // appReceiveCheck is what this machine has and lacks for an app.
 func appReceiveCheck(needs appMoveNeeds) appMoveReport {
 	here := appMoveThisMachine()
@@ -220,8 +227,15 @@ func appReceiveCheck(needs appMoveNeeds) appMoveReport {
 		}
 	}
 	if needs.GitHub {
-		if out, err := exec.Command("gh", "auth", "status").CombinedOutput(); err != nil {
-			problem("the app pushes to GitHub, and gh isn't signed in on %s (%s): gh auth login there", here, qFirstLine(string(out), err.Error()))
+		if out, err := appMoveGhStatus(); err != nil {
+			problem("the app pushes to GitHub, and gh isn't signed in on %s (%s): gh auth login there", here, qFirstLine(out, err.Error()))
+		}
+	}
+	if host := needs.GitLab; host != "" {
+		if _, err := appGlabLookPath(); err != nil {
+			problem("the app pushes to GitLab, and glab isn't installed on %s: hi install glab there, then glab auth login --hostname %s", here, host)
+		} else if out, err := appGlab(host, "", "auth", "status", "--hostname", host); err != nil {
+			problem("the app pushes to %s, and glab isn't signed in to it on %s (%s): glab auth login --hostname %s there", host, here, qFirstLine(out, err.Error()), host)
 		}
 	}
 	org, orgKey := "", ""

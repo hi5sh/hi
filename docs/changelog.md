@@ -8607,3 +8607,14 @@ which a busy build machine didn't make.
 - [x] `hi app usage <name>` prints the same; `hi net expose --usage
   <folder>` counts any exposure. Each app's relays restart once, to
   count.
+
+### v2.6.422 — Podman's inotify limit; the move checks GitLab's sign-in
+
+- [x] `hi install podman` raises the inotify limit to 1024. At
+  Ubuntu's 128, a machine with a dozen apps runs out, and Podman logs
+  "Failed to create inotify fd" every half minute. Below 1024, Podman
+  counts as not installed, so the admin page offers to install it again.
+- [x] `hi app move --check` checks the right sign-in for where the app
+  pushes. An app on GitLab needs glab signed in to that GitLab on the
+  other machine. Before, it checked gh for every app, so a GitLab app
+  moved to a machine without glab, and its pushes failed there.

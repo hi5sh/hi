@@ -326,7 +326,13 @@ func appMoveNeedsOf(name, folder string) appMoveNeeds {
 	config, _ := loadApp(name)
 	secrets, _ := loadAppSecrets(name)
 	needs := appMoveNeeds{App: name, Folder: folder, Size: appMoveSize(appDir(name)) + appMoveSize(appSnapshotsDir(name)), Version: version,
-		MachineKey: secrets.OpenRouterAPIKey == "" && config.OpenRouterFrom == "", Domain: appHTTPSDomain(name), GitHub: config.Remote != ""}
+		MachineKey: secrets.OpenRouterAPIKey == "" && config.OpenRouterFrom == "", Domain: appHTTPSDomain(name)}
+	// The broker pushes with gh to GitHub, and with glab to a GitLab.
+	if host, _, ok := appGitLabAddress(config.Remote); ok {
+		needs.GitLab = host
+	} else {
+		needs.GitHub = config.Remote != ""
+	}
 	if needs.Domain == "" {
 		needs.Domain = appSlotDomainSetting(name)
 	}
