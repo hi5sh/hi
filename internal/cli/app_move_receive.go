@@ -252,7 +252,16 @@ func appReceiveCheck(needs appMoveNeeds) appMoveReport {
 			warn("%s is joined to another server (%s): the app reports there, not to %s", here, org, needs.Org)
 		}
 	}
-	if len(needs.Shared) > 0 && vaultExists() {
+	if len(needs.Shared) > 0 && !vaultExists() {
+		// The move puts the app's shared keys in this machine's vault, at
+		// its very end, after the app has stopped on the other machine.
+		names := make([]string, len(needs.Shared))
+		for i, shared := range needs.Shared {
+			names[i] = "shared/" + shared
+		}
+		problem("app %s uses %s from the vault, and %s has no vault to keep %s in: move the server here first (hi server restore --from <its folder in the bucket> --no-apps), or make a vault here (hi server vault init)",
+			needs.App, adminAnd(names), here, map[bool]string{true: "it", false: "them"}[len(names) == 1])
+	} else if len(needs.Shared) > 0 {
 		grants := loadVaultShared()
 		for _, shared := range needs.Shared {
 			if grant := grants[shared]; grant != nil && !slices.Contains(grant.Apps, needs.App) {

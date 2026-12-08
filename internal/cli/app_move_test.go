@@ -446,3 +446,35 @@ func TestAppMoveCheckGitLabNeedsGlab(t *testing.T) {
 		t.Fatalf("needs %+v", needs)
 	}
 }
+
+// TestAppMoveCheckSharedKeysNeedAVault: an app that uses the vault's
+// shared keys can't move to a machine without a vault, since the move
+// puts them there only at its end, with the app already stopped here.
+func TestAppMoveCheckSharedKeysNeedAVault(t *testing.T) {
+	if os.Getenv("HI_TEST_VAULT") == "1" {
+		t.Skip("HI_TEST_VAULT=1 gives every machine a vault")
+	}
+	m, dir := setupMoveTest(t)
+	t.Setenv("HI_VAULT_DIR", filepath.Join(dir, "ws2", "vault"))
+	needs := appMoveNeedsOf("payments", "/srv/apps/app-payments")
+	needs.Size, needs.GitHub, needs.Shared = 1, false, []string{"openrouter", "claude"}
+	data, _ := json.Marshal(needs)
+	check := func() appMoveReport {
+		var out bytes.Buffer
+		m.on(m.ws2Apps, m.ws2Config, func() { appReceive("ws1", []string{"check"}, bytes.NewReader(data), &out, io.Discard) })
+		var report appMoveReport
+		json.Unmarshal(out.Bytes(), &report)
+		return report
+	}
+	problems := strings.Join(check().Problems, "\n")
+	if !strings.Contains(problems, "uses shared/openrouter and shared/claude from the vault") || !strings.Contains(problems, "has no vault") ||
+		!strings.Contains(problems, "hi server restore") || !strings.Contains(problems, "hi server vault init") {
+		t.Fatal(problems)
+	}
+	if _, err := initVault(vaultSlotFile); err != nil {
+		t.Fatal(err)
+	}
+	if report := check(); len(report.Problems) != 0 {
+		t.Fatal(report)
+	}
+}

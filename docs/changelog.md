@@ -8618,3 +8618,12 @@ which a busy build machine didn't make.
   pushes. An app on GitLab needs glab signed in to that GitLab on the
   other machine. Before, it checked gh for every app, so a GitLab app
   moved to a machine without glab, and its pushes failed there.
+
+### v2.6.423 — The move checks for a vault
+
+- [x] `hi app move --check` stops when the app uses shared keys from
+  the vault (an OpenRouter or Claude sign-in for all apps) and the other
+  machine has no vault. Before, the move went ahead, stopped the app,
+  and failed at the end, when it put the keys in. It says what to do:
+  move the server there first (`hi server restore --no-apps`), or make
+  a vault there (`hi server vault init`).
