@@ -8627,3 +8627,11 @@ which a busy build machine didn't make.
   and failed at the end, when it put the keys in. It says what to do:
   move the server there first (`hi server restore --no-apps`), or make
   a vault there (`hi server vault init`).
+
+### v2.6.424 — A job's output shows each line once
+
+- [x] On the admin page, a job's output could show every line twice,
+  such as Back up all's. The job ran once: the page asked for the same
+  part of its output twice, when the jobs list refreshed while the job
+  was open. Now an answer that doesn't follow on from what is shown is
+  left out.

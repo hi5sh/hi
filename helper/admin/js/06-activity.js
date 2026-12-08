@@ -17,6 +17,9 @@ async function refreshActivity() {
 let jobs = [];
 let jobOpen = "";
 let jobFrom = 0;
+// jobGen counts the times a job was opened: an answer for an earlier
+// opening is old, even for the same job.
+let jobGen = 0;
 function jobsSeen() { return Number(localStorage.getItem("hi-admin-jobs-seen") || 0); }
 function markJobsSeen() { try { localStorage.setItem("hi-admin-jobs-seen", String(Date.now())); } catch (e) { /* private mode */ } renderJobsBadge(); }
 // Jobs are the open app's; on Home, every job, the machine's too.
@@ -77,6 +80,7 @@ function followJob(job) {
 function openJob(id) {
   jobOpen = id;
   jobFrom = 0;
+  jobGen++;
   $("jobs-list").hidden = true;
   $("job-one").hidden = false;
   $("job-output").textContent = "";
@@ -87,11 +91,14 @@ $("job-back").addEventListener("click", () => { jobOpen = ""; $("job-one").hidde
 let jobTimer = 0;
 async function refreshJob() {
   clearTimeout(jobTimer);
-  const id = jobOpen;
+  const id = jobOpen, gen = jobGen, from = jobFrom;
   if (!id) return;
   try {
-    const answer = await api("/api/job?id=" + encodeURIComponent(id) + "&from=" + jobFrom);
-    if (jobOpen !== id) return;
+    const answer = await api("/api/job?id=" + encodeURIComponent(id) + "&from=" + from);
+    // The jobs list asks for the open job too, so two rounds may ask for
+    // the same part at once: only the answer that follows on from what is
+    // shown adds to it, once.
+    if (jobOpen !== id || jobGen !== gen || jobFrom !== from) return;
     $("job-title").textContent = answer.job.title;
     const words = { running: "running", done: "done", failed: "failed" };
     $("job-state").textContent = (words[answer.job.state] || answer.job.state) + " · " + answer.job.by + " · " + ago(answer.job.started);
@@ -101,6 +108,7 @@ async function refreshJob() {
     if (answer.text) out.textContent += answer.text;
     jobFrom = answer.next;
     if (atEnd) out.scrollTop = out.scrollHeight;
+    clearTimeout(jobTimer);
     if (answer.job.state === "running") jobTimer = setTimeout(refreshJob, 1500);
     else {
       refreshState();
