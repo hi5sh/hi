@@ -654,6 +654,7 @@ func TestDataRunWrapperDownloadsThenRunsTheScript(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "train.py"), string(wrapper), 0o644)
 	command := exec.Command(python, "train.py", "--epochs", "2")
 	command.Dir = dir
+	command.Env = append(os.Environ(), "TMPDIR="+dir) // the wrapper writes the script into a folder of its own
 	output, err := command.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "script ['--epochs', '2'] 5000 # Bars data") || !strings.Contains(string(output), "hi data: ready") {
 		t.Fatalf("wrapper: %v\n%s", err, output)
@@ -664,6 +665,7 @@ func TestDataRunWrapperDownloadsThenRunsTheScript(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "train.py"), string(wrapper), 0o644)
 	command = exec.Command(python, "train.py")
 	command.Dir = dir
+	command.Env = append(os.Environ(), "TMPDIR="+dir)
 	output, err = command.CombinedOutput()
 	if err == nil || !strings.Contains(string(output), "has expired") {
 		t.Fatalf("an expired link: %v\n%s", err, output)

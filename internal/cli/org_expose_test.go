@@ -189,7 +189,7 @@ func TestDataRunProxyWrapper(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "train.py"), string(wrapper), 0o644)
 	command := exec.Command(python, "train.py", "--n", "1")
 	command.Dir = dir
-	command.Env = append(os.Environ(), "HI_DATA_ENDPOINT="+proxy.URL+"/hf", "HI_DATA_TOKEN=run-token")
+	command.Env = append(os.Environ(), "HI_DATA_ENDPOINT="+proxy.URL+"/hf", "HI_DATA_TOKEN=run-token", "TMPDIR="+dir) // the wrapper writes the script into a folder of its own
 	output, err := command.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "script ['--n', '1'] ['README.md', 'data'] True run-token False") {
 		t.Fatalf("wrapper: %v\n%s", err, output)

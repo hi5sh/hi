@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // hi net expose stop --all stops what a person started, and leaves an
@@ -60,6 +61,7 @@ func TestNetExposeRecordOfAnotherProgramsProcess(t *testing.T) {
 		t.Skip("no sleep to stand in for the other program:", err)
 	}
 	t.Cleanup(func() { process.Process.Kill(); process.Wait() })
+	waitForArguments(t, process.Process.Pid)
 	os.MkdirAll(netExposeDir(), 0o700)
 	state, _ := json.Marshal(netExposeState{Name: "hi-old-8080", URL: "https://old.corp.example", Port: 8080, PID: process.Process.Pid})
 	path := filepath.Join(netExposeDir(), "hi-old-8080.json")
@@ -83,5 +85,18 @@ func TestNetExposeRecordOfAnotherProgramsProcess(t *testing.T) {
 	}
 	if !processRuns(process.Process.Pid, "sleep", "60") || processRuns(process.Process.Pid, "60", "sleep") || processRuns(0) {
 		t.Fatal("processRuns reads the other program's arguments wrong")
+	}
+}
+
+// waitForArguments waits until the system shows a process's arguments.
+// For a moment after it starts it shows none, and hi then can't tell
+// whose it is: a test that asks at once reads the program as hi's.
+func waitForArguments(t *testing.T, pid int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); processArguments(pid) == nil; {
+		if time.Now().After(deadline) {
+			t.Skip("the system doesn't show the process's arguments")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
