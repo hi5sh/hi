@@ -4,38 +4,28 @@ on:
   push:
     tags:
       - "v*"
-  # A dry run: vet, test and build on the runner, and publish nothing.
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   release:
-    # aiw9's runner, as the ghrunner user (docs/release-runner.md): its
-    # warm Go cache makes a release minutes faster. Only this workflow
-    # uses it; it runs only for tags, which only maintainers push.
-    runs-on: [self-hosted, hi-release]
+    # Builds and publishes only: make release ran every check before it
+    # pushed the tag (docs/releasing.md), and Test runs on main.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          # The runner keeps Go's caches between runs.
-          cache: false
       - name: The changelog's last entry is this release
-        if: github.ref_type == 'tag'
         run: |
           last=$(grep -E '^### v[0-9]' docs/changelog.md | tail -1 | awk '{print $2}')
           if [ "$last" != "$GITHUB_REF_NAME" ]; then
             echo "docs/changelog.md ends with ${last:-no entry}, not $GITHUB_REF_NAME: add the release's entry at its end"
             exit 1
           fi
-      - name: Vet and test, before anything is published
-        run: |
-          go vet ./...
-          go test -race ./...
       - name: Build Linux binaries
         env:
           VERSION: ${{ github.ref_name }}
@@ -46,7 +36,6 @@ jobs:
           cd dist
           sha256sum hi-linux-* > checksums.txt
       - name: Publish GitHub release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
