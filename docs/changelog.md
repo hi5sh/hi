@@ -8677,3 +8677,9 @@ which a busy build machine didn't make.
   started, when Linux shows none, and failed now and then. One failed
   under `make check`, where its own make ran as a sub-make. The data
   wrapper's tests left a `/tmp/hi-run-*` folder each run.
+
+### v2.6.428 — hi server firecrawl says when a newer Firecrawl Local is out
+
+- [x] `hi server firecrawl` ended before it learned the newest Firecrawl
+  Local, so it never said one was out. It asks crates.io now when the
+  web box is on.

@@ -552,6 +552,11 @@ func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	// The command ends before a read in the background would: it asks
+	// crates.io now, so it can say a newer Firecrawl Local is out.
+	if machineFirecrawl().Local {
+		cachedWebLocalNewest(true)
+	}
 	printFirecrawlView(firecrawlViewOf(time.Now()), stdout)
 	return nil
 }

@@ -271,7 +271,25 @@ func TestServerFirecrawlLocalUpdate(t *testing.T) {
 	if err := serverFirecrawlCommand([]string{"--local", "update", "--local-countries", "GB"}, io.Discard); err == nil {
 		t.Fatal("--local update with another flag")
 	}
-	cachedWebLocalNewest(true)
+	// The command says it, though nothing read the newest before: once
+	// the earlier commands' reads in the background have ended.
+	for {
+		appWebLocalNewestCache.mu.Lock()
+		reading := appWebLocalNewestCache.reading
+		if !reading {
+			appWebLocalNewestCache.newest, appWebLocalNewestCache.at = "", time.Time{}
+		}
+		appWebLocalNewestCache.mu.Unlock()
+		if !reading {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	var said bytes.Buffer
+	serverFirecrawlCommand(nil, &said)
+	if !strings.Contains(said.String(), "(0.2.0 is out: hi server firecrawl --local update)") {
+		t.Fatal("hi server firecrawl doesn't say 0.2.0 is out:\n" + said.String())
+	}
 	view := firecrawlViewOf(time.Now())
 	if view.Local == nil || !view.Local.Update || view.Local.Newest != "0.2.0" || view.Local.Version != appWebLocalVersion {
 		t.Fatalf("the view doesn't say 0.2.0 is out: %+v", view.Local)
