@@ -256,10 +256,14 @@ var appDevBoxStream = func(ctx context.Context, team string, out io.Writer, comm
 	return 0, nil
 }
 
+// appDevCheckPIDs is the folder in the dev box with each running check's
+// PID; tests, which run the script on the machine, move it.
+var appDevCheckPIDs = "/tmp/hi-checks"
+
 // appDevCheckScript runs the check in its own process group, so Stop
 // ends all of it, for at most half an hour; its PID goes in the file.
 const appDevCheckScript = `cd "$1" || exit 3
-mkdir -p /tmp/hi-checks
+mkdir -p "$(dirname "$2")"
 exec setsid -w sh -c 'echo $$ > "$1"; shift; exec timeout 1800 sh -c "$1"' sh "$2" "$3"`
 
 func appDevChecksFor(team, workspace string) ([]appDevCheck, error) {
@@ -322,14 +326,14 @@ func appDevStartCheck(team, workspace, name string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), appDevCheckLasts+time.Minute)
 		defer cancel()
 		fmt.Fprintf(run, "$ %s\n", check.Command)
-		exit, err := stream(ctx, team, run, "sh", "-c", appDevCheckScript, "sh", dir, "/tmp/hi-checks/"+run.id+".pid", check.Command)
+		exit, err := stream(ctx, team, run, "sh", "-c", appDevCheckScript, "sh", dir, appDevCheckPIDs+"/"+run.id+".pid", check.Command)
 		appDevChecks.Lock()
 		run.Running, run.Exit, run.Finished = false, exit, time.Now()
 		if err != nil {
 			run.Error = err.Error()
 		}
 		appDevChecks.Unlock()
-		exec(team, "rm", "-f", "/tmp/hi-checks/"+run.id+".pid")
+		exec(team, "rm", "-f", appDevCheckPIDs+"/"+run.id+".pid")
 	}()
 	return nil
 }
@@ -344,7 +348,7 @@ func appDevStopCheck(team, workspace string) error {
 	run.Stopped = true
 	id := run.id
 	appDevChecks.Unlock()
-	out, err := appDevBoxExec(team, "sh", "-c", `kill -TERM "-$(cat "$1")"`, "sh", "/tmp/hi-checks/"+id+".pid")
+	out, err := appDevBoxExec(team, "sh", "-c", `kill -TERM "-$(cat "$1")"`, "sh", appDevCheckPIDs+"/"+id+".pid")
 	if err != nil {
 		return fmt.Errorf("couldn't stop it: %s", qFirstLine(strings.TrimSpace(out), err.Error()))
 	}

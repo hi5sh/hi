@@ -134,6 +134,10 @@ func TestAppDevChecksRun(t *testing.T) {
 		t.Skip("no setsid")
 	}
 	work := appTestLocalBox(t)
+	// Not the box's /tmp/hi-checks: on a machine another user may have it.
+	savedPIDs := appDevCheckPIDs
+	appDevCheckPIDs = filepath.Join(t.TempDir(), "hi-checks")
+	t.Cleanup(func() { appDevCheckPIDs = savedPIDs })
 	os.WriteFile(filepath.Join(work, "Makefile"), []byte("check: ## All of it\n\t@echo checking; echo oops >&2; exit 3\ntest: ## Slow\n\t@echo started; sleep 30; echo never\n"), 0o644)
 	previous := appDevBoxStream
 	appDevBoxStream = func(ctx context.Context, team string, out io.Writer, command ...string) (int, error) {
