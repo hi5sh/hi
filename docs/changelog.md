@@ -8654,3 +8654,12 @@ which a busy build machine didn't make.
   domain when its domain is set with `hi net domain`.
 - [x] `hi server restore --from` with the server's own folder
   (`…/<server>/server`) says to give the folder above.
+
+### v2.6.426 — The dev page says when hi can't read GitHub or GitLab
+
+- [x] When hi's look at the app's GitHub or GitLab project failed, the
+  dev page said so only next to a pushed branch. With no branch listed,
+  it said nothing, so a branch pushed there seemed lost: hi couldn't
+  read the project (its sign-in had no access), and nobody saw why. Now
+  "Not on the preview yet" shows the failure whenever the last check
+  failed, and says to ask the IT team to check the machine's sign-in.

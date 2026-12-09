@@ -1298,8 +1298,11 @@
     // people pushed to GitHub or GitLab from their own machines.
     var work = waitingWork();
     var pushed = pushedWaiting();
+    // A failed look at GitHub or GitLab shows with no branch listed too:
+    // otherwise a push nobody can see looks like nothing was pushed.
+    var pushedFailed = !!(state.pushed || {}).error;
     renderPreviewAct();
-    if (work.length || pushed.length) {
+    if (work.length || pushed.length || pushedFailed) {
       // Merge changes into preview: each waiting one in turn, as Add to
       // Preview does, stopping at one that clashes (its dialog says why).
       // Not the ones taken out of it: they were, on purpose. Nor the ones
@@ -1318,7 +1321,7 @@
           stage.add ? tryButton(space) : null,
           stage.add ? addButton(space, agentBusy(space)) : null,
         ]);
-      })) : null, merge, pushed.length ? renderPushed(pushed) : null]);
+      })) : null, merge, pushed.length || pushedFailed ? renderPushed(pushed) : null]);
     }
 
     // 2. The preview: the next version, or one change alone.
@@ -1391,8 +1394,9 @@
           act("", "pushed", { fetch: true }, function (r) { return r.text; }, "pushed-fetch");
         } }),
       ]),
-      p.error ? el("div", { class: "small warn", text: "The last check failed: " + p.error }) : null,
-      el("ul", { class: "flow-list" }, branches.map(function (b) {
+      p.error ? el("div", { class: "small warn", text: "hi can't read " + pushedForge() + " now, so branches pushed there don't show. " +
+        "If this stays, ask your IT team to check this machine's " + pushedForge() + " sign-in. (" + p.error + ")" }) : null,
+      branches.length ? el("ul", { class: "flow-list" }, branches.map(function (b) {
         var space = pushedSpace(b);
         var what = b.ahead > 0
           ? b.ahead + (b.ahead === 1 ? " commit" : " commits") + ", " + (b.files || []).length + ((b.more || 0) ? "+" : "") + ((b.files || []).length === 1 ? " file" : " files")
@@ -1410,7 +1414,7 @@
           el("button", { class: b.ahead > 0 ? "primary" : "", text: b.ahead > 0 ? "Add to Preview" : "Add again", busy: "ship:" + space.id,
             title: "Add it to the next version on the preview, as " + (b.author || "its author") + "'s work. No agent. Publish sends the next version to production.", onclick: function () { addPushed(space, ""); } }),
         ]);
-      })),
+      })) : null,
     ]);
   }
   // renderStartPushed is Start something new's card: the branches people
