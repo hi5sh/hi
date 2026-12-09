@@ -447,7 +447,14 @@ func appLeadModelSettings(config appConfig, proxyIP string) string {
 	openRouter := fmt.Sprintf("http://%s:%d/api/v1", proxyIP, boxInjectPort)
 	apiMode := firstNonEmpty(host.APIMode, "chat_completions")
 	if appProvider(lead) == appProviderChatGPT {
-		return "model:\n  default: " + openAIOnChatGPT(lead.Model) + "\n  provider: custom:hi-chatgpt\n" +
+		model := openAIOnChatGPT(lead.Model)
+		// Its context window, which Hermes doesn't know for every model;
+		// Hermes keeps it to this model, not the fallback's.
+		window := ""
+		if n := appLeadContextLength(config.Name, model); n > 0 {
+			window = fmt.Sprintf("  context_length: %d\n", n)
+		}
+		return "model:\n  default: " + model + "\n  provider: custom:hi-chatgpt\n" + window +
 			"providers:\n" +
 			fmt.Sprintf("  hi-chatgpt:\n    api: http://%s:%d%s\n    api_key: %s\n    transport: codex_responses\n    discover_models: false\n",
 				proxyIP, boxInjectPort, strings.TrimSuffix(chatGPTPath, "/"), boxClaudePlacehold) +

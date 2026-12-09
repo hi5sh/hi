@@ -162,6 +162,51 @@ func TestAppLeadModelSettings(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, chatGPT)
 		}
 	}
+	// No context window known, none written: Hermes keeps its own guess.
+	if strings.Contains(chatGPT, "context_length") {
+		t.Fatal("a context length without ChatGPT's list:\n" + chatGPT)
+	}
+	// ChatGPT says the window of the model the lead runs, gpt-sol-latest's
+	// newest too; it goes on the lead's own model.
+	os.MkdirAll(appDir("payments"), 0o700)
+	if err := saveAppSecrets("payments", appSecrets{ChatGPT: &appChatGPTGrant{AccessToken: "at", RefreshToken: "rt"}}); err != nil {
+		t.Fatal(err)
+	}
+	savedList := chatGPTModelList
+	t.Cleanup(func() { chatGPTModelList = savedList })
+	asked := 0
+	chatGPTModelList = func(grant appChatGPTGrant, client *http.Client) ([]chatGPTModel, error) {
+		asked++
+		if grant.AccessToken != "at" || client.Timeout > 10*time.Second {
+			t.Errorf("asked with %+v, waiting %s", grant, client.Timeout)
+		}
+		return []chatGPTModel{{Slug: "gpt-6.2-sol", ContextWindow: 500000}, {Slug: "gpt-6.1-sol", ContextWindow: 400000}, {Slug: "gpt-6-astra", ContextWindow: 272000}}, nil
+	}
+	for model, want := range map[string]string{"gpt-6.1-sol": "  context_length: 400000\n", "gpt-sol-latest": "  context_length: 500000\n", "gpt-7-nova": ""} {
+		config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: model}
+		settings := appLeadModelSettings(config, "10.234.5.2")
+		if want == "" {
+			if strings.Contains(settings, "context_length") {
+				t.Fatalf("%s isn't the plan's, and has a window:\n%s", model, settings)
+			}
+			continue
+		}
+		if !strings.Contains(settings, "  default: "+model+"\n  provider: custom:hi-chatgpt\n"+want) || strings.Count(settings, "context_length") != 1 {
+			t.Fatalf("%s:\n%s", model, settings)
+		}
+	}
+	// ChatGPT unreachable: none, and the lead starts.
+	chatGPTModelList = func(appChatGPTGrant, *http.Client) ([]chatGPTModel, error) {
+		return nil, errors.New("ChatGPT can't be reached")
+	}
+	if settings := appLeadModelSettings(config, "10.234.5.2"); strings.Contains(settings, "context_length") {
+		t.Fatal(settings)
+	}
+	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
+	if asked != 3 {
+		t.Fatal("ChatGPT was asked", asked, "times")
+	}
+
 	// The lead's whole config: Hermes' own fallback notices are off.
 	dir := appDir("payments")
 	os.MkdirAll(filepath.Join(dir, "lead"), 0o700)

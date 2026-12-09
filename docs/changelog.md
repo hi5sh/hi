@@ -8693,3 +8693,13 @@ which a busy build machine didn't make.
   Hermes' default, no limit, as its subagents have from Hermes 1.0.0.
   A SOUL.md that still says "A turn of yours stops after 60 steps" loses
   that sentence at the app's next start; one an owner changed keeps it.
+
+### v2.6.430 — A ChatGPT lead's context window comes from ChatGPT
+
+- [x] Hermes doesn't know the context window of every ChatGPT model: for
+  gpt-6.2-sol and gpt-sol-latest it assumed 256,000 tokens, half of what
+  they hold, and condensed the lead's long conversations early (9 of
+  hi5plejd's 11 leads). hi now writes the window ChatGPT gives for the
+  model the lead runs (`model.context_length`), as Codex reads it. When
+  ChatGPT doesn't answer within 10 seconds, the lead starts with
+  Hermes' guess, as before.

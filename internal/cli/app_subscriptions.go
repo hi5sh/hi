@@ -519,20 +519,39 @@ func readChatGPTAuthFile(path string) (appChatGPTGrant, error) {
 // chatGPTModels lists the models the account may use, best first; tests
 // replace it.
 var chatGPTModels = func(grant appChatGPTGrant) ([]string, error) {
-	for _, client := range []string{"99.0.0", "0.0.0"} {
-		request, _ := http.NewRequest("GET", chatGPTBackend+chatGPTPath+"models?client_version="+client, nil)
+	list, err := chatGPTModelList(grant, chatGPTClient)
+	var slugs []string
+	for _, model := range list {
+		slugs = append(slugs, model.Slug)
+	}
+	return slugs, err
+}
+
+// chatGPTModel is a model the account may use, with the tokens it holds,
+// as ChatGPT says (Codex reads the same list).
+type chatGPTModel struct {
+	Slug          string
+	ContextWindow int
+}
+
+// chatGPTModelList is the account's models, best first, with their
+// context windows; tests replace it.
+var chatGPTModelList = func(grant appChatGPTGrant, client *http.Client) ([]chatGPTModel, error) {
+	for _, version := range []string{"99.0.0", "0.0.0"} {
+		request, _ := http.NewRequest("GET", chatGPTBackend+chatGPTPath+"models?client_version="+version, nil)
 		for key, value := range chatGPTHeaders(grant.AccessToken, grant.AccountID) {
 			request.Header.Set(key, value)
 		}
-		response, err := chatGPTClient.Do(request)
+		response, err := client.Do(request)
 		if err != nil {
 			return nil, fmt.Errorf("ChatGPT can't be reached: %w", err)
 		}
 		var list struct {
 			Models []struct {
-				Slug       string  `json:"slug"`
-				Visibility string  `json:"visibility"`
-				Priority   float64 `json:"priority"`
+				Slug          string  `json:"slug"`
+				Visibility    string  `json:"visibility"`
+				Priority      float64 `json:"priority"`
+				ContextWindow int     `json:"context_window"`
 			} `json:"models"`
 		}
 		err = json.NewDecoder(response.Body).Decode(&list)
@@ -541,15 +560,46 @@ var chatGPTModels = func(grant appChatGPTGrant) ([]string, error) {
 			continue
 		}
 		sort.SliceStable(list.Models, func(i, j int) bool { return list.Models[i].Priority < list.Models[j].Priority })
-		var slugs []string
+		var models []chatGPTModel
 		for _, model := range list.Models {
 			if model.Slug != "" && model.Visibility != "hide" && model.Visibility != "hidden" {
-				slugs = append(slugs, model.Slug)
+				models = append(models, chatGPTModel{Slug: model.Slug, ContextWindow: model.ContextWindow})
 			}
 		}
-		return slugs, nil
+		return models, nil
 	}
 	return nil, errors.New("ChatGPT didn't list the account's models")
+}
+
+// appLeadContextLength is the context window of the model a ChatGPT lead
+// runs, as ChatGPT says, or 0 when it isn't known. Hermes knows the
+// windows of some models only: for gpt-6.2-sol and gpt-sol-latest it
+// assumed 256,000 tokens, half of what they hold, and condensed the
+// lead's long conversations early (hi5plejd, 2026-12-09). The lead
+// starts at once when ChatGPT is slow: Hermes keeps its own guess.
+var appLeadContextLength = func(name, model string) int {
+	grant, _, err := appChatGPTGrantFor(name)
+	if err != nil {
+		return 0
+	}
+	list, err := chatGPTModelList(grant, &http.Client{Timeout: 10 * time.Second})
+	if err != nil {
+		return 0
+	}
+	var slugs []string
+	for _, m := range list {
+		slugs = append(slugs, m.Slug)
+	}
+	run, ok := chatGPTRunModel(model, slugs)
+	if !ok {
+		return 0
+	}
+	for _, m := range list {
+		if m.Slug == run {
+			return m.ContextWindow
+		}
+	}
+	return 0
 }
 
 // chatGPTHeaders are what ChatGPT's Codex endpoint wants with a token:
