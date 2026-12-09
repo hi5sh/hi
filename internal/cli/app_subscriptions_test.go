@@ -191,6 +191,8 @@ func TestAppLeadModelSettings(t *testing.T) {
 			}
 			continue
 		}
+		// The address with it, or Hermes drops the window as another route's.
+		want = "  base_url: http://10.234.5.2:" + strconv.Itoa(boxInjectPort) + "/backend-api/codex\n" + want
 		if !strings.Contains(settings, "  default: "+model+"\n  provider: custom:hi-chatgpt\n"+want) || strings.Count(settings, "context_length") != 1 {
 			t.Fatalf("%s:\n%s", model, settings)
 		}

@@ -8703,3 +8703,12 @@ which a busy build machine didn't make.
   model the lead runs (`model.context_length`), as Codex reads it. When
   ChatGPT doesn't answer within 10 seconds, the lead starts with
   Hermes' guess, as before.
+
+### v2.6.431 — Hermes keeps the ChatGPT lead's context window
+
+- [x] v2.6.430 wrote the window, but Hermes 1.0.0 keeps
+  `model.context_length` only for the route the model section names,
+  and with the provider alone it took the window for another route's and
+  dropped it: the lead stayed at 256,000. The lead's model section now
+  names the provider's address too, and Hermes uses the window (500,000
+  for GPT Sol).

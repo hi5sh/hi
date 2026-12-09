@@ -448,16 +448,19 @@ func appLeadModelSettings(config appConfig, proxyIP string) string {
 	apiMode := firstNonEmpty(host.APIMode, "chat_completions")
 	if appProvider(lead) == appProviderChatGPT {
 		model := openAIOnChatGPT(lead.Model)
-		// Its context window, which Hermes doesn't know for every model;
-		// Hermes keeps it to this model, not the fallback's.
+		chatGPT := fmt.Sprintf("http://%s:%d%s", proxyIP, boxInjectPort, strings.TrimSuffix(chatGPTPath, "/"))
+		// Its context window, which Hermes doesn't know for every model.
+		// Hermes keeps it only for the route it names: with the provider
+		// alone it took the window for another route and dropped it
+		// (Hermes 1.0.0), so the address goes with it, the provider's own.
 		window := ""
 		if n := appLeadContextLength(config.Name, model); n > 0 {
-			window = fmt.Sprintf("  context_length: %d\n", n)
+			window = fmt.Sprintf("  base_url: %s\n  context_length: %d\n", chatGPT, n)
 		}
 		return "model:\n  default: " + model + "\n  provider: custom:hi-chatgpt\n" + window +
 			"providers:\n" +
-			fmt.Sprintf("  hi-chatgpt:\n    api: http://%s:%d%s\n    api_key: %s\n    transport: codex_responses\n    discover_models: false\n",
-				proxyIP, boxInjectPort, strings.TrimSuffix(chatGPTPath, "/"), boxClaudePlacehold) +
+			fmt.Sprintf("  hi-chatgpt:\n    api: %s\n    api_key: %s\n    transport: codex_responses\n    discover_models: false\n",
+				chatGPT, boxClaudePlacehold) +
 			fmt.Sprintf("  hi-openrouter:\n    api: %s\n    api_key: %s\n    transport: %s\n    discover_models: false\n", openRouter, boxClaudePlacehold, apiMode) +
 			// The entry carries its own address and key: without them Hermes
 			// looks for an OpenRouter key of its own, which the box hasn't.
