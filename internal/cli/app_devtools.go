@@ -321,19 +321,19 @@ func appDevStartCheck(team, workspace, name string) error {
 		return err
 	}
 	// The box's hooks as they are now: the run goes on after this returns.
-	stream, exec := appDevBoxStream, appDevBoxExec
+	stream, exec, pid := appDevBoxStream, appDevBoxExec, appDevCheckPIDs+"/"+run.id+".pid"
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), appDevCheckLasts+time.Minute)
 		defer cancel()
 		fmt.Fprintf(run, "$ %s\n", check.Command)
-		exit, err := stream(ctx, team, run, "sh", "-c", appDevCheckScript, "sh", dir, appDevCheckPIDs+"/"+run.id+".pid", check.Command)
+		exit, err := stream(ctx, team, run, "sh", "-c", appDevCheckScript, "sh", dir, pid, check.Command)
 		appDevChecks.Lock()
 		run.Running, run.Exit, run.Finished = false, exit, time.Now()
 		if err != nil {
 			run.Error = err.Error()
 		}
 		appDevChecks.Unlock()
-		exec(team, "rm", "-f", appDevCheckPIDs+"/"+run.id+".pid")
+		exec(team, "rm", "-f", pid)
 	}()
 	return nil
 }
