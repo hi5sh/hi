@@ -59,6 +59,31 @@ var slackIngestRoot = func() string { return filepath.Join(hiShareDir(), "slack-
 
 func slackIngestDir(channel string) string { return filepath.Join(slackIngestRoot(), channel) }
 
+// slackIngestRemovedFile marks an app hi app rm removed. Only such an
+// app, or one here that dropped a channel, gets a goodbye: an app that
+// is only away, not here yet after hi server restore --no-apps, or moved
+// to another machine, keeps its place quietly, and gets no second
+// welcome when it comes.
+func slackIngestRemovedFile(app string) string {
+	return filepath.Join(slackIngestRoot(), "removed", app)
+}
+
+func slackIngestMarkRemoved(app string) {
+	path := slackIngestRemovedFile(app)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
+		_ = os.WriteFile(path, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600)
+	}
+}
+
+// slackIngestLeft says whether an app no longer recording a channel left
+// it: it's here, or it was removed.
+func slackIngestLeft(app string) bool {
+	if _, err := loadApp(app); err == nil {
+		return true
+	}
+	return fileExists(slackIngestRemovedFile(app))
+}
+
 // appSlackIngest is one of an app's ingestion channels, in app.json.
 type appSlackIngest struct {
 	Channel string `json:"channel"`
@@ -734,6 +759,14 @@ func (g *slackIngest) sync(subs map[string][]slackIngestSub) {
 		}
 		fresh = fresh || len(loadSlackIngestChannel(channel).Apps) > known
 	}
+	// An app here again under a removed one's name is a new one.
+	if entries, err := os.ReadDir(filepath.Join(slackIngestRoot(), "removed")); err == nil {
+		for _, entry := range entries {
+			if _, err := loadApp(entry.Name()); err == nil {
+				os.Remove(slackIngestRemovedFile(entry.Name()))
+			}
+		}
+	}
 	if more {
 		nudge(g.backfill)
 	}
@@ -765,6 +798,9 @@ func (g *slackIngest) syncChannel(channel string, subs []slackIngestSub, now tim
 	}
 	for app := range state.Apps {
 		if _, still := wanted[app]; still {
+			continue
+		}
+		if !slackIngestLeft(app) {
 			continue
 		}
 		if state.Gone == "" {

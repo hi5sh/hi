@@ -397,7 +397,7 @@ func vaultWrapSlot(kind string, dataKey []byte, secret []byte) (vaultSlot, error
 			return slot, err
 		}
 		if !vaultSealedWithTPM(sealed) {
-			return slot, errors.New("systemd sealed it without the TPM; ask your IT team to install libtss2-rc0t64 (sudo apt install libtss2-rc0t64)")
+			return slot, errors.New("systemd sealed it without the TPM; ask your IT team to run hi install tpm (it installs libtss2-rc0t64)")
 		}
 		opened, err := vaultTPMOpen(sealed)
 		if err != nil || !bytes.Equal(opened, dataKey) {

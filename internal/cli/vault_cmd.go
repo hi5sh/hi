@@ -367,16 +367,7 @@ func vaultUnlockWithCommand(args []string, stdin io.Reader, stdout io.Writer) er
 		secret = phrase
 	}
 	change := func(yes bool) (string, error) {
-		var reply vaultSaidReply
-		err := vaultServerCall("POST", "/admin/vault/slot", vaultSecretRequest{Action: action, Kind: kind, Secret: secret, Yes: yes}, &reply)
-		if errors.Is(err, errVaultNoServer) {
-			key, err := vaultLocalKey()
-			if err != nil {
-				return "", err
-			}
-			return vaultChangeSlot(key, action, kind, secret, yes, vaultActor())
-		}
-		return reply.Said, err
+		return vaultSlotChange(action, kind, secret, yes)
 	}
 	said, err := change(yes)
 	if err != nil && strings.Contains(err.Error(), vaultNoAutoWarning) {
@@ -396,6 +387,53 @@ func vaultUnlockWithCommand(args []string, stdin io.Reader, stdout io.Writer) er
 	}
 	fmt.Fprintln(stdout, said)
 	return nil
+}
+
+// vaultSlotChange adds or removes a slot: through the server when it
+// holds the vault, else here.
+func vaultSlotChange(action, kind, secret string, yes bool) (string, error) {
+	var reply vaultSaidReply
+	err := vaultServerCall("POST", "/admin/vault/slot", vaultSecretRequest{Action: action, Kind: kind, Secret: secret, Yes: yes}, &reply)
+	if errors.Is(err, errVaultNoServer) {
+		key, err := vaultLocalKey()
+		if err != nil {
+			return "", err
+		}
+		return vaultChangeSlot(key, action, kind, secret, yes, vaultActor())
+	}
+	return reply.Said, err
+}
+
+// vaultToTPMNow moves a vault that opens with a key file to the TPM, as
+// the server does at its start, once hi install tpm made the TPM usable:
+// a tpm slot added, the key file's removed. A vault without a file slot
+// (a passphrase's alone) stays as its admin chose.
+func vaultToTPMNow(stdout io.Writer) {
+	if !vaultExists() {
+		return
+	}
+	keys, err := loadVaultKeys()
+	if err != nil {
+		return
+	}
+	if _, has := keys.slot(vaultSlotTPM); has {
+		return
+	}
+	if _, has := keys.slot(vaultSlotFile); !has {
+		return
+	}
+	if ok, _ := vaultTPMReady(); !ok {
+		return
+	}
+	if _, err := vaultSlotChange("add", vaultSlotTPM, "", false); err != nil {
+		fmt.Fprintf(stdout, "The vault stays with its key file; the TPM didn't take it: %v\n", err)
+		return
+	}
+	if _, err := vaultSlotChange("remove", vaultSlotFile, "", true); err != nil {
+		fmt.Fprintf(stdout, "The vault opens with the TPM now, and its key file still: %v (hi server vault unlock-with remove file)\n", err)
+		return
+	}
+	fmt.Fprintln(stdout, "This machine's TPM keeps the vault now, and its key file is gone: a copied disk no longer opens it.")
 }
 
 // vaultRecoveryCommand shows the recovery key once, on a terminal, asks

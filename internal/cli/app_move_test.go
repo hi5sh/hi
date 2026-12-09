@@ -349,6 +349,18 @@ func TestAppMoveCheckSaysWhatsMissing(t *testing.T) {
 	if len(report.Problems) != 0 || !strings.Contains(strings.Join(report.Warnings, "\n"), "https names under hi.example stop working there") {
 		t.Fatal(report)
 	}
+	// The other machine's https names come from hi net domain: with the
+	// same domain there, the app keeps its names, hi app domain or not.
+	m.on(m.ws2Apps, m.ws2Config, func() {
+		saveHiDomain(hiDomain{Domain: "hi.example", Zone: "hi.example", Provider: "test", Set: time.Now()})
+	})
+	out.Reset()
+	m.on(m.ws2Apps, m.ws2Config, func() { appReceive("ws1", []string{"check"}, bytes.NewReader(data), &out, io.Discard) })
+	report = appMoveReport{}
+	json.Unmarshal(out.Bytes(), &report)
+	if len(report.Problems) != 0 || strings.Contains(strings.Join(report.Warnings, "\n"), "https names") {
+		t.Fatal(report)
+	}
 }
 
 func TestAppRsyncErrorsSayWhichFiles(t *testing.T) {

@@ -8635,3 +8635,22 @@ which a busy build machine didn't make.
   part of its output twice, when the jobs list refreshed while the job
   was open. Now an answer that doesn't follow on from what is shown is
   left out.
+
+### v2.6.425 — The vault goes on the TPM from the start; no goodbye for an app on its way
+
+- [x] `hi install` has TPM support (`hi install tpm`): the TPM's library,
+  libtss2. Without it systemd can't seal to the TPM, and the server's
+  vault opens with a key file, which a copied disk opens too. It is
+  checked by default on a machine with a TPM, so a new server's vault is
+  sealed to the machine from the start. Installed on a machine whose
+  vault has a key file, it moves the vault to the TPM at once. `hi
+  uninstall tpm` refuses: the vault needs the library.
+- [x] After `hi server restore --no-apps`, the server said goodbye in
+  the channels the apps recorded, and welcomed each app again when it
+  moved in. Now @hi says goodbye only when an app stops recording a
+  channel, or `hi app rm` removes it. An app that is only away keeps its
+  place quietly.
+- [x] `hi app move --check` no longer says the other machine has no
+  domain when its domain is set with `hi net domain`.
+- [x] `hi server restore --from` with the server's own folder
+  (`…/<server>/server`) says to give the folder above.

@@ -18,7 +18,7 @@ var vaultTPMReady = func() (bool, string) {
 	if _, err := exec.LookPath("systemd-creds"); err != nil {
 		return false, "this machine has no systemd-creds"
 	}
-	if !fileExists("/dev/tpmrm0") && !fileExists("/sys/class/tpm/tpm0") {
+	if !vaultHasTPMChip() {
 		return false, "this machine has no TPM"
 	}
 	out, err := exec.Command("systemd-analyze", "has-tpm2").CombinedOutput()
@@ -26,9 +26,14 @@ var vaultTPMReady = func() (bool, string) {
 		return true, ""
 	}
 	if strings.Contains(string(out), "-libtss2-rc") || strings.Contains(string(out), "-libraries") {
-		return false, "the TPM's library is missing; ask your IT team to install libtss2-rc0t64 (sudo apt install libtss2-rc0t64)"
+		return false, "the TPM's library is missing; ask your IT team to run hi install tpm (it installs libtss2-rc0t64)"
 	}
 	return false, "systemd can't use the TPM (systemd-analyze has-tpm2)"
+}
+
+// vaultHasTPMChip says whether this machine has a TPM; tests replace it.
+var vaultHasTPMChip = func() bool {
+	return fileExists("/dev/tpmrm0") || fileExists("/sys/class/tpm/tpm0")
 }
 
 // vaultTPMSeal seals data for this user with the host's key and the TPM,

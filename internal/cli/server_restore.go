@@ -478,6 +478,10 @@ func serverRestoreCommand(args []string, stdin io.Reader, stdout io.Writer) erro
 	}
 	sealed, err := appBucketGet(b.stateRepository(), bucket)
 	if err != nil {
+		if name == "server" {
+			// hi server backups prints the state's own folder, .../<server>/server.
+			return fmt.Errorf("the server's state in %s: %w\n--from is the server's folder, the one above: hi server restore --from %s", b.stateRepository(), err, b.Bucket)
+		}
 		return fmt.Errorf("the server's state in %s: %w", b.stateRepository(), err)
 	}
 	key, sealedFor, err := appOpenSealedKey(sealed, words)

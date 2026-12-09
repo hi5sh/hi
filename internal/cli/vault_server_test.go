@@ -549,6 +549,38 @@ func TestVaultMovesToTheTPM(t *testing.T) {
 	}
 }
 
+// hi install tpm moves the vault to the TPM at once: here when no server
+// holds it, and through the server when one does.
+func TestVaultToTPMAfterInstall(t *testing.T) {
+	for _, server := range []bool{false, true} {
+		vaultTest(t)
+		present := fakeTPM(t, false)
+		*present = false
+		initVault("")
+		if server {
+			hold := newVaultHold()
+			hold.start(&bytes.Buffer{})
+			vaultTestServer(t, hold)
+			vaultForget()
+		}
+		var out bytes.Buffer
+		vaultToTPMNow(&out)
+		if keys, _ := loadVaultKeys(); strings.Join(keys.kinds(), ",") != "file,recovery" || out.Len() != 0 {
+			t.Fatal("without the library:", keys.kinds(), out.String())
+		}
+		*present = true
+		vaultToTPMNow(&out)
+		keys, _ := loadVaultKeys()
+		if strings.Join(keys.kinds(), ",") != "tpm,recovery" || fileExists(vaultKeyFile()) || !strings.Contains(out.String(), "TPM keeps the vault now") {
+			t.Fatal("server", server, keys.kinds(), out.String())
+		}
+		vaultToTPMNow(&out)
+		if strings.Count(out.String(), "TPM keeps") != 1 {
+			t.Fatal("twice:", out.String())
+		}
+	}
+}
+
 // Renaming an app's paths seals each version again through the server,
 // which holds the key.
 func TestVaultRenameThroughTheServer(t *testing.T) {

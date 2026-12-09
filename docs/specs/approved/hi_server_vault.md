@@ -220,11 +220,13 @@ LUKS does. Any one slot unlocks the store:
     seen on systemd 259 (tested 2026-11-15). Size is no test: a TPM one
     is ~540 bytes, a host-only one 130–170, depending on the name.
   - Where the TPM is there but the support partial, hi makes a file slot
-    and the page and `hi doctor` say "This machine has a TPM; ask your IT
-    team to install libtss2-rc0t64 (sudo apt install libtss2-rc0t64),
-    and hi moves the store to it." Once it's installed, hi adds the tpm
-    slot by itself and removes the file slot (`hi update`, or the server's
-    next start), and says so.
+    and the page and `hi doctor` say "This machine has a TPM; the TPM's
+    library is missing; ask your IT team to run hi install tpm (it
+    installs libtss2-rc0t64), and hi moves the store to it." `hi install`
+    checks TPM support by default on a machine with a TPM, so a new
+    server starts on it. Once it's installed, hi adds the tpm slot and
+    removes the file slot (`hi install tpm` at once, or the server's next
+    start), and says so.
   - A machine with no TPM, such as a VM without a virtual one, gets a
     file slot; the page says "No TPM: a copied disk opens this store.
     Ask your IT team for a virtual TPM, or add a passphrase."

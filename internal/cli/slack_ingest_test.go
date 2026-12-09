@@ -204,6 +204,49 @@ func slackIngestTestApps(t *testing.T, from string) {
 		Members: defaultAppMembers(), Branch: "main"})
 }
 
+// An app that's only away, as after hi server restore --no-apps before
+// it moves in, gets no goodbye and no second welcome; hi app rm's gets
+// its goodbye.
+func TestSlackIngestAwayAppKeepsItsPlace(t *testing.T) {
+	setupIngestTest(t)
+	slackIngestTestApps(t, "now")
+	source := &fakeIngestSource{}
+	g := newSlackIngest(source, &bytes.Buffer{})
+	g.sync(slackIngestSubs(""))
+	if len(source.postsSoFar()) != 1 {
+		t.Fatalf("the welcome: %q", source.postsSoFar())
+	}
+	config, _ := loadApp("orders")
+	appFile := filepath.Join(appDir("orders"), "app.json")
+	data, err := os.ReadFile(appFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(appFile)
+	g.sync(slackIngestSubs(""))
+	if len(source.postsSoFar()) != 1 || len(loadSlackIngestChannel("C0PRODLAMP").Apps) != 1 {
+		t.Fatalf("an away app: %q %+v", source.postsSoFar(), loadSlackIngestChannel("C0PRODLAMP"))
+	}
+	os.WriteFile(appFile, data, 0o600)
+	g.sync(slackIngestSubs(""))
+	if len(source.postsSoFar()) != 1 {
+		t.Fatalf("welcomed again: %q", source.postsSoFar())
+	}
+	slackIngestMarkRemoved(config.Name)
+	os.Remove(appFile)
+	g.sync(slackIngestSubs(""))
+	posts := source.postsSoFar()
+	if len(posts) != 2 || !strings.Contains(posts[1], "The *orders* app doesn't listen here any more") || len(loadSlackIngestChannel("C0PRODLAMP").Apps) != 0 {
+		t.Fatalf("the removed app's goodbye: %q", posts)
+	}
+	// A new app under its name: welcomed, and its mark gone.
+	os.WriteFile(appFile, data, 0o600)
+	g.sync(slackIngestSubs(""))
+	if len(source.postsSoFar()) != 3 || fileExists(slackIngestRemovedFile("orders")) {
+		t.Fatalf("the new one: %q", source.postsSoFar())
+	}
+}
+
 func TestSlackIngestSubsSkipAppChannels(t *testing.T) {
 	setupIngestTest(t)
 	slackIngestTestApps(t, "now")

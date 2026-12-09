@@ -106,6 +106,12 @@ func TestServerRestoreRoundTrip(t *testing.T) {
 	if fileExists(filepath.Join(orgDir, "config.json")) || vaultExists() {
 		t.Fatal("a refused restore left the server's state")
 	}
+	// hi server backups shows the state's own folder, .../prod1/server:
+	// given as --from, the error names the folder above.
+	wrong := serverRestoreCommand([]string{"--from", bucket + "/prod1/server", "--no-start", "--apps-folder", apps}, strings.NewReader(words+"\n"), &out)
+	if wrong == nil || !strings.Contains(wrong.Error(), "the one above: hi server restore --from "+bucket+"/prod1") {
+		t.Fatal(wrong)
+	}
 	// A restore that fails after the server's folder and vault are in
 	// place takes them out again, so the next one isn't refused ("this
 	// machine runs a server already").

@@ -218,7 +218,7 @@ func appReceiveCheck(needs appMoveNeeds) appMoveReport {
 		problem("the app's lead uses the machine's OpenRouter key, and Hermes on %s has none: hermes setup there, or give the app a key of its own before moving it (hi app key %s)", here, needs.App)
 	}
 	if needs.Domain != "" {
-		if domain := loadAppsSettings().Domain; domain != needs.Domain {
+		if domain := appMoveDomainHere(); domain != needs.Domain {
 			if domain == "" {
 				warn("%s has no domain, so the app's https names under %s stop working there; it keeps its NetBird name, on http. To keep them: hi net domain %s on %s", here, needs.Domain, needs.Domain, here)
 			} else {
@@ -290,6 +290,15 @@ func appReceiveCheck(needs appMoveNeeds) appMoveReport {
 		warn("a member uses the machine's Codex sign-in, and Codex isn't signed in on %s: codex login there", here)
 	}
 	return report
+}
+
+// appMoveDomainHere is the domain this machine's apps get https names
+// under: hi net domain's, or else the older hi app domain's.
+func appMoveDomainHere() string {
+	if domain, ok := loadHiDomain(); ok {
+		return domain.Domain
+	}
+	return loadAppsSettings().Domain
 }
 
 // appReceiveFolderFree says whether the app may be received into folder:

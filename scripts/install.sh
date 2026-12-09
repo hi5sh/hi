@@ -193,6 +193,8 @@ remove_tool() {
       ;;
     linger) sudo loginctl disable-linger "$target_user" ;;
     restic) apt_remove restic ;;
+    # hi uninstall refuses it: systemd and the vault use the library.
+    tpm) log "Keeping the TPM's library" ;;
     claude)
       rm -f "$HOME/.local/bin/claude"
       rm -rf "$HOME/.local/share/claude"
@@ -314,6 +316,15 @@ fi
 # which the GPU needs.
 installing podman && packages+=(podman crun uidmap passt)
 installing restic && packages+=(restic)
+# systemd seals to the TPM only with this library (systemd-analyze
+# has-tpm2); without it hi server's vault opens with a key file.
+if installing tpm; then
+  if apt-cache show libtss2-rc0t64 >/dev/null 2>&1; then
+    packages+=(libtss2-rc0t64)
+  else
+    packages+=(libtss2-rc0)
+  fi
+fi
 installing bun && packages+=(unzip)
 if installing strix; then
   log "Configuring the AMD ROCm repository"

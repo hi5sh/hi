@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -78,6 +79,8 @@ var installItems = []installItem{
 		commands: []string{"hermes"}, keeps: "Hermes keeps its settings, keys, and sessions in ~/.hermes."},
 	{id: "herdr", title: "herdr", description: "runs and watches several coding agents at once",
 		commands: []string{"herdr"}, keeps: "herdr keeps its settings in ~/.config/herdr."},
+	{id: "tpm", title: "TPM support", description: "the TPM's library, so the vault of hi server is sealed to this machine: a copied disk can't open it",
+		essential: true, present: tpmSupportPresent},
 	{id: "restic", title: "restic", description: "encrypted backups, for hi app's snapshots",
 		packages: []string{"restic"}},
 	{id: "netbird", title: "NetBird", description: "private network between your team's machines (hi net)",
@@ -123,6 +126,13 @@ var itemInstalled = func(item installItem) bool {
 		}
 	}
 	return true
+}
+
+// tpmSupportPresent says whether systemd can seal to this machine's TPM;
+// a machine without a TPM has nothing to install. Ubuntu 24.04 and later
+// name the library libtss2-rc0t64, 22.04 libtss2-rc0.
+func tpmSupportPresent() bool {
+	return !vaultHasTPMChip() || packageInstalled("libtss2-rc0t64") || packageInstalled("libtss2-rc0")
 }
 
 // inotifyRoomy says whether this machine lets a user keep the 1024 inotify
@@ -289,6 +299,9 @@ func runUninstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	ids, err := orderedIDs(args, false)
 	if err != nil {
 		return exitCode(err, stderr)
+	}
+	if slices.Contains(ids, "tpm") {
+		return exitCode(errors.New("hi doesn't remove the TPM's library: systemd and the vault use it"), stderr)
 	}
 	plan := installPlan{remove: ids}
 	if interactive(stdin, stdout) {
@@ -546,6 +559,9 @@ func runSetup(plan installPlan, hostname string, stdin io.Reader, stdout, stderr
 		return fmt.Errorf("start setup: %w", err)
 	}
 
+	if slices.Contains(plan.install, "tpm") {
+		vaultToTPMNow(stdout)
+	}
 	for _, id := range plan.install {
 		if id == "strix" {
 			if result := verifyStrix(stdout); result.failures > 0 {

@@ -464,6 +464,8 @@ under the name in brackets for `hi install <tool>` and `hi uninstall <tool>`:
 - [Podman](https://podman.io), rootless, with `crun` [`podman`]
 - Start at boot [`linger`]: your services, hi's apps among them, run after
   you log out and start at boot (`loginctl enable-linger`)
+- TPM support [`tpm`]: the TPM's library (libtss2), so `hi server`'s vault
+  is sealed to the machine; checked by default where there is a TPM
 - [restic](https://restic.net), for `hi app`'s snapshots [`restic`]
 - [NetBird](https://netbird.io) [`netbird`]
 - [btop](https://github.com/aristocratos/btop),

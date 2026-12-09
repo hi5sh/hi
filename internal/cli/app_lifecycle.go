@@ -343,6 +343,9 @@ func appRemove(args []string, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 
+	// Before its app.json goes: the server's next look says goodbye in
+	// the channels it recorded, and not for an app only away.
+	slackIngestMarkRemoved(name)
 	if out, err := appSystemctl("disable", "--now", appUnitName(name)); err != nil && fileExists(appUnitPath(name)) {
 		return fmt.Errorf("systemctl --user disable --now %s: %s", appUnitName(name), qFirstLine(out, err.Error()))
 	}
