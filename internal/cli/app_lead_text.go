@@ -174,11 +174,10 @@ const appSlackFormatting = `- Slack shows only part of Markdown. Write plain Mar
   address, and the link breaks. Leave out headings and tables.
 `
 
-var appSoulAnswerFirst = fmt.Sprintf(`Answer questions first: look at the code only as much as you need to
+const appSoulAnswerFirst = `Answer questions first: look at the code only as much as you need to
 answer, a few files at most. Shaping a task is worth more of your time:
 read what it touches, search the web, and read the docs of what it uses,
-as the hi-team skill says. A turn of yours stops after %d steps and
-answers with what it has.`, appLeadMaxTurns)
+as the hi-team skill says.`
 
 // appSoulShape is how the lead turns what people ask for into tasks:
 // it looks, talks it through with them, and then files. Until 2.5.31 it
@@ -219,9 +218,15 @@ people need.`},
   the open tasks first: add to one that is there rather than filing it
   twice.
 `, appSoulShape},
-	{fmt.Sprintf(`Answer first. Look at the code only as much as you need to answer, a few
-files at most. A turn of yours stops after %d steps and answers with what
-it has.`, appLeadMaxTurns), appSoulAnswerFirst},
+	{`Answer first. Look at the code only as much as you need to answer, a few
+files at most. A turn of yours stops after 60 steps and answers with what
+it has.`, appSoulAnswerFirst},
+	// Until v2.6.429 a turn of the lead's stopped after 60 steps.
+	{`Answer questions first: look at the code only as much as you need to
+answer, a few files at most. Shaping a task is worth more of your time:
+read what it touches, search the web, and read the docs of what it uses,
+as the hi-team skill says. A turn of yours stops after 60 steps and
+answers with what it has.`, appSoulAnswerFirst},
 }
 
 // appLeadPromptsScript forgets the stored system prompt of each of the

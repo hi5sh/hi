@@ -423,19 +423,15 @@ func appBrokerDir(name string) string {
 	return filepath.Join(appDir(name), "run", "broker")
 }
 
-// appLeadMaxTurns caps the model calls in one turn of the lead's; few
-// answers need more than 20. appLeadBudgetWarning has Hermes tell the
-// lead once, at 45 of them, to keep what it found before the cap. Both
-// were set for google/gemini-3.8-flash: on team orbit, 2026-10-18 to
-// 10-20, 11 of 286 turns hit the cap, mostly reading /team/repo/src.
-// Re-check them on another model (docs/specs/approved/hi_app_lead_steps.md).
-const (
-	appLeadMaxTurns      = 60
-	appLeadBudgetWarning = 0.75
-	// appLeadSilentCall is how many seconds the lead waits for a model
-	// call's first word before it retries or falls back.
-	appLeadSilentCall = 120
-)
+// The lead's turns, and its subagents', have Hermes' own limit: none.
+// hi capped a turn at 60 steps from v0.86.1, when the lead also coded
+// and tested and a model could search the code for minutes; the lead
+// hands that work to the owners' agents now, and hi stopped capping it
+// in v2.6.429 (docs/specs/approved/hi_app_lead_steps.md).
+//
+// appLeadSilentCall is how many seconds the lead waits for a model call's
+// first word before it retries or falls back.
+const appLeadSilentCall = 120
 
 // appLeadModelSettings is the model part of the lead's config.yaml. On
 // OpenRouter, a custom provider at the team's proxy, which puts the key in.
@@ -518,16 +514,13 @@ func writeAppLead(config appConfig, secrets appSecrets, proxyIP, memoryIP string
 		// the channel once (app_subscriptions.go).
 		settings += "  suppress_warning_notifications: true\n"
 	}
-	// A turn that keeps calling tools stops and answers with what it has:
-	// the lead talks and hands work to members, and a lead stuck searching
-	// the code ran 200 calls in 13 minutes before anyone saw a word.
 	// The proxy's address is private, so Hermes takes it for a model on
 	// this machine and waits 15 minutes for a call that sends nothing; the
 	// models are ChatGPT's and OpenRouter's, so it gives up after the
 	// usual 2, and retries or falls back (team orbit, 2026-10-23: a
 	// release waited on a ChatGPT call that never answered).
-	settings += fmt.Sprintf("agent:\n  max_turns: %d\n  budget_warning_ratio: %g\n  reasoning_effort: %s\n  local_stream_stale_timeout: %d\n",
-		appLeadMaxTurns, appLeadBudgetWarning, appEffort(config.Members["lead"]), appLeadSilentCall)
+	settings += fmt.Sprintf("agent:\n  reasoning_effort: %s\n  local_stream_stale_timeout: %d\n",
+		appEffort(config.Members["lead"]), appLeadSilentCall)
 	if err := os.WriteFile(filepath.Join(lead, "config.yaml"), []byte(settings), 0o600); err != nil {
 		return err
 	}

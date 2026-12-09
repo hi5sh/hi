@@ -8683,3 +8683,13 @@ which a busy build machine didn't make.
 - [x] `hi server firecrawl` ended before it learned the newest Firecrawl
   Local, so it never said one was out. It asks crates.io now when the
   web box is on.
+
+### v2.6.429 — The lead has no step limit
+
+- [x] hi capped each turn of an app's lead at 60 model calls, and its
+  SOUL.md said so. The limit came in when the lead also searched and
+  worked on the code; today the owners' agents do that in the dev box.
+  On hi5plejd no lead's turn took more than 18 calls. The lead now has
+  Hermes' default, no limit, as its subagents have from Hermes 1.0.0.
+  A SOUL.md that still says "A turn of yours stops after 60 steps" loses
+  that sentence at the app's next start; one an owner changed keeps it.

@@ -325,7 +325,7 @@ func TestWriteAppLead(t *testing.T) {
 		t.Fatal("the DM's first-reply hook is missing", err)
 	}
 	settings, _ := os.ReadFile(filepath.Join(lead, "config.yaml"))
-	for _, want := range []string{"default: ~openai/gpt-sol-latest", "base_url: http://10.234.7.2:3129/api/v1", "cwd: /team", `mode: "off"`, "cron:\n  wrap_response: false", "web:\n  backend: exa", "mcp_servers:\n  app:\n    command: hi\n    args: [app, mcp, production]\n    env:\n      HI_APP_SOCKET: /team/run/broker.sock", "  app_preview:\n    command: hi\n    args: [app, mcp, preview]", "display:\n  busy_ack_enabled: false\n  live_status: verb\n  memory_notifications: \"off\"", "agent:\n  max_turns: 60\n  budget_warning_ratio: 0.75"} {
+	for _, want := range []string{"default: ~openai/gpt-sol-latest", "base_url: http://10.234.7.2:3129/api/v1", "cwd: /team", `mode: "off"`, "cron:\n  wrap_response: false", "web:\n  backend: exa", "mcp_servers:\n  app:\n    command: hi\n    args: [app, mcp, production]\n    env:\n      HI_APP_SOCKET: /team/run/broker.sock", "  app_preview:\n    command: hi\n    args: [app, mcp, preview]", "display:\n  busy_ack_enabled: false\n  live_status: verb\n  memory_notifications: \"off\"", "agent:\n  reasoning_effort"} {
 		if !strings.Contains(string(settings), want) {
 			t.Errorf("config.yaml lacks %s:\n%s", want, settings)
 		}

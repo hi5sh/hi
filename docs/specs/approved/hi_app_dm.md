@@ -92,10 +92,10 @@ So hi asks the lead to start the work the message asks for (hi app
 task, with a short brief), then answer briefly with what it started,
 and to leave reading the code to the member a task goes to.
 When there is no answer after 2 minutes, hi posts "The lead is still
-working on this; its answer comes in this thread." Every turn of the
-lead's stops after 60 model calls (`agent.max_turns`) and answers with
-what it has. (Before v0.86.1 a lead searched team orbit's code for 13
-minutes, 200 calls, and said nothing.)
+working on this; its answer comes in this thread." From v0.86.1 to
+v2.6.428 every turn of the lead's stopped after 60 model calls
+(`agent.max_turns`); since v2.6.429 the lead has Hermes' default, no
+limit (hi_app_lead_steps.md).
 
 The message is a go-ahead for the work it asks for, as
 `--approval say:<ts>`, kept in `run/say.json` for a week: the machine's

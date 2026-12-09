@@ -3,6 +3,19 @@
 Status: Approved and built in v1.0.4 (2026-10-21): the nudge, Hermes'
 budget warning, and the words in SOUL.md ("What hi does" below).
 
+**Since v2.6.429 (2026-12-09) hi sets no step limit.** The lead's turns,
+and its subagents', have Hermes' defaults: no limit. The limit came in
+when the lead also searched and worked on the code; today it talks with
+people, shapes tasks, and watches the system, and the owners' agents do
+the code in the dev box. On hi5plejd, the 575 turns of 11 leads that
+their sessions hold (late October to 2026-12-09) took at most 18 model
+calls, none 20 or more. Hermes 1.0.0 also dropped its own subagent limit
+(250), for the same reason: the main agent had had none for months. hi
+writes no `agent.max_turns`, no `agent.budget_warning_ratio`, and no
+`delegation.max_iterations`, and SOUL.md no longer says a turn stops
+after 60 steps. The nudge after a dozen reads stays. What follows is the
+record of why there was a limit.
+
 ## The problem
 
 Sometimes a team's lead ends a reply with Hermes' line ":warning: Iteration
