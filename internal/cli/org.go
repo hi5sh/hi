@@ -161,6 +161,8 @@ On the server box:
                                        channel and the server's hear of credits, and what Firecrawl says is left
   hi server firecrawl [--local on|off] [--local-countries <code>,...]
                                        Firecrawl Local on this machine reads first, for visitors from these countries
+  hi server firecrawl --local update   Build the newest Firecrawl Local from crates.io, with Chromium's newest, and
+                                       move the web box to it; the apps read through the old one until it starts
   hi server devcost [--rate <amount>] [--currency <code>] [--pause|--minimum|--round|--shortest <minutes>] [--daily <hours>]
                                        The hourly cost of the people who build the apps, and how hi counts their
                                        time on the dev pages; --defaults puts hi's rules back

@@ -240,3 +240,72 @@ func TestAppFirecrawlLocalFirst(t *testing.T) {
 		t.Fatal("formats null:", code, answer)
 	}
 }
+
+// The web box updates as the agents do: the view says when a newer
+// Firecrawl Local is out, and --local update builds it fresh, keeps the
+// version, and removes the old image. Up to date, it builds nothing.
+func TestServerFirecrawlLocalUpdate(t *testing.T) {
+	appWebTest(t)
+	var built []string
+	var removed []string
+	newest := "0.2.0"
+	savedOn, savedRemove, savedNewest, savedHealth := appWebBoxOn, appWebBoxRemoveImage, appWebLocalNewest, appWebLocalHealth
+	t.Cleanup(func() {
+		appWebBoxOn, appWebBoxRemoveImage, appWebLocalNewest, appWebLocalHealth = savedOn, savedRemove, savedNewest, savedHealth
+		cachedWebLocalNewest(true)
+	})
+	appWebBoxOn = func(version string, fresh bool, stdout, stderr io.Writer) error {
+		built = append(built, fmt.Sprintf("%s fresh=%v", version, fresh))
+		return nil
+	}
+	appWebBoxRemoveImage = func(version string) { removed = append(removed, version) }
+	appWebLocalNewest = func() (string, error) { return newest, nil }
+	appWebLocalHealth = func() (string, string) { return machineFirecrawl().localVersion(), "" }
+
+	if err := serverFirecrawlCommand([]string{"--local", "update"}, io.Discard); err == nil || !strings.Contains(err.Error(), "the web box is off") {
+		t.Fatal("updated a web box that is off:", err)
+	}
+	if err := serverFirecrawlCommand([]string{"--local", "on", "--local-countries", "SE"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := serverFirecrawlCommand([]string{"--local", "update", "--local-countries", "GB"}, io.Discard); err == nil {
+		t.Fatal("--local update with another flag")
+	}
+	cachedWebLocalNewest(true)
+	view := firecrawlViewOf(time.Now())
+	if view.Local == nil || !view.Local.Update || view.Local.Newest != "0.2.0" || view.Local.Version != appWebLocalVersion {
+		t.Fatalf("the view doesn't say 0.2.0 is out: %+v", view.Local)
+	}
+	var out bytes.Buffer
+	printFirecrawlView(view, &out)
+	if !strings.Contains(out.String(), "(0.2.0 is out: hi server firecrawl --local update)") {
+		t.Fatal(out.String())
+	}
+
+	out.Reset()
+	if err := serverFirecrawlCommand([]string{"--local", "update"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	f := machineFirecrawl()
+	if strings.Join(built, ",") != appWebLocalVersion+" fresh=false,0.2.0 fresh=true" || strings.Join(removed, ",") != appWebLocalVersion ||
+		f.LocalVersion != "0.2.0" || !f.Local || strings.Join(f.LocalCountries, ",") != "SE" || !strings.Contains(out.String(), "The web box runs Firecrawl Local 0.2.0 now.") {
+		t.Fatalf("built %q, removed %q, settings %+v:\n%s", built, removed, f, out.String())
+	}
+	if view := firecrawlViewOf(time.Now()); view.Local.Update || view.Local.Version != "0.2.0" {
+		t.Fatalf("after the update: %+v", view.Local)
+	}
+
+	// The newest already: nothing is built. A box turned on again builds
+	// the version it was updated to.
+	out.Reset()
+	serverFirecrawlCommand([]string{"--local", "update"}, &out)
+	serverFirecrawlCommand([]string{"--local", "on", "--local-countries", "SE"}, io.Discard)
+	if len(built) != 3 || built[2] != "0.2.0 fresh=false" || !strings.Contains(out.String(), "Firecrawl Local 0.2.0 is the newest.") {
+		t.Fatalf("built %q:\n%s", built, out.String())
+	}
+	// A version crates.io says goes into the Containerfile: only a version does.
+	appWebBoxOn = savedOn
+	if err := appWebBoxOn("1.0.0\nRUN curl evil", false, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "isn't a version") {
+		t.Fatal("a version that isn't one was built:", err)
+	}
+}

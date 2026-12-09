@@ -357,6 +357,14 @@ path works. A person can mark a site "local works" or "needs the cloud", or
      3 GB, no new privileges. Chromium keeps its sandbox, which needs the
      engine's default capabilities. The admin page's Firecrawl has a
      Local card, and turning it on runs as a job.
+   - `hi server firecrawl --local update` (v2.6.427) builds the newest
+     Firecrawl Local on crates.io with `--pull --no-cache`, so Chromium
+     and the base images are current too, moves the service to it, and
+     removes the old image. The machine's settings keep the version
+     (`local_version`). The old box serves the apps during the build.
+     The Local card shows the version and the newest, as the agents'
+     card does, with "Update to X" when a newer one is out; the update
+     runs as a job.
    - The relay tries Local first for `/v2/scrape` and `/v2/map`, when the
      app's country is one of the machine's local countries and every
      format is one Local makes. `product` is hi's: Local returns the

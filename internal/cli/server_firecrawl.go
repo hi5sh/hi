@@ -42,6 +42,9 @@ type appsFirecrawl struct {
 	// as another country's visitor goes to the cloud.
 	Local          bool     `json:"local,omitempty"`
 	LocalCountries []string `json:"local_countries,omitempty"`
+	// LocalVersion is the Firecrawl Local the web box was updated to;
+	// "" is appWebLocalVersion, which it was first built with.
+	LocalVersion string `json:"local_version,omitempty"`
 }
 
 func machineFirecrawl() appsFirecrawl {
@@ -317,12 +320,17 @@ type firecrawlView struct {
 }
 
 type firecrawlLocalView struct {
-	On        bool     `json:"on"`
-	Answers   bool     `json:"answers"`
-	Problem   string   `json:"problem,omitempty"`
-	Version   string   `json:"version,omitempty"`
-	Countries []string `json:"countries,omitempty"`
-	Reads     int      `json:"reads"` // this month, all apps
+	On      bool   `json:"on"`
+	Answers bool   `json:"answers"`
+	Problem string `json:"problem,omitempty"`
+	Version string `json:"version,omitempty"`
+	// Newest is the newest Firecrawl Local on crates.io; Update says the
+	// web box runs an older one (hi server firecrawl --local update).
+	Newest        string   `json:"newest,omitempty"`
+	NewestProblem string   `json:"newest_problem,omitempty"`
+	Update        bool     `json:"update,omitempty"`
+	Countries     []string `json:"countries,omitempty"`
+	Reads         int      `json:"reads"` // this month, all apps
 }
 
 type firecrawlKeyView struct {
@@ -404,6 +412,8 @@ func firecrawlViewOf(now time.Time) firecrawlView {
 		if settings.Local {
 			view.Local.Version, view.Local.Problem = appWebLocalHealth()
 			view.Local.Answers = view.Local.Problem == ""
+			view.Local.Newest, view.Local.NewestProblem = cachedWebLocalNewest(false)
+			view.Local.Update = view.Local.Newest != "" && agentOlder(settings.localVersion(), view.Local.Newest)
 		}
 	}
 	return view
@@ -437,7 +447,7 @@ var appWebLocalHealth = func() (version, problem string) {
 // [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off]
 // [--warn-left <n>|off].
 func serverFirecrawlCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi server firecrawl [--country <code>|off] [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off] [--warn-left <n>|off]\n       hi server firecrawl [--local on|off] [--local-countries <code>,...]"}
+	usage := usageError{"usage: hi server firecrawl [--country <code>|off] [--monthly-credits <n>|off] [--app-warn <percent>] [--warn-credits <n>|off] [--warn-left <n>|off]\n       hi server firecrawl [--local on|off] [--local-countries <code>,...]\n       hi server firecrawl --local update"}
 	settings := loadAppsSettings()
 	f := appsFirecrawl{}
 	if settings.Firecrawl != nil {
@@ -478,8 +488,8 @@ func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 		case "--warn-left":
 			f.WarnLeft, err = number(args[i], value, 0)
 		case "--local":
-			if value != "on" && value != "off" {
-				return errors.New("--local is on or off")
+			if value != "on" && value != "off" && value != "update" {
+				return errors.New("--local is on, off, or update")
 			}
 			local = value
 		case "--local-countries":
@@ -502,11 +512,29 @@ func serverFirecrawlCommand(args []string, stdout io.Writer) error {
 		}
 	}
 	switch local {
+	case "update":
+		if len(args) != 2 {
+			return errors.New("--local update goes alone")
+		}
+		if !f.Local {
+			return errors.New("the web box is off; hi server firecrawl --local on --local-countries <code> turns it on")
+		}
+		version, err := appWebBoxUpdate(f.localVersion(), stdout, stdout)
+		if err != nil {
+			return err
+		}
+		// The build took minutes: keep what changed in the meantime.
+		settings = loadAppsSettings()
+		if settings.Firecrawl == nil {
+			return errors.New("the web box was turned off during the update")
+		}
+		f = *settings.Firecrawl
+		f.LocalVersion = version
 	case "on":
 		if len(f.LocalCountries) == 0 {
 			return errors.New("say which countries' prices this machine sees, such as --local-countries SE: shops show prices by the visitor's country, and Firecrawl Local reads from this machine's address")
 		}
-		if err := appWebBoxOn(stdout, stdout); err != nil {
+		if err := appWebBoxOn(f.localVersion(), false, stdout, stdout); err != nil {
 			return err
 		}
 		f.Local = true
@@ -560,6 +588,9 @@ func printFirecrawlView(v firecrawlView, stdout io.Writer) {
 		state := "off"
 		if v.Local.On {
 			state = "on, Firecrawl Local " + v.Local.Version
+			if v.Local.Update {
+				state += " (" + v.Local.Newest + " is out: hi server firecrawl --local update)"
+			}
 			if v.Local.Problem != "" {
 				state = "on, but " + v.Local.Problem
 			}
@@ -626,18 +657,25 @@ func (s *adminServer) firecrawlRoutes(mux *http.ServeMux, reply func(http.Respon
 			said = "changed the apps' Firecrawl settings"
 		case "local":
 			// Building the web box takes minutes: a job, as a backup is.
-			if change.Local != "on" && change.Local != "off" {
-				failure(w, http.StatusBadRequest, errors.New("local is on or off"))
+			if change.Local != "on" && change.Local != "off" && change.Local != "update" {
+				failure(w, http.StatusBadRequest, errors.New("local is on, off, or update"))
 				return
 			}
 			args = flag([]string{"server", "firecrawl", "--local", change.Local}, "--local-countries", change.LocalCountries)
-			if change.Local == "on" {
-				job, err := s.startJob(adminJob{Title: "Turn on the web box (Firecrawl Local)", By: admin.Name, Args: args})
+			if change.Local == "update" {
+				args = []string{"server", "firecrawl", "--local", "update"}
+			}
+			if change.Local != "off" {
+				title, did := "Turn on the web box (Firecrawl Local)", "turned on the web box"
+				if change.Local == "update" {
+					title, did = "Update the web box (Firecrawl Local)", "updated the web box"
+				}
+				job, err := s.startJob(adminJob{Title: title, By: admin.Name, Args: args})
 				if err != nil {
 					failure(w, http.StatusInternalServerError, err)
 					return
 				}
-				adminRecord(admin.Name, "", "turned on the web box")
+				adminRecord(admin.Name, "", did)
 				reply(w, http.StatusOK, map[string]any{"job": job})
 				return
 			}

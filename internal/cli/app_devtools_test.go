@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -143,6 +144,11 @@ func TestAppDevChecksRun(t *testing.T) {
 	appDevBoxStream = func(ctx context.Context, team string, out io.Writer, command ...string) (int, error) {
 		cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 		cmd.Stdout, cmd.Stderr = out, out
+		// Under make check the box's make would be a sub-make, which says
+		// the folder it enters and leaves; the box's isn't.
+		cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
+			return strings.HasPrefix(v, "MAKELEVEL=") || strings.HasPrefix(v, "MAKEFLAGS=") || strings.HasPrefix(v, "MFLAGS=")
+		})
 		err := cmd.Run()
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

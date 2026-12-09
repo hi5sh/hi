@@ -22,6 +22,10 @@ async function firecrawlDo(body, done) {
     return false;
   }
 }
+async function updateWebBox(lv) {
+  const ok = await ask({ title: "Update the web box?", text: "hi builds Firecrawl Local " + lv.newest + " with Chromium's newest version (about ten minutes). Until the new box starts, the apps read through Firecrawl Local " + lv.version + ".", ok: "Update" });
+  if (ok) firecrawlDo({ what: "local", local: "update" }, "Updating the web box. See Jobs.");
+}
 function firecrawlCount(n) { return Number(n || 0).toLocaleString("en-GB"); }
 function firecrawlBlock() {
   const v = firecrawlView;
@@ -98,7 +102,10 @@ function firecrawlBlock() {
   const localCountries = input({ value: (lv.countries || []).join(","), class: "small-input", placeholder: "SE", "aria-label": "Countries this machine reads as" });
   const localBox = el("div", { class: "machine-block" });
   if (lv.on) {
-    localBox.append(el("p", { class: "small" + (lv.problem ? " warn" : "") }, lv.problem ? lv.problem : "On: Firecrawl Local " + (lv.version || "") + ". " + firecrawlCount(lv.reads) + " reads this month, at no credits."));
+    // The version, and the newest on crates.io, as the agents show theirs.
+    const newest = lv.update ? el("span", { class: "warn" }, " " + lv.newest + " is out.") : lv.newest ? el("span", { class: "muted" }, " The newest.") : el("span", { class: "muted", title: lv.newest_problem || "" }, " Newest not known.");
+    localBox.append(lv.problem ? el("p", { class: "small warn" }, lv.problem)
+      : el("p", { class: "small" }, "On: Firecrawl Local " + (lv.version || "") + ".", newest, " " + firecrawlCount(lv.reads) + " reads this month, at no credits."));
   } else {
     localBox.append(el("p", { class: "muted small" }, "Off. Every read goes to Firecrawl Cloud and costs credits."));
   }
@@ -107,8 +114,10 @@ function firecrawlBlock() {
       el("li", {}, "A web box on this machine reads pages first, with Chromium. It costs no credits."),
       el("li", {}, "When a site refuses this machine, or a price is not in the page's data, the read goes to Firecrawl Cloud."),
       el("li", {}, "The web box reads from this machine's address. Shops show prices for the visitor's country. Only apps in these countries read locally."),
-      el("li", {}, "Turning it on builds the web box once (about ten minutes).")),
+      el("li", {}, "Turning it on builds the web box once (about ten minutes)."),
+      el("li", {}, "An update builds it again, with the newest Firecrawl Local and Chromium. Until the new box starts, the apps read through the old one.")),
     can ? el("div", { class: "data-actions" },
+      lv.on && lv.update ? el("button", { class: "small primary", onclick: () => updateWebBox(lv) }, "Update to " + lv.newest) : null,
       lv.on ? el("button", { class: "small", onclick: () => firecrawlDo({ what: "settings", local_countries: localCountries.value.trim() || "off" }, "The countries are saved.") }, "Save the countries") : null,
       lv.on ? el("button", { class: "small danger", onclick: async () => {
         if (await ask({ title: "Turn off the web box?", text: "Every read goes to Firecrawl Cloud and costs credits.", ok: "Turn off" })) firecrawlDo({ what: "local", local: "off" }, "The web box is off.");

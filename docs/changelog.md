@@ -8663,3 +8663,17 @@ which a busy build machine didn't make.
   read the project (its sign-in had no access), and nobody saw why. Now
   "Not on the preview yet" shows the failure whenever the last check
   failed, and says to ask the IT team to check the machine's sign-in.
+
+### v2.6.427 — Update the web box from the admin page
+
+- [x] The web box's Firecrawl Local stayed at the version hi first built
+  (0.1.1): nothing updated it. Now the admin page's Firecrawl > Local
+  shows the version and the newest on crates.io, as the agents' card
+  does, and has "Update to X" when a newer one is out. On the machine:
+  `hi server firecrawl --local update`. The update builds the newest
+  Firecrawl Local with Chromium's newest version (about ten minutes).
+  Until the new box starts, the apps read through the old one.
+- [x] Tests: one read a program's arguments in the moment just after it
+  started, when Linux shows none, and failed now and then. One failed
+  under `make check`, where its own make ran as a sub-make. The data
+  wrapper's tests left a `/tmp/hi-run-*` folder each run.
