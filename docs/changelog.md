@@ -8712,3 +8712,12 @@ which a busy build machine didn't make.
   dropped it: the lead stayed at 256,000. The lead's model section now
   names the provider's address too, and Hermes uses the window (500,000
   for GPT Sol).
+
+### v2.6.432 — The admin page shows the agents an update installed
+
+- [x] The admin page kept the agents' versions for an hour and read them
+  again sooner only after its own Update agents button. After a
+  `hi agent update` run on the machine it showed the old versions, with
+  "is out", for up to an hour. Every `hi agent update` now leaves a mark
+  that the server checks, and the server reads the versions again on its
+  next request.

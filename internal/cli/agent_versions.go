@@ -166,6 +166,18 @@ func readAgentVersions() []agentVersion {
 // agentVersionsRead reads the versions; tests replace it.
 var agentVersionsRead = readAgentVersions
 
+// agentsUpdatedFile is touched by every hi agent update that ran an
+// updater: the server reads the versions again after one, also one run
+// on the machine and not from the admin page, which kept showing the old
+// versions for up to an hour (hi5plejd, 2026-12-09).
+func agentsUpdatedFile() string { return filepath.Join(hiShareDir(), "agents-updated") }
+
+// agentsUpdatedSince is whether an update ran after the time.
+func agentsUpdatedSince(at time.Time) bool {
+	info, err := os.Stat(agentsUpdatedFile())
+	return err == nil && info.ModTime().After(at)
+}
+
 // agentVersionCache keeps the versions for an hour, for the admin page,
 // which asks for them every few seconds.
 var agentVersionCache struct {
@@ -176,8 +188,8 @@ var agentVersionCache struct {
 }
 
 // cachedAgentVersions are the versions as last read, nil before the first
-// read; a read an hour old starts a new one, in the background. fresh
-// reads them now.
+// read; a read an hour old, or older than the last hi agent update,
+// starts a new one, in the background. fresh reads them now.
 func cachedAgentVersions(fresh bool) []agentVersion {
 	if fresh {
 		versions := agentVersionsRead()
@@ -188,7 +200,8 @@ func cachedAgentVersions(fresh bool) []agentVersion {
 	}
 	agentVersionCache.mu.Lock()
 	defer agentVersionCache.mu.Unlock()
-	if time.Since(agentVersionCache.at) > time.Hour && !agentVersionCache.reading {
+	stale := time.Since(agentVersionCache.at) > time.Hour || agentsUpdatedSince(agentVersionCache.at)
+	if stale && !agentVersionCache.reading {
 		agentVersionCache.reading = true
 		read := agentVersionsRead
 		go func() {
@@ -312,7 +325,13 @@ func agentUpdateAll(stdout io.Writer) ([]string, error) {
 		} else {
 			fmt.Fprintf(stdout, "Updating %s %s:\n$ %s %s\n", v.Name, v.Installed, v.ID, strings.Join(tool.update, " "))
 		}
-		if err := agentRunUpdate(path, tool.update, stdout); err != nil {
+		err := agentRunUpdate(path, tool.update, stdout)
+		// Even a failed updater may have changed what is installed.
+		os.MkdirAll(hiShareDir(), 0o700)
+		if f, err := os.Create(agentsUpdatedFile()); err == nil {
+			f.Close()
+		}
+		if err != nil {
 			fmt.Fprintf(stdout, "%s didn't update: %v\n", v.Name, err)
 			failed = append(failed, v.Name)
 			continue

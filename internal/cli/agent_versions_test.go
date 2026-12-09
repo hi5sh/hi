@@ -5,12 +5,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // fakeAgents is a machine with Claude Code and Hermes behind and Codex
@@ -108,6 +110,9 @@ func TestAgentUpdate(t *testing.T) {
 	}
 	if (*installed)["claude"] != "2.1.332" {
 		t.Fatal("not updated")
+	}
+	if !fileExists(agentsUpdatedFile()) {
+		t.Fatal("the server isn't told of the update")
 	}
 
 	// Up to date: nothing runs.
@@ -213,6 +218,29 @@ func TestAdminAgents(t *testing.T) {
 	var state adminStateView
 	if code := a.get(t, cookie, "/api/state", &state); code != http.StatusOK || len(state.Agents) != 2 {
 		t.Fatalf("the state's agents: %d %+v", code, state.Agents)
+	}
+	// An update run on the machine, not from this page: the server's next
+	// ask reads the versions again, not an hour later.
+	agentVersionCache.mu.Lock()
+	agentVersionsRead = func() []agentVersion {
+		return []agentVersion{{ID: "claude", Name: "Claude Code", Installed: "2.1.332", Newest: "2.1.332"}, {ID: "codex", Name: "Codex"}}
+	}
+	agentVersionCache.mu.Unlock()
+	if a.get(t, cookie, "/api/state", &state); state.Agents[0].Installed != "2.1.329" {
+		t.Fatal("read again without an update:", state.Agents[0])
+	}
+	os.MkdirAll(hiShareDir(), 0o700)
+	os.WriteFile(agentsUpdatedFile(), nil, 0o600)
+	later := time.Now().Add(time.Second)
+	os.Chtimes(agentsUpdatedFile(), later, later)
+	for i := 0; ; i++ {
+		if a.get(t, cookie, "/api/state", &state); state.Agents[0].Installed == "2.1.332" {
+			break
+		}
+		if i == 200 {
+			t.Fatal("still the versions before the update:", state.Agents[0])
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	for _, c := range []struct {
 		body map[string]any
