@@ -8728,3 +8728,14 @@ which a busy build machine didn't make.
   named many tasks, its text wrapped and pushed the checkbox down to a
   few pixels wide, so it was hard to click. Checkboxes on the dev page
   now keep their size and stand at the first line of their text.
+
+### v2.6.434 — A job's incident goes to the app's people
+
+- [x] A job that failed, was blocked, or stopped moving was posted in
+  the server's ops channel, among its admins, who had nothing to do with
+  it; the app's developers aren't in that channel. A job's incident on
+  the ops channel now goes to the app's own channel, and its post tags
+  the app's owners and developers. The lead works in its thread there.
+  An app with an ops channel of its own keeps its jobs' incidents there,
+  tagged the same way. Production down and other incidents stay in the
+  ops channel.

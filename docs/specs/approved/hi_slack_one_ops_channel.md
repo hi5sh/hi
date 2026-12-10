@@ -56,7 +56,7 @@ changes ("X changed the app's sign-in") filled the feed between them.
 
 ### What the channel hears
 
-Kept: incidents and their threads, production down, stuck jobs, failed
+Kept: incidents and their threads (not jobs', below), production down, failed
 snapshots, budgets, the Vault source, the server unreachable, sign-in news
 (stopped, limit, low, about to end, works again), pushes to production,
 first email sign-ins, the dev box's site asks, freezes and pauses (one
@@ -102,6 +102,16 @@ the owners', and the owners are there.
 Off by default: the server's daily, weekly, and monthly spend reports
 (the policy's `reports` turns them on; the admin page's Spend shows the
 same). A report for a period with nothing in it isn't posted.
+
+### Jobs go to the app's channel (v2.6.434)
+
+A job's incident (JOB FAILED, JOB BLOCKED, JOB STALLED) is the app's own
+work, and its owners and developers see to it. They aren't in the ops
+channel, and its admins had nothing to do with patman's news-poll. On
+the ops channel, a job's incident is posted in the app's own channel
+instead, its thread is the lead's there, and the post tags the app's
+owners and developers. An app with an ops channel of its own keeps its
+jobs' incidents there, tagged the same way.
 
 ## Considered and rejected
 

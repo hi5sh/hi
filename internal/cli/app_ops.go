@@ -18,6 +18,18 @@ func (c appConfig) opsChannel() string {
 	return firstNonEmpty(c.OpsChannel, c.Channel)
 }
 
+// incidentChannel is where an incident that starts its own thread is
+// posted: the ops channel, except a job's when that is the server's ops
+// feed. A job is the app's own work: its owners and developers see to it
+// in the app's channel, and the feed's admins have nothing to do there
+// (v2.6.434).
+func (c appConfig) incidentChannel(incident appIncident) string {
+	if incident.Kind == "job" && appOnOpsFeed(c) {
+		return c.Channel
+	}
+	return c.opsChannel()
+}
+
 // appChannels are the channels the lead talks in.
 func (c appConfig) appChannels() []string {
 	if c.OpsChannel == "" || c.OpsChannel == c.Channel {
@@ -130,10 +142,10 @@ The app has two Slack channels:
   app: releases, Stage, tasks, ideas, the helper's feedback. Talk there in
   plain words.
 - **The ops feed** (%[2]s) is the server's one channel for the operations
-  of every app on it. hi posts each of this app's incidents, jobs,
-  warnings, downtime, advisories, keys, access, and the dev box's site
-  asks there as one short line, "*%[3]s* · …", with the detail in its
-  thread, and wakes you in those threads. You hear this app's threads
+  of every app on it. hi posts each of this app's incidents, warnings,
+  downtime, advisories, keys, access, and the dev box's site asks there
+  as one short line, "*%[3]s* · …", with the detail in its thread, and
+  wakes you in those threads. You hear this app's threads
   only, and you answer only in them: you can't start a post in the feed,
   or read or touch another app's threads. Answer there, and be technical.
   Keep the first line of anything you post short; put logs and detail in
@@ -142,8 +154,13 @@ The app has two Slack channels:
 People reach you in the feed by answering in one of this app's threads,
 or with a new message that starts "@%[4]s %[3]s …".
 
+A job's incident (a job failed, is blocked, or stopped moving) isn't in
+the feed: hi posts it in the main channel, tags the app's owners and
+developers, and wakes you in its thread. The job is their work, so be
+technical in that thread, as in the feed.
+
 Asked in the main channel about something that's in ops (the app is
-down, a job stopped), say what it means for the people in plain words,
+down), say what it means for the people in plain words,
 and that the owners have it in the ops feed. Don't copy technical
 detail, keys, hosts, or logs into the main channel.
 
