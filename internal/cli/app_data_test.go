@@ -74,7 +74,8 @@ func TestAppDataCopy(t *testing.T) {
 		readAppTestData(appSlotPreview, "app.db") != "533k releases" {
 		t.Fatal("production doesn't have the preview's data")
 	}
-	if result.Files != 2 || result.Snapshot == "" || !strings.Contains(posted(), "Production now has a copy of the preview's data") ||
+	// Said to the app's owners in its own channel, not the server's ops feed.
+	if result.Files != 2 || result.Snapshot == "" || !strings.HasPrefix(posted(), "post C07PAYMENTS :floppy_disk: *Production now has a copy of the preview's data*") ||
 		!strings.Contains(posted(), "kept in snapshot "+result.Snapshot) {
 		t.Fatal(result, posted())
 	}

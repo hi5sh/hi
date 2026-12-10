@@ -8739,3 +8739,10 @@ which a busy build machine didn't make.
   An app with an ops channel of its own keeps its jobs' incidents there,
   tagged the same way. Production down and other incidents stay in the
   ops channel.
+
+### v2.6.435 — A data copy is said to the app's owners
+
+- [x] "Production now has a copy of the preview's data" was posted in
+  the server's ops channel, though only the app's owners need it, and an
+  owner did it. On the ops channel it now goes to the app's own channel,
+  where its owners are, as a release does.

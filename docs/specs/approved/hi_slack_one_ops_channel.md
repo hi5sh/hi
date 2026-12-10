@@ -60,7 +60,7 @@ Kept: incidents and their threads (not jobs', below), production down, failed
 snapshots, budgets, the Vault source, the server unreachable, sign-in news
 (stopped, limit, low, about to end, works again), pushes to production,
 first email sign-ins, the dev box's site asks, freezes and pauses (one
-line, with who and why), restores, data copies, failed admin page jobs,
+line, with who and why), restores, failed admin page jobs,
 an address made public, sign-in turned off on an address, someone made an
 owner, server admins changed, shared keys spent outside hi.
 
@@ -112,6 +112,10 @@ the ops channel, a job's incident is posted in the app's own channel
 instead, its thread is the lead's there, and the post tags the app's
 owners and developers. An app with an ops channel of its own keeps its
 jobs' incidents there, tagged the same way.
+
+"Production now has a copy of the preview's data", an owner's step on
+their own app, goes to the app's channel the same way: its owners are
+there, and the admins have nothing to do.
 
 ## Considered and rejected
 

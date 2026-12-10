@@ -18,14 +18,23 @@ func (c appConfig) opsChannel() string {
 	return firstNonEmpty(c.OpsChannel, c.Channel)
 }
 
-// incidentChannel is where an incident that starts its own thread is
-// posted: the ops channel, except a job's when that is the server's ops
-// feed. A job is the app's own work: its owners and developers see to it
-// in the app's channel, and the feed's admins have nothing to do there
-// (v2.6.434).
-func (c appConfig) incidentChannel(incident appIncident) string {
-	if incident.Kind == "job" && appOnOpsFeed(c) {
+// ownersChannel is where what only the app's owners and developers need
+// goes: the ops channel, unless that is the server's ops feed, whose
+// admins have nothing to do with it; then the app's own channel, where
+// its owners are (v2.6.434).
+func (c appConfig) ownersChannel() string {
+	if appOnOpsFeed(c) {
 		return c.Channel
+	}
+	return c.opsChannel()
+}
+
+// incidentChannel is where an incident that starts its own thread is
+// posted: the ops channel, but a job's in the owners' channel. A job is
+// the app's own work, and its owners and developers see to it.
+func (c appConfig) incidentChannel(incident appIncident) string {
+	if incident.Kind == "job" {
+		return c.ownersChannel()
 	}
 	return c.opsChannel()
 }
