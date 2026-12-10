@@ -150,6 +150,19 @@ func TestAppOpsCommand(t *testing.T) {
 	if len(channel.calls) != 1 || !strings.HasPrefix(channel.calls[0], "post C07PAYOPS :rotating_light:") || !strings.HasSuffix(channel.calls[0], "<@U07OWNER1>, <@U07DEV1>: the app's job needs you.") {
 		t.Fatal(channel.calls)
 	}
+	// So do the watcher's: model spend that runs away, and its close.
+	channel.calls = nil
+	spend := watchIncident{ID: "w-1", Team: "payments", Rule: "spend", Title: "payments's model calls cost $40.00 in the last hour", Push: true}
+	var watched appWatchState
+	b.tellLocal(&watched, []watchEvent{{incident: spend}})
+	if len(channel.calls) != 2 || !strings.HasPrefix(channel.calls[0], "post C07PAYOPS :rotating_light:") || !strings.Contains(channel.calls[0], "SPEND ALERT") ||
+		!strings.HasPrefix(channel.calls[1], "postIn C07PAYOPS ") || !strings.Contains(channel.calls[1], "<@U07OWNER1>") {
+		t.Fatal(channel.calls)
+	}
+	b.tellLocal(&watched, []watchEvent{{incident: spend, closed: true}})
+	if len(channel.calls) != 3 || !strings.HasPrefix(channel.calls[2], "postIn C07PAYOPS ") {
+		t.Fatal(channel.calls)
+	}
 	// Someone made a developer later is invited too.
 	invited = nil
 	if _, err := appSetLevel(&config, "U07DEV2", "developer"); err != nil || strings.Join(invited, "|") != "xoxb-server C07PAYOPS U07DEV2" {
