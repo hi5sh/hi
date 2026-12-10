@@ -620,7 +620,7 @@ function orgSlack(s) {
   else slack.append(el("p", { class: "warn small" }, "Slack is not set up. Approvals are only here and on the machine." + (owns ? " Set it up below." : " The server owner can set it up here, or on the machine with "), owns ? null : el("code", {}, "hi server slack setup")));
   const approvers = Object.entries(s.approvers || {}).sort((a, b) => a[1].localeCompare(b[1]));
   if (approvers.length) slack.append(el("p", { class: "muted small" }, "Approvers: " + approvers.map(([id, name]) => name).join(", ") + ". The owner and admins approve. To add a person who only approves, run ", el("code", {}, "hi server approvers add"), "."));
-  const parts = [el("p", { class: "purpose" }, "The Slack app of the server. hi sends approvals, incidents and warnings to one ops channel."), slack];
+  const parts = [el("p", { class: "purpose" }, "The Slack app of the server. hi sends approvals and the server's incidents and warnings to its ops channel. Each app has its own channels: App Dev and App Ops."), slack];
   if (sl.set && !slackSetup) parts.push(...opsFeedSection(sl, owns));
   if (owns && (!sl.set || slackSetup)) parts.push(slackSetupForm(sl));
   return parts;
@@ -638,11 +638,11 @@ function opsFeedSection(sl, owns) {
   const box = el("div", { class: "machine-block" });
   box.append(el("p", { class: "small" }, "The ops channel is ", el("code", {}, nameOf(sl.channel || "?")), "."),
     el("ul", { class: "bullets small muted" },
-      el("li", {}, "One channel for the admins and the people who run the apps."),
-      el("li", {}, "hi sends approvals, incidents, breakage, stuck work and security warnings here. Routine changes are not sent."),
-      el("li", {}, "Each app warning is one short line with the app's name. The details are in its thread."),
+      el("li", {}, "One channel for the admins."),
+      el("li", {}, "hi sends approvals and the server's incidents and warnings here. Routine changes are not sent."),
+      el("li", {}, "An app with no App Ops channel also sends its incidents and warnings here. Each is one short line with the app's name. The details are in its thread."),
       el("li", {}, "To talk to an app's lead, answer in the thread. Or start a message with @hi and the app's name."),
-      el("li", {}, "Every app on @hi uses this channel. Change it here only.")));
+      el("li", {}, "To give an app its own App Ops channel: open the app, then Slack.")));
   if (owns) {
     const error = el("p", { class: "error small" }, (opsFeedPick && opsFeedPick.error) || "");
     if (!opsFeedPick || !opsFeedPick.channels) {
@@ -663,7 +663,7 @@ function opsFeedSection(sl, owns) {
         const a = await orgDo({ what: "slack", action: "ops", channel: pick.value });
         if (a) { toast(a.text || "The ops channel is set."); opsFeedPick = null; renderOrgSection(); }
       } }, "Save");
-      box.append(field("Ops channel", pick, "Use a private channel for the admins and operations people. Type /invite @hi in it first. All apps move with it."),
+      box.append(field("Ops channel", pick, "Use a private channel for the admins. Type /invite @hi in it first. Apps with no App Ops channel move with it."),
         el("div", { class: "data-actions" }, save, el("button", { type: "button", class: "small", onclick: () => { opsFeedPick = null; renderOrgSection(); } }, "Cancel")), error);
     }
   }

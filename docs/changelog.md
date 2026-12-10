@@ -8746,3 +8746,24 @@ which a busy build machine didn't make.
   the server's ops channel, though only the app's owners need it, and an
   owner did it. On the ops channel it now goes to the app's own channel,
   where its owners are, as a release does.
+
+### v2.6.436 — Three Slack channels: App Dev, App Ops, and the server's
+
+- [x] One ops channel for the server and all its apps proved too many:
+  the admins saw every app's stuck jobs and data copies, and the apps'
+  developers weren't in it. An app on `@hi` now has its own App Ops
+  channel for its incidents, stuck jobs, data copies, warnings,
+  security, keys, and access; hi invites its owners and developers, and
+  anyone made one later, and a job's incident tags them. The app's
+  channel is App Dev: people talk to `@hi` there, and hi posts new
+  versions there when Publish's Notify in Slack is on. The server's ops
+  channel keeps the approvals, the server's warnings, and sign-in news.
+- [x] The app's Slack view on the admin page sets both: pick a channel
+  `@hi` is in, or Make the channel (a private `#<app>-ops`); Use the
+  server's ops channel gives App Ops back. On the machine: `hi app slack
+  channel <app> <channel ID>` and `hi app ops <app> <channel ID> | new
+  [<name>] | feed`. The lead restarts on the new channels.
+- [x] Until an app has an App Ops channel, its operations go to the
+  server's ops channel, as before, and move with it. This replaces
+  v2.6.434 and v2.6.435, which put jobs' incidents and data copies in
+  the app's channel.

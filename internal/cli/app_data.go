@@ -255,11 +255,7 @@ func (b *appBroker) copyData(request appDataCopyRequest) (appDataCopy, error) {
 	if _, err := b.production(0); err != nil {
 		result.Warning = strings.TrimSpace(result.Warning + "\nProduction didn't start again yet (hi tries again within a minute): " + err.Error())
 	}
-	// An owner's step on their own app: the owners hear it, not the
-	// server's ops feed.
-	if b.channel != nil {
-		b.channel.post(config.ownersChannel(), appDataCopyAnnouncement(result, approval))
-	}
+	b.announceOps(config, appDataCopyAnnouncement(result, approval))
 	return result, nil
 }
 

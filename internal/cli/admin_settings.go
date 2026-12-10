@@ -53,6 +53,9 @@ type adminAppSettings struct {
 
 	Channel    string `json:"channel"`
 	OpsChannel string `json:"ops_channel,omitempty"`
+	// OpsOwn says OpsChannel is the app's own App Ops channel; without
+	// it, the app's operations go to the server's (OpsFeed).
+	OpsOwn bool `json:"ops_own"`
 	// OpsFeed is the server's ops feed, which the app may use as its ops
 	// channel (app_ops_feed.go).
 	OpsFeed string `json:"ops_feed,omitempty"`
@@ -180,7 +183,7 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 	}
 	secrets, _ := loadAppSecrets(name)
 	view := adminAppSettings{Name: name, People: []adminAppPerson{}, Members: []adminMemberSetting{}, Env: []adminEnvName{},
-		Channel: config.Channel, OpsChannel: config.OpsChannel, Handle: appBotHandle(config), Slash: appSlashCommand(name),
+		Channel: config.Channel, OpsChannel: config.OpsChannel, OpsOwn: config.OpsOwn, Handle: appBotHandle(config), Slash: appSlashCommand(name),
 		OnServerSlack: appUsesServerSlack(config),
 		Remote:        config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Models: !config.LockModels,
 		Heartbeat: appHeartbeatURL(config) != "", Every: config.HeartbeatEvery,
@@ -523,6 +526,32 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 		// ops channel (hi_slack_one_ops_channel.md).
 		args = []string{"app", "slack", "shared", app}
 		said = "moved the app to the server's Slack app, @" + appServerBotHandle
+	case "slack-channel":
+		// The app's channel, App Dev (hi_slack_one_ops_channel.md).
+		channel := strings.TrimSpace(change.Channel)
+		if channel == "" {
+			return nil, errors.New("choose the channel")
+		}
+		args = []string{"app", "slack", "channel", app, channel}
+		said = "moved the app's App Dev channel to " + channel
+	case "slack-ops":
+		// The app's own ops channel, App Ops, or the server's.
+		switch channel := strings.TrimSpace(change.Channel); {
+		case change.Server:
+			args = []string{"app", "ops", app, "feed"}
+			said = "put the app's operations back in the server's ops channel"
+		case change.Kind == "new":
+			args = []string{"app", "ops", app, "new"}
+			if name := strings.TrimSpace(change.Name); name != "" {
+				args = append(args, name)
+			}
+			said = "made the app an App Ops channel"
+		case channel != "":
+			args = []string{"app", "ops", app, channel}
+			said = "set the app's App Ops channel to " + channel
+		default:
+			return nil, errors.New("choose the channel")
+		}
 	case "env":
 		key := strings.TrimSpace(change.Name)
 		if !appEnvName.MatchString(key) {
@@ -745,6 +774,23 @@ func (s *adminServer) settingsRoutes(mux *http.ServeMux, reply func(http.Respons
 			return
 		}
 		reply(w, http.StatusOK, view)
+	}))
+	// The channels @hi is in, to pick an app's App Dev or App Ops from.
+	mux.HandleFunc("GET /api/app/slack-channels", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
+		token, err := appServerSlackToken()
+		if err != nil {
+			failure(w, http.StatusConflict, err)
+			return
+		}
+		channels, err := adminSlackChannels(token)
+		if err != nil {
+			failure(w, http.StatusBadGateway, fmt.Errorf("Slack didn't list the channels @%s is in: %w", appServerBotHandle, err))
+			return
+		}
+		if channels == nil {
+			channels = []adminSlackChannel{}
+		}
+		reply(w, http.StatusOK, map[string]any{"channels": channels})
 	}))
 	mux.HandleFunc("POST /api/app/settings", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		var change adminSettingChange

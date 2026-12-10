@@ -182,9 +182,12 @@ func TestSetOpsChannel(t *testing.T) {
 	t.Cleanup(func() { appSlack, appSlackInvite = previousSlack, previousInvite })
 	appSlack = fakeAppSlack{}
 	appSlackInvite = func(token, channel string, people []string) error { return nil }
-	for _, app := range []struct{ name, channel, ops string }{{"payments", "C0PAT", "C0FEED"}, {"mech", "C0MECH", "C0MECHOPS"}} {
+	for _, app := range []struct {
+		name, channel, ops string
+		own                bool
+	}{{"payments", "C0PAT", "C0FEED", false}, {"mech", "C0MECH", "C0MECHOPS", false}, {"orders", "C0ORD", "C0ORDOPS", true}} {
 		config := testAppConfig()
-		config.Name, config.Channel, config.OpsChannel, config.Slack = app.name, app.channel, app.ops, appSlackServer
+		config.Name, config.Channel, config.OpsChannel, config.OpsOwn, config.Slack = app.name, app.channel, app.ops, app.own, appSlackServer
 		os.MkdirAll(appKeysDir(app.name), 0o700)
 		os.WriteFile(filepath.Join(appKeysDir(app.name), boxSlackEnv), []byte("SLACK_BOT_TOKEN=x\n"+boxSlackSharedKey+"=1\n"+boxSlackSharedChannels([]string{app.channel, app.ops}, "")), 0o600)
 		if err := saveApp(config); err != nil {
@@ -195,6 +198,9 @@ func TestSetOpsChannel(t *testing.T) {
 	ts.server.bridge().router = router
 	t.Cleanup(router.close)
 	if _, err := ts.server.setOpsChannel("C0MECH"); err == nil || !strings.Contains(err.Error(), "app channel of mech") {
+		t.Fatal(err)
+	}
+	if _, err := ts.server.setOpsChannel("C0ORDOPS"); err == nil || !strings.Contains(err.Error(), "App Ops channel of orders") {
 		t.Fatal(err)
 	}
 	if _, err := ts.server.setOpsChannel("off"); err == nil {
@@ -218,8 +224,14 @@ func TestSetOpsChannel(t *testing.T) {
 	}
 	payments, _ := loadApp("payments")
 	mech, _ := loadApp("mech")
+	orders, _ := loadApp("orders")
 	if payments.OpsChannel != "C0NEWOPS" || mech.OpsChannel != "C0NEWOPS" || router.feed != "C0NEWOPS" {
 		t.Fatal(payments.OpsChannel, mech.OpsChannel, router.feed)
+	}
+	// An app with an App Ops channel of its own keeps it, and the router
+	// gives it that channel.
+	if orders.OpsChannel != "C0ORDOPS" || router.channels["C0ORDOPS"] != "orders" || slices.Contains(router.feedApps, "orders") {
+		t.Fatal(orders.OpsChannel, router.channels, router.feedApps)
 	}
 }
 

@@ -290,11 +290,16 @@ usage:
                                    that country; --unset stops it. No box holds the key
   hi app firecrawl <name> [--country <code>] [--monthly-credits <n>]
                                    its country, its month's credits, and the reads that failed
-  hi app ops <name> [feed]         where the app's incidents, warnings, security, keys, and access
-                                   go: the server's ops channel; feed moves an older app there
+  hi app ops <name> [<channel ID> | new [<channel name>] | feed]
+                                   App Ops: where the app's incidents, warnings, security, keys,
+                                   and access go. A channel of its own (new: hi makes a private
+                                   one), with its owners and developers invited; feed: the
+                                   server's ops channel, as without one
   hi app slack <name>              which Slack app the app's bot is
   hi app slack shared <name>
                                    the server's Slack app, @hi, for the app: no Slack app of its own
+  hi app slack channel <name> <channel ID>
+                                   App Dev: move the app's channel, where people talk to @hi
   hi app slack ingest <name> [add <channel> --by <owner> [--label L] [--from now|7d|30d|90d|all|<date>]
                                    | remove <channel>]  the Slack channels the app records without
                                    taking part; @hi says so there, and keeps the log for good

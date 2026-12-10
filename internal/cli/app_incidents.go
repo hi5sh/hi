@@ -201,13 +201,13 @@ func (b *appBroker) openIncident(incident appIncident, alert, thread string, pro
 	}
 	text := appIncidentHead(incident) + "\n" + appSlackEscape(alert)
 	// A job is the work of the app's owners and developers: they are told.
-	if people := appJobPeople(config); incident.Kind == "job" && people != "" {
+	if people := appPeople(appOpsPeople(config)); incident.Kind == "job" && people != "" {
 		text += "\n" + people + ": the app's job needs you."
 	}
 	// A task's incident is told only in its work's thread; without one, the
 	// lead's wait says it.
 	// In a work's thread, in the main channel where that thread is; on its
-	// own, in the ops channel (a job's on the server's feed: the main one).
+	// own, in the ops channel: the app's App Ops, or the server's.
 	if b.channel != nil && (thread != "" || incident.Kind != "task") {
 		channel := config.Channel
 		// An incident nobody hears of is none: a refusal or a blip, likely
@@ -219,7 +219,7 @@ func (b *appBroker) openIncident(incident appIncident, alert, thread string, pro
 			if thread != "" {
 				_, err = b.channel.postIn(channel, thread, text)
 			} else {
-				channel = config.incidentChannel(incident)
+				channel = config.opsChannel()
 				var ts string
 				ts, err = b.channel.post(channel, text)
 				if err == nil {
@@ -496,18 +496,6 @@ func (b *appBroker) openJobIncident(slot string, job appJob, condition string, n
 		return incident, nil
 	}
 	return b.openIncident(incident, alert+"\nThe lead looks into it here.", "", appIncidentPrompt)
-}
-
-// appJobPeople tags those who see to the app's jobs, its owners and
-// developers, who have Slack.
-func appJobPeople(config appConfig) string {
-	var ids []string
-	for _, id := range slices.Concat(config.Owners, config.Developers) {
-		if !appIsEmail(id) && !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	return appPeople(ids)
 }
 
 // appStopped opens an incident for production's box, which stopped on its

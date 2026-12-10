@@ -1,6 +1,7 @@
 # One ops channel per server
 
-Status: Approved (2026-11-30).
+Status: Approved (2026-11-30). Amended 2026-12-10: each app may have an
+ops channel of its own again (Three channels, below).
 
 Dependencies: [hi_slack_ops_feed.md](hi_slack_ops_feed.md) (the ops
 feed, its short lines and threads), [hi_slack_one_app.md](hi_slack_one_app.md)
@@ -56,13 +57,15 @@ changes ("X changed the app's sign-in") filled the feed between them.
 
 ### What the channel hears
 
-Kept: incidents and their threads (not jobs', below), production down, failed
+Kept: incidents and their threads, production down, stuck jobs, failed
 snapshots, budgets, the Vault source, the server unreachable, sign-in news
 (stopped, limit, low, about to end, works again), pushes to production,
 first email sign-ins, the dev box's site asks, freezes and pauses (one
-line, with who and why), restores, failed admin page jobs,
+line, with who and why), restores, data copies, failed admin page jobs,
 an address made public, sign-in turned off on an address, someone made an
 owner, server admins changed, shared keys spent outside hi.
+An app with an App Ops channel posts its own there instead (Three
+channels, below).
 
 Dropped (Activity keeps the admin page's):
 
@@ -103,19 +106,37 @@ Off by default: the server's daily, weekly, and monthly spend reports
 (the policy's `reports` turns them on; the admin page's Spend shows the
 same). A report for a period with nothing in it isn't posted.
 
-### Jobs go to the app's channel (v2.6.434)
+### Three channels (v2.6.436)
 
-A job's incident (JOB FAILED, JOB BLOCKED, JOB STALLED) is the app's own
-work, and its owners and developers see to it. They aren't in the ops
-channel, and its admins had nothing to do with patman's news-poll. On
-the ops channel, a job's incident is posted in the app's own channel
-instead, its thread is the lead's there, and the post tags the app's
-owners and developers. An app with an ops channel of its own keeps its
-jobs' incidents there, tagged the same way.
+One channel for every app's operations proved too many: the admins saw
+patman's stuck news-poll and keepalive's data copies, which only the
+apps' owners and developers can act on, and those people aren't in the
+ops channel. v2.6.434 and v2.6.435 moved jobs' incidents and data
+copies to the app's channel; this replaces that. An app on `@hi` has
+three channels now:
 
-"Production now has a copy of the preview's data", an owner's step on
-their own app, goes to the app's channel the same way: its owners are
-there, and the admins have nothing to do.
+| Channel | Who is in it | What hi posts there |
+| --- | --- | --- |
+| **App Dev**, the app's channel | the app's people | new versions, when Publish's Notify in Slack is on (one line: App, Docs, Changelog); feedback, bug reports, help asks, the dev box's notes. People talk to `@hi` here. |
+| **App Ops**, the app's own | its owners and developers | its incidents (jobs too, tagging owners and developers), production down, data copies, restores, freezes, security, keys, access, the dev box's site asks |
+| **The server's ops channel** | the server's admins | approvals, the server's warnings, sign-in news; and all of App Ops for an app without one |
+
+- **Setting them.** The app's Slack view on the admin page sets both:
+  pick a channel `@hi` is in, or **Make the channel**, which makes a
+  private `#<app>-ops` and invites the owners and developers. On the
+  machine: `hi app slack channel <app> <channel ID>` for App Dev, and
+  `hi app ops <app> <channel ID> | new [<name>] | feed` for App Ops.
+- **App Ops is optional.** Without one, the app's operations go to the
+  server's ops channel as before, and move with it. `ops_own` in
+  `app.json` marks an App Ops channel, so the server's channel moving
+  leaves it alone. `hi app ops <app> feed` gives it back.
+- **People.** hi invites the owners and developers to App Ops when it is
+  set, and anyone made an owner or developer later. A job's incident
+  tags them, wherever it is posted.
+- **One post for one breakage stays.** Sign-in news is the server's: an
+  app on `@hi` never posts its own, in App Ops either.
+- **Moving App Dev** leaves the old channel's threads there; an open
+  incident keeps its thread. The lead restarts on the new channels.
 
 ## Considered and rejected
 

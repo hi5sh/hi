@@ -426,6 +426,8 @@ func (s *orgServer) setOpsChannel(channel string) (string, error) {
 	for _, name := range adminAppNames() {
 		if app, err := loadApp(name); err == nil && appUsesServerSlack(app) && app.Channel == channel {
 			return "", fmt.Errorf("that is the app channel of %s; the ops channel is a channel of its own", name)
+		} else if err == nil && app.OpsOwn && app.OpsChannel == channel {
+			return "", fmt.Errorf("that is the App Ops channel of %s; the server's ops channel is a channel of its own", name)
 		}
 	}
 	name, err := appCheckChannel(appServerBotHandle, config.BotToken, channel)
@@ -438,7 +440,7 @@ func (s *orgServer) setOpsChannel(channel string) (string, error) {
 	}
 	s.movedSlackChannel(channel)
 	moved := s.alignAppsOps(*config)
-	text := "The ops channel is #" + name + ". The server's approvals and warnings, and every app's ops lines, go there."
+	text := "The ops channel is #" + name + ". The server's approvals and warnings go there, and the ops lines of every app without an App Ops channel."
 	if len(moved) > 0 {
 		text += " " + strings.Join(moved, ", ") + " moved to it."
 	}
@@ -474,9 +476,9 @@ func (s *orgServer) movedSlackChannel(channel string) {
 	}
 }
 
-// alignAppsOps puts every app on the server's Slack app on its ops
-// channel, and answers the apps it moved. An app's ops channel is no
-// choice of its own there.
+// alignAppsOps puts every app on the server's Slack app without an App
+// Ops channel of its own on the server's ops channel, and answers the
+// apps it moved.
 func (s *orgServer) alignAppsOps(config slackConfig) []string {
 	if config.Channel == "" {
 		return nil
@@ -485,6 +487,9 @@ func (s *orgServer) alignAppsOps(config slackConfig) []string {
 	for _, name := range adminAppNames() {
 		app, err := loadApp(name)
 		if err != nil || !appUsesServerSlack(app) || app.OpsChannel == config.Channel {
+			continue
+		}
+		if app.OpsOwn && app.OpsChannel != "" {
 			continue
 		}
 		if app.Channel == config.Channel {

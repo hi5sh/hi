@@ -866,10 +866,11 @@ func (b *appBroker) tellSubscriptions(config appConfig, now time.Time) {
 	}
 	changed := false
 	secrets, _ := loadAppSecrets(b.team)
-	// In the server's ops channel the admin page says it once for every
+	// The admin page says it in the server's ops channel, once for every
 	// app on the sign-in, and again when it works (admin_signin_health.go):
-	// the app keeps count, and stays quiet (hi_slack_one_ops_channel.md).
-	quiet := appOnOpsFeed(config)
+	// an app on @hi keeps count, and stays quiet, in its App Ops channel
+	// too (hi_slack_one_ops_channel.md).
+	quiet := appUsesServerSlack(config) && appServerOpsFeed() != ""
 	again := func(roles []string, signedIn time.Time, seen *time.Time, what string) {
 		if signedIn.IsZero() || !signedIn.After(*seen) {
 			return

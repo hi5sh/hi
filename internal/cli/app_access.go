@@ -102,6 +102,12 @@ func appSetLevel(config *appConfig, user, level string) (string, error) {
 		return "", err
 	}
 	text := appLevelSentence(user, level, config.Name, false)
+	if level == appLevelDeveloper {
+		// A developer sees to the app's jobs: they are in its App Ops.
+		if err := appInviteToOps(*config, user); err != nil {
+			text += " Slack didn't invite them to the app's ops channel: " + err.Error() + "."
+		}
+	}
 	var ended []string
 	if was == appLevelDeveloper {
 		os.Remove(appDevKeyPath(config.Name, user))

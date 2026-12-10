@@ -562,8 +562,9 @@ func TestAppTellsTheChannelOncePerRole(t *testing.T) {
 	b.channel = channel
 	config := testAppConfig()
 	config.Members["lead"] = appMember{Agent: "hermes", Provider: "chatgpt", Model: "gpt-6.1-sol"}
-	// An ops channel that isn't the server's: there the app says it itself.
-	config.OpsChannel = "C07PAYOPS"
+	// An app the server doesn't speak for, with a Slack app of its own:
+	// it says it itself, in its ops channel.
+	config.Slack, config.OpsChannel = "", "C07PAYOPS"
 	saveApp(config)
 	now := time.Now().UTC()
 	grant := appChatGPTGrant{AccessToken: testChatGPTToken(now.Add(240*time.Hour), "acct-1", "team"), RefreshToken: "rt", SignedIn: now.Add(-time.Hour)}
@@ -654,6 +655,16 @@ func TestAppOnTheOpsChannelLeavesSigninNewsToTheServer(t *testing.T) {
 	}
 	if state := loadAppSubscriptions("payments"); !state.SignedIn.Equal(now) {
 		t.Fatalf("not kept count: %+v", state)
+	}
+	// With an App Ops channel of its own too: the server's news covers
+	// every app on the sign-in, so eleven App Ops channels don't each
+	// hear one breakage.
+	config.OpsChannel, config.OpsOwn = "C07PAYOPS", true
+	saveApp(config)
+	saveAppSubscriptions("payments", appSubscriptionsState{})
+	b.tellSubscriptions(config, now.Add(time.Minute))
+	if len(channel.calls) != 0 {
+		t.Fatal(channel.calls)
 	}
 }
 
@@ -818,7 +829,7 @@ func TestAppTellsTheChannelAboutTheCoder(t *testing.T) {
 	channel := &fakeAppChannel{}
 	b.channel = channel
 	config := testAppConfig()
-	config.OpsChannel = "C07PAYOPS"
+	config.Slack, config.OpsChannel = "", "C07PAYOPS"
 	saveApp(config)
 	now := time.Now().UTC()
 	saveAppSecrets("payments", appSecrets{ClaudeToken: "sk-ant-oat-team", ClaudeSignedIn: now.Add(-time.Hour)})

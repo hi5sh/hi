@@ -1036,6 +1036,9 @@ func appOwnersCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			who += " (" + name + ")"
 		}
 		fmt.Fprintf(stdout, "%s is an owner of app %s. For the dev box they give a public SSH key:\n  hi app owners %s key %s \"$(cat ~/.ssh/id_ed25519.pub)\"\n", who, config.Name, config.Name, user)
+		if err := appInviteToOps(config, user); err != nil {
+			fmt.Fprintf(stdout, "Slack didn't invite them to the app's ops channel: %v\n", err)
+		}
 	case action == "remove" && len(args) == 3:
 		if !slices.Contains(config.Owners, user) {
 			return fmt.Errorf("%s isn't an owner of app %s", user, config.Name)

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,35 +85,135 @@ func TestAppOpsLead(t *testing.T) {
 	}
 }
 
-// hi app ops says where the app's operations go: the server's ops
-// channel, the one for all its apps, and no other.
+// hi app ops: an app on @hi has the server's ops channel until it gets
+// an App Ops channel of its own, picked or made by hi, with its owners
+// and developers invited; its incidents go there, the server's channel
+// moving leaves it, and feed gives it back.
 func TestAppOpsCommand(t *testing.T) {
 	setupAppTest(t)
-	newAppTestBroker(t)
+	b := newAppTestBroker(t)
+	config, _ := loadApp("payments")
+	config.Owners = []string{"U07OWNER1", "owner@corp.example"}
+	config.Developers = []string{"U07DEV1", "U07OWNER1"}
+	saveApp(config)
+	var invited, made []string
+	appSlackInvite = func(token, channel string, people []string) error {
+		invited = append(invited, token+" "+channel+" "+strings.Join(people, ","))
+		return nil
+	}
+	savedMake := appSlackMakeChannel
+	t.Cleanup(func() { appSlackMakeChannel = savedMake })
+	appSlackMakeChannel = func(token, name string, private bool, invite []string) (string, error) {
+		made = append(made, fmt.Sprintf("%s %s %v %s", token, name, private, strings.Join(invite, ",")))
+		return "C07MADEOPS", nil
+	}
 	var out bytes.Buffer
-	if err := appOpsCommand([]string{"payments"}, &out); err != nil || !strings.Contains(out.String(), "the server's ops channel, "+testOpsFeed) {
+	if err := appOpsCommand([]string{"payments"}, &out); err != nil || !strings.Contains(out.String(), "no App Ops channel") || !strings.Contains(out.String(), testOpsFeed) {
 		t.Fatal(err, out.String())
 	}
-	for _, other := range []string{"not-a-channel", "C07PAYMENTS", "C07PAYOPS", "off"} {
-		if err := appOpsCommand([]string{"payments", other}, &out); err == nil || !strings.Contains(err.Error(), "hi server slack ops") {
-			t.Errorf("%s: %v", other, err)
+	// Not a channel, the app's own App Dev, or another app's.
+	other := testAppConfig()
+	other.Name, other.Channel = "mech", "C07MECH"
+	os.MkdirAll(appDir("mech"), 0o700)
+	if err := saveApp(other); err != nil {
+		t.Fatal(err)
+	}
+	for want, id := range map[string]string{"looks like": "not-a-channel", "App Dev": "C07PAYMENTS", "app mech": "C07MECH"} {
+		if err := appOpsCommand([]string{"payments", id}, &out); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", id, err)
 		}
+	}
+	appSlack = fakeAppSlack{notMember: true}
+	if err := appOpsCommand([]string{"payments", "C07PAYOPS"}, &out); err == nil || !strings.Contains(err.Error(), "/invite @hi") {
+		t.Fatal(err)
+	}
+	appSlack = fakeAppSlack{}
+
+	// Picked: its own, with the owners and developers invited.
+	out.Reset()
+	if err := appOpsCommand([]string{"payments", "C07PAYOPS"}, &out); err != nil || !strings.Contains(out.String(), "its App Ops channel") {
+		t.Fatal(err, out.String())
+	}
+	if config, _ = loadApp("payments"); config.OpsChannel != "C07PAYOPS" || !config.OpsOwn || appOnOpsFeed(config) {
+		t.Fatalf("%+v", config)
+	}
+	if strings.Join(invited, "|") != "xoxb-server C07PAYOPS U07OWNER1,U07DEV1" {
+		t.Fatal(invited)
+	}
+	// Its job incidents go there, tagged; the server's sign-in news stays
+	// the server's.
+	channel := &fakeAppChannel{}
+	b.channel = channel
+	if _, err := b.openIncident(appIncident{Kind: "job", Slot: appSlotProduction, Job: "news-poll", Title: "news-poll stopped"}, "news-poll stopped.", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(channel.calls) != 1 || !strings.HasPrefix(channel.calls[0], "post C07PAYOPS :rotating_light:") || !strings.HasSuffix(channel.calls[0], "<@U07OWNER1>, <@U07DEV1>: the app's job needs you.") {
+		t.Fatal(channel.calls)
+	}
+	// Someone made a developer later is invited too.
+	invited = nil
+	if _, err := appSetLevel(&config, "U07DEV2", "developer"); err != nil || strings.Join(invited, "|") != "xoxb-server C07PAYOPS U07DEV2" {
+		t.Fatal(err, invited)
+	}
+	if skill := appSkill(config); !strings.Contains(skill, "The ops channel** (C07PAYOPS)") || strings.Contains(skill, "answer the person in a DM") || !strings.Contains(skill, "point the person to an owner") {
+		t.Fatal(skill)
+	}
+
+	// Made by hi: private, #payments-ops unless named.
+	out.Reset()
+	if err := appOpsCommand([]string{"payments", "new"}, &out); err != nil || !strings.Contains(out.String(), "made #payments-ops") {
+		t.Fatal(err, out.String())
+	}
+	if len(made) != 1 || made[0] != "xoxb-server payments-ops true U07OWNER1,U07DEV1,U07DEV2" {
+		t.Fatal(made)
+	}
+	if config, _ = loadApp("payments"); config.OpsChannel != "C07MADEOPS" || !config.OpsOwn {
+		t.Fatalf("%+v", config)
+	}
+	if err := appOpsCommand([]string{"payments", "new", "Not A Name!"}, &out); err == nil {
+		t.Fatal("made a channel with a bad name")
+	}
+
+	// Back to the server's.
+	out.Reset()
+	if err := appOpsCommand([]string{"payments", "feed"}, &out); err != nil || !strings.Contains(out.String(), "server's ops channel, "+testOpsFeed+", now") {
+		t.Fatal(err, out.String())
+	}
+	if config, _ = loadApp("payments"); config.OpsChannel != testOpsFeed || config.OpsOwn || !appOnOpsFeed(config) {
+		t.Fatalf("%+v", config)
 	}
 	out.Reset()
 	if err := appOpsCommand([]string{"payments", testOpsFeed}, &out); err != nil || !strings.Contains(out.String(), "posts its operations in the server's ops channel") {
 		t.Fatal(err, out.String())
 	}
-	// An app whose ops channel is an older one moves to the server's.
-	saveAppSecrets("payments", appSecrets{})
-	config, _ := loadApp("payments")
-	config.OpsChannel = "C07PAYOPS"
-	saveApp(config)
-	out.Reset()
-	if err := appOpsCommand([]string{"payments", "feed"}, &out); err != nil || !strings.Contains(out.String(), "next start") {
+}
+
+// hi app slack channel moves App Dev: open incidents there keep their
+// thread, and the people are invited.
+func TestAppSlackSetChannel(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	var invited []string
+	appSlackInvite = func(token, channel string, people []string) error {
+		invited = append(invited, channel+" "+strings.Join(people, ","))
+		return nil
+	}
+	saveAppIncident("payments", appIncident{ID: "i-1", Kind: "task", Thread: "1700000000.000001", Status: "open"})
+	saveAppIncident("payments", appIncident{ID: "i-2", Kind: "job", Thread: "1700000000.000002", Status: "open", Channel: testOpsFeed})
+	var out bytes.Buffer
+	for want, id := range map[string]string{"server's ops channel": testOpsFeed, "looks like": "nope"} {
+		if err := appSlackCommand([]string{"channel", "payments", id}, &out); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	if err := appSlackCommand([]string{"channel", "payments", "C07PAYDEV"}, &out); err != nil || !strings.Contains(out.String(), "App Dev, is #payments now") {
 		t.Fatal(err, out.String())
 	}
-	if config, _ := loadApp("payments"); config.OpsChannel != testOpsFeed {
-		t.Fatal(config.OpsChannel)
+	config, _ := loadApp("payments")
+	one, _ := loadAppIncident("payments", "i-1")
+	two, _ := loadAppIncident("payments", "i-2")
+	if config.Channel != "C07PAYDEV" || one.Channel != "C07PAYMENTS" || two.Channel != testOpsFeed || strings.Join(invited, "|") != "C07PAYDEV U07OWNER1" {
+		t.Fatal(config.Channel, one.Channel, two.Channel, invited)
 	}
 }
 

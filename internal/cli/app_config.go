@@ -34,6 +34,10 @@ type appConfig struct {
 	// OpsChannel is where incidents, warnings, security, keys, and access
 	// go (app_ops.go); empty, they go to Channel.
 	OpsChannel string `json:"ops_channel,omitempty"`
+	// OpsOwn says OpsChannel is the app's own, its App Ops channel, set
+	// with hi app ops <name> <channel ID>. Without it, an app on the
+	// server's Slack app follows the server's ops channel (app_ops.go).
+	OpsOwn bool `json:"ops_own,omitempty"`
 	// Slack is "server" when the app's bot is the server's Slack app, `@hi`
 	// (hi_slack_one_app.md): the server routes its channels' events to the
 	// lead, hi posts with the server's token, and nobody DMs the lead.

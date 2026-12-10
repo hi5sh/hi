@@ -27,6 +27,7 @@ var appSlackLeadScopes = []string{"app_mentions:read", "channels:history", "grou
 const appSlackUsage = "usage: hi app slack <name>                           which Slack app the app's bot is\n" +
 	"       hi app slack shared <name>\n" +
 	"                                                    the server's Slack app, @hi, for the app\n" +
+	"       hi app slack channel <name> <channel ID>     move the app's channel, App Dev, to another\n" +
 	"       hi app slack ingest <name> [add <channel> --by <owner> [--label L] [--from F] | remove <channel>]\n" +
 	"                                                    the Slack channels the app records without taking part"
 
@@ -45,6 +46,8 @@ func appSlackCommand(args []string, stdout io.Writer) error {
 		return nil
 	case len(args) == 2 && args[0] == "shared":
 		return appSlackShare(args[1], stdout)
+	case len(args) == 3 && args[0] == "channel":
+		return appSlackSetChannel(args[1], args[2], stdout)
 	case len(args) >= 1 && args[0] == "ingest":
 		return appSlackIngestCommand(args[1:], stdout)
 	}
@@ -177,4 +180,54 @@ func appSlackShare(name string, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "You can delete the app's own Slack app, @%s, at https://api.slack.com/apps.\n", appBotHandle(appConfig{Name: name, Members: config.Members}))
 	return nil
+}
+
+// appSlackSetChannel moves an app's own channel, App Dev, to another: the
+// lead talks there, and hi posts there, from now on. Threads in the old
+// channel stay there: an open incident keeps its thread.
+func appSlackSetChannel(name, channel string, stdout io.Writer) error {
+	config, err := loadApp(name)
+	if err != nil {
+		return err
+	}
+	if !appUsesServerSlack(config) {
+		return fmt.Errorf("app %s has a Slack app of its own, which hi no longer runs; move it to @%s first: hi app slack shared %s", name, appServerBotHandle, name)
+	}
+	if channel == config.Channel {
+		fmt.Fprintf(stdout, "App %s's channel is %s already.\n", name, channel)
+		return nil
+	}
+	token, err := appServerSlackReady()
+	if err != nil {
+		return err
+	}
+	switch {
+	case channel == appServerOpsFeed():
+		return errors.New("that is the server's ops channel; the app's channel is one of its own")
+	case channel == config.OpsChannel:
+		return errors.New("that is the app's ops channel, App Ops; App Dev is a channel of its own")
+	}
+	if err := appCheckChannelFree(config, channel); err != nil {
+		return err
+	}
+	channelName, err := appCheckChannel(appServerBotHandle, token, channel)
+	if err != nil {
+		return err
+	}
+	old := config.Channel
+	for _, incident := range loadAppIncidents(name) {
+		if incident.Status != "closed" && incident.Thread != "" && incident.Channel == "" {
+			incident.Channel = old
+			saveAppIncident(name, incident)
+		}
+	}
+	config.Channel = channel
+	if err := saveApp(config); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "App %s's channel, App Dev, is #%s now: people talk to @%s there, and hi posts new versions there. Threads in the old channel stay there.\n", name, channelName, appServerBotHandle)
+	if err := appSlackInvite(token, channel, appOpsPeople(config)); err != nil {
+		fmt.Fprintf(stdout, "Slack didn't invite the app's owners and developers to #%s: %v\n", channelName, err)
+	}
+	return appTakeChannels(config, stdout)
 }
