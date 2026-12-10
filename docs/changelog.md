@@ -8721,3 +8721,10 @@ which a busy build machine didn't make.
   "is out", for up to an hour. Every `hi agent update` now leaves a mark
   that the server checks, and the server reads the versions again on its
   next request.
+
+### v2.6.433 — The Publish dialog's checkboxes keep their size
+
+- [x] When the "Then close the tasks of …" line in the Publish dialog
+  named many tasks, its text wrapped and pushed the checkbox down to a
+  few pixels wide, so it was hard to click. Checkboxes on the dev page
+  now keep their size and stand at the first line of their text.

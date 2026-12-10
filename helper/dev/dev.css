@@ -975,7 +975,10 @@ button.busy::before {
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .facts dd ul { margin: 2px 0 0; padding-left: 16px; }
-.check { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+/* A checkbox keeps its size when its text wraps to more lines,
+   and stays on the first line of the text. */
+.check { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+.check > input { flex: none; margin-top: 3px; }
 .signin-address { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 12px 0 0; min-width: 0; }
 .signin-address legend { font-weight: 600; padding: 0 4px; }
 .list li details { margin-top: 4px; }
@@ -1399,7 +1402,6 @@ body.layout-one .side-tabs { flex-wrap: wrap; }
 .mode-group legend { padding: 0 6px; font-size: 12.5px; color: var(--muted); }
 .mode-group-items { display: flex; flex-direction: column; gap: 6px; }
 .mode-groups > p { grid-column: 1 / -1; margin: 0; }
-.mode-group .check input { flex: none; }
 
 /* A person's name in a pill: who started a piece of work, who added a
    change to the preview. Their dot has their colour, as in the top bar. */
