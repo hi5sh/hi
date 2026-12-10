@@ -8767,3 +8767,11 @@ which a busy build machine didn't make.
   server's ops channel, as before, and move with it. This replaces
   v2.6.434 and v2.6.435, which put jobs' incidents and data copies in
   the app's channel.
+
+### v2.6.437 — Spend warnings are tested to go to App Ops
+
+- [x] A test now checks that the watcher's spend incident, its tag of
+  the owners, and its close go to the app's App Ops channel, like a
+  job's incident. Checked live on a test app: a failed job's incident
+  went to its App Ops channel, and the lead answered and closed it
+  there. Nothing else changes.
