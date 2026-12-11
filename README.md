@@ -47,6 +47,7 @@ hi net reconnect   Reconnect an enrolled NetBird peer
 hi net expose 3000 Put a local service on a temporary public address (hi net expose help)
 hi net domain <domain>  https for the apps' addresses on this machine, with a domain of yours
 hi net entrance    Where the machine answers for its apps besides NetBird, such as the office LAN
+hi net dns         Where the apps' names are kept (DNS views), and where they lead in each
 hi init            Start a project from a template (python, web, webapp, service, pipeline, ml, autoresearch-ml, and your server's own)
 hi compute         Start, reach, and stop remote GPU machines (Colab, Hugging Face, RunPod, Shadeform)
 hi login <hf|colab|runpod|shadeform>  Sign in to a compute provider

@@ -148,6 +148,9 @@ func (d hiDomain) provider() (hiDNSProvider, error) {
 		if hiTestDNS != nil && d.Provider == "test" {
 			return hiTestDNS, nil
 		}
+		if test, ok := hiTestDNSKinds[d.Provider]; ok {
+			return test, nil
+		}
 		return nil, fmt.Errorf("hi doesn't know the DNS provider %q; it knows %s", d.Provider, strings.Join(hiDNSKindNames(), ", "))
 	}
 	provider := kind.New()
@@ -158,8 +161,12 @@ func (d hiDomain) provider() (hiDNSProvider, error) {
 	return provider, nil
 }
 
-// hiTestDNS is the provider "test" gives; tests set it.
-var hiTestDNS hiDNSProvider
+// hiTestDNS is the provider "test" gives; tests set it, and
+// hiTestDNSKinds for more providers than one.
+var (
+	hiTestDNS      hiDNSProvider
+	hiTestDNSKinds map[string]hiDNSProvider
+)
 
 // hiDomainZone is the zone a domain is in: the part a registrar sells,
 // example.com for dev.example.com, unless --zone says.
@@ -297,68 +304,11 @@ func runNetDomain(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	}
 	next := hiDomain{Domain: domain, Zone: zone, Provider: provider, Settings: map[string]string{}, Email: email, Set: time.Now().UTC()}
 	if provider != "test" {
-		kind, ok := hiDNSKinds[provider]
-		if !ok {
-			return fmt.Errorf("hi doesn't know the DNS provider %q; it knows %s", provider, strings.Join(hiDNSKindNames(), ", "))
-		}
-		fmt.Fprintf(stdout, "%s needs %s.\n", kind.Name, kind.Help)
 		if (keyFile != "" || project != "") && provider != "googleclouddns" {
 			return errors.New("--key-file and --project are for --dns googleclouddns")
 		}
-		if project != "" {
-			next.Settings["gcp_project"] = project
-		}
-		for _, field := range kind.Fields {
-			var value string
-			if field.File {
-				path := keyFile
-				if path == "" {
-					fmt.Fprintf(stdout, "%s: ", field.Label)
-					path, err = readLine(stdin)
-					if errors.Is(err, io.EOF) {
-						err = nil
-					}
-					if err != nil {
-						return err
-					}
-					path = strings.TrimSpace(path)
-				}
-				if path == "" {
-					return fmt.Errorf("no %s was entered", strings.ToLower(field.Label))
-				}
-				data, err := os.ReadFile(hiExpandHome(path))
-				if err != nil {
-					return err
-				}
-				keyProject, err := hiGoogleDNSKey(data)
-				if err != nil {
-					return fmt.Errorf("%s: %w", path, err)
-				}
-				if keyProject == "" && project == "" {
-					return fmt.Errorf("%s names no project (project_id); give it with --project <id>", path)
-				}
-				next.Settings[field.Key] = string(data)
-				continue
-			}
-			if field.Secret {
-				value, err = appAskSecret(stdin, stdout, field.Label)
-			} else {
-				fmt.Fprintf(stdout, "%s: ", field.Label)
-				value, err = readLine(stdin)
-				value = strings.TrimSpace(value)
-				if errors.Is(err, io.EOF) {
-					err = nil
-				}
-			}
-			if err != nil {
-				return err
-			}
-			if value == "" && !field.Optional {
-				return fmt.Errorf("no %s was entered", strings.ToLower(field.Label))
-			}
-			if value != "" {
-				next.Settings[field.Key] = value
-			}
+		if next.Settings, err = hiDNSAskSettings(provider, keyFile, project, stdin, stdout); err != nil {
+			return err
 		}
 		if !emailGiven {
 			fmt.Fprint(stdout, "Email for Let's Encrypt, which writes if the certificate's renewal keeps failing (optional; Enter to skip): ")
@@ -393,4 +343,75 @@ func runNetDomain(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	fmt.Fprintf(stdout, "Within a few minutes each app's production is on https://<app>.%[1]s/, its Stage on https://<app>-stage.%[1]s/, and its dev page on https://<app>-dev.%[1]s/, with their names in the zone pointing at the app's NetBird address and a certificate for *.%[1]s from Let's Encrypt. Then ask for the dev page's new link in Slack (/hi-<app> dev).\n", domain)
 	fmt.Fprintln(stdout, "In NetBird's Access Control, let the people and the owners reach the apps' peers on TCP 443 too. Each app's peer starts again once for it, which ends SSH sessions to the dev box; the agents and production keep running.")
 	return nil
+}
+
+// hiDNSAskSettings asks for a DNS provider's settings, its token among
+// them, or reads its key file.
+func hiDNSAskSettings(provider, keyFile, project string, stdin io.Reader, stdout io.Writer) (map[string]string, error) {
+	kind, ok := hiDNSKinds[provider]
+	if !ok {
+		return nil, fmt.Errorf("hi doesn't know the DNS provider %q; it knows %s", provider, strings.Join(hiDNSKindNames(), ", "))
+	}
+	settings := map[string]string{}
+	var err error
+	fmt.Fprintf(stdout, "%s needs %s.\n", kind.Name, kind.Help)
+	if (keyFile != "" || project != "") && provider != "googleclouddns" {
+		return nil, errors.New("--key-file and --project are for googleclouddns")
+	}
+	if project != "" {
+		settings["gcp_project"] = project
+	}
+	for _, field := range kind.Fields {
+		var value string
+		if field.File {
+			path := keyFile
+			if path == "" {
+				fmt.Fprintf(stdout, "%s: ", field.Label)
+				path, err = readLine(stdin)
+				if errors.Is(err, io.EOF) {
+					err = nil
+				}
+				if err != nil {
+					return nil, err
+				}
+				path = strings.TrimSpace(path)
+			}
+			if path == "" {
+				return nil, fmt.Errorf("no %s was entered", strings.ToLower(field.Label))
+			}
+			data, err := os.ReadFile(hiExpandHome(path))
+			if err != nil {
+				return nil, err
+			}
+			keyProject, err := hiGoogleDNSKey(data)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			if keyProject == "" && project == "" {
+				return nil, fmt.Errorf("%s names no project (project_id); give it with --project <id>", path)
+			}
+			settings[field.Key] = string(data)
+			continue
+		}
+		if field.Secret {
+			value, err = appAskSecret(stdin, stdout, field.Label)
+		} else {
+			fmt.Fprintf(stdout, "%s: ", field.Label)
+			value, err = readLine(stdin)
+			value = strings.TrimSpace(value)
+			if errors.Is(err, io.EOF) {
+				err = nil
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if value == "" && !field.Optional {
+			return nil, fmt.Errorf("no %s was entered", strings.ToLower(field.Label))
+		}
+		if value != "" {
+			settings[field.Key] = value
+		}
+	}
+	return settings, nil
 }

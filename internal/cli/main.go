@@ -232,6 +232,12 @@ func runNet(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
+	if len(args) >= 2 && args[1] == "dns" {
+		if err := runNetDNS(args[2:], stdin, stdout, stderr); err != nil {
+			return exitCode(err, stderr)
+		}
+		return 0
+	}
 	if len(args) >= 2 && args[1] == "domain" {
 		if err := runNetDomain(args[2:], stdin, stdout, stderr); err != nil {
 			return exitCode(err, stderr)
@@ -273,6 +279,7 @@ Usage:
   hi net expose <port>          Put a local service on a temporary public address (hi net expose help)
   hi net domain <domain>        https for the apps' addresses on this machine, with a domain of yours
   hi net entrance               Where the machine answers for its apps besides NetBird, such as the office LAN
+  hi net dns                    Where the apps' names are kept (DNS views), and where they lead in each
   hi compute                    Start and use remote GPU machines (Colab, Hugging Face, RunPod, Shadeform)
   hi login <hf|colab|runpod|shadeform>
                                 Sign in to a compute provider
@@ -317,7 +324,9 @@ func printNetUsage(w io.Writer) {
   hi net expose ls | stop <name> | stop --all        (hi net expose help)
   hi net domain [<domain> --dns <provider> | --unset]   https for the apps' addresses
   hi net entrance [add <name> --listen <address:port> … | rm <name>]   the apps on the machine's
-                                                       own address too (hi net entrance help)`)
+                                                       own address too (hi net entrance help)
+  hi net dns [add <view> … | point <view> <entrance> | show | done | rm]   where the apps'
+                                                       names are kept, and lead (hi net dns help)`)
 }
 
 func readLine(r io.Reader) (string, error) {

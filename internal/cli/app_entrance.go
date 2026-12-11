@@ -191,6 +191,9 @@ func appEntrancesShow(config appConfig, stdout io.Writer) error {
 			}
 		}
 	}
+	if waits := appDNSWaiting(config.Name); len(waits) > 0 {
+		fmt.Fprintf(stdout, "\nIts names wait for their records in %s before they move: hi net dns show %s\n", strings.Join(waits, ", "), waits[0])
+	}
 	if len(entrances) > len(names) {
 		fmt.Fprintf(stdout, "\nThe machine's other entrances: hi net entrance. Put the app on one: hi app entrances %s <entrance> on\n", config.Name)
 	}
@@ -244,6 +247,24 @@ func appEntranceOn(config appConfig, name string, dev bool, stdout io.Writer) er
 // appEntranceRecords says what the names must lead to, for the devices
 // that are to use the entrance.
 func appEntranceRecords(entrance netEntrance, names []string, stdout io.Writer) {
+	// DNS views that lead to the entrance keep the names (net_dns.go).
+	if _, ok := loadHiDomain(); ok && entrance.tls() == netEntranceTLSDomain {
+		said := false
+		for _, view := range netDNSViewsOf(loadAppsSettings(), true) {
+			if view.Points != entrance.Name {
+				continue
+			}
+			who := "hi writes the names there"
+			if view.Keep == netDNSKeepHand {
+				who = "an admin adds the names there"
+			}
+			fmt.Fprintf(stdout, "View %s leads to the entrance: %s (hi net dns show %s).\n", view.Name, who, view.Name)
+			said = true
+		}
+		if said {
+			return
+		}
+	}
 	target := "this machine's address on that network"
 	if address, err := netEntranceAddress(entrance.Listen); err == nil {
 		if host, _, err := net.SplitHostPort(address); err == nil {
@@ -272,7 +293,7 @@ func appEntranceRecords(entrance netEntrance, names []string, stdout io.Writer) 
 		fmt.Fprintln(stdout, "Ask your IT team to set up the proxy.")
 		return
 	}
-	fmt.Fprintln(stdout, "hi keeps the names on the machine's domain at the app's NetBird address, for the VPN. Put these in the DNS the office's devices ask (ask your IT team).")
+	fmt.Fprintln(stdout, "Put these in the DNS the office's devices ask (ask your IT team), or let hi keep them in a DNS view: hi net dns help")
 }
 
 func appEntranceOff(config appConfig, name string, stdout io.Writer) error {

@@ -24,6 +24,15 @@ func setupEntranceTest(t *testing.T) {
 	t.Helper()
 	setupAppTest(t)
 	saveHiDomain(hiDomain{Domain: "apps.example.com", Zone: "example.com", Provider: "test", Set: time.Now()})
+	useTestEntranceMachine(t)
+	writeTestApp(t, testAppConfig())
+}
+
+// useTestEntranceMachine is a machine whose address is 10.0.0.10 (and
+// eth1's), whose users may listen from port 443, and whose entrances'
+// service isn't touched.
+func useTestEntranceMachine(t *testing.T) {
+	t.Helper()
 	savedIface, savedLocal, savedStart, savedApply, savedAnswers := netEntranceInterfaceAddr, netEntranceLocalAddrs, netEntranceUnprivilegedStart, netEntranceApplyUnit, netEntranceAnswers
 	netEntranceInterfaceAddr = func(name string) (netip.Addr, error) {
 		if name == "eth1" {
@@ -44,7 +53,6 @@ func setupEntranceTest(t *testing.T) {
 		netExposeDialWait = savedWait
 		netEntranceInterfaceAddr, netEntranceLocalAddrs, netEntranceUnprivilegedStart, netEntranceApplyUnit, netEntranceAnswers = savedIface, savedLocal, savedStart, savedApply, savedAnswers
 	})
-	writeTestApp(t, testAppConfig())
 }
 
 func entranceCommand(t *testing.T, args ...string) (string, error) {

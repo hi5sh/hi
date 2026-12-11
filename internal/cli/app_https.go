@@ -79,7 +79,10 @@ type appHTTPSRecord struct {
 	// Marked says the names have this machine's mark beside them
 	// (net_domain_owner.go); records from before marks get one once.
 	Marked bool `json:"marked,omitempty"`
-	Set    time.Time
+	// Records are where each name leads, when they don't all lead to IP
+	// (DNS views, app_dns.go).
+	Records map[string]string `json:"records,omitempty"`
+	Set     time.Time
 }
 
 func appHTTPSRecordFile(team string) string {
@@ -234,37 +237,14 @@ func (b *appBroker) applyHTTPS() error {
 	if err != nil {
 		return fmt.Errorf("the app's NetBird address: %w", err)
 	}
-	// The addresses' names, at the peer's address.
-	var names []string
-	for _, address := range appHTTPSAddresses {
-		names = append(names, domain.addressNames(b.team, address)...)
-	}
-	var record appHTTPSRecord
-	readJSONFile(appHTTPSRecordFile(b.team), &record)
-	if strings.Join(record.Names, " ") != strings.Join(names, " ") || record.IP != ip.String() || !record.Marked {
-		// Another machine on the domain, or the IT team, may have a name
-		// already (net_domain_owner.go).
-		takenFile := appHTTPSTakenFile(b.team)
-		if why := hiDomainTakenNow(takenFile); why != "" {
-			return errors.New(why)
-		}
-		var mine []string
-		if !record.Marked {
-			mine = record.Names
-		}
-		err := hiDomainKeep(ctx, dns, domain, names, ip, mine, appHTTPSTTL)
-		hiDomainNoteTaken(takenFile, err)
-		if err != nil {
-			return err
-		}
-		record = appHTTPSRecord{Names: names, IP: ip.String(), Marked: true, Set: time.Now().UTC()}
-		if err := writeJSONFile(appHTTPSRecordFile(b.team), record, 0o600); err != nil {
-			return err
-		}
+	// The addresses' names, in each DNS view (app_dns.go).
+	domainErr, viewsErr := b.applyDNSViews(ctx, domain, dns, ip)
+	if domainErr != nil {
+		return domainErr
 	}
 	// The certificate, the domain's wildcard.
 	if ready, err := b.httpsCerts.ensure(ctx, domain, dns); err != nil || !ready {
-		return err
+		return errors.Join(err, viewsErr)
 	}
 	// The peer passes 443 on, and the links are https.
 	if current != domain.Domain {
@@ -273,7 +253,7 @@ func (b *appBroker) applyHTTPS() error {
 		}
 		b.restartPeer()
 	}
-	return nil
+	return viewsErr
 }
 
 // restartPeer has the team's peer run as its script says now, and the

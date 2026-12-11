@@ -23,7 +23,7 @@ path. Settings, not one organisation's setup.
   socket, gates (`signin`, `app` with `--allow`), `--trust-proxy`, the
   check for port 443. `hi app entrances <app> <entrance> on|off`, which
   prints the DNS records to ask for.
-- [ ] Release 2: DNS views. `hi net dns` with `--domain`, `--provider`,
+- [x] Release 2: DNS views. `hi net dns` with `--domain`, `--provider`,
   and `--by-hand` (`--netbird`, `--check-with`); the order of a change,
   waiting for records kept by hand.
 - [ ] Release 3: the admin page's Entrances and DNS views, switches per

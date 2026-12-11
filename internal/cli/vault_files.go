@@ -74,6 +74,12 @@ func hiDomainSecret() secretFile {
 	return secretFile{disk: hiDomainPath(), path: "hi/machine/dns", kind: secretJSON, what: "the domain's DNS settings"}
 }
 
+// netDNSViewSecret is a DNS view's provider settings (hi net dns add
+// <view> --provider), its token among them.
+func netDNSViewSecret(view string) secretFile {
+	return secretFile{disk: filepath.Join(filepath.Dir(appsDir()), "dns-"+view+".json"), path: "hi/machine/dns-" + view, kind: secretJSON, what: "DNS view " + view + "'s settings"}
+}
+
 func netbirdTokenSecret() secretFile {
 	return secretFile{disk: netbirdTokenPath(), path: "hi/machine/netbird", kind: secretRaw, what: "NetBird's API token"}
 }
@@ -595,6 +601,11 @@ func machineSecretFiles() []secretFile {
 		files = append(files, serverKeysSecret(dir), serverSlackSecret(dir), serverBucketSecret(dir))
 	}
 	files = append(files, mailSecret(), netbirdTokenSecret(), hiDomainSecret())
+	for _, view := range loadAppsSettings().DNSViews {
+		if view.Keep == netDNSKeepProvider {
+			files = append(files, netDNSViewSecret(view.Name))
+		}
+	}
 	for _, name := range machineAppNames() {
 		files = append(files, appSecretsSecret(name), appSnapshotKeySecret(name))
 	}

@@ -8776,7 +8776,7 @@ which a busy build machine didn't make.
   went to its App Ops channel, and the lead answered and closed it
   there. Nothing else changes.
 
-### v2.6.438 — Entrances: the apps on the machine's own address
+### v2.6.438 — Entrances and DNS views: the apps on the office network too
 
 - [x] People at the office can reach the apps without the VPN. An
   entrance is a listener on an address of the machine's own, such as
@@ -8798,5 +8798,15 @@ which a busy build machine didn't make.
   visitor's address on an entrance.
 - [x] Port 443 without root: `hi net entrance add` says which command an
   admin runs once, or to listen on a higher port.
+- [x] DNS views: one name can lead to the office address at the office
+  and to the app's NetBird peer on the VPN. `hi net dns add vpn
+  --by-hand --netbird --check-with netbird` is a NetBird DNS zone an
+  admin keeps: `hi net dns show vpn` lists its records in the words of
+  NetBird's dashboard. `hi net dns point public lan` leads the public
+  names of the apps on `lan` to the office address. hi writes views on
+  a provider itself (`--domain`, `--provider <kind>`).
+- [x] Nobody loses an app: a name moves away from the peer only once
+  every view that still leads it there has its record, seen with
+  `--check-with` or confirmed with `hi net dns done`. Until then it
+  stays, and `hi app entrances <app>` says what it waits for.
 - [x] Spec: [hi_net_entrances.md](specs/approved/hi_net_entrances.md).
-  Release 2, DNS views, lets hi keep the records for both networks.

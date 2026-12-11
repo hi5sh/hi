@@ -947,6 +947,48 @@ hi net entrance                                  # the machine's entrances, and 
 - **The visitor's address** is real on an entrance, so the sign-in's
   limits and the app's own logs see who connected.
 
+#### Two answers for one name: DNS views
+
+One name can lead to the office address for people at the office, and to
+the app's NetBird peer for people on the VPN. Each place the names are
+kept is a **DNS view**, with the entrance its records lead to. The
+machine's domain is the view `public`. At first it leads to the peers,
+as it always has.
+
+```sh
+hi net dns add vpn --by-hand --netbird --check-with netbird   # a NetBird DNS zone an admin keeps
+hi net dns show vpn          # the records to add in NetBird's dashboard, and which are there
+hi net dns point public lan  # the public names of the apps on lan lead to the office address
+hi net dns                   # the views, and the apps that wait for records
+```
+
+- **hi writes** the views on a provider: `--domain` (the zone of
+  `hi net domain`) and `--provider <kind>` (another DNS server, such as
+  the office's; hi asks for its token).
+- **An admin keeps** a view `--by-hand`. `hi net dns show <view>` lists
+  the records. With `--netbird` it uses the words of NetBird's dashboard
+  (DNS → Zones). hi doesn't use NetBird's API for DNS.
+- **hi checks** a view kept by hand with `--check-with`: a DNS server
+  that answers as the view does. `netbird` is NetBird's resolver on the
+  machine. It sees the zone only if the machine's own peer is in one of
+  the zone's distribution groups. Without `--check-with`, an admin runs
+  `hi net dns done <view>` once the records are there.
+- **Nobody loses an app.** Before a name moves away from the app's peer
+  in one view, every other view that leads it to the peer must have its
+  record. Until then the name stays at the peer, and
+  `hi app entrances <app>` says what it waits for. Taking an app off an
+  entrance moves its names back to the peer at once.
+- **The other apps** keep their public names at their peers. A view
+  other than the domain's has no record for an app that isn't on its
+  entrance.
+- **Devices that don't ask NetBird's DNS** get the public answer: NetBird
+  with its DNS turned off, Android with Private DNS, browsers with their
+  own DNS over HTTPS. Away from the office, that answer leads nowhere.
+  On Windows, check with `Resolve-DnsName`, not `nslookup`.
+- **Some DNS servers drop public answers with private addresses.** Before
+  you point `public` at an office address, check from a device on the
+  office network: `nslookup 10.1.2.3.nip.io` should give `10.1.2.3`.
+
 ### Owners, developers, and contributors
 
 | Who | Set by | What they do |

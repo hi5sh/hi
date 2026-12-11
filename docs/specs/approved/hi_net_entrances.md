@@ -1,6 +1,6 @@
 # Entrances and DNS views: more than one way to reach a machine's apps
 
-Status: Approved (2026-12-11). Release 1 built; see [As built (release 1)](#as-built-release-1).
+Status: Approved (2026-12-11). Releases 1 and 2 built; see [As built (release 1)](#as-built-release-1) and [As built (release 2)](#as-built-release-2).
 
 Dependencies: [hi_app_internal.md](hi_app_internal.md) (each
 app's NetBird peer and its relays' sockets),
@@ -326,6 +326,40 @@ What release 1 does differently from the plan above:
   `hi-entrance.service`. `hi update --restart` restarts it too.
 - **Port 80** sends people on to https only for an entrance on port 443,
   and only where users may listen on 80.
+
+### As built (release 2)
+
+- **The machine domain's view leads the other names to the peers.** A
+  view that points at an entrance has no record for an app that isn't
+  on it, except the domain's view: there such names lead to the app's
+  peer, as before views. That keeps today's public names for apps not
+  on the entrance, and for dev pages without `--dev`. It also helps VPN
+  users whose devices don't ask NetBird's DNS. So taking an app off an
+  entrance moves its public names back to the peer at once.
+- **Each app's service writes its records** in the views hi writes,
+  every minute: `--provider` views first, then the domain's. Before it
+  moves a name away from the peer, every other view that leads that name
+  to the peer must have it. A `--provider` view has it once hi wrote it.
+  A view kept by hand has it once `--check-with` answers with it, or an
+  admin ran `hi net dns done`. Until then the name stays at the peer,
+  and the app's `dns-wait` file names the views, which `hi net dns`,
+  `hi net dns show`, and `hi app entrances` show.
+- **A name that moved stays** while the check can't answer, so a resolver
+  that fails for a minute doesn't move names back and forth.
+- **`--check-with netbird`** finds the resolver as the DNS server
+  systemd-resolved has for the interface with a NetBird address
+  (100.64.0.0/10), or that address on port 53. A machine that isn't on
+  NetBird itself can't use it: `hi net dns done` instead.
+- **`--zone`** with `--by-hand` names the zone the admin keeps (NetBird's
+  zone), so `show` gives each name relative to it.
+- **Views are kept** in the apps' settings (`dns_views`); a `--provider`
+  view's token in the vault (`hi/machine/dns-<view>`). `hi net dns rm`
+  of a `--provider` view takes this machine's records out of it.
+- **An entrance a view leads to** can't be removed until the view points
+  elsewhere. A view can't point at an entrance behind a proxy
+  (`--tls none`) or one that listens on every address.
+- **Not built**: the default entrance for new apps (`hi net entrance
+  default`).
 
 ## Tests
 

@@ -369,6 +369,9 @@ func netEntranceRemove(name string, stdout io.Writer) error {
 	if _, ok := netEntranceNamed(settings.Entrances, name); !ok {
 		return fmt.Errorf("this machine has no entrance %s (hi net entrance lists them)", name)
 	}
+	if views := netDNSPointsAt(name); len(views) > 0 {
+		return fmt.Errorf("view %s leads to entrance %s: hi net dns point %s peer first", views[0], name, views[0])
+	}
 	settings.Entrances = slices.DeleteFunc(settings.Entrances, func(e netEntrance) bool { return e.Name == name })
 	if err := saveAppsSettings(settings); err != nil {
 		return err

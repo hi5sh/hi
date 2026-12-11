@@ -31,6 +31,8 @@ type appsSettings struct {
 	// Entrances are where the machine answers for its apps besides each
 	// app's NetBird peer (net_entrance.go).
 	Entrances []netEntrance `json:"entrances,omitempty"`
+	// DNSViews are the machine's DNS views (net_dns.go).
+	DNSViews []netDNSView `json:"dns_views,omitempty"`
 }
 
 func appsSettingsPath() string { return filepath.Join(appsDir(), "settings.json") }
