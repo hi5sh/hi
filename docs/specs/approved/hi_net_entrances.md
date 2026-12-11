@@ -344,6 +344,11 @@ What release 1 does differently from the plan above:
   admin ran `hi net dns done`. Until then the name stays at the peer,
   and the app's `dns-wait` file names the views, which `hi net dns`,
   `hi net dns show`, and `hi app entrances` show.
+- **A check takes only the server's own answer** (the `aa` flag). NetBird's
+  resolver passes names its zones don't have on to public DNS, and so it
+  does for a zone the machine's peer doesn't get. Before a name moves,
+  public DNS still has the peer's address, so that answer would look like
+  the record is there. Found on the first machine (v2.6.439).
 - **A name that moved stays** while the check can't answer, so a resolver
   that fails for a minute doesn't move names back and forth.
 - **`--check-with netbird`** finds the resolver as the DNS server

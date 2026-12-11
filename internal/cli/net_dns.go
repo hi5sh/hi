@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"os/exec"
@@ -23,6 +24,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 const (
@@ -223,19 +226,57 @@ func netDNSServer(checkWith string) (string, error) {
 	return net.JoinHostPort(checkWith, "53"), nil
 }
 
+// errNetDNSNotOwn is an answer the server passed on from elsewhere, such
+// as NetBird's resolver giving public DNS's answer for a name its zones
+// don't have, or a zone this machine's peer doesn't get.
+var errNetDNSNotOwn = errors.New("not the view's own answer: the server passed it on from elsewhere")
+
 // netDNSLookup asks one DNS server for a name's IPv4 addresses, never the
-// machine's own resolver; tests replace it.
+// machine's own resolver, and takes only an answer the server gives from
+// its own zone (authoritative): one it passed on from public DNS says
+// nothing of the view. Tests replace it.
 var netDNSLookup = func(ctx context.Context, server, name string) ([]netip.Addr, error) {
-	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, server)
-	}}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	ips, err := resolver.LookupNetIP(ctx, "ip4", strings.TrimSuffix(name, ".")+".")
-	for i := range ips {
-		ips[i] = ips[i].Unmap()
+	question, err := dnsmessage.NewName(strings.TrimSuffix(name, ".") + ".")
+	if err != nil {
+		return nil, err
 	}
-	return ips, err
+	id := uint16(rand.Uint32())
+	query := dnsmessage.Message{Header: dnsmessage.Header{ID: id, RecursionDesired: true},
+		Questions: []dnsmessage.Question{{Name: question, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}
+	packed, err := query.Pack()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "udp", server)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := conn.Write(packed); err != nil {
+		return nil, err
+	}
+	buf := make([]byte, 4096)
+	for {
+		n, err := conn.Read(buf)
+		if err != nil {
+			return nil, err
+		}
+		var reply dnsmessage.Message
+		if reply.Unpack(buf[:n]) != nil || reply.Header.ID != id {
+			continue
+		}
+		if !reply.Header.Authoritative {
+			return nil, errNetDNSNotOwn
+		}
+		var ips []netip.Addr
+		for _, answer := range reply.Answers {
+			if a, ok := answer.Body.(*dnsmessage.AResource); ok {
+				ips = append(ips, netip.AddrFrom4(a.A))
+			}
+		}
+		return ips, nil
+	}
 }
 
 // netDNSChecker answers whether a view kept by hand has a record: an
@@ -677,6 +718,10 @@ func netDNSShow(name string, stdout io.Writer) error {
 			}
 			ips, err := checker.answers(view, record.Name)
 			switch {
+			case errors.Is(err, errNetDNSNotOwn) && view.CheckWith == netDNSCheckNetBird:
+				return "missing, or this machine's peer doesn't get the zone"
+			case errors.Is(err, errNetDNSNotOwn):
+				return "missing: the server passes the name on"
 			case err != nil || len(ips) == 0:
 				return "missing"
 			case slices.Contains(ips, record.IP):

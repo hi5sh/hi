@@ -8810,3 +8810,13 @@ which a busy build machine didn't make.
   `--check-with` or confirmed with `hi net dns done`. Until then it
   stays, and `hi app entrances <app>` says what it waits for.
 - [x] Spec: [hi_net_entrances.md](specs/approved/hi_net_entrances.md).
+
+### v2.6.439 — A DNS view's check takes only the zone's own answer
+
+- [x] `--check-with netbird` counted an answer NetBird's resolver passed
+  on from public DNS. On a machine whose peer doesn't get the NetBird
+  zone, public DNS still had the app's peer address, so hi would have
+  moved a public name before the zone had its record. hi now asks the
+  server itself and takes only an answer from its own zone (the `aa`
+  flag). `hi net dns show` says when the machine's peer doesn't get the
+  zone.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/caddyserver/certmagic"
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // dnsTestMachine is an app on a machine with a domain, a NetBird peer at
@@ -304,4 +306,42 @@ func squashSpaces(text string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// A check takes only the server's own answer: NetBird's resolver passes a
+// name its zones don't have, or a zone the machine doesn't get, on to
+// public DNS, which says nothing of the view.
+func TestNetDNSLookupTakesOnlyTheZonesOwnAnswer(t *testing.T) {
+	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, from, err := conn.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			var query dnsmessage.Message
+			if query.Unpack(buf[:n]) != nil {
+				continue
+			}
+			name := query.Questions[0].Name.String()
+			reply := dnsmessage.Message{Header: dnsmessage.Header{ID: query.Header.ID, Response: true, Authoritative: name == "payments.dev.example.com."},
+				Questions: query.Questions,
+				Answers: []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: query.Questions[0].Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 300},
+					Body: &dnsmessage.AResource{A: [4]byte{100, 100, 14, 131}}}}}
+			packed, _ := reply.Pack()
+			conn.WriteTo(packed, from)
+		}
+	}()
+	ips, err := netDNSLookup(context.Background(), conn.LocalAddr().String(), "payments.dev.example.com")
+	if err != nil || len(ips) != 1 || ips[0].String() != "100.100.14.131" {
+		t.Fatal(ips, err)
+	}
+	if ips, err := netDNSLookup(context.Background(), conn.LocalAddr().String(), "orders.dev.example.com"); !errors.Is(err, errNetDNSNotOwn) {
+		t.Fatal("a passed-on answer counted:", ips, err)
+	}
 }
