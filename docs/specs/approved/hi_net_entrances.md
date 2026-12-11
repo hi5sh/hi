@@ -355,6 +355,11 @@ What release 1 does differently from the plan above:
   systemd-resolved has for the interface with a NetBird address
   (100.64.0.0/10), or that address on port 53. A machine that isn't on
   NetBird itself can't use it: `hi net dns done` instead.
+- **`hi net dns done <view> <app>...`** vouches for only these apps'
+  records and keeps the rest of the list. The first machine's own peer
+  stays out of the NetBird zone, so hi can't check it there, and
+  `hi net dns done <view>` alone would vouch for every app's records,
+  most of which nobody added (v2.6.440).
 - **`--zone`** with `--by-hand` names the zone the admin keeps (NetBird's
   zone), so `show` gives each name relative to it.
 - **Views are kept** in the apps' settings (`dns_views`); a `--provider`

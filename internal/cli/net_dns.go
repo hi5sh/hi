@@ -338,7 +338,9 @@ func printNetDNSUsage(w io.Writer) {
   hi net dns point <view> <entrance>   where its records lead: peer (each app's NetBird address)
                                    or one of the machine's entrances (hi net entrance)
   hi net dns show <view>           its records, and whether each is there
-  hi net dns done <view>           a view kept by hand has its records now
+  hi net dns done <view> [<app>...]
+                                   a view kept by hand has its records now: all of them, or
+                                   only these apps' records
   hi net dns rm <view>
 Before a name moves away from an app's peer in one view, hi waits until every view that still
 leads it to the peer has its record.
@@ -366,10 +368,10 @@ func runNetDNS(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		return netDNSShow(args[1], stdout)
 	case "done":
-		if len(args) != 2 {
-			return usageError{"usage: hi net dns done <view>"}
+		if len(args) < 2 {
+			return usageError{"usage: hi net dns done <view> [<app>...]"}
 		}
-		return netDNSDone(args[1], stdout)
+		return netDNSDone(args[1], args[2:], stdout)
 	case "rm", "remove":
 		if len(args) != 2 {
 			return usageError{"usage: hi net dns rm <view>"}
@@ -794,7 +796,11 @@ func netDNSShow(name string, stdout io.Writer) error {
 	}
 	for _, app := range machineAppNames() {
 		if waits := appDNSWaiting(app); slices.Contains(waits, view.Name) {
-			fmt.Fprintf(stdout, "%s waits for its records here before its names move elsewhere.\n", app)
+			fmt.Fprintf(stdout, "%s waits for its records here before its names move elsewhere.", app)
+			if view.Keep == netDNSKeepHand {
+				fmt.Fprintf(stdout, " Once they are there: hi net dns done %s %s", view.Name, app)
+			}
+			fmt.Fprintln(stdout)
 		}
 	}
 	if view.Keep == netDNSKeepHand && view.CheckWith == "" && len(wants) > 0 {
@@ -828,7 +834,9 @@ func netDNSZoneAddresses(ctx context.Context, dns hiDNSProvider, domain hiDomain
 	return at, nil
 }
 
-func netDNSDone(name string, stdout io.Writer) error {
+// netDNSDone takes an admin's word that a view kept by hand has its
+// records: all the records hi net dns show lists, or only some apps'.
+func netDNSDone(name string, apps []string, stdout io.Writer) error {
 	domain, err := netDNSNeedsDomain()
 	if err != nil {
 		return err
@@ -839,7 +847,34 @@ func netDNSDone(name string, stdout io.Writer) error {
 		return fmt.Errorf("hi net dns done is for a view kept by hand; %s isn't one (hi net dns lists them)", name)
 	}
 	wants, problems := netDNSWanted(view, domain, settings.Entrances)
-	view.Done = nil
+	if len(apps) == 0 {
+		view.Done = nil
+	} else {
+		for _, app := range apps {
+			if !slices.Contains(machineAppNames(), app) {
+				return fmt.Errorf("the machine has no app %s", app)
+			}
+			for _, problem := range problems {
+				if strings.HasPrefix(problem, app+": ") {
+					return errors.New(problem)
+				}
+			}
+		}
+		// The apps' names leave the list, whatever they led to, and
+		// come back with what they lead to now.
+		var names []string
+		for _, want := range wants {
+			if slices.Contains(apps, want.App) {
+				names = append(names, want.Name)
+			}
+		}
+		view.Done = slices.DeleteFunc(view.Done, func(done string) bool {
+			name, _, _ := strings.Cut(done, " ")
+			return slices.Contains(names, name)
+		})
+		wants = slices.DeleteFunc(wants, func(want netDNSWant) bool { return !slices.Contains(apps, want.App) })
+		problems = nil
+	}
 	for _, want := range wants {
 		view.Done = append(view.Done, want.Name+" "+want.IP.String())
 	}
@@ -851,7 +886,11 @@ func netDNSDone(name string, stdout io.Writer) error {
 	if err := saveAppsSettings(settings); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "View %s has its %d records, as hi net dns show %s listed them. Names waiting for them move within a minute.\n", name, len(view.Done), name)
+	if len(apps) == 0 {
+		fmt.Fprintf(stdout, "View %s has its %d records, as hi net dns show %s listed them. Names waiting for them move within a minute.\n", name, len(view.Done), name)
+	} else {
+		fmt.Fprintf(stdout, "View %s has the %d records of %s, as hi net dns show %s listed them. Names waiting for them move within a minute.\n", name, len(wants), strings.Join(apps, ", "), name)
+	}
 	for _, problem := range problems {
 		fmt.Fprintln(stdout, "Not in it yet: "+problem)
 	}

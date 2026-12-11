@@ -215,6 +215,43 @@ func TestDNSViewsDone(t *testing.T) {
 	}
 }
 
+// An admin vouches for one app's records when hi can't check them, such
+// as a machine whose own peer doesn't get the NetBird zone; the other
+// records the admin vouched for stay.
+func TestDNSViewsDoneForOneApp(t *testing.T) {
+	m := setupDNSTest(t)
+	m.fail = true
+	dnsCommand(t, "add", "vpn", "--by-hand", "--netbird", "--zone", "dev.example.com", "--check-with", "netbird")
+	entranceCommand(t, "add", "lan", "--listen", "eth1:443")
+	appEntrancesCommand([]string{"payments", "lan", "on"}, &bytes.Buffer{})
+	dnsCommand(t, "point", "public", "lan")
+	m.b.applyHTTPS()
+	if m.public()["payments.dev"] != dnsTestPeer {
+		t.Fatal(m.public())
+	}
+	if show := dnsCommand(t, "show", "vpn"); !strings.Contains(show, "payments waits for its records here before its names move elsewhere. Once they are there: hi net dns done vpn payments") {
+		t.Fatal(show)
+	}
+	settings := loadAppsSettings()
+	settings.DNSViews[len(settings.DNSViews)-1].Done = []string{"payments.dev.example.com 100.100.9.9", "orders.dev.example.com 100.100.1.1"}
+	saveAppsSettings(settings)
+	if out := dnsCommand(t, "done", "vpn", "payments"); !strings.Contains(out, "View vpn has the 4 records of payments") {
+		t.Fatal(out)
+	}
+	view, _ := netDNSViewNamed(loadAppsSettings().DNSViews, "vpn")
+	if len(view.Done) != 5 || view.Done[0] != "orders.dev.example.com 100.100.1.1" || slices.Contains(view.Done, "payments.dev.example.com 100.100.9.9") {
+		t.Fatal(view.Done)
+	}
+	m.b.applyHTTPS()
+	if got := m.public(); got["payments.dev"] != dnsTestLAN || appDNSWaiting("payments") != nil {
+		t.Fatal(got)
+	}
+	var out bytes.Buffer
+	if err := runNetDNS([]string{"done", "vpn", "nobody"}, nil, &out, &out); err == nil {
+		t.Fatal("done for an app the machine doesn't have")
+	}
+}
+
 // A second provider, such as the office's DNS server: hi writes it, before
 // the public zone moves, and takes its records out with the view.
 func TestDNSViewsSecondProvider(t *testing.T) {

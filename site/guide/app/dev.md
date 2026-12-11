@@ -972,7 +972,9 @@ hi net dns                   # the views, and the apps that wait for records
   that answers as the view does. `netbird` is NetBird's resolver on the
   machine. It sees the zone only if the machine's own peer is in one of
   the zone's distribution groups. Without `--check-with`, an admin runs
-  `hi net dns done <view>` once the records are there.
+  `hi net dns done <view>` once the records are there. When the
+  machine's peer stays out of the zone, the admin vouches for one app
+  at a time: `hi net dns done <view> <app>`.
 - **Nobody loses an app.** Before a name moves away from the app's peer
   in one view, every other view that leads it to the peer must have its
   record. Until then the name stays at the peer, and

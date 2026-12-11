@@ -8820,3 +8820,13 @@ which a busy build machine didn't make.
   server itself and takes only an answer from its own zone (the `aa`
   flag). `hi net dns show` says when the machine's peer doesn't get the
   zone.
+
+### v2.6.440 — Vouch for one app's records in a DNS view
+
+- [x] `hi net dns done <view> <app>...` says that a view kept by hand has
+  these apps' records, and keeps what an admin said of the others. Use
+  it when hi can't check the view, such as a NetBird zone this machine's
+  own peer doesn't get. `hi net dns done <view>` alone still vouches for
+  every record `hi net dns show` lists.
+- [x] `hi net dns show <view>` gives the command for each app that waits
+  for its records there.
