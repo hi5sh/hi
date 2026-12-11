@@ -246,6 +246,15 @@ Spec: [hi_serve.md](specs/approved/hi_serve.md), which took in hi_model.md:
   PRO 6000, 44 tokens/s, now a tested `cuda` profile. The CUDA box's root
   is writable for NVIDIA's CDI hooks, Ubuntu 24.04's Podman 4.9 works, and
   `hi serve rm` lets a name be served again.
+- [ ] hi's own model calls on a model that hi serves (asked for on
+  2026-12-11). A part of the server's models (memory, pages, media) or an
+  app's models proxy may name a model served with `hi serve llm`, on the
+  machine or the org's, in place of OpenRouter; its calls cost no money,
+  and the Cost view says so. Reading pages needs a recipe with a vision
+  part (llama.cpp `--mmproj`): `qwen3.8-flash-next` has none yet;
+  `qwen4-35b-a3b`, the page model's contender, is the one to try. First a
+  section in hi_serve.md; the page reader is in the draft
+  [hi_knowledge.md](specs/ideas/hi_knowledge.md).
 - [ ] Later: web servers, file shares, and databases as recipes
   ([hi_serve_recipes.md](specs/ideas/hi_serve_recipes.md), draft).
 
