@@ -140,6 +140,11 @@ their names the first time one changed. `hi net domain take <app>...`
 gives such a record the id of the one other machine whose marks are
 beside its names.
 
+The admin page (v2.6.441): its `https-record.json` keeps `mark` the same
+way, and a server backup writes this machine's id into a record that has
+none, so a restore on another machine takes the page's name over.
+`hi net domain take --admin-page` does it for a server restored before.
+
 ## Who can reach it
 
 As now with a domain: all of an app's names are on its peer's port 443.

@@ -493,6 +493,8 @@ func serverStageState(staging string) error {
 	if err := os.MkdirAll(staging, 0o700); err != nil {
 		return err
 	}
+	// The machine a restore puts the page on takes its name over.
+	hiStampMarks(adminHTTPSRecordFile())
 	for _, source := range serverStateSources() {
 		if source.dir == "" || !fileExists(source.dir) {
 			continue

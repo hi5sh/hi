@@ -255,6 +255,25 @@ func TestAdminPageNameOnASharedDomain(t *testing.T) {
 	if err := adminAddressCommand([]string{"default"}, &out); err != nil || !strings.Contains(out.String(), "ws1-admin.corp.example") {
 		t.Fatal(err, out.String())
 	}
+
+	// The server was restored here from prod1, by an hi that didn't hand
+	// the page's name over: hi net domain take --admin-page does.
+	writeTestFile(t, adminHTTPSRecordFile(), `{"names":["console.corp.example"],"ip":"100.100.2.2","marked":true}`, 0o600)
+	out.Reset()
+	if err := runNetDomain([]string{"take", "--admin-page"}, nil, &out, &out); err != nil || !strings.Contains(out.String(), "the admin page: its names move from the machine prod1 to this one") {
+		t.Fatal(err, out.String())
+	}
+	if err := adminAddressCommand([]string{"console.corp.example"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	// A backup says whose marks are beside the page's name, for the
+	// machine a restore puts it on.
+	writeTestFile(t, adminHTTPSRecordFile(), `{"names":["ws1-admin.corp.example"],"ip":"100.100.2.2","marked":true}`, 0o600)
+	hiStampMarks(adminHTTPSRecordFile())
+	var record appHTTPSRecord
+	if readJSONFile(adminHTTPSRecordFile(), &record); record.Mark != "me" {
+		t.Fatalf("%+v", record)
+	}
 }
 
 // hi keeps a name with its mark, and takes both out of the zone when it

@@ -215,15 +215,16 @@ const hiDomainUsage = `usage: hi net domain                                  the
                                                      Google Cloud DNS, with a service account's key
        hi net domain --email <address>               where Let's Encrypt writes about the certificate
        hi net domain --unset                         back to plain http on the NetBird names
-       hi net domain take <app>...                   the apps' names become this machine's, from the
-                                                     machine they moved from (it runs them no more)
+       hi net domain take <app>... | --admin-page    the apps' names (or the admin page's) become this
+                                                     machine's, from the machine they moved from (it
+                                                     runs them no more)
 providers: ` + "gandi, cloudflare, route53, hetzner, digitalocean, rfc2136, googleclouddns"
 
 // runNetDomain is hi net domain.
 func runNetDomain(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "take" {
 		if len(args) == 1 {
-			return usageError{"usage: hi net domain take <app>..."}
+			return usageError{"usage: hi net domain take <app>... | --admin-page"}
 		}
 		return netDomainTake(args[1:], stdout)
 	}
@@ -429,14 +430,27 @@ func hiDNSAskSettings(provider, keyFile, project string, stdin io.Reader, stdout
 // machine's marks are beside them: the app moved here from it, with an
 // hi that didn't hand them over. The next time the app's records are
 // kept, within a minute, this machine's marks take the old ones' place.
-func netDomainTake(apps []string, stdout io.Writer) error {
+func netDomainTake(args []string, stdout io.Writer) error {
 	domain, ok := loadHiDomain()
 	if !ok {
 		return errors.New("the machine has no domain (hi net domain)")
 	}
-	for _, app := range apps {
-		if !slices.Contains(machineAppNames(), app) {
-			return fmt.Errorf("the machine has no app %s", app)
+	// What takes its names: an app, or the admin page.
+	type taker struct{ label, file, takenFile string }
+	var takers []taker
+	for _, arg := range args {
+		switch {
+		case arg == "--admin-page":
+			if !fileExists(adminHTTPSRecordFile()) {
+				return errors.New("the admin page has no name on the domain on this machine")
+			}
+			takers = append(takers, taker{"the admin page", adminHTTPSRecordFile(), adminHTTPSTakenFile()})
+		case strings.HasPrefix(arg, "-"):
+			return usageError{"usage: hi net domain take <app>... | --admin-page"}
+		case !slices.Contains(machineAppNames(), arg):
+			return fmt.Errorf("the machine has no app %s", arg)
+		default:
+			takers = append(takers, taker{arg, appHTTPSRecordFile(arg), appHTTPSTakenFile(arg)})
 		}
 	}
 	dns, err := domain.provider()
@@ -450,8 +464,8 @@ func netDomainTake(apps []string, stdout io.Writer) error {
 		return err
 	}
 	me := hiMachineID()
-	for _, app := range apps {
-		file := appHTTPSRecordFile(app)
+	for _, t := range takers {
+		app, file := t.label, t.file
 		var record appHTTPSRecord
 		if !readJSONFile(file, &record) || len(record.records()) == 0 {
 			fmt.Fprintf(stdout, "%s: hi keeps no names of it in %s yet.\n", app, domain.Zone)
@@ -484,7 +498,7 @@ func netDomainTake(apps []string, stdout io.Writer) error {
 			if err := writeJSONFile(file, record, 0o600); err != nil {
 				return err
 			}
-			os.Remove(appHTTPSTakenFile(app))
+			os.Remove(t.takenFile)
 			fmt.Fprintf(stdout, "%s: its names move from the machine %s to this one within a minute.\n", app, machine)
 		}
 	}

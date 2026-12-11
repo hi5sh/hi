@@ -210,7 +210,13 @@ func keepDNSRecords(ctx context.Context, dns hiDNSProvider, domain hiDomain, fil
 // from an hi before v2.6.440 didn't say.
 func appMoveStampMarks(app string) {
 	files, _ := filepath.Glob(filepath.Join(appDevDir(app), "dns-*.json"))
-	for _, file := range append([]string{appHTTPSRecordFile(app)}, files...) {
+	hiStampMarks(append([]string{appHTTPSRecordFile(app)}, files...)...)
+}
+
+// hiStampMarks says, in records of names this machine kept that don't say
+// whose marks are beside them, that they are this machine's.
+func hiStampMarks(files ...string) {
+	for _, file := range files {
 		var record appHTTPSRecord
 		if !readJSONFile(file, &record) || !record.Marked || record.Mark != "" {
 			continue

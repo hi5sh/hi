@@ -452,7 +452,13 @@ func (s *adminServer) applyHTTPS(config adminConfig) (bool, error) {
 	recordPath := adminHTTPSRecordFile()
 	var record appHTTPSRecord
 	readJSONFile(recordPath, &record)
-	if strings.Join(record.Names, " ") != name || record.IP != ip.String() || !record.Marked {
+	// A record restored here from another machine: its name is this
+	// machine's to take.
+	var from string
+	if record.Mark != "" && record.Mark != hiMachineID() {
+		from = record.Mark
+	}
+	if strings.Join(record.Names, " ") != name || record.IP != ip.String() || !record.Marked || from != "" {
 		takenFile := adminHTTPSTakenFile()
 		if why := hiDomainTakenNow(takenFile); why != "" {
 			return false, errors.New(why)
@@ -462,7 +468,7 @@ func (s *adminServer) applyHTTPS(config adminConfig) (bool, error) {
 		if !record.Marked {
 			mine = record.Names
 		}
-		err := hiDomainKeep(ctx, dns, domain, []string{name}, ip, mine, "", appHTTPSTTL)
+		err := hiDomainKeep(ctx, dns, domain, []string{name}, ip, mine, from, appHTTPSTTL)
 		hiDomainNoteTaken(takenFile, err)
 		if err != nil {
 			return false, err
@@ -476,7 +482,7 @@ func (s *adminServer) applyHTTPS(config adminConfig) (bool, error) {
 				}
 			}
 		}
-		record = appHTTPSRecord{Names: []string{name}, IP: ip.String(), Marked: true, Set: time.Now().UTC()}
+		record = appHTTPSRecord{Names: []string{name}, IP: ip.String(), Marked: true, Mark: hiMachineID(), Set: time.Now().UTC()}
 		writeJSONFile(recordPath, record, 0o600)
 	}
 	s.certs.mu.Lock()

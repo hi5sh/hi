@@ -8837,3 +8837,13 @@ which a busy build machine didn't make.
   replaces the old one's marks with its own. For apps moved before
   this, `hi net domain take <app>...` on the new machine does it, once
   the app no longer runs on the old one.
+
+### v2.6.441 — The admin page's name goes along with a restored server
+
+- [x] A server restored on another machine (`hi server restore`) kept
+  its admin page's name on the domain marked as the old machine's, so
+  the new machine would have refused it the first time the page's
+  address changed. A backup now says whose mark is beside the name, and
+  the restored page takes it over. For a server restored before this,
+  `hi net domain take --admin-page` on the new machine does it.
+

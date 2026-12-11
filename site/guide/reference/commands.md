@@ -26,7 +26,7 @@ description: Every hi command and option in one place.
 | `hi verify strix`                | Check a Strix Halo workstation                         |
 | `hi net`                         | Enroll in NetBird; `status`, `down`, `reconnect`       |
 | `hi net expose <port>`           | A local service on a temporary public address; see below |
-| `hi net domain [<domain> --dns <provider> [--zone <zone>] [--key-file <key.json>] \| --email <address> \| --unset \| take <app>...]` | https for the apps' addresses, under a domain of yours; see [The addresses on https](/guide/app/dev/#the-addresses-on-https) |
+| `hi net domain [<domain> --dns <provider> [--zone <zone>] [--key-file <key.json>] \| --email <address> \| --unset \| take <app>... \| take --admin-page]` | https for the apps' addresses, under a domain of yours; see [The addresses on https](/guide/app/dev/#the-addresses-on-https) |
 | `hi net entrance [add <name> --listen <address:port> [--tls domain\|none] [--https] [--gate signin\|app] [--allow <ip,cidr>] [--trust-proxy <ip,…>] \| rm <name>]` | Where the machine answers for its apps besides NetBird, such as the office network; see [On the office network, without the VPN](/guide/app/dev/#on-the-office-network-without-the-vpn) |
 | `hi net dns [add <view> --domain\|--provider <kind>\|--by-hand [--netbird] [--check-with netbird\|<server>] \| point <view> <entrance> \| show <view> \| done <view> [<app>...] \| rm <view>]` | Where the apps' names are kept (DNS views), and where they lead in each; see [Two answers for one name](/guide/app/dev/#two-answers-for-one-name-dns-views) |
 | `hi people …`                    | Everyone on this machine, by email: their level in each app, their SSH key; see below |
