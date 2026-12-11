@@ -44,10 +44,13 @@ type apiHeartbeat struct {
 	// most costly sources, the most first.
 	SpendBefore float64          `json:"spend_prev_1h_usd,omitempty"`
 	SpendBy     []apiSpendSource `json:"spend_by,omitempty"`
-	KeyUsage    *float64         `json:"key_usage_1h_usd,omitempty"`
-	Window      int              `json:"spend_window_minutes,omitempty"`
-	Network     *apiWatchNetwork `json:"network,omitempty"`
-	Stopping    string           `json:"stopping,omitempty"` // "restart" or "down"
+	// Memory says what the app's memory has been given lately: Slack
+	// channels added with their history, and what it has yet to read.
+	Memory   string           `json:"memory_work,omitempty"`
+	KeyUsage *float64         `json:"key_usage_1h_usd,omitempty"`
+	Window   int              `json:"spend_window_minutes,omitempty"`
+	Network  *apiWatchNetwork `json:"network,omitempty"`
+	Stopping string           `json:"stopping,omitempty"` // "restart" or "down"
 	// Stop is how the team is stopped (release 3), and Undeclared what
 	// production's box has that its bill doesn't.
 	Stop       apiWatchStop   `json:"stop"`
@@ -321,7 +324,11 @@ type watchEvent struct {
 // watchSpendSource says who spent, how, and on which model: "production,
 // on OpenRouter, anthropic/claude-opus-5.5".
 func watchSpendSource(source apiSpendSource) string {
-	parts := []string{source.Who}
+	who := source.Who
+	if what := watchSpendWho[who]; what != "" {
+		who += " (" + what + ")"
+	}
+	parts := []string{who}
 	if via := map[string]string{"openrouter": "OpenRouter", "anthropic": "the Anthropic API", "openai": "the OpenAI API"}[source.Via]; via != "" {
 		parts = append(parts, "on "+via)
 	} else if source.Via != "" {
@@ -331,6 +338,14 @@ func watchSpendSource(source apiSpendSource) string {
 		parts = append(parts, source.Model)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// watchSpendWho says what the spenders whose names mislead are: the
+// lead's agent read "memory" as the lead's own memory, when it is
+// mostly the Slack channels the app records.
+var watchSpendWho = map[string]string{
+	"memory":       "the app's Hindsight: what it reads from the Slack channels the app records, and the lead's own memory",
+	"slack-memory": "pictures, recordings and videos from the recorded Slack channels, written out for the memory",
 }
 
 // ruleLocked opens the rule's incident when on and none is open, and
@@ -462,6 +477,9 @@ func (w *appWatcher) rulesLocked(team *watchApp, now time.Time) []watchEvent {
 		detail := "Paid calls only: calls on a Claude or ChatGPT plan cost nothing here."
 		if len(lines) > 0 {
 			detail = "The last hour, the most first: " + strings.Join(lines, "; ") + ". " + detail
+		}
+		if beat.Memory != "" {
+			detail += " The memory: " + beat.Memory
 		}
 		return watchIncident{Title: title, Detail: detail, Tell: true}
 	})

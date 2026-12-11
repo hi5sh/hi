@@ -10,6 +10,8 @@ package cli
 import (
 	"fmt"
 	"math"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -19,38 +21,91 @@ import (
 const (
 	// appSlackEstimatePages is how many pages of 200 the estimate reads.
 	appSlackEstimatePages = 10
-	// Tokens the memory spends for each conversation or file, when the
-	// app has no measure of its own yet: what Hindsight spent on dev1 on
-	// 2026-12-01 for #dev-ocr's 97 conversations and 126 files, storing and
-	// consolidating, with google/gemini-3.8-flash (its thinking is billed
-	// as output): about 19,000 in and 13,000 out each.
-	appSlackUnitIn  = 19000
-	appSlackUnitOut = 13000
+	// What the memory spends on text, measured on an app's backfill on
+	// 2026-12-11 (348 conversations and files, 2.6 million characters,
+	// 1,505 calls, google/gemini-4-hydrogen): Hindsight reads a document
+	// in chunks of about 2,500 characters, one call each with its own
+	// prompt, and builds summaries from the facts it found. Each chunk
+	// took about 7,800 tokens in and 2,900 out (its thinking counts as
+	// output), summaries included. A short thread is one chunk; a
+	// megabyte of text is 400.
+	appSlackChunkChars = 2500
+	appSlackChunkIn    = 7800
+	appSlackChunkOut   = 2900
+	// A picture, recording or video: a model writes it out first (about
+	// 1,300 tokens in and 1,100 out), into about one chunk of text.
+	appSlackMediaIn    = 1300
+	appSlackMediaOut   = 1100
+	appSlackMediaChars = 2000
+	// appSlackDocOverhead is a conversation's header and names.
+	appSlackDocOverhead = 100
 	// appSlackMeasureFrom is how many conversations and files an app's
-	// memory takes in before its own spend is the estimate.
+	// memory takes in before the dev page says what one cost it.
 	appSlackMeasureFrom = 30
 	// Calls a minute a backfill makes (slackIngestPace).
 	appSlackBackfillPerMinute = 20
 )
 
+// appSlackTextShare is how much text Hindsight finds in a document, by
+// its size, as measured on the same backfill: PDFs are mostly pictures
+// and fonts, slides and sheets almost all.
+var appSlackTextShare = map[string]float64{".pdf": 0.03, ".docx": 0.2, ".pptx": 0.001, ".xlsx": 0.001, ".xls": 0.001, ".html": 0.25, ".htm": 0.25}
+
 // appSlackEstimate is what a channel's history takes.
 type appSlackEstimate struct {
-	Messages      int     `json:"messages"`
-	Conversations int     `json:"conversations"` // memory documents: threads, and days of lone messages
-	Files         int     `json:"files"`
-	Minutes       int     `json:"minutes"` // reading the history from Slack; 0 when hi has it
-	USD           float64 `json:"usd"`     // the memory's model calls; -1 when the price is unknown
-	Tokens        int64   `json:"tokens"`
-	Model         string  `json:"model"`
+	Messages      int `json:"messages"`
+	Conversations int `json:"conversations"` // memory documents: threads, and days of lone messages
+	Files         int `json:"files"`
+	// Skipped are the files the memory doesn't read: other kinds, or
+	// too large.
+	Skipped int     `json:"files_skipped"`
+	Minutes int     `json:"minutes"` // reading the history from Slack; 0 when hi has it
+	USD     float64 `json:"usd"`     // the memory's model calls; -1 when the price is unknown
+	Tokens  int64   `json:"tokens"`
+	Chunks  int     `json:"chunks"` // pieces of text the memory reads, a model call each
+	Model   string  `json:"model"`
+	// Costly are the files that cost the most, the most first, when one
+	// costs $0.50 or more.
+	Costly []appSlackEstimateFile `json:"costly,omitempty"`
 	// Sampled says the counts are scaled from a part of the history.
 	Sampled bool `json:"sampled,omitempty"`
 	// Logged says hi has the history already.
-	Logged bool `json:"logged,omitempty"`
-	// PerUnit is what a conversation or file costs the memory; Measured
-	// says it is this app's own, from what its memory spent.
-	PerUnit  float64 `json:"per_unit,omitempty"`
-	Measured bool    `json:"measured,omitempty"`
-	Words    string  `json:"words"`
+	Logged bool   `json:"logged,omitempty"`
+	Words  string `json:"words"`
+}
+
+type appSlackEstimateFile struct {
+	Name string  `json:"name"`
+	USD  float64 `json:"usd"`
+}
+
+// appSlackFileText is how much text the memory reads in a file of this
+// name and size, and whether a model writes it out first; skip says why
+// it isn't read (appSlackMemorySkipWhy).
+func appSlackFileText(name string, size int) (chars int, media bool, skip string) {
+	ext := strings.ToLower(filepath.Ext(name))
+	kind := appSlackMemoryKindOf(ext)
+	if ext == "" {
+		// Told by its first bytes when stored: mostly HTML, such as an
+		// API document.
+		kind, ext = "native", ".html"
+	}
+	if skip = appSlackMemorySkipWhy(kind, ext, int64(size)); skip != "" {
+		return 0, false, skip
+	}
+	switch {
+	case kind == "media":
+		return appSlackMediaChars, true, ""
+	case appSlackTextShare[ext] > 0:
+		return int(float64(size) * appSlackTextShare[ext]), false, ""
+	}
+	return size, false, ""
+}
+
+// appSlackChunks is how many chunks Hindsight reads a document of this
+// many characters in.
+func appSlackChunks(chars int) int {
+	return max(1, (chars+appSlackChunkChars-1)/appSlackChunkChars)
 }
 
 // appSlackEstimateHistory reads a channel's history for the estimate:
@@ -110,8 +165,25 @@ func appSlackIngestEstimateFor(config appConfig, text, from string, now time.Tim
 	if oldest == "0" {
 		oldest = ""
 	}
-	var chars int
-	days := map[string]bool{}
+	// What the memory reads: each conversation's characters, and each
+	// file's.
+	var conversations []int
+	type file struct {
+		name  string
+		chars int
+		media bool
+	}
+	var files []file
+	addFile := func(name string, size int) {
+		estimate.Files++
+		chars, media, skip := appSlackFileText(name, size)
+		if skip != "" {
+			estimate.Skipped++
+			return
+		}
+		files = append(files, file{name, chars, media})
+	}
+	scale := 1.0
 	log := loadSlackIngestChannel(channel)
 	if log.Backfill.Done && (log.From == "0" || log.From != "" && !appTSBefore(fromTS, log.From)) {
 		// hi has this history already.
@@ -119,21 +191,30 @@ func appSlackIngestEstimateFor(config appConfig, text, from string, now time.Tim
 		if err != nil {
 			return estimate, err
 		}
-		threads := map[string]int{}
+		threads := map[string][]appChannelMessage{}
 		for _, message := range messages {
-			threads[firstNonEmpty(message.Thread, message.TS)]++
-			chars += len(message.Text)
-			estimate.Files += len(message.Files)
-		}
-		for root, n := range threads {
-			if n > 1 {
-				estimate.Conversations++
-			} else {
-				days[appSlackDayKey(root)] = true
+			root := firstNonEmpty(message.Thread, message.TS)
+			threads[root] = append(threads[root], message)
+			for _, each := range message.Files {
+				addFile(each.Name, each.Size)
 			}
 		}
+		days := map[string]int{}
+		for root, thread := range threads {
+			chars := 0
+			for _, message := range thread {
+				chars += len(message.Text) + len(message.Name) + 20
+			}
+			if len(thread) > 1 {
+				conversations = append(conversations, chars+appSlackDocOverhead)
+			} else {
+				days[appSlackDayKey(root)] += chars
+			}
+		}
+		for _, chars := range days {
+			conversations = append(conversations, chars+appSlackDocOverhead)
+		}
 		estimate.Messages, estimate.Logged = len(messages), true
-		estimate.Conversations += len(days)
 	} else {
 		token, err := appServerSlackToken()
 		if err != nil {
@@ -144,21 +225,26 @@ func appSlackIngestEstimateFor(config appConfig, text, from string, now time.Tim
 			return estimate, fmt.Errorf("Slack didn't give the channel's history: %w", err)
 		}
 		replies, threads := 0, 0
+		days := map[string]int{}
 		for _, message := range messages {
 			if message.ThreadTimestamp != "" && message.ThreadTimestamp != message.Timestamp {
 				continue
 			}
-			chars += len(message.Text) * (1 + message.ReplyCount)
 			replies += message.ReplyCount
-			estimate.Files += len(message.Files)
+			for _, each := range message.Files {
+				addFile(each.Name, each.Size)
+			}
 			if message.ReplyCount > 0 {
 				threads++
+				conversations = append(conversations, (len(message.Text)+40)*(1+message.ReplyCount)+appSlackDocOverhead)
 			} else {
-				days[appSlackDayKey(message.Timestamp)] = true
+				days[appSlackDayKey(message.Timestamp)] += len(message.Text) + 40
 			}
 		}
+		for _, chars := range days {
+			conversations = append(conversations, chars+appSlackDocOverhead)
+		}
 		estimate.Messages = len(messages) + replies
-		estimate.Conversations = threads + len(days)
 		calls := float64(len(messages))/200 + float64(threads)
 		if more && len(messages) > 0 {
 			// Scale the part read to the days asked for.
@@ -168,30 +254,53 @@ func appSlackIngestEstimateFor(config appConfig, text, from string, now time.Tim
 			}
 			read := now.Sub(appTSTime(messages[len(messages)-1].Timestamp))
 			if whole := now.Sub(start); read > 0 && whole > read {
-				scale := float64(whole) / float64(read)
+				scale = float64(whole) / float64(read)
 				estimate.Messages = int(float64(estimate.Messages) * scale)
-				estimate.Conversations = int(float64(estimate.Conversations) * scale)
-				estimate.Files = int(float64(estimate.Files) * scale)
-				chars = int(float64(chars) * scale)
 				calls *= scale
 			}
 			estimate.Sampled = true
 		}
 		estimate.Minutes = int(math.Ceil(calls / appSlackBackfillPerMinute))
 	}
-	units := int64(estimate.Conversations + estimate.Files)
-	textTokens := int64(chars / 4)
-	in := units*appSlackUnitIn + textTokens
-	out := units*appSlackUnitOut + textTokens/5
-	estimate.Tokens = in + out
+	estimate.Conversations = len(conversations)
+
+	// The memory's model calls: a chunk at a time, and a model writing out
+	// each picture, recording and video first.
 	estimate.Model = appMemoryModel(config)
+	priceIn, priceOut, priced := appSlackModelPrice(estimate.Model)
+	chunks, media := 0, 0
+	for _, chars := range conversations {
+		chunks += appSlackChunks(chars)
+	}
+	for _, each := range files {
+		n := appSlackChunks(each.chars)
+		chunks += n
+		if each.media {
+			media++
+		}
+		if usd := float64(n) * (appSlackChunkIn*priceIn + appSlackChunkOut*priceOut) * scale; priced && usd >= 0.5 {
+			estimate.Costly = append(estimate.Costly, appSlackEstimateFile{Name: each.name, USD: usd})
+		}
+	}
+	sort.SliceStable(estimate.Costly, func(i, j int) bool { return estimate.Costly[i].USD > estimate.Costly[j].USD })
+	if len(estimate.Costly) > 3 {
+		estimate.Costly = estimate.Costly[:3]
+	}
+	in := float64(chunks) * appSlackChunkIn * scale
+	out := float64(chunks) * appSlackChunkOut * scale
+	mediaIn, mediaOut := float64(media)*appSlackMediaIn*scale, float64(media)*appSlackMediaOut*scale
+	estimate.Chunks = int(float64(chunks) * scale)
+	estimate.Conversations = int(float64(estimate.Conversations) * scale)
+	estimate.Files = int(float64(estimate.Files) * scale)
+	estimate.Skipped = int(float64(estimate.Skipped) * scale)
+	estimate.Tokens = int64(in + out + mediaIn + mediaOut)
 	estimate.USD = -1
-	if rate, ok := appSlackMeasuredRate(config.Name); ok {
-		estimate.USD, estimate.PerUnit, estimate.Measured = float64(units)*rate, rate, true
-	} else if priceIn, priceOut, ok := appSlackModelPrice(estimate.Model); ok {
-		estimate.USD = float64(in)*priceIn + float64(out)*priceOut
-		if units > 0 {
-			estimate.PerUnit = estimate.USD / float64(units)
+	if priced {
+		estimate.USD = in*priceIn + out*priceOut
+		if media > 0 {
+			if mIn, mOut, ok := appSlackModelPrice(loadServerModels().SlackFiles.Model); ok {
+				estimate.USD += mediaIn*mIn + mediaOut*mOut
+			}
 		}
 	}
 	estimate.Words = appSlackEstimateWords(config, estimate)
@@ -232,20 +341,23 @@ func appSlackEstimateWords(config appConfig, e appSlackEstimate) string {
 	if !appMemoryOn(config) {
 		return text + " The app's memory is off, so it costs nothing more."
 	}
+	if e.Skipped > 0 {
+		text += fmt.Sprintf(" The memory leaves out %s of the files: kinds it doesn't read, such as CAD models and firmware, and text over 512 KB.",
+			appGroupThousands(e.Skipped))
+	}
 	if e.USD >= 0 {
 		cost := fmt.Sprintf("$%.2f", e.USD)
 		if e.USD < 0.01 {
 			cost = "less than $0.01"
 		}
-		text += fmt.Sprintf(" The memory takes it in for about %s with %s", cost, e.Model)
-		if e.PerUnit > 0 {
-			how := "as it cost on another app"
-			if e.Measured {
-				how = "as it cost this app so far"
+		text += fmt.Sprintf(" The memory takes it in for about %s with %s, in about %s model calls.", cost, e.Model, appGroupThousands(e.Chunks*6/5))
+		if len(e.Costly) > 0 {
+			var parts []string
+			for _, file := range e.Costly {
+				parts = append(parts, fmt.Sprintf("%s (about $%.2f)", file.Name, file.USD))
 			}
-			text += fmt.Sprintf(": $%.3f for each conversation or file, %s", e.PerUnit, how)
+			text += " The files that cost the most: " + strings.Join(parts, ", ") + "."
 		}
-		text += "."
 	} else {
 		text += fmt.Sprintf(" The memory takes it in with about %s tokens of %s.", appGroupThousands(int(e.Tokens)), e.Model)
 	}

@@ -468,7 +468,40 @@ func (b *appBroker) heartbeat(state *appWatchState, probe appWatchProbe, now tim
 	// The hour before: a run that ends on its own spends in one hour, a
 	// loop in both.
 	beat.SpendBefore, _ = appSpendBetween(b.team, now.Add(-2*appWatchWindow), now.Add(-appWatchWindow))
+	beat.Memory = appMemoryWorkWords(b.team, now)
 	return beat
+}
+
+// appMemoryWorkWords says what the app's memory has been given in the
+// last day, for a spend incident: the Slack channels added with their
+// history, and what it has yet to read. "" when nothing.
+func appMemoryWorkWords(team string, now time.Time) string {
+	config, err := loadApp(team)
+	if err != nil || !appMemoryOn(config) {
+		return ""
+	}
+	var parts []string
+	for _, sub := range config.SlackIngest {
+		if sub.From != "" && sub.From != "now" && now.Sub(sub.Added) < 24*time.Hour {
+			parts = append(parts, fmt.Sprintf("#%s was added at %s UTC with %s, which it reads once", firstNonEmpty(sub.Name, sub.Channel),
+				sub.Added.UTC().Format("2006-01-02 15:04"), appSlackIngestFromWords(sub.From)))
+		}
+	}
+	state := loadAppSlackMemory(team)
+	waiting := 0
+	for _, channel := range state.Channels {
+		waiting += channel.Waiting
+	}
+	switch {
+	case waiting > 0:
+		parts = append(parts, fmt.Sprintf("%d conversations and files from Slack wait for it", waiting))
+	case state.Queue > 0:
+		parts = append(parts, fmt.Sprintf("it is still reading %d batches from Slack", state.Queue))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "; ") + ". hi app slack ingest " + team + " shows each channel."
 }
 
 // appGatewayPart is the lead's gateway, from the state Hermes writes every

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -559,5 +560,126 @@ func TestSlackChannelCosts(t *testing.T) {
 	views := appSlackIngestViews(config)
 	if !views[0].Counted || views[0].CostMonth != 3 {
 		t.Fatalf("view %+v", views[0])
+	}
+}
+
+// A CAD model or firmware looks like text by its first bytes but isn't
+// read; a text file over 512 KB isn't either. Such a file an older hi put
+// in the bank comes out of it, once.
+func TestSlackMemoryLeavesOutCADFirmwareAndDumps(t *testing.T) {
+	fake := setupIngestMemory(t)
+	dir := slackIngestDir("C0PRODLAMP")
+	os.MkdirAll(filepath.Join(dir, "files"), 0o700)
+	files := []appChannelFile{
+		{ID: "F0STEP001", Name: "Bracket.step", Path: "files/F0STEP001-Bracket.step"},
+		{ID: "F0HEX0001", Name: "fw.hex", Path: "files/F0HEX0001-fw.hex"},
+		{ID: "F0BIGCSV1", Name: "dump.csv", Path: "files/F0BIGCSV1-dump.csv"},
+		{ID: "F0LOG0001", Name: "run.log", Path: "files/F0LOG0001-run.log"},
+		{ID: "F0NOTES01", Name: "notes.md", Path: "files/F0NOTES01-notes.md"},
+	}
+	slackIngestPut(dir, appChannelMessage{TS: "1790000000.000100", Name: "Anna", Text: "files", Files: files})
+	write := func(path, text string) { os.WriteFile(filepath.Join(dir, path), []byte(text), 0o600) }
+	write(files[0].Path, "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('bracket'),'2;1');\n")
+	write(files[1].Path, ":10010000214601360121470136007EFE09D2190140\n")
+	write(files[2].Path, strings.Repeat("a,b,c\n", 100_000))
+	write(files[3].Path, "started\n")
+	write(files[4].Path, "# Notes\nDimming to 1%.\n")
+	// The CAD model and the firmware went in with an older hi.
+	saveAppSlackMemory("orders", appSlackMemoryState{Bank: "orders-slack", Mission: appSlackMemoryDefault, Channels: map[string]*appSlackMemoryChannel{"C0PRODLAMP": {
+		Threads: map[string]string{}, Files: map[string]string{"F0STEP001": "stored", "F0HEX0001": "stored"}, Read: time.Now().Add(time.Hour), Version: 2}}})
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var deleted, given []string
+	for _, call := range fake.take() {
+		switch {
+		case call.Method == "DELETE":
+			deleted = append(deleted, strings.TrimPrefix(call.Path, "/v1/default/banks/orders-slack/documents/"))
+		case call.File != nil:
+			given = append(given, call.File.Name)
+		case strings.HasSuffix(call.Path, "/memories"):
+			data, _ := json.Marshal(call.JSON)
+			if strings.Contains(string(data), "slack-file:") {
+				given = append(given, string(data))
+			}
+		}
+	}
+	sort.Strings(deleted)
+	if strings.Join(deleted, ",") != "slack-file:F0HEX0001,slack-file:F0STEP001" {
+		t.Errorf("taken out %q", deleted)
+	}
+	if len(given) != 1 || given[0] != "notes.md" {
+		t.Errorf("given %q", given)
+	}
+	after := loadAppSlackMemory("orders").Channels["C0PRODLAMP"]
+	if after.Files["F0STEP001"] != appSlackSkipKind || after.Files["F0HEX0001"] != appSlackSkipKind || after.Files["F0LOG0001"] != appSlackSkipKind ||
+		after.Files["F0BIGCSV1"] != "skip: text larger than 512 KB" || after.Files["F0NOTES01"] != "stored" || after.Version != appSlackMemoryVersion {
+		t.Fatalf("state %+v", after)
+	}
+	// Once: the next pass takes nothing out.
+	slackIngestPut(dir, appChannelMessage{TS: "1790000100.000100", Name: "Bo", Text: "more"})
+	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range fake.take() {
+		if call.Method == "DELETE" {
+			t.Errorf("again: %s", call.Path)
+		}
+	}
+}
+
+// The estimate counts a file by its kind and size: a CAD model not at
+// all, a big PDF by the text in it, and names the files that cost most.
+func TestSlackIngestEstimateBySize(t *testing.T) {
+	setupIngestMemory(t)
+	saved := appSlackModelPrice
+	t.Cleanup(func() { appSlackModelPrice = saved })
+	appSlackModelPrice = func(model string) (float64, float64, bool) { return 1.5e-6, 7.5e-6, true }
+	dir := slackIngestDir("C0PRODLAMP")
+	slackIngestPut(dir, appChannelMessage{TS: "1790000000.000100", Name: "Anna", Text: "the report", Files: []appChannelFile{
+		{ID: "F1", Name: "Bracket.step", Size: 4 << 20}, {ID: "F2", Name: "IEC report.pdf", Size: 10 << 20}, {ID: "F3", Name: "board.png", Size: 300 << 10}}})
+	slackIngestPut(dir, appChannelMessage{TS: "1790000060.000100", Thread: "1790000000.000100", Name: "Bo", Text: "thanks"})
+	state := loadSlackIngestChannel("C0PRODLAMP")
+	state.From, state.Backfill = "0", slackIngestBackfill{To: "0", Done: true}
+	saveSlackIngestChannel(state)
+	estimate, err := appSlackIngestEstimateFor(mustLoadApp(t, "orders"), "C0PRODLAMP", "all", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The PDF: 3% of 10 MB is about 315,000 characters, 126 chunks.
+	if estimate.Files != 3 || estimate.Skipped != 1 || estimate.Chunks != 1+126+1 || len(estimate.Costly) != 1 || estimate.Costly[0].Name != "IEC report.pdf" {
+		t.Fatalf("%+v", estimate)
+	}
+	if estimate.USD < 4 || estimate.USD > 5 {
+		t.Errorf("usd %v", estimate.USD)
+	}
+	for _, want := range []string{"leaves out 1 of the files", "such as CAD models", "IEC report.pdf (about $4.", "in about 153 model calls"} {
+		if !strings.Contains(estimate.Words, want) {
+			t.Errorf("no %q in %q", want, estimate.Words)
+		}
+	}
+}
+
+// A spend incident says what "memory" and "slack-memory" are, and what
+// the memory was given lately, so no one reads "memory" as the lead's.
+func TestSpendIncidentSaysWhatTheMemoryReads(t *testing.T) {
+	setupIngestMemory(t)
+	slackIngestTestApps(t, "90d")
+	if got := watchSpendSource(apiSpendSource{Who: "memory", Via: "openrouter", Model: "google/gemini-4-hydrogen"}); got !=
+		"memory (the app's Hindsight: what it reads from the Slack channels the app records, and the lead's own memory), on OpenRouter, google/gemini-4-hydrogen" {
+		t.Errorf("source %q", got)
+	}
+	now := time.Now()
+	saveAppSlackMemory("orders", appSlackMemoryState{Channels: map[string]*appSlackMemoryChannel{"C0PRODLAMP": {Waiting: 12}}})
+	words := appMemoryWorkWords("orders", now)
+	if !strings.Contains(words, "#prod-lamp was added at "+now.UTC().Format("2006-01-02")) || !strings.Contains(words, "with the last 90 days, which it reads once") ||
+		!strings.Contains(words, "12 conversations and files from Slack wait for it") || !strings.HasSuffix(words, "hi app slack ingest orders shows each channel.") {
+		t.Errorf("words %q", words)
+	}
+	if words := appMemoryWorkWords("orders", now.Add(25*time.Hour)); strings.Contains(words, "added") {
+		t.Errorf("a day later %q", words)
+	}
+	if words := appMemoryWorkWords("payments", now); words != "" {
+		t.Errorf("nothing given %q", words)
 	}
 }

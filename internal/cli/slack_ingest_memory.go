@@ -43,10 +43,19 @@ const (
 	// appSlackMemoryMaxConvert the largest a model writes out.
 	appSlackMemoryMaxFile    = 100 << 20
 	appSlackMemoryMaxConvert = 20 << 20
-	appSlackMemoryStateFile  = "slack-memory.json"
-	// appSlackMemoryVersion goes up when hi reads files it skipped before:
-	// 2 reads HTML and text saved without an extension.
-	appSlackMemoryVersion = 2
+	// appSlackMemoryMaxText is the largest text or data file the memory
+	// reads (code, CSV, JSON, plain text): Hindsight reads text in chunks
+	// of about 2,500 characters, each a model call, so a megabyte of text
+	// costs about $9 with a model like gemini-4-hydrogen. A file that big
+	// is data or a dump, not something people wrote.
+	appSlackMemoryMaxText   = 512 << 10
+	appSlackMemoryStateFile = "slack-memory.json"
+	// appSlackMemoryVersion goes up when hi reads files differently: 2
+	// reads HTML and text saved without an extension; 3 reads only the
+	// kinds below (no CAD or firmware files, which looked like text), no
+	// text over appSlackMemoryMaxText, and takes such files it took
+	// before out of the bank.
+	appSlackMemoryVersion = 3
 )
 
 // appSlackMemoryDefault is what the bank keeps when the owners said
@@ -57,13 +66,19 @@ const appSlackMemoryDefault = "Slack channels where people talk about developmen
 func appSlackBank(config appConfig) string { return config.madeAs() + "-slack" }
 
 // appSlackMemoryKinds are the files Hindsight reads itself, and those a
-// model writes out first, by extension.
+// model writes out first, by extension. Only these: a file of another
+// kind is skipped even when it is text, such as a CAD model (.step) or
+// firmware (.hex), whose "facts" are numbers no one asks about.
 var (
 	appSlackMemoryNative = map[string]bool{".pdf": true, ".docx": true, ".pptx": true, ".xlsx": true, ".xls": true, ".html": true, ".htm": true,
 		".csv": true, ".json": true, ".xml": true, ".txt": true, ".md": true, ".markdown": true, ".ipynb": true}
+	// appSlackMemoryData are the native kinds that are text: read only up
+	// to appSlackMemoryMaxText.
+	appSlackMemoryData = map[string]bool{".csv": true, ".json": true, ".xml": true, ".txt": true, ".md": true, ".markdown": true, ".ipynb": true}
 	// appSlackMemoryText are code and text files, which go in as text.
+	// Logs aren't: a machine wrote them.
 	appSlackMemoryText = map[string]bool{".py": true, ".js": true, ".ts": true, ".go": true, ".java": true, ".c": true, ".cpp": true, ".h": true,
-		".rs": true, ".rb": true, ".sql": true, ".yaml": true, ".yml": true, ".toml": true, ".ini": true, ".log": true, ".sh": true, ".jsonl": true,
+		".rs": true, ".rb": true, ".sql": true, ".yaml": true, ".yml": true, ".toml": true, ".ini": true, ".sh": true,
 		".tsx": true, ".jsx": true, ".css": true, ".kt": true, ".swift": true, ".cs": true, ".php": true, ".r": true, ".m": true}
 	appSlackMemoryImage = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
 	appSlackMemoryAudio = map[string]string{".mp3": "mp3", ".wav": "wav", ".m4a": "m4a", ".ogg": "ogg", ".flac": "flac", ".aac": "aac"}
@@ -566,6 +581,29 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 		}
 		delete(state.Files, key)
 	}
+	// A file the memory took before that it doesn't read now (a CAD
+	// model, firmware, a text dump): out of the bank, once, when hi reads
+	// files differently.
+	if state.Version != appSlackMemoryVersion {
+		for _, each := range candidates {
+			if each.version != "stored" || state.Files[each.key] != "stored" {
+				continue
+			}
+			info, err := os.Stat(each.path)
+			if err != nil {
+				continue
+			}
+			kind, ext := appSlackMemoryKind(each.path)
+			why := appSlackMemorySkipWhy(kind, ext, info.Size())
+			if why == "" {
+				continue
+			}
+			if err := appHindsightDo(team, appHindsightRequest{Method: "DELETE", Path: appHindsightBankPath(bank, "/documents/"+each.doc)}, nil); err != nil && !strings.Contains(err.Error(), "404") {
+				return err
+			}
+			state.Files[each.key] = why
+		}
+	}
 	done := 0
 	for _, each := range candidates {
 		if was := state.Files[each.key]; was == each.version || strings.HasPrefix(was, "skip") && !strings.HasPrefix(each.key, "canvas:") &&
@@ -627,18 +665,15 @@ func appSlackDocTS(doc *appSlackThread) string {
 
 // appSlackMemoryKind is how the memory reads a file: native (Hindsight
 // reads it), text (as text), media (a model writes it out), or "" (it
-// can't), and the extension it goes in with. A file saved without one
-// (a canvas shared in a message before hi 2.6.323) is told by its first
-// bytes.
+// can't), and the extension it goes in with. Only a file saved without
+// one (a canvas shared in a message before hi 2.6.323, an API document)
+// is told by its first bytes.
 func appSlackMemoryKind(path string) (kind, ext string) {
 	ext = strings.ToLower(filepath.Ext(path))
-	switch {
-	case appSlackMemoryNative[ext]:
-		return "native", ext
-	case appSlackMemoryText[ext]:
-		return "text", ext
-	case appSlackMemoryImage[ext] != "" || appSlackMemoryAudio[ext] != "" || appSlackMemoryVideo[ext] != "":
-		return "media", ext
+	if ext != "" {
+		// Its first bytes may look like text, as a CAD model's or
+		// firmware's do, but only the kinds above are read.
+		return appSlackMemoryKindOf(ext), ext
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -663,6 +698,35 @@ func appSlackMemoryKind(path string) (kind, ext string) {
 	return "", ext
 }
 
+// appSlackMemorySkipWhy says why the memory doesn't read a file of this
+// kind (from appSlackMemoryKind) and size, or "" when it does.
+func appSlackMemorySkipWhy(kind, ext string, size int64) string {
+	switch {
+	case kind == "":
+		return appSlackSkipKind
+	case (kind == "text" || appSlackMemoryData[ext]) && size > appSlackMemoryMaxText:
+		return "skip: text larger than 512 KB"
+	case kind == "native" && size > appSlackMemoryMaxFile:
+		return "skip: larger than 100 MB"
+	case kind == "media" && size > appSlackMemoryMaxConvert:
+		return "skip: larger than 20 MB to write out"
+	}
+	return ""
+}
+
+// appSlackMemoryKindOf is how the memory reads a file by its extension.
+func appSlackMemoryKindOf(ext string) string {
+	switch {
+	case appSlackMemoryNative[ext]:
+		return "native"
+	case appSlackMemoryText[ext]:
+		return "text"
+	case appSlackMemoryImage[ext] != "" || appSlackMemoryAudio[ext] != "" || appSlackMemoryVideo[ext] != "":
+		return "media"
+	}
+	return ""
+}
+
 // appSlackMemoryFile gives the memory one file: as it is, when Hindsight
 // reads it, or as a model wrote it out. It answers "skip: why" for a file
 // the memory can't read, which it never tries again, or "" when stored.
@@ -676,11 +740,11 @@ func appSlackMemoryFile(team, bank, path, name, doc, context string, tags []stri
 		// A new version (a canvas): the old one goes first.
 		appHindsightDo(team, appHindsightRequest{Method: "DELETE", Path: appHindsightBankPath(bank, "/documents/"+doc)}, nil)
 	}
+	if why := appSlackMemorySkipWhy(kind, ext, info.Size()); why != "" {
+		return why, nil
+	}
 	switch kind {
 	case "native":
-		if info.Size() > appSlackMemoryMaxFile {
-			return "skip: larger than 100 MB", nil
-		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return "", err
@@ -698,17 +762,11 @@ func appSlackMemoryFile(team, bank, path, name, doc, context string, tags []stri
 		if err != nil {
 			return "", err
 		}
-		if len(data) > 1<<20 {
-			data = data[:1<<20]
-		}
 		item := map[string]any{"content": "The file " + name + ":\n" + string(data), "document_id": doc, "update_mode": "replace", "tags": tags,
 			"context": context, "metadata": metadata}
 		return "", appHindsightDo(team, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/memories"),
 			JSON: map[string]any{"items": []any{item}, "async": true}}, nil)
 	case "media":
-		if info.Size() > appSlackMemoryMaxConvert {
-			return "skip: larger than 20 MB to write out", nil
-		}
 		// What a model wrote out is kept beside the file, so it is written
 		// once: a new memory system later reads it again for free.
 		textPath := path + ".txt"
@@ -739,8 +797,12 @@ func appSlackMemoryFile(team, bank, path, name, doc, context string, tags []stri
 const appSlackSkipKind = "skip: a kind of file the memory can't read"
 
 func appSlackMemoryReads(path string) bool {
-	kind, _ := appSlackMemoryKind(path)
-	return kind != ""
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	kind, ext := appSlackMemoryKind(path)
+	return appSlackMemorySkipWhy(kind, ext, info.Size()) == ""
 }
 
 // appSlackExt keeps a file's extension on the name Hindsight gets, which

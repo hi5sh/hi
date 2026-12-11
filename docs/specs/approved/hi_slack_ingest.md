@@ -222,14 +222,23 @@ python-pptx, openpyxl, xlrd, pandas and BeautifulSoup. It has no
 
 | File | In Hindsight |
 |---|---|
-| PDF with text, DOCX, PPTX, XLSX, XLS, HTML, CSV, JSON, XML, text, markdown | as it is, `retain_files` |
+| PDF with text, DOCX, PPTX, XLSX, XLS, HTML, CSV, JSON, XML, text, markdown | as it is, `retain_files`; CSV, JSON, XML, text and markdown up to 512 KB (release 6) |
 | Image (PNG, JPEG, a screenshot) | hi converts: a vision model describes it and reads its text, through the app's proxy; the text goes in |
 | Scanned PDF (no text layer) | hi converts its pages as images, as above. Or turn on markitdown's OCR (`HINDSIGHT_API_FILE_PARSER_MARKITDOWN_OCR_*`), which needs `markitdown-ocr` in the image |
 | Audio, video | hi converts: a transcript from a model that takes them (Gemini, one call per file, as Hermes does with video), and for video what it shows |
-| Code and text (py, js, ts, go, sql, yaml, log, jsonl…) | as text, the first 1 MB |
+| Code and text (py, js, ts, go, sql, yaml…) | as text, up to 512 KB (release 6) |
 | Slack canvas | hi downloads each canvas of the channel (its tabs, and its own canvas) as HTML when it changes, from `files.info`; then as it is, one document per canvas, its old version deleted first |
 | A file saved without an extension (a canvas shared in a message before v2.6.323) | by its first bytes: HTML, PDF, PNG, JPEG, text (release 4); files skipped before for their kind are tried again once |
-| Archive (zip), other binary | the raw store only |
+| A file saved without an extension (an API document) | as above, by its first bytes |
+| Any other kind: archives (zip), CAD models (STEP, STL), firmware (HEX, BIN), logs, JSONL | the raw store only, even when it is text (release 6) |
+
+Release 6 (2026-12-11): a 4 MB STEP model and three firmware HEX files
+in one app's channels looked like text by their first bytes, so hi gave
+the memory a megabyte of geometry: about $10 of its $42 backfill, and 780
+"facts" no one would ask about. Now only the kinds above are read, the
+first bytes only tell a file with no extension, and text over 512 KB (a
+megabyte costs about $9 with gemini-4-hydrogen) is left out. Files of
+other kinds that an older hi put in the bank are taken out of it once.
 
 The text hi made is kept beside the file (`files/F0456-spec.pdf.txt`),
 so a new memory system reads it again without a model.
@@ -396,12 +405,20 @@ are in the channel, as the page does.
    files it gave the memory that month beside the app's other channels;
    the lead's own memory is in that spend, so the page says "about". The
    Slack view shows it on each channel, and the dev page's Cost view
-   (right panel, `$`) has a table of the channels. The estimate uses what
-   a conversation or file cost this app once it has given the memory 30;
-   before, what it cost on dev1 on 2026-12-01: about 19,000 tokens in
-   and 13,000 out each (storing, thinking, and consolidating), not the
-   3,500 the first estimate took: #dev-ocr cost $22.64, against $1.42
-   estimated.
+   (right panel, `$`) has a table of the channels.
+6. **An estimate by size, and what the memory reads** (2026-12-11).
+   The estimate counted every conversation and file the same, so a PDF
+   of 100 pages cost what a one-line thread did. It now counts the text
+   the memory reads: Hindsight reads a document in chunks of about 2,500
+   characters, each about 7,800 tokens in and 2,900 out with the
+   summaries built from them (measured on a backfill of 348
+   conversations and files, 2.6 million characters, 1,505 calls; the
+   model said $42.71 against $42.73 spent). A file's text is guessed from
+   its kind and size (a PDF 3% of its bytes, a DOCX 20%, a picture one
+   chunk written out first); files the memory doesn't read cost nothing
+   and are counted apart. The words name the files that cost $0.50 or
+   more. A spend incident says what `memory` and `slack-memory` are, and
+   which channels were added with history in the last day.
 
 ## To check before building
 

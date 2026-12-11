@@ -8847,3 +8847,26 @@ which a busy build machine didn't make.
   the restored page takes it over. For a server restored before this,
   `hi net domain take --admin-page` on the new machine does it.
 
+
+### v2.6.442 — The memory reads only documents, pictures and code; a fair estimate
+
+- [x] The memory of an app's Slack channels read any file whose first
+  bytes looked like text. A CAD model (.step) and firmware (.hex) went
+  in that way: one app paid about $10 for a megabyte of geometry and
+  numbers. Now the memory reads only PDF, Word, PowerPoint, Excel, HTML,
+  CSV, JSON, XML, text, markdown, code, pictures, recordings and video.
+  Other kinds stay in hi's store of the channel only.
+- [x] Text and data files over 512 KB are left out too. A megabyte of
+  text costs the memory about $9.
+- [x] Files of other kinds that an older hi gave the memory are taken
+  out of it once, after the update.
+- [x] Logs and JSONL files are no longer read: a machine wrote them.
+- [x] The estimate before adding a channel with history counts by size.
+  A long PDF costs more than a one-line thread now. It says how many
+  files the memory leaves out, and names the files that cost the most.
+  Checked on one app's backfill: it said $42.71, and the backfill cost
+  $42.73.
+- [x] A spend incident says what `memory` and `slack-memory` are. It
+  also says which Slack channels were added with their history in the
+  last day, and what the memory has yet to read. Before, the lead's
+  agent took `memory` for the lead's own memory.
