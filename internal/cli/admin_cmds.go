@@ -515,7 +515,7 @@ func adminCheckNameFree(config adminConfig, domain hiDomain) error {
 	if !record.Marked {
 		mine = record.Names
 	}
-	if err := hiDomainCheck(zone, domain, []string{adminDomainLabel(config) + "." + domain.Domain}, ip, mine); err != nil {
+	if err := hiDomainCheck(zone, domain, []string{adminDomainLabel(config) + "." + domain.Domain}, ip, mine, ""); err != nil {
 		return fmt.Errorf("%w; pick another name", err)
 	}
 	return nil

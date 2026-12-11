@@ -478,6 +478,7 @@ func appMove(options appMoveOptions, stdin io.Reader, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "Stopping app %s here...\n", name)
 	stopped := time.Now()
 	appStopEverywhere(name)
+	appMoveStampMarks(name)
 	// startedThere is set once the other machine was asked to start it:
 	// from then on it may run there, whatever is heard back.
 	startedThere := false

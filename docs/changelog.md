@@ -8821,7 +8821,7 @@ which a busy build machine didn't make.
   flag). `hi net dns show` says when the machine's peer doesn't get the
   zone.
 
-### v2.6.440 — Vouch for one app's records in a DNS view
+### v2.6.440 — A moved app takes its names along; vouch for one app's DNS records
 
 - [x] `hi net dns done <view> <app>...` says that a view kept by hand has
   these apps' records, and keeps what an admin said of the others. Use
@@ -8830,3 +8830,10 @@ which a busy build machine didn't make.
   every record `hi net dns show` lists.
 - [x] `hi net dns show <view>` gives the command for each app that waits
   for its records there.
+- [x] An app moved with `hi app move` took its names on the domain along,
+  but the zone's marks still named the old machine, so the new machine
+  refused the names the first time one had to change. The app's record
+  now says whose marks are beside its names, and the new machine
+  replaces the old one's marks with its own. For apps moved before
+  this, `hi net domain take <app>...` on the new machine does it, once
+  the app no longer runs on the old one.

@@ -462,7 +462,7 @@ func (s *adminServer) applyHTTPS(config adminConfig) (bool, error) {
 		if !record.Marked {
 			mine = record.Names
 		}
-		err := hiDomainKeep(ctx, dns, domain, []string{name}, ip, mine, appHTTPSTTL)
+		err := hiDomainKeep(ctx, dns, domain, []string{name}, ip, mine, "", appHTTPSTTL)
 		hiDomainNoteTaken(takenFile, err)
 		if err != nil {
 			return false, err

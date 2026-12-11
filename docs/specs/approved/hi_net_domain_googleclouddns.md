@@ -131,6 +131,15 @@ is kept in `https-taken` and shown on the Network view (the app's, or the
 page's address). hi looks at the zone again after 10 minutes, or at once
 after `hi server address`.
 
+Moving an app (v2.6.440): `https-record.json` keeps `mark`, the id of the
+machine whose marks are beside the names. A record that moved here with
+the app has the old machine's id, so its marks count as this machine's,
+and hi replaces them with its own at once. Records from before v2.6.440
+have no `mark`, so the first machine whose apps moved kept refusing
+their names the first time one changed. `hi net domain take <app>...`
+gives such a record the id of the one other machine whose marks are
+beside its names.
+
 ## Who can reach it
 
 As now with a domain: all of an app's names are on its peer's port 443.

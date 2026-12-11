@@ -48,7 +48,7 @@ func TestDomainCheckSaysWhoHasAName(t *testing.T) {
 		"theirs.dev.example.com":   "theirs.dev.example.com is taken: the machine prod1 has it",
 		"it.dev.example.com":       "it.dev.example.com is taken: a record hi didn't make (CNAME proxy.example.com) has it",
 	} {
-		err := hiDomainCheck(zone, domain, []string{name}, ip, []string{"before.dev.example.com"})
+		err := hiDomainCheck(zone, domain, []string{name}, ip, []string{"before.dev.example.com"}, "")
 		if got := ""; err != nil {
 			got = err.Error()
 			if got != want {
@@ -106,6 +106,74 @@ func TestAppHTTPSRefusesAnotherMachinesName(t *testing.T) {
 	os.Chtimes(appHTTPSTakenFile("payments"), old, old)
 	if err := b.applyHTTPS(); err != nil || fileExists(appHTTPSTakenFile("payments")) || len(appTestDNSOf(dns, "A")) != 4 || issued != 1 {
 		t.Fatal(err, appTestDNSOf(dns, "A"), issued)
+	}
+}
+
+// An app that moved here from a machine whose hi didn't hand its names
+// over: hi net domain take makes them this machine's, and the old
+// machine's marks give way to this one's.
+func TestAppHTTPSTakesNamesOfTheMachineItMovedFrom(t *testing.T) {
+	b, _ := appTestDevPage(t)
+	useTestMachineID(t, "me")
+	ip := netip.MustParseAddr("100.100.14.131")
+	names := []string{"payments.dev.example.com", "payments-stage.dev.example.com", "payments-preview.dev.example.com", "payments-dev.dev.example.com"}
+	dns := &appTestDNS{}
+	for _, name := range names {
+		relative := strings.TrimSuffix(name, ".example.com")
+		dns.records = append(dns.records, libdns.Address{Name: relative, TTL: appHTTPSTTL, IP: ip},
+			libdns.TXT{Name: relative, TTL: appHTTPSTTL, Text: "hi machine=old1 id=old"})
+	}
+	hiTestDNS = dns
+	saveHiDomain(hiDomain{Domain: "dev.example.com", Zone: "example.com", Provider: "test", Set: time.Now()})
+	os.MkdirAll(filepath.Join(appDevDir("payments"), "netbird"), 0o700)
+	os.WriteFile(filepath.Join(appDevDir("payments"), "netbird", "default.json"), []byte("{}"), 0o600)
+	// The record came with the app, from an hi that didn't say whose marks
+	// are beside the names.
+	writeTestFile(t, appHTTPSRecordFile("payments"), `{"names":["`+strings.Join(names, `","`)+`"],"ip":"100.100.14.131","marked":true}`, 0o600)
+	previousIP, previousIssue := appPeerIP, appHTTPSIssue
+	appPeerIP = func(string) (netip.Addr, error) { return ip, nil }
+	appHTTPSIssue = func(context.Context, hiDomain, hiDNSProvider) (*certmagic.Config, error) {
+		return certmagic.NewDefault(), nil
+	}
+	b.peerRestart = func() {}
+	t.Cleanup(func() { hiTestDNS, appPeerIP, appHTTPSIssue = nil, previousIP, previousIssue })
+
+	var out bytes.Buffer
+	if err := runNetDomain([]string{"take", "payments"}, nil, &out, &out); err != nil || !strings.Contains(out.String(), "payments: its names move from the machine old1 to this one") {
+		t.Fatal(err, out.String())
+	}
+	if err := b.applyHTTPS(); err != nil {
+		t.Fatal(err)
+	}
+	marks := appTestDNSOf(dns, "TXT")
+	if len(marks) != 4 {
+		t.Fatalf("%+v", marks)
+	}
+	for _, mark := range marks {
+		if _, id, _ := hiDomainMarkOf(mark.Data); id != "me" {
+			t.Fatalf("%+v", marks)
+		}
+	}
+	var record appHTTPSRecord
+	if readJSONFile(appHTTPSRecordFile("payments"), &record); record.Mark != "me" {
+		t.Fatalf("%+v", record)
+	}
+	// Now the names are this machine's, and a record that moves on from
+	// here says so.
+	out.Reset()
+	if err := runNetDomain([]string{"take", "payments"}, nil, &out, &out); err != nil || !strings.Contains(out.String(), "payments: its names are this machine's already") {
+		t.Fatal(err, out.String())
+	}
+	if err := runNetDomain([]string{"take", "nobody"}, nil, &out, &out); err == nil {
+		t.Fatal("took the names of an app the machine doesn't have")
+	}
+	// A record from before marks said whose they are: stamped before the
+	// app moves on.
+	writeTestFile(t, appHTTPSRecordFile("payments"), `{"names":["payments.dev.example.com"],"ip":"100.100.14.131","marked":true}`, 0o600)
+	appMoveStampMarks("payments")
+	var stamped appHTTPSRecord
+	if readJSONFile(appHTTPSRecordFile("payments"), &stamped); stamped.Mark != "me" {
+		t.Fatalf("%+v", stamped)
 	}
 }
 
@@ -197,14 +265,14 @@ func TestDomainKeepAndDrop(t *testing.T) {
 	ip := netip.MustParseAddr("100.100.5.5")
 	dns := &appTestDNS{records: []libdns.Record{libdns.TXT{Name: "ws1-admin", Text: "verification=x"}}}
 	ctx := context.Background()
-	if err := hiDomainKeep(ctx, dns, domain, []string{"ws1-admin.corp.example"}, ip, nil, appHTTPSTTL); err != nil {
+	if err := hiDomainKeep(ctx, dns, domain, []string{"ws1-admin.corp.example"}, ip, nil, "", appHTTPSTTL); err != nil {
 		t.Fatal(err)
 	}
 	if a, txt := appTestDNSOf(dns, "A"), appTestDNSOf(dns, "TXT"); len(a) != 1 || a[0].Data != "100.100.5.5" || len(txt) != 2 {
 		t.Fatalf("%+v %+v", a, txt)
 	}
 	// Again: no second mark.
-	hiDomainKeep(ctx, dns, domain, []string{"ws1-admin.corp.example"}, ip, nil, appHTTPSTTL)
+	hiDomainKeep(ctx, dns, domain, []string{"ws1-admin.corp.example"}, ip, nil, "", appHTTPSTTL)
 	if txt := appTestDNSOf(dns, "TXT"); len(txt) != 2 {
 		t.Fatalf("%+v", txt)
 	}

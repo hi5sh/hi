@@ -78,8 +78,9 @@ func hiDomainZoneNames(ctx context.Context, dns hiDNSProvider, domain hiDomain) 
 // hiDomainCheck says whether this machine may keep the names at ip: none
 // has another machine's mark, or a record hi didn't make that points
 // elsewhere. mine are the names this machine kept before marks: their
-// records are its own.
-func hiDomainCheck(zone map[string][]libdns.RR, domain hiDomain, names []string, ip netip.Addr, mine []string) error {
+// records are its own. from is the id of the machine the app moved here
+// from, or "": its marks are this machine's to take.
+func hiDomainCheck(zone map[string][]libdns.RR, domain hiDomain, names []string, ip netip.Addr, mine []string, from string) error {
 	me := hiMachineID()
 	for _, name := range names {
 		var marked, ours bool
@@ -89,7 +90,7 @@ func hiDomainCheck(zone map[string][]libdns.RR, domain hiDomain, names []string,
 			case "TXT":
 				if machine, id, ok := hiDomainMarkOf(rr.Data); ok {
 					marked = true
-					if id == me {
+					if id == me || from != "" && id == from {
 						ours = true
 					} else {
 						other = machine
@@ -114,23 +115,30 @@ func hiDomainCheck(zone map[string][]libdns.RR, domain hiDomain, names []string,
 }
 
 // hiDomainKeep puts the names at ip in the zone, with this machine's mark
-// beside each, once hiDomainCheck lets it.
-func hiDomainKeep(ctx context.Context, dns hiDNSProvider, domain hiDomain, names []string, ip netip.Addr, mine []string, ttl time.Duration) error {
+// beside each, once hiDomainCheck lets it. The marks of the machine the
+// app moved from (from) give way to this machine's.
+func hiDomainKeep(ctx context.Context, dns hiDNSProvider, domain hiDomain, names []string, ip netip.Addr, mine []string, from string, ttl time.Duration) error {
 	zone, err := hiDomainZoneNames(ctx, dns, domain)
 	if err != nil {
 		return err
 	}
-	if err := hiDomainCheck(zone, domain, names, ip, mine); err != nil {
+	if err := hiDomainCheck(zone, domain, names, ip, mine, from); err != nil {
 		return err
 	}
-	var records, marks []libdns.Record
+	var records, marks, moved []libdns.Record
 	mark := hiDomainMark()
 	for _, name := range names {
 		records = append(records, libdns.Address{Name: domain.recordName(name), TTL: ttl, IP: ip})
 		has := false
 		for _, rr := range zone[strings.ToLower(domain.recordName(name))] {
-			if rr.Type == "TXT" && strings.Trim(rr.Data, `"`) == mark {
+			if rr.Type != "TXT" {
+				continue
+			}
+			text := strings.Trim(rr.Data, `"`)
+			if text == mark {
 				has = true
+			} else if _, id, ok := hiDomainMarkOf(text); ok && from != "" && id == from && id != hiMachineID() {
+				moved = append(moved, libdns.TXT{Name: rr.Name, TTL: rr.TTL, Text: text})
 			}
 		}
 		if !has {
@@ -145,6 +153,11 @@ func hiDomainKeep(ctx context.Context, dns hiDNSProvider, domain hiDomain, names
 	if len(marks) > 0 {
 		if _, err := dns.AppendRecords(ctx, domain.Zone+".", marks); err != nil {
 			return fmt.Errorf("marking %s as this machine's in %s at %s: %w", strings.Join(names, ", "), domain.Zone, domain.Provider, err)
+		}
+	}
+	if len(moved) > 0 {
+		if _, err := dns.DeleteRecords(ctx, domain.Zone+".", moved); err != nil {
+			return fmt.Errorf("removing the marks of the machine %s left in %s at %s: %w", strings.Join(names, ", "), domain.Zone, domain.Provider, err)
 		}
 	}
 	return nil

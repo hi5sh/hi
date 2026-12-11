@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -214,10 +215,18 @@ const hiDomainUsage = `usage: hi net domain                                  the
                                                      Google Cloud DNS, with a service account's key
        hi net domain --email <address>               where Let's Encrypt writes about the certificate
        hi net domain --unset                         back to plain http on the NetBird names
+       hi net domain take <app>...                   the apps' names become this machine's, from the
+                                                     machine they moved from (it runs them no more)
 providers: ` + "gandi, cloudflare, route53, hetzner, digitalocean, rfc2136, googleclouddns"
 
 // runNetDomain is hi net domain.
 func runNetDomain(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "take" {
+		if len(args) == 1 {
+			return usageError{"usage: hi net domain take <app>..."}
+		}
+		return netDomainTake(args[1:], stdout)
+	}
 	var domain, provider, zone, keyFile, project string
 	email, emailGiven := "", false
 	unset := false
@@ -414,4 +423,70 @@ func hiDNSAskSettings(provider, keyFile, project string, stdin io.Reader, stdout
 		}
 	}
 	return settings, nil
+}
+
+// netDomainTake makes an app's names this machine's when another
+// machine's marks are beside them: the app moved here from it, with an
+// hi that didn't hand them over. The next time the app's records are
+// kept, within a minute, this machine's marks take the old ones' place.
+func netDomainTake(apps []string, stdout io.Writer) error {
+	domain, ok := loadHiDomain()
+	if !ok {
+		return errors.New("the machine has no domain (hi net domain)")
+	}
+	for _, app := range apps {
+		if !slices.Contains(machineAppNames(), app) {
+			return fmt.Errorf("the machine has no app %s", app)
+		}
+	}
+	dns, err := domain.provider()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	zone, err := hiDomainZoneNames(ctx, dns, domain)
+	if err != nil {
+		return err
+	}
+	me := hiMachineID()
+	for _, app := range apps {
+		file := appHTTPSRecordFile(app)
+		var record appHTTPSRecord
+		if !readJSONFile(file, &record) || len(record.records()) == 0 {
+			fmt.Fprintf(stdout, "%s: hi keeps no names of it in %s yet.\n", app, domain.Zone)
+			continue
+		}
+		// The machines whose marks are beside its names.
+		others := map[string]string{}
+		for _, name := range sortedKeys(record.records()) {
+			for _, rr := range zone[strings.ToLower(domain.recordName(name))] {
+				if machine, id, ok := hiDomainMarkOf(rr.Data); rr.Type == "TXT" && ok && id != me {
+					others[id] = machine
+				}
+			}
+		}
+		switch len(others) {
+		case 0:
+			fmt.Fprintf(stdout, "%s: its names are this machine's already.\n", app)
+			continue
+		case 1:
+		default:
+			var machines []string
+			for _, machine := range others {
+				machines = append(machines, machine)
+			}
+			slices.Sort(machines)
+			return fmt.Errorf("%s: its names have the marks of several machines (%s); hi takes them from one only", app, strings.Join(machines, ", "))
+		}
+		for id, machine := range others {
+			record.Mark = id
+			if err := writeJSONFile(file, record, 0o600); err != nil {
+				return err
+			}
+			os.Remove(appHTTPSTakenFile(app))
+			fmt.Fprintf(stdout, "%s: its names move from the machine %s to this one within a minute.\n", app, machine)
+		}
+	}
+	return nil
 }

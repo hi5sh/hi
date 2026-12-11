@@ -87,6 +87,12 @@ somewhere else. Each app's Network view says which machine has the name.
 That app stays on its NetBird name until the name is free: rename the
 app on one of the machines.
 
+An app that moves to another machine (`hi app move`) takes its names
+along: the new machine's marks take the old one's place. An app moved
+by an hi from before v2.6.440 leaves them with the old machine. Once it
+no longer runs there, run `hi net domain take <app>...` on the new
+machine.
+
 In NetBird's Access Control, let people reach the apps' peers on TCP 443
 as well. See [The addresses on https](/guide/app/dev/#the-addresses-on-https).
 

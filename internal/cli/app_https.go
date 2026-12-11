@@ -82,7 +82,11 @@ type appHTTPSRecord struct {
 	// Records are where each name leads, when they don't all lead to IP
 	// (DNS views, app_dns.go).
 	Records map[string]string `json:"records,omitempty"`
-	Set     time.Time
+	// Mark is the id of the machine whose marks are beside the names:
+	// this machine's, or, in a record that moved here with the app, the
+	// machine it came from, whose marks this machine takes over.
+	Mark string `json:"mark,omitempty"`
+	Set  time.Time
 }
 
 func appHTTPSRecordFile(team string) string {

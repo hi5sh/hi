@@ -163,7 +163,13 @@ func keepDNSRecords(ctx context.Context, dns hiDNSProvider, domain hiDomain, fil
 		}
 		groups[r.IP] = append(groups[r.IP], r.Name)
 	}
-	if maps.Equal(have, want) && record.Marked {
+	// A record that came with the app from another machine: its names
+	// are this machine's to take.
+	var from string
+	if record.Mark != "" && record.Mark != hiMachineID() {
+		from = record.Mark
+	}
+	if maps.Equal(have, want) && record.Marked && from == "" {
 		return nil
 	}
 	// Another machine on the domain, or the IT team, may have a name
@@ -176,7 +182,7 @@ func keepDNSRecords(ctx context.Context, dns hiDNSProvider, domain hiDomain, fil
 		mine = record.Names
 	}
 	for _, ip := range order {
-		err := hiDomainKeep(ctx, dns, domain, groups[ip], ip, mine, appHTTPSTTL)
+		err := hiDomainKeep(ctx, dns, domain, groups[ip], ip, mine, from, appHTTPSTTL)
 		hiDomainNoteTaken(takenFile, err)
 		if err != nil {
 			return err
@@ -191,9 +197,25 @@ func keepDNSRecords(ctx context.Context, dns hiDNSProvider, domain hiDomain, fil
 			return fmt.Errorf("removing %s from %s: %w", name, domain.Zone, err)
 		}
 	}
-	record = appHTTPSRecord{Names: names, Records: want, Marked: true, Set: time.Now().UTC()}
+	record = appHTTPSRecord{Names: names, Records: want, Marked: true, Mark: hiMachineID(), Set: time.Now().UTC()}
 	if len(order) == 1 {
 		record.IP = order[0].String()
 	}
 	return writeJSONFile(file, record, 0o600)
+}
+
+// appMoveStampMarks says, in each record of the app's names this machine
+// kept, that the marks beside them are this machine's, before the app
+// moves: the next machine takes them over (net_domain_owner.go). A record
+// from an hi before v2.6.440 didn't say.
+func appMoveStampMarks(app string) {
+	files, _ := filepath.Glob(filepath.Join(appDevDir(app), "dns-*.json"))
+	for _, file := range append([]string{appHTTPSRecordFile(app)}, files...) {
+		var record appHTTPSRecord
+		if !readJSONFile(file, &record) || !record.Marked || record.Mark != "" {
+			continue
+		}
+		record.Mark = hiMachineID()
+		writeJSONFile(file, record, 0o600)
+	}
 }
