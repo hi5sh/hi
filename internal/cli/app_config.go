@@ -101,6 +101,9 @@ type appConfig struct {
 	// Names are each address's own name, which an IT team keeps
 	// (docs/specs/approved/hi_app_addresses.md).
 	Names *appNames `json:"names,omitempty"`
+	// Entrances are the machine's entrances the app is on besides its
+	// NetBird peer, by name (app_entrance.go).
+	Entrances map[string]appEntranceUse `json:"entrances,omitempty"`
 	// SitesCheck is hi's check of the sites the dev box asks for: "" for
 	// the rules (the default), or "off" (hi_app_dev_sites.md).
 	SitesCheck string `json:"sites_check,omitempty"`

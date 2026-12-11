@@ -908,6 +908,45 @@ Stage's. `hi net domain` says what's set, and `hi net domain --unset`
 puts the addresses back on their NetBird names (the records hi made stay
 in the zone).
 
+### On the office network, without the VPN
+
+An app is reached through its NetBird peer, so people need the VPN even
+at the office. An **entrance** is a second way in: a listener on an
+address of the machine's own, such as its address on the office network.
+
+```sh
+hi net entrance add lan --listen 10.0.0.10:443   # or --listen eth0:443, the interface's address
+hi app entrances payments lan on                 # production and Stage; --dev adds the dev page
+hi app entrances payments                        # where the app is reachable, and by which names
+hi net entrance                                  # the machine's entrances, and the apps on each
+```
+
+- **One service** answers for all the entrances: `hi-entrance.service`,
+  a user service. It finds the app by the name in the request, and
+  passes the request to the app's service. If it stops, the apps keep
+  running, and their NetBird addresses keep working.
+- **The names stay the same.** The entrance uses the app's names: on
+  the machine's domain, or the names your IT team keeps. With
+  `hi app entrances <app> <entrance> on`, hi prints the DNS records the
+  office's devices need: each name, pointing at the entrance's address.
+  The VPN keeps the NetBird address.
+- **Sign-in.** On the NetBird peer, NetBird's Access Control decides who
+  gets in. On an entrance it doesn't, so by default people always sign
+  in (`--gate signin`). An app with no sign-in of its own
+  (`hi app users`) then lets in the members of the Slack workspace, not
+  its guests. `--gate app` uses the app's own setting instead, and needs
+  `--allow` with the networks that may connect.
+- **TLS.** By default the entrance uses the machine's domain and its
+  certificate (`hi net domain`). Behind a proxy that ends TLS, use
+  `--tls none --https`, and `--trust-proxy <address>` so the entrance
+  takes the visitor's address from the proxy.
+- **Port 443.** hi runs without root. If the machine lets users listen
+  only from port 1024 up, `hi net entrance add` prints the one command
+  an admin runs, or listen on a higher port and have your IT team
+  forward 443 to it.
+- **The visitor's address** is real on an entrance, so the sign-in's
+  limits and the app's own logs see who connected.
+
 ### Owners, developers, and contributors
 
 | Who | Set by | What they do |

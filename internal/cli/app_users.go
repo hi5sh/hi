@@ -429,7 +429,7 @@ func (b *appBroker) usersLevel(config appConfig, slot, user string) string {
 	if best := appBestLevel(config, user); best != appLevelNone {
 		return best
 	}
-	rule := appUsersRuleFor(config, slot)
+	rule := appUsersRuleIn(config, slot)
 	if rule == nil || rule.Who == appUsersApp {
 		return ""
 	}
@@ -480,7 +480,7 @@ func (b *appBroker) usersWho(slot, key string) (netExposeIdentity, bool) {
 	}
 	b.users.mu.Unlock()
 	config, ok := b.usersConfig()
-	if !ok || appUsersRuleFor(config, slot) == nil {
+	if !ok || appUsersRuleIn(config, slot) == nil {
 		return netExposeIdentity{}, false
 	}
 	person, ok, _ := b.webUser(config, key)
@@ -613,7 +613,7 @@ func appUsersCommand(args []string, stdout io.Writer) error {
 // who is "" when the address doesn't let them in.
 func (b *appBroker) usersWhoByEmail(config appConfig, slot, email string) (who, name string) {
 	who, name = appWhoByEmail(config, email)
-	if who != "" || appUsersRuleFor(config, slot) == nil {
+	if who != "" || appUsersRuleIn(config, slot) == nil {
 		return who, name
 	}
 	if person, ok := loadMachinePeople().person(email); ok {
@@ -641,7 +641,7 @@ func (b *appBroker) usersSignInPage(slot string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		next := appUsersNext(r.URL.Query().Get("next"))
 		config, ok := b.usersConfig()
-		if !ok || appUsersRuleFor(config, slot) == nil {
+		if !ok || appUsersRuleIn(config, slot) == nil {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}

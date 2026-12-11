@@ -18,9 +18,9 @@ Spec: [hi_net_entrances.md](specs/approved/hi_net_entrances.md). People on
 the office network reach the apps without the VPN; VPN users keep their
 path. Settings, not one organisation's setup.
 
-- [ ] Release 1: entrances. `hi net entrance add|list|rm`, a listener of
+- [x] Release 1: entrances. `hi net entrance add|list|rm`, a listener of
   its own (`hi-entrance.service`) that sends each name to the app's relay
-  socket, gates (`signin`, `app`, `open`), `--allow`, `--trust-proxy`, the
+  socket, gates (`signin`, `app` with `--allow`), `--trust-proxy`, the
   check for port 443. `hi app entrances <app> <entrance> on|off`, which
   prints the DNS records to ask for.
 - [ ] Release 2: DNS views. `hi net dns` with `--domain`, `--provider`,

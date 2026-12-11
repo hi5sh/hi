@@ -157,6 +157,7 @@ func appCommands() []subcommand {
 		{names: []string{"models"}, run: func(c commandCall) error { return appModelsCommand(c.rest, c.stdout) }},
 		{names: []string{"domain"}, run: func(c commandCall) error { return appDomainCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"addresses"}, run: func(c commandCall) error { return appAddressesCommand(c.rest, c.stdout) }},
+		{names: []string{"entrances"}, run: func(c commandCall) error { return appEntrancesCommand(c.rest, c.stdout) }},
 		{names: []string{"allow-ip"}, run: func(c commandCall) error { return appAllowIPCommand(c.rest, c.stdout) }},
 		{names: []string{"sso"}, run: func(c commandCall) error { return appSSOCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"__serve"}, hidden: true, run: named(func(name string, c commandCall) error { return appServe(name, c.stdout, c.stderr) })},
@@ -407,6 +408,10 @@ usage:
       [names <production's name> | names production=<name> stage=<name> dev=<name>] [--https]
                                    a name for each address, which IT keeps; --https when their
                                    proxy ends TLS in front
+  hi app entrances <name>          where the app is reachable: its NetBird peer, and the machine's
+                                   other entrances it is on (hi net entrance)
+      [<entrance> on [--dev] | <entrance> off]  put it on one, the dev page too with --dev,
+                                   or take it off; says which DNS records to ask for
   hi app domain [<domain>|off]     a domain verified in NetBird for the apps on this machine
   hi app domain <name> on|off      the app at <name>.<domain>, its preview at
                                    <name>-preview.<domain>; off by default

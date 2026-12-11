@@ -149,6 +149,39 @@ var appHTTPSIssue = func(ctx context.Context, domain hiDomain, dns hiDNSProvider
 	return config, nil
 }
 
+// ensure has the domain's certificate, from the machine's storage or from
+// Let's Encrypt, and says whether it has it: not yet while it waits after
+// a failure. The entrances' service (net_entrance_serve.go) keeps its own
+// the same way, on the same storage.
+func (c *appHTTPSCerts) ensure(ctx context.Context, domain hiDomain, dns hiDNSProvider) (bool, error) {
+	c.mu.Lock()
+	config, failed := c.config, c.failed
+	same := c.domain.Domain == domain.Domain && c.domain.Provider == domain.Provider && c.domain.Email == domain.Email
+	c.mu.Unlock()
+	if config != nil && same {
+		return true, nil
+	}
+	if time.Since(failed) < appHTTPSRetry {
+		return false, nil
+	}
+	config, err := appHTTPSIssue(ctx, domain, dns)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err != nil {
+		c.failed = time.Now()
+		return false, fmt.Errorf("the certificate for *.%s (hi tries again in %s): %w", domain.Domain, appHTTPSRetry, err)
+	}
+	c.config, c.domain, c.ready = config, domain, true
+	return true, nil
+}
+
+// forget drops the certificate: the machine has no domain any more.
+func (c *appHTTPSCerts) forget() {
+	c.mu.Lock()
+	c.config, c.ready = nil, false
+	c.mu.Unlock()
+}
+
 // getCertificate answers the TLS handshake with the domain's certificate.
 func (c *appHTTPSCerts) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	c.mu.Lock()
@@ -186,9 +219,7 @@ func (b *appBroker) applyHTTPS() error {
 		if current != "" {
 			// No domain any more: plain http on the NetBird name again.
 			os.Remove(appHTTPSDomainFile(b.team))
-			b.httpsCerts.mu.Lock()
-			b.httpsCerts.config, b.httpsCerts.ready = nil, false
-			b.httpsCerts.mu.Unlock()
+			b.httpsCerts.forget()
 			b.restartPeer()
 		}
 		return nil
@@ -232,27 +263,8 @@ func (b *appBroker) applyHTTPS() error {
 		}
 	}
 	// The certificate, the domain's wildcard.
-	b.httpsCerts.mu.Lock()
-	config := b.httpsCerts.config
-	same := b.httpsCerts.domain.Domain == domain.Domain && b.httpsCerts.domain.Provider == domain.Provider && b.httpsCerts.domain.Email == domain.Email
-	b.httpsCerts.mu.Unlock()
-	if config == nil || !same {
-		b.httpsCerts.mu.Lock()
-		failed := b.httpsCerts.failed
-		b.httpsCerts.mu.Unlock()
-		if time.Since(failed) < appHTTPSRetry {
-			return nil
-		}
-		config, err := appHTTPSIssue(ctx, domain, dns)
-		if err != nil {
-			b.httpsCerts.mu.Lock()
-			b.httpsCerts.failed = time.Now()
-			b.httpsCerts.mu.Unlock()
-			return fmt.Errorf("the certificate for *.%s (hi tries again in %s): %w", domain.Domain, appHTTPSRetry, err)
-		}
-		b.httpsCerts.mu.Lock()
-		b.httpsCerts.config, b.httpsCerts.domain, b.httpsCerts.ready = config, domain, true
-		b.httpsCerts.mu.Unlock()
+	if ready, err := b.httpsCerts.ensure(ctx, domain, dns); err != nil || !ready {
+		return err
 	}
 	// The peer passes 443 on, and the links are https.
 	if current != domain.Domain {

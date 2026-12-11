@@ -226,6 +226,12 @@ func runNet(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) >= 2 && args[1] == "expose" {
 		return runNetExpose(args[2:], stdin, stdout, stderr)
 	}
+	if len(args) >= 2 && args[1] == "entrance" {
+		if err := runNetEntrance(args[2:], stdout, stderr); err != nil {
+			return exitCode(err, stderr)
+		}
+		return 0
+	}
 	if len(args) >= 2 && args[1] == "domain" {
 		if err := runNetDomain(args[2:], stdin, stdout, stderr); err != nil {
 			return exitCode(err, stderr)
@@ -266,6 +272,7 @@ Usage:
   hi net reconnect              Reconnect an enrolled NetBird peer
   hi net expose <port>          Put a local service on a temporary public address (hi net expose help)
   hi net domain <domain>        https for the apps' addresses on this machine, with a domain of yours
+  hi net entrance               Where the machine answers for its apps besides NetBird, such as the office LAN
   hi compute                    Start and use remote GPU machines (Colab, Hugging Face, RunPod, Shadeform)
   hi login <hf|colab|runpod|shadeform>
                                 Sign in to a compute provider
@@ -308,7 +315,9 @@ func printNetUsage(w io.Writer) {
   hi net reconnect
   hi net expose <port> [--max 1h] [--link | --password T | --pin P | --groups G | --public] [--detach]
   hi net expose ls | stop <name> | stop --all        (hi net expose help)
-  hi net domain [<domain> --dns <provider> | --unset]   https for the apps' addresses`)
+  hi net domain [<domain> --dns <provider> | --unset]   https for the apps' addresses
+  hi net entrance [add <name> --listen <address:port> … | rm <name>]   the apps on the machine's
+                                                       own address too (hi net entrance help)`)
 }
 
 func readLine(r io.Reader) (string, error) {

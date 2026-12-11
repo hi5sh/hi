@@ -8775,3 +8775,28 @@ which a busy build machine didn't make.
   job's incident. Checked live on a test app: a failed job's incident
   went to its App Ops channel, and the lead answered and closed it
   there. Nothing else changes.
+
+### v2.6.438 — Entrances: the apps on the machine's own address
+
+- [x] People at the office can reach the apps without the VPN. An
+  entrance is a listener on an address of the machine's own, such as
+  its address on the office network: `hi net entrance add lan --listen
+  10.0.0.10:443` (or an interface, `--listen eth0:443`). One user
+  service, `hi-entrance.service`, answers for all of them. It finds the
+  app by the name asked for, and a name no app has goes nowhere.
+- [x] `hi app entrances <app> lan on` puts an app's production and Stage
+  on an entrance (`--dev` adds the dev page), and prints the DNS records
+  to ask the IT team for. The names stay the app's own. Its NetBird peer
+  and its addresses there don't change.
+- [x] On an entrance, people always sign in by default (`--gate
+  signin`). An app with no sign-in of its own then lets in the Slack
+  workspace's members, not its guests. `--gate app` uses the app's own
+  setting, and needs `--allow` with the networks that may connect.
+- [x] TLS with the machine's domain certificate (`hi net domain`), or
+  `--tls none --https` behind a proxy that ends it, with
+  `--trust-proxy` for the visitor's address. The app sees the real
+  visitor's address on an entrance.
+- [x] Port 443 without root: `hi net entrance add` says which command an
+  admin runs once, or to listen on a higher port.
+- [x] Spec: [hi_net_entrances.md](specs/approved/hi_net_entrances.md).
+  Release 2, DNS views, lets hi keep the records for both networks.

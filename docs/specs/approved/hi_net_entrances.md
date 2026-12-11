@@ -1,6 +1,6 @@
 # Entrances and DNS views: more than one way to reach a machine's apps
 
-Status: Approved (2026-12-11). Release 1 in progress.
+Status: Approved (2026-12-11). Release 1 built; see [As built (release 1)](#as-built-release-1).
 
 Dependencies: [hi_app_internal.md](hi_app_internal.md) (each
 app's NetBird peer and its relays' sockets),
@@ -296,6 +296,36 @@ code:
 
 Later, if an organisation wants it: NetBird zones written through
 NetBird's API, with a token that has DNS rights.
+
+### As built (release 1)
+
+What release 1 does differently from the plan above:
+
+- **Two gates, not three.** `open` is `app` with `--allow`: `--gate app`
+  needs `--allow`, so an entrance without a sign-in is always limited to
+  named networks. An app with no sign-in of its own then answers
+  without one; an app with `hi app users` on asks, as on its peer.
+- **`--tls cert` is not built.** `domain` (the default; it needs
+  `hi net domain`) and `none` are. Without the machine's domain,
+  `hi net entrance add` asks for `--tls none` or the domain first.
+- **A socket of the app's own for the entrances**, not the peer's:
+  `<app's service folder>-entrance/http.sock`. No box and no peer mounts
+  that folder, so the app's service believes the headers the entrances'
+  service sets there (`X-Hi-Entrance`, `-Address`, `-Gate`, `-Client`,
+  `-Proto`) and removes them everywhere else. It checks the app is on
+  that entrance at that address itself, and has its relays for each gate.
+- **Who signs in on a `signin` entrance** when the app has no rule of its
+  own: the Slack workspace's members, not its guests
+  (`appUsersRuleIn`). The peer still asks only by the app's own rule.
+- **Names**: each address's name from the IT team, the one host name for
+  production, or the machine's domain names (with `-preview` beside
+  `-stage`). Two apps with one name on one entrance: the first by name
+  keeps it.
+- **Changes**: the apps on each entrance are read every 10 seconds, the
+  certificate every minute; adding or removing an entrance restarts
+  `hi-entrance.service`. `hi update --restart` restarts it too.
+- **Port 80** sends people on to https only for an entrance on port 443,
+  and only where users may listen on 80.
 
 ## Tests
 

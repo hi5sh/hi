@@ -36,6 +36,8 @@ type staleServer struct {
 	team string // the team's name; "" for a hi server
 	// admin is the admin page (hi server __page), a user service.
 	admin bool
+	// entrance is the entrances' service (hi net entrance __serve).
+	entrance bool
 	// front is the served thing whose front this is (hi serve, on this
 	// machine): hi run in a container, from the host's binary.
 	front string
@@ -48,6 +50,9 @@ func (s staleServer) what() string {
 	}
 	if s.admin {
 		return "The admin page"
+	}
+	if s.entrance {
+		return "The entrances"
 	}
 	if s.front != "" {
 		return "The front of " + s.front
@@ -105,6 +110,8 @@ func staleServers(path string) []staleServer {
 			server.team = args[3]
 		case len(args) == 3 && args[1] == "server" && args[2] == "__page":
 			server.admin = true
+		case len(args) == 4 && args[1] == "net" && args[2] == "entrance" && args[3] == "__serve":
+			server.entrance = true
 		default:
 			continue
 		}
@@ -157,6 +164,9 @@ func restartStaleServers(path, newVersion, mode string, stdin io.Reader, stdout,
 		}
 		if server.admin {
 			down = "The page is down for a second; its jobs go on."
+		}
+		if server.entrance {
+			down = "The apps' addresses on the machine's own entrances are down for a second; their NetBird addresses aren't."
 		}
 		command := []string{"systemctl", "restart", server.unit}
 		switch {

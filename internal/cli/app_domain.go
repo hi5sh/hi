@@ -28,6 +28,9 @@ type appsSettings struct {
 	// DevCost is the hourly cost of the people who build the apps, and
 	// the rules that count their time (app_devcost.go).
 	DevCost *appsDevCost `json:"dev_cost,omitempty"`
+	// Entrances are where the machine answers for its apps besides each
+	// app's NetBird peer (net_entrance.go).
+	Entrances []netEntrance `json:"entrances,omitempty"`
 }
 
 func appsSettingsPath() string { return filepath.Join(appsDir(), "settings.json") }

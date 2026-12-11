@@ -27,6 +27,7 @@ description: Every hi command and option in one place.
 | `hi net`                         | Enroll in NetBird; `status`, `down`, `reconnect`       |
 | `hi net expose <port>`           | A local service on a temporary public address; see below |
 | `hi net domain [<domain> --dns <provider> [--zone <zone>] [--key-file <key.json>] \| --email <address> \| --unset]` | https for the apps' addresses, under a domain of yours; see [The addresses on https](/guide/app/dev/#the-addresses-on-https) |
+| `hi net entrance [add <name> --listen <address:port> [--tls domain\|none] [--https] [--gate signin\|app] [--allow <ip,cidr>] [--trust-proxy <ip,…>] \| rm <name>]` | Where the machine answers for its apps besides NetBird, such as the office network; see [On the office network, without the VPN](/guide/app/dev/#on-the-office-network-without-the-vpn) |
 | `hi people …`                    | Everyone on this machine, by email: their level in each app, their SSH key; see below |
 | `hi adduser <name>`              | Create a user with GPU access                          |
 | `hi update [--check] [--version <tag>] [--restart|--no-restart]` | Update `hi`; offer to restart `hi server` and app services still on the old version |
@@ -374,6 +375,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app env <name> [--production\|--stage\|--dev] --from <prefix>/<path>[?version=<n>] [--skip NAME]...` | Take a connected team store's path: each of its names is a setting, read every minute; `--skip` leaves a name out, `?version=` pins one; refused when it gives a name the app has from elsewhere. `--unset-from <path>` drops it; `KEY=VALUE --override` sets a name a path gives, for that slot |
 | `hi app env <name> KEY --from shared/<name>` | Give the app a shared key as `KEY`, by reference: the app keeps "from shared/openrouter", never the value, and gets each new value within a minute. An admin gives the key to the app first (`hi server vault shared give`); `--unset KEY` drops it |
 | `hi app env <name> --on-change files\|restart\|SIGHUP\|SIGUSR1\|SIGUSR2` | What a change of the app's settings does besides rewriting its boxes' settings files within a minute: nothing (`files`, the default), new boxes on the same links (`restart`), or that signal to the app |
+| `hi app entrances <name> [<entrance> on [--dev]\|<entrance> off]` | Where the app is reachable: its NetBird peer, and the machine's other entrances it is on; on one prints the DNS records to ask for |
 | `hi app addresses <name> [domain\|netbird\|<host>]` | What the app's addresses are named: the machine's domain on https, the NetBird name, or one name the IT team keeps, with ports |
 | `hi app addresses <name> names <production's name>\|production=… stage=… dev=… [--https]` | A name for each address, which the IT team keeps; `--https` when their proxy ends TLS in front |
 | `hi app domain [<domain> [--new-token]|off]` | A domain verified in NetBird for the apps on this machine, with a NetBird Admin service user's token |

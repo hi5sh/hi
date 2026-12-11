@@ -268,15 +268,7 @@ func (b *appBroker) listenInternal(ctx context.Context, log io.Writer) ([]func()
 	var serves []func() error
 	relays := map[string]http.Handler{}
 	for _, address := range []string{appSlotProduction, appSlotPreview, appAddressDev} {
-		helper := appInternalHelper(b.team, address)
-		if address != appAddressDev {
-			// The app's sign-in, while hi app users has it on.
-			slot := address
-			helper.Users = func() bool { return b.usersOn(slot) }
-			helper.Who = func(key string) (netExposeIdentity, bool) { return b.usersWho(slot, key) }
-			helper.Usage = b.usageOf(ctx, slot)
-		}
-		relays[address] = newNetExposeRelayTo(appInternalTarget(b.team, address), "", time.Time{}, io.Discard, helper, nil)
+		relays[address] = b.internalRelay(ctx, address, false)
 	}
 	config, _ := loadApp(b.team)
 	for _, address := range []string{appSlotProduction, appSlotPreview, appAddressDev} {
@@ -302,7 +294,27 @@ func (b *appBroker) listenInternal(ctx context.Context, log io.Writer) ([]func()
 	serves = append(serves, func() error {
 		return b.serve(ctx, serveHTTPS(listener, &b.httpsCerts), appHTTPSHandler(b.team, relays))
 	})
-	return serves, nil
+	// The machine's other entrances, through a socket only they reach
+	// (app_entrance.go).
+	serveEntrance, err := b.listenEntrance(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(serves, serveEntrance), nil
+}
+
+// internalRelay is an address's relay: the app, or the dev page, with
+// hi's routes and the app's sign-in while hi app users has it on, or
+// always with signIn, as an entrance's gate asks.
+func (b *appBroker) internalRelay(ctx context.Context, address string, signIn bool) http.Handler {
+	helper := appInternalHelper(b.team, address)
+	if address != appAddressDev {
+		slot := address
+		helper.Users = func() bool { return signIn || b.usersOn(slot) }
+		helper.Who = func(key string) (netExposeIdentity, bool) { return b.usersWho(slot, key) }
+		helper.Usage = b.usageOf(ctx, slot)
+	}
+	return newNetExposeRelayTo(appInternalTarget(b.team, address), "", time.Time{}, io.Discard, helper, nil)
 }
 
 // appNamesHandler sends a request to the address its Host names, when
