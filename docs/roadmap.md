@@ -12,6 +12,23 @@ Drafts in `specs/ideas/` remain outside the roadmap until approved.
 
 ## Planned
 
+### Now — entrances: the apps on the machine's own address
+
+Spec: [hi_net_entrances.md](specs/approved/hi_net_entrances.md). People on
+the office network reach the apps without the VPN; VPN users keep their
+path. Settings, not one organisation's setup.
+
+- [ ] Release 1: entrances. `hi net entrance add|list|rm`, a listener of
+  its own (`hi-entrance.service`) that sends each name to the app's relay
+  socket, gates (`signin`, `app`, `open`), `--allow`, `--trust-proxy`, the
+  check for port 443. `hi app entrances <app> <entrance> on|off`, which
+  prints the DNS records to ask for.
+- [ ] Release 2: DNS views. `hi net dns` with `--domain`, `--provider`,
+  and `--by-hand` (`--netbird`, `--check-with`); the order of a change,
+  waiting for records kept by hand.
+- [ ] Release 3: the admin page's Entrances and DNS views, switches per
+  app, **Fix**, and the records to add by hand.
+
 ### Next up — build once per release
 
 Spec: [hi_app_build.md](specs/approved/hi_app_build.md). Then programs
