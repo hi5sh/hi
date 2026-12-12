@@ -1,7 +1,7 @@
 # Knowledge: what an app learns from its Slack channels and documents
 
-Status: Draft (2026-12-11). Decisions 1-10 taken with the owner on
-2026-12-11. The open questions at the end are left.
+Status: Draft (2026-12-12). Decisions 1-10 taken with the owner on
+2026-12-11, 11-14 on 2026-12-12. The open questions at the end are left.
 
 Dependencies: [hi_slack_ingest.md](../approved/hi_slack_ingest.md) (the
 recorded channels, the `-slack` bank, `$HI_SLACK_URL`, the estimate),
@@ -30,8 +30,8 @@ and the page.
 - **No app builds this again.** The app's code uploads, searches and
   reads through hi, at `$HI_KNOWLEDGE_URL`. The agents in the dev box
   learn it from one skill.
-- **The cost is known before it is spent.** An estimate for each upload;
-  large ones wait for a go.
+- **The cost is known before it is spent.** A free estimate for each
+  upload, which the app may show to its user.
 
 ## Why
 
@@ -74,12 +74,15 @@ built 12,800 facts for $30. It works, and it showed what hi lacks
    picture goes through a vision model (OCR), which writes it out as
    Markdown. The text layer is kept too. The pages are kept beside the
    file, so they are read once.
-4. **The page model is cheap, with thinking off.** The default is
-   `qwen/qwen3.8-flash`, qualified on the benchmark below, until
-   `qwen/qwen4-35b-a3b` has been through all of it. qwen4 did better in
-   the tests so far (see "What it costs"), costs less, and runs fast on
-   the org's own machines. The server's admins can pick another model on
-   the admin page.
+4. **The page model is cheap, with thinking on.** The default is
+   `qwen/qwen4-35b-a3b` with thinking "high", on a pinned provider
+   (DeepInfra: full precision, and it takes every setting of the
+   request). On the 620-page benchmark it reads as well as
+   `qwen/qwen3.8-flash`, finds more of the numbers, costs a third less
+   and takes half the time; its tables are slightly weaker (see "What it
+   costs"). It also runs fast on the org's own machines. Thinking off
+   loses about a third of the tables, with both models. The server's
+   admins can pick another model on the admin page.
 5. **Models that hi serves come later** (`hi serve llm`, on the machine
    or the org's). On the roadmap, under `hi serve llm --on local`.
 6. **A Slack channel is shared.** The server records it once and reads its
@@ -95,6 +98,24 @@ built 12,800 facts for $30. It works, and it showed what hi lacks
 10. **A deleted file leaves the memory at once.** A Slack channel or a
     collection taken away leaves this app's memory. What was spent is
     spent. Google Drive folders come later, as another source.
+11. **One knowledge an app, for the preview too.** The preview and
+    production read and write the same knowledge, so nothing is read or
+    stored twice. A file uploaded from the preview carries the tag
+    `from:preview`; the Knowledge view lists those files, so a developer
+    deletes what was only a test.
+12. **No spend limits for now.** An upload is not held for a go. hi
+    gives its estimate first, for free, and the app's code may show it.
+    The spend shows in the Cost view, and the spend watch raises an
+    incident when spend stays high (two hours in a row over $5 and 3
+    times the week's average). A go step comes later, if it is needed.
+13. **A better reader reads again.** Every page keeps the reader that
+    wrote it (model, prompt hash, thinking). When the server's reader
+    changes, the Knowledge view shows how many files an older reader read
+    and what reading them again costs; an owner starts it. A file goes to
+    the memory again only where its text changed. The Slack files stored
+    before the reader are read again by it, in release 2.
+14. **The word search scans the text.** No search index until a scan is
+    too slow.
 
 ## Words
 
@@ -189,8 +210,7 @@ in drawings that a text layer loses. The text layer is kept and used when
 the model fails, and by the word search.
 
 The request, from a benchmark of 620 report pages with checked
-transcriptions (2026-09), where Qwen3.8 Flash was picked for quality,
-tables, cost and speed:
+transcriptions (2026-09, and qwen4 on 2026-12-11 and 12):
 
 - one 150 DPI lossless PNG page a request, at most 8 pages at a time an
   app;
@@ -199,14 +219,20 @@ tables, cost and speed:
   printed labels, never guessed values. One addition: a page with a
   drawing, a photo of a part, or a plot gets a short "What the picture
   shows" list (parts, shapes, printed dimensions, what each axis is);
-- temperature 0, top-k 1, seed 0, the provider pinned with no fallbacks,
-  at most 16,384 tokens out, **thinking off**;
+- temperature 0, top-k 1, seed 0, the provider pinned with no fallbacks
+  and every setting required, at most 16,384 tokens out, **thinking
+  "high"**;
 - one retry. A page that fails twice keeps its text layer and is marked
   "not read". A page cut at the token limit is marked "cut".
 
-Thinking off matters. With Qwen's default thinking, the same 8 pages cost
-2.7 times as much, one page ran to the 16,384-token limit repeating
-itself, and 2 of the 16 answers were empty (measured 2026-12-11).
+Thinking on matters. On the benchmark, thinking off found 445 of the 674
+tables with qwen4 (614 with thinking) and 478 with Flash (658), and three
+times as many pages were badly read. Thinking costs little: about 250
+tokens a page. A page can still repeat itself to the token limit, with
+thinking or without (one of 620 did, with it off): the limit cuts it, and
+it is read once more. An early test on 8 slide pages pointed the other
+way (empty answers with thinking); it set a lower limit, and the
+benchmark replaces it.
 
 **Where it runs.** hi draws PDF pages in the app's memory box, with
 `pypdfium2`, which the Hindsight image (0.10.3) already has: 8 pages in
@@ -243,9 +269,17 @@ own index. Hindsight changes a document's tags without reading it again;
 it only rebuilds the summaries made from it, a small cost. A file in both
 Slack and a collection is cited in both.
 
-**Old Slack files** stay as they were stored (`slack-file:<id>`, through
-`files/retain`). The owners can read a channel's files again with the
-reader, after an estimate (open question 4).
+**Old Slack files** were stored whole (`slack-file:<id>`, through
+`files/retain`). Release 2 reads them again with the reader and stores
+them one item per page under their old ids, with the estimate shown and
+an owner's start (decision 13).
+
+**Reading again.** `read.json` keeps, for each page, the reader that
+wrote it. "Read again" (the Knowledge view, or `hi dev knowledge read
+--again`) reads with today's reader every page an older one wrote. hi
+compares the new text with the old, page by page, and replaces the
+document in the memory only when a page changed: the memory is the large
+part of the cost.
 
 ### Asking: search, recall, ask, with sources
 
@@ -263,9 +297,10 @@ summary (`include.source_facts`) and takes the pages from their metadata.
 Filters on all three: `source`, `collection`, `channel`, `label`,
 `since`, `until`.
 
-The word search is a scan of the kept page text. For one app's 1,655 pages
-(about 2 MB of text) that takes milliseconds. An index comes only if it
-gets slow.
+The word search is a scan of the kept page text, for exact words such
+as a part number. For one app's 1,655 pages (about 2 MB of text) that
+takes milliseconds. A search index (decision 14) comes only if it gets
+slow.
 
 ### The API: `$HI_KNOWLEDGE_URL`
 
@@ -277,42 +312,40 @@ GET    /sources                         channels and collections, each with its 
 GET    /collections                     POST /collections {name, description, app_only}
 DELETE /collections/<name>              its documents leave the memory
 GET    /documents?collection=&q=        POST /documents (multipart: file, collection, name, date)
+POST   /estimate                        (multipart: file) pages and cost, nothing read or stored
 GET    /documents/<id>                  state, versions, estimate, cost
 GET    /documents/<id>/pages[/<n>]      the page text (Markdown, and the text layer)
 GET    /documents/<id>/file             the file
-POST   /documents/<id>/go               start an upload that waits for a go
 DELETE /documents/<id>
 POST   /search  /recall  /ask           {query, filters} -> results with sources
 GET    /channels  /messages  /files/<id>   Slack, as today
 ```
 
-A document's state is one of: `reading`, `waiting` (for a go), `storing`,
-`done`, or `failed` (with why). `GET /sources` gives the same for each
+A document's state is one of: `reading`, `storing`, `done`, or `failed`
+(with why). `GET /sources` gives the same for each
 source, as the Slack view's dots do today.
 
 ### Preview and production
 
-Production's code reads and writes the app's knowledge. The preview reads
-it too, and writes to a knowledge of its own (`knowledge-preview/`, bank
-`<app>-knowledge-preview`). A developer tests uploads without changing what
-production knows. `hi dev knowledge clear` and the dev page empty the
-preview's knowledge (open question 2).
+There is one knowledge an app (decision 11). Production's code and the
+preview's both read and write it; the dev page and `hi dev knowledge`
+work on it too. A file uploaded from the preview carries the tag
+`from:preview`. The Knowledge view lists those files with a delete
+button, so a developer's test uploads don't stay in what production
+knows.
 
-### Cost: the estimate and the go
+### Cost: the estimate, no limit
 
 1. **Reading** costs about $0.001 a page. hi counts the pages first, for
-   free. An upload whose reading would cost more than $5 waits for a go.
-2. **Memory** is estimated from the characters read, as the Slack estimate
-   does (hi_slack_ingest.md, release 6). An upload whose memory estimate is
-   over the app's limit (default $2, set in the Knowledge view) waits for
-   a go: from the app's code (`POST /documents/<id>/go`), or from an owner
-   on the dev page.
+   free.
+2. **Memory** is estimated from the pages' size, as the Slack estimate
+   does (hi_slack_ingest.md, release 6): about $0.07 a page today.
 
-The app's code shows the estimate to its user, as the developer in "Why"
-asked for.
-
-A go tells the spend watch: the hour's spend may exceed its usual rate by
-the amount approved. Approved spend raises no incident.
+`POST /estimate` gives both before an upload, and `GET /documents/<id>`
+after. The app's code may show the estimate to its user, as the
+developer in "Why" asked for. No upload waits for a go (decision 12). A
+large upload that keeps spending for two hours makes the spend watch's
+incident, which names `knowledge-pages` and `memory` as the spenders.
 
 The Cost view gets a row for each collection, next to each channel's row:
 `knowledge-pages` and its share of `memory`.
@@ -325,8 +358,10 @@ The side button with a brain icon, where the Slack button is today.
   cost, "What the knowledge keeps" (owners edit it).
 - **Slack channels:** as today.
 - **Documents:** each collection, with its documents, pages, state and
-  cost. A document opens to its pages. The owners upload and delete; the
-  limit for a go is set here.
+  cost. A document opens to its pages. The owners upload and delete.
+  Files uploaded from the preview are marked, with a delete button.
+- **Read again:** when an older reader read some files, how many, and
+  what reading them again costs; an owner starts it.
 - **Try it:** a question box, with search, recall and ask, and the sources
   of each result.
 
@@ -340,7 +375,9 @@ Short STE-style bullets under the controls, as the other views have.
 - **before building a memory, a vector store or a RAG of the app's own,
   use the knowledge;**
 - how to upload, search, recall and ask, and cite the file and page;
-- how to show the estimate to the user and send a go;
+- how to show the estimate to the user before a large upload;
+- that the preview writes to the same knowledge as production, so test
+  files are deleted after the test;
 - fixtures for tests (`hi dev knowledge … --json`).
 
 ### The lead
@@ -354,10 +391,10 @@ Short STE-style bullets under the controls, as the other views have.
 hi dev knowledge                               the sources, and whether each is done
 hi dev knowledge search|recall|ask "<question>" [--collection c] [--channel ch] [--source docs|slack]
 hi dev knowledge docs [<collection>]           the documents and their state
-hi dev knowledge add <file>... --collection c  into the preview's knowledge
+hi dev knowledge add <file>... --collection c  into the app's knowledge, tagged from:preview
 hi dev knowledge read <file> [--pages 1-3]     the reader on one file: pages and cost, nothing stored
+hi dev knowledge read --again [--estimate]     read again what an older reader read
 hi dev knowledge rm <document>
-hi dev knowledge clear                         empty the preview's knowledge
 hi app knowledge …                             the same reads, on production, for the lead and admins
 ```
 
@@ -369,7 +406,7 @@ The admin page's Server → Models gets a part:
 
 | Part | Default | Does |
 |---|---|---|
-| Pages (`pages`) | `qwen/qwen3.8-flash`, thinking off | Writes out every page of a PDF and every picture. It must read images. |
+| Pages (`pages`) | `qwen/qwen4-35b-a3b`, thinking high, on DeepInfra | Writes out every page of a PDF and every picture. It must read images. |
 | Media (`slack-files`, today "Slack files") | `google/gemini-3.8-flash` | Writes out audio and video. |
 
 Later (on the roadmap): a part may name a model that hi serves, on the
@@ -382,26 +419,37 @@ with a vision part (llama.cpp's `--mmproj`). Today's
 
 | | Per page |
 |---|---|
-| Reading, `qwen/qwen3.8-flash`, thinking off | $0.0009-0.0011 (8 slide pages, 12-25 s median a page) |
-| Reading, the same, with its default thinking | $0.0024, and 2 of 16 answers empty |
-| Reading, `qwen/qwen4-35b-a3b` on Modal (fp8), thinking off | $0.0008 (the same 8 pages, 12 s median a page) |
+| Reading, `qwen/qwen4-35b-a3b`, thinking high | $0.00055 (620 report pages, 6.6 s median a page) |
+| Reading, `qwen/qwen3.8-flash`, its default thinking | $0.00087 (the same pages, 12.3 s median a page) |
+| Reading, slides: either model | $0.0007-0.0012 (8 slide pages, with more on them) |
 | Reading, a frontier vision model in the app's own reader | about $0.027 a picture (417 pictures in 39 slide decks, $11.41) |
 | The app's own memory (its model's fact extraction) | about $0.018 (1,655 pages, slides and pictures; $30) |
 | Hindsight, one item per page: storing | $0.031 (116 pages, 129,000 characters: $3.64) |
 | Hindsight: its summaries, built after storing | about as much again: $1.80 when 39% was built |
 | Hindsight in all | about $0.07, today's model (`google/gemini-4-hydrogen`, medium thinking) |
 
-**The page models.** On the 8 slide pages, qwen4-35b-a3b wrote out 248
-numbers that Qwen3.8 Flash missed, and Flash wrote out 135 that qwen4
-missed. A third reading, by the app's frontier model, has 45 of qwen4's
-and 21 of Flash's. qwen4's "What the picture shows" came on 7 of 8 pages.
-The same model through Alibaba found fewer numbers than through Modal, so
-the provider is pinned. On the benchmark (620 report pages with checked
-transcriptions), Flash has $0.00086 a page, 12.5 s median, a character
-error rate of 0.074 and table-cell F1 0.89. qwen4, on the first 49 pages
-of a run still going: on those same pages, error rate 0.036 against
-Flash's 0.046, table-cell F1 0.953 against 0.963, half the cost, 8 s
-against 12 s.
+**The page models.** The benchmark: 620 report pages from 14 PDFs, each
+with a checked transcription.
+
+| 620 pages | Character errors | Table cells (F1) | Numbers found | Tables found (of 674) | Cost | Median a page |
+|---|---|---|---|---|---|---|
+| qwen4, thinking high, DeepInfra | 0.046 | 0.897 | 0.986 | 614 | $0.34 | 6.6 s |
+| qwen4, thinking high, providers mixed | 0.043 | 0.908 | 0.986 | 640 | $0.34 | 5.8 s |
+| qwen4, thinking off, DeepInfra | 0.113 | 0.742 | 0.973 | 445 | $0.30 | 5.4 s |
+| Flash, its default thinking | 0.047 | 0.921 | 0.975 | 658 | $0.54 | 12.3 s |
+| Flash, thinking off | 0.121 | 0.785 | 0.911 | 478 | $0.48 | 11.1 s |
+
+Page by page, qwen4 had fewer character errors than Flash on 236 pages
+and more on 212; table cells were even (87 and 94). No qwen4 page
+failed; 4 of Flash's did. Modal and Venice take no `seed`, so with every
+setting required they refuse the request.
+
+On 8 slide pages of one app (thinking off, before the benchmark showed
+its cost), qwen4 wrote out 248 numbers that Flash missed, and Flash 135
+that qwen4 missed. A third reading, by the app's frontier model, has 45
+of qwen4's and 21 of Flash's. qwen4's "What the picture shows" came on 7
+of 8 pages. The same model through Alibaba found fewer numbers than
+through Modal, so the provider is pinned.
 
 **The memory.** A test bank of 24 files (116 pages, the ones that were in
 both Slack and the app) with one item per page: all 11 test questions
@@ -412,7 +460,7 @@ reranker a search takes 0.1 s, but then only 2 of the 11 are in the first
 3.
 
 Hindsight costs about 4 times the app's own memory a page, at today's
-settings. See open question 6.
+settings. See open question 2.
 
 ## Releases
 
@@ -424,14 +472,14 @@ settings. See open question 6.
 2. **The reader.** The Pages model on the admin page; PDFs, pictures,
    HTML and text kinds into pages (OCR every page, the text layer kept);
    pages kept beside the file; Slack files shared from then on read by
-   it and stored one item per page; the `slack` and `docs` strategies;
-   `hi dev knowledge read`. Tests on a 3-page PDF with a drawing page and
+   it and stored one item per page; the Slack files stored before it
+   read again (decision 13); "read again" when the reader changes; the
+   `slack` and `docs` strategies; `hi dev knowledge read`. Tests on a 3-page PDF with a drawing page and
    a scanned page, the model replaced.
 3. **Documents.** Collections and uploads: the API, the commands, the
-   Documents section of the view; the knowledge folder; the estimate and
-   the go, and the spend watch told; the same file once; delete; the
-   preview's own knowledge; the Cost view's rows; the skill about
-   documents.
+   Documents section of the view; the knowledge folder; the estimate;
+   the same file once; delete; files from the preview marked; the Cost
+   view's rows; the skill about documents.
 4. **Answers with sources.** `search`; recall and ask with sources (file,
    page, link) and filters; the view's "Try it"; the lead's `hi app
    knowledge`; `app_only` collections.
@@ -440,7 +488,7 @@ settings. See open question 6.
    memory of its own can then move its files to its knowledge.
 
 Later: Google Drive folders as a source; models served by hi; shared
-collections; old Slack files read again.
+collections; a go step for large uploads, if it is needed.
 
 ## To check before building
 
@@ -457,18 +505,19 @@ collections; old Slack files read again.
 4. **Recall time.** About 13 s on CPU, nearly all of it the reranker:
    0.1 s without it, but then only 2 of 11 answers in the first 3
    (2026-12-11). Try reranking fewer results, or a reranker on a GPU.
-5. **Thinking off.** The test turned it off with `reasoning.enabled:
-   false`. Check that hi's thinking setting "none" (sent as
-   `reasoning_effort`) does the same for Qwen through OpenRouter.
+5. **Thinking "high".** hi sends its thinking levels as
+   `reasoning_effort`. Check that "high" reaches Qwen through OpenRouter
+   the same way as the benchmark's `reasoning.effort`.
 6. **The picture list.** The "What the picture shows" addition appeared on
    6 of 8 slide pages with Flash and 7 of 8 with qwen4, with no test of
    its quality. Check it on 20 drawing pages against what a person reads
    in them.
 7. **pypdfium2.** A test that fails when the pinned Hindsight image lacks
    it. Fallback: go-pdfium's WebAssembly build, in Go with no cgo.
-8. **The page model.** qwen4-35b-a3b through all 620 benchmark pages,
-   with thinking off and with it on, on a pinned provider that keeps the
-   request's settings (Modal takes no `seed`). Then the default.
+8. **The page model on slides and drawings.** The benchmark is reports.
+   Read 20 slide and drawing pages with qwen4 and with Flash, both
+   thinking "high", against what a person reads in them (with item 6).
+   Keep qwen4 unless Flash's better tables show there.
 9. **A vision recipe** for a model hi serves (later): qwen4-35b-a3b with
    its vision part, on the org's own machines.
 
@@ -487,20 +536,25 @@ collections; old Slack files read again.
 - **"App memory" as the name.** See decision 1.
 - **Collections shared between apps, and limits per person in hi.** Not
   needed now (decisions 7 and 9).
+- **A knowledge of the preview's own.** Every file would be read and
+  stored twice (decision 11).
+- **A go for uploads over $2 (memory) or $5 (reading).** Not now
+  (decision 12).
 
 ## Open questions
 
-1. **Order:** Office, CAD and zips (release 5) before answers with sources
-   (release 4)? More than half of what one app read was slides and the
-   pictures in them.
-2. **The preview's own knowledge,** or does the preview only read
-   production's?
-3. **The limit for a go:** $2 an upload for the memory, $5 for reading?
-4. **Old Slack files:** offer to read them again with the reader, a
-   channel at a time, with an estimate?
-5. **The word search:** is a scan enough for the app's search box, or does
-   it need an index from the start?
-6. **The memory's cost.** About $0.07 a page at today's settings, 4 times
+1. **Which comes first: slides and other Office files, or answers that
+   cite the page?** Release 3 lets an app upload PDFs, pictures, HTML and
+   text. Slides, Word files, sheets, CAD and zips come only in release 5.
+   In one app, 54% of what its own reader read was slides and the
+   pictures in them, so it can't move its files to its knowledge until
+   release 5. Release 4 makes
+   answers cite the file and page (until then recall already names the
+   document, not the page), adds the word search and the lead's commands.
+   Proposal: swap them, so Office files and zips come in release 4 and
+   cited answers in release 5. That app can then move one release
+   sooner.
+2. **The memory's cost.** About $0.07 a page at today's settings, 4 times
    the app's own memory. Before release 3, test on the same 24 files:
    less thinking for documents, a cheaper model for the `docs` strategy,
    and documents without summaries. Keep the one that still finds all 11

@@ -252,7 +252,7 @@ Spec: [hi_serve.md](specs/approved/hi_serve.md), which took in hi_model.md:
   machine or the org's, in place of OpenRouter; its calls cost no money,
   and the Cost view says so. Reading pages needs a recipe with a vision
   part (llama.cpp `--mmproj`): `qwen3.8-flash-next` has none yet;
-  `qwen4-35b-a3b`, the page model's contender, is the one to try. First a
+  `qwen4-35b-a3b`, the page model's proposed default, is the one to try. First a
   section in hi_serve.md; the page reader is in the draft
   [hi_knowledge.md](specs/ideas/hi_knowledge.md).
 - [ ] Later: web servers, file shares, and databases as recipes
