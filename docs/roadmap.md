@@ -27,12 +27,13 @@ every page, the app uploads documents, answers name the file and page.
   pages, every page through the model; Slack files read by it, the old
   ones read again; "read again" when the reader changes; the `slack` and
   `docs` strategies; `hi dev knowledge read`.
-- [ ] Before release 3: the memory's cost on the 24 test files (less
-  thinking, a cheaper model, no summaries), and qwen4 against Flash on 20
-  slide and drawing pages.
-- [ ] Release 3: documents. Collections and uploads through
+- [x] Release 3 (v2.6.445): documents. Collections and uploads through
   `$HI_KNOWLEDGE_URL`, the estimate, the same file once, delete, files from
   the preview marked, the Cost view's rows.
+- [ ] The paid checks put off from before release 3: the memory's cost on
+  the 24 test files (less thinking, a cheaper model, no summaries), and
+  qwen4 against Flash on 20 slide and drawing pages. They tune the `docs`
+  strategy and the Pages model, not the API.
 - [ ] Release 4: Office files, CAD and zips.
 - [ ] Release 5: answers with sources. The word index, recall and ask with
   file and page, the view's "Try it", `hi app knowledge` for the lead,

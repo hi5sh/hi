@@ -218,7 +218,7 @@ func TestSlackMemorySearch(t *testing.T) {
 	b := &appBroker{team: "orders"}
 	post := func(path, body string) (int, string) {
 		recorder := httptest.NewRecorder()
-		b.slackIngestHandler().ServeHTTP(recorder, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		b.slackIngestHandler(knowledgeFromProduction).ServeHTTP(recorder, httptest.NewRequest("POST", path, strings.NewReader(body)))
 		return recorder.Code, recorder.Body.String()
 	}
 	code, body := post("/hi/slack/recall", `{"query":"how far does it dim?","labels":["lamp"]}`)
@@ -245,7 +245,7 @@ func TestSlackMemorySearch(t *testing.T) {
 	call := func(method, path string, body, out any) error {
 		data, _ := json.Marshal(body)
 		recorder := httptest.NewRecorder()
-		b.slackIngestHandler().ServeHTTP(recorder, httptest.NewRequest(method, path, bytes.NewReader(data)))
+		b.slackIngestHandler(knowledgeFromProduction).ServeHTTP(recorder, httptest.NewRequest(method, path, bytes.NewReader(data)))
 		return json.Unmarshal(recorder.Body.Bytes(), out)
 	}
 	if err := appSlackClient("hi app slack", []string{"recall", "how", "far?", "--channel", "prod-lamp"}, &out, call); err != nil ||
@@ -379,7 +379,7 @@ func TestSlackIngestPrivateForAPerson(t *testing.T) {
 			request.Header.Set("X-Hi-For", who)
 		}
 		recorder := httptest.NewRecorder()
-		b.slackIngestHandler().ServeHTTP(recorder, request)
+		b.slackIngestHandler(knowledgeFromProduction).ServeHTTP(recorder, request)
 		return recorder.Code, recorder.Body.String()
 	}
 	if _, body := get("/hi/slack/channels", ""); !strings.Contains(body, "C0PRODHUB1") {
@@ -403,7 +403,7 @@ func TestSlackIngestPrivateForAPerson(t *testing.T) {
 	fake.answer["POST /memories/recall"] = `{"results":[]}`
 	request := httptest.NewRequest("POST", "/hi/slack/recall", strings.NewReader(`{"query":"x"}`))
 	request.Header.Set("X-Hi-For", "out@example.com")
-	b.slackIngestHandler().ServeHTTP(httptest.NewRecorder(), request)
+	b.slackIngestHandler(knowledgeFromProduction).ServeHTTP(httptest.NewRecorder(), request)
 	data, _ := json.Marshal(fake.take()[0].JSON)
 	if !strings.Contains(string(data), `"tags":["channel:C0PRODLAMP"]`) {
 		t.Errorf("recall for someone not in it: %s", data)

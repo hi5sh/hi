@@ -178,10 +178,11 @@ app's snapshots and backups already cover:
 
 ```text
 knowledge/
-  collections.json        names, descriptions, app_only, who made them
-  index.json              every document: collection, path, name, versions, state, cost
+  index.json              the collections (name, description, who made them), and every
+                          document: its places (collection, name, date, trial or not),
+                          state, what is left to do, its memory document, pages, cost
   words/                  the word index (built again from the pages if it is lost)
-  files/<sha256>          the file as uploaded
+  files/<sha256><ext>     the file as uploaded
   files/<sha256>.pages/   0001.md ... (the page model's Markdown), 0001.txt (the text layer),
                           read.json (kind, pages, model, prompt version, cost, how each page was read)
 ```
@@ -280,8 +281,15 @@ Slack and a collection is cited in both.
 `files/retain`). Release 2 reads them again with the reader and stores
 them one item per page under their old ids, with the estimate shown and
 an owner's start (decision 13). New Slack files keep the same ids
-(`slack-file:<id>`, `slack-canvas:<id>`); the sha256 ids come with
-documents and "the same file once", in release 3.
+(`slack-file:<id>`, `slack-canvas:<id>`). Release 3 matches by sha256:
+a Slack file the app's documents have already is not stored again (its
+channel joins the document's tags), and an uploaded file a channel has
+stored already joins that `slack-file:` document. A document stays in the
+memory while any collection or channel has it; its tags are always every
+place it is. A trial upload (Stage or the dev box) also has
+`from:preview`, until a channel or a production upload has the file too.
+Slack files stored before release 3 have no sha256 in hi's state, so a
+document uploaded later may store such a file a second time.
 
 **Reading again.** `read.json` keeps, for each page, the reader that
 wrote it. "Read again" (the Knowledge view, or `hi dev knowledge read

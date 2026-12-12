@@ -245,8 +245,13 @@ type appSlackMemoryState struct {
 	Units map[string]int `json:"units,omitempty"`
 	// Channels by ID: what of each is in the bank.
 	Channels map[string]*appSlackMemoryChannel `json:"channels,omitempty"`
-	// Strategies are the bank's retain strategies as set: their hash.
+	// Strategies are the bank's retain strategies as set, and Profile its
+	// missions: their hashes.
 	Strategies string `json:"strategies,omitempty"`
+	Profile    string `json:"profile,omitempty"`
+	// Collections are the documents each collection gave the memory, by
+	// month: its share of the memory's spend, as a channel's Units.
+	Collections map[string]map[string]int `json:"collections,omitempty"`
 	// Again is the reading again an owner started (hi_knowledge.md,
 	// decision 13).
 	Again *appKnowledgeAgain `json:"again,omitempty"`
@@ -335,32 +340,8 @@ func appSlackMemoryPass(team string, now time.Time) error {
 	}
 	state := loadAppSlackMemory(team)
 	bank := appSlackBank(config)
-	mission := firstNonEmpty(strings.TrimSpace(config.SlackMemory), appSlackMemoryDefault)
-	if state.Bank != bank || state.Mission != mission {
-		profile := map[string]any{"retain_mission": mission,
-			"reflect_mission": "Answer from what people said in the app's Slack channels, and the files and canvases shared there. Say when and in which channel, and who said it."}
-		if err := appHindsightDo(team, appHindsightRequest{Method: "PUT", Path: appHindsightBankPath(bank, ""), JSON: profile}, nil); err != nil {
-			return err
-		}
-		state.Bank, state.Mission = bank, mission
-		saveAppSlackMemory(team, state)
-	}
-	// Its name as the knowledge's bank; a memory that refuses it is tried
-	// again next pass, and stores what it is given meanwhile.
-	if alias := appKnowledgeAlias(config); state.Alias != alias {
-		if err := appKnowledgeSetAlias(team, bank, alias); err == nil {
-			state.Alias = alias
-			saveAppSlackMemory(team, state)
-		}
-	}
-	// Each source's retain strategy: threads concise, documents in full.
-	if strategies := appKnowledgeStrategies(mission); state.Strategies != appKnowledgeStrategiesHash(strategies) {
-		if err := appHindsightDo(team, appHindsightRequest{Method: "PATCH", Path: appHindsightBankPath(bank, "/config"),
-			JSON: map[string]any{"updates": map[string]any{"retain_strategies": strategies}}}, nil); err != nil {
-			return err
-		}
-		state.Strategies = appKnowledgeStrategiesHash(strategies)
-		saveAppSlackMemory(team, state)
+	if err := appKnowledgeBankReady(team, config, &state); err != nil {
+		return err
 	}
 	var failed error
 	for _, sub := range config.SlackIngest {
@@ -370,7 +351,7 @@ func appSlackMemoryPass(team string, now time.Time) error {
 			state.Channels[sub.Channel] = channel
 		}
 		channel.Given = 0
-		err := appSlackMemoryChannelPass(team, bank, sub, channel, now)
+		err := appSlackMemoryChannelPass(team, bank, config, &state, sub, channel, now)
 		if channel.Given > 0 {
 			month := now.UTC().Format("2006-01")
 			if state.Units == nil {
@@ -386,17 +367,6 @@ func appSlackMemoryPass(team string, now time.Time) error {
 		channel.Error = ""
 		if err != nil {
 			channel.Error = err.Error()
-			failed = err
-		}
-		if err := saveAppSlackMemory(team, state); err != nil {
-			return err
-		}
-	}
-	// Reading again, when an owner started it: a few files a pass.
-	appKnowledgeAgainTake(team, config, &state)
-	if state.Again != nil && state.Again.Finished.IsZero() {
-		if err := appKnowledgeAgainPass(team, bank, config, &state, now); err != nil {
-			state.Again.Error = err.Error()
 			failed = err
 		}
 		if err := saveAppSlackMemory(team, state); err != nil {
@@ -499,7 +469,7 @@ func appSlackMemoryTags(sub appSlackIngest) []string {
 	return tags
 }
 
-func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *appSlackMemoryChannel, now time.Time) error {
+func appSlackMemoryChannelPass(team, bank string, config appConfig, whole *appSlackMemoryState, sub appSlackIngest, state *appSlackMemoryChannel, now time.Time) error {
 	if state.Threads == nil {
 		state.Threads = map[string]string{}
 	}
@@ -624,15 +594,22 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 		if present[key] {
 			continue
 		}
+		stored := state.Paged[key]
+		delete(state.Files, key)
+		delete(state.Paged, key)
 		if !strings.HasPrefix(was, "skip") {
 			doc := "slack-file:" + key
 			if id, ok := strings.CutPrefix(key, "canvas:"); ok {
 				doc = "slack-canvas:" + id
 			}
-			appKnowledgeDelete(team, bank, doc, state.Paged[key].Parts)
+			parts := stored.Parts
+			if stored.Doc != "" {
+				doc = stored.Doc // the app's document: its other places stay
+			}
+			// Out of the bank, unless the app's documents have it too:
+			// then its tags lose the channel.
+			appKnowledgeRetag(team, bank, config, whole, loadKnowledgeIndex(team), doc, parts)
 		}
-		delete(state.Files, key)
-		delete(state.Paged, key)
 	}
 	// A file the memory took before that it doesn't read now (a CAD
 	// model, firmware, a text dump): out of the bank, once, when hi reads
@@ -675,15 +652,34 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 		var result string
 		var err error
 		if appKnowledgeReads(each.path, each.name) {
+			if state.Paged == nil {
+				state.Paged = map[string]appKnowledgeStored{}
+			}
+			// A file the app's documents have: tagged with the channel,
+			// not read or stored again.
+			sum, _ := knowledgeFileSum(each.path)
+			if doc := loadKnowledgeIndex(team).bySum(sum); sum != "" && doc != nil && doc.Hindsight != "" && !strings.HasPrefix(doc.Hindsight, "slack-") && state.Files[each.key] == "" {
+				state.Paged[each.key] = appKnowledgeStored{Doc: doc.Hindsight, Parts: doc.Parts, Pages: doc.Stored, Hash: doc.Hash, SHA256: sum}
+				state.Files[each.key] = each.version
+				if _, err := appKnowledgeRetag(team, bank, config, whole, loadKnowledgeIndex(team), doc.Hindsight, doc.Parts); err != nil {
+					waiting++
+					state.Waiting = waiting
+					return fmt.Errorf("%s: %w", each.name, err)
+				}
+				continue
+			}
 			// Through the reader: one item per page.
 			var stored appKnowledgeStored
+			old := state.Paged[each.key]
 			stored, result, err = appKnowledgeStoreFile(team, bank, appKnowledgeFile{path: each.path, name: each.name, doc: each.doc, context: each.context,
-				where: "the Slack channel #" + name, tags: tags, metadata: metadata, when: appSlackCandidateTime(each)}, state.Paged[each.key].Parts, state.Files[each.key] != "")
+				where: "the Slack channel #" + name, tags: tags, metadata: metadata, when: appSlackCandidateTime(each)}, old.Parts, state.Files[each.key] != "" && old.Doc == "")
 			if err == nil && result == "" {
-				if state.Paged == nil {
-					state.Paged = map[string]appKnowledgeStored{}
-				}
 				state.Paged[each.key] = stored
+				// The app's documents may have it too (a new canvas
+				// version stored again): their tags with it.
+				if index := loadKnowledgeIndex(team); appKnowledgeShared(index, each.doc) {
+					appKnowledgeRetag(team, bank, config, whole, index, each.doc, stored.Parts)
+				}
 			}
 		} else {
 			delete(state.Paged, each.key)
@@ -1021,20 +1017,31 @@ type appSlackSearchRequest struct {
 	MaxTokens int `json:"max_tokens,omitempty"`
 	// Channel is one channel, as Channels.
 	Channel string `json:"channel,omitempty"`
+	// Collections narrow it to the app's document collections; Collection
+	// is one. With neither channels nor collections, it is every channel
+	// and every collection.
+	Collections []string `json:"collections,omitempty"`
+	Collection  string   `json:"collection,omitempty"`
+	// Source is docs (the documents only) or slack (the channels only).
+	Source string `json:"source,omitempty"`
 }
 
 // appSlackMemoryHit is one memory, as the app gets it.
 type appSlackMemoryHit struct {
-	Text     string   `json:"text"`
-	When     string   `json:"when,omitempty"`
-	Channel  string   `json:"channel,omitempty"`
-	Name     string   `json:"channel_name,omitempty"`
-	Thread   string   `json:"thread,omitempty"`
-	File     string   `json:"file,omitempty"`
-	Page     string   `json:"page,omitempty"` // the file's page, for a file read into pages
-	Document string   `json:"document,omitempty"`
-	Entities []string `json:"entities,omitempty"`
-	Score    float64  `json:"score,omitempty"`
+	Text    string `json:"text"`
+	When    string `json:"when,omitempty"`
+	Channel string `json:"channel,omitempty"`
+	Name    string `json:"channel_name,omitempty"`
+	Thread  string `json:"thread,omitempty"`
+	File    string `json:"file,omitempty"`
+	Page    string `json:"page,omitempty"` // the file's page, for a file read into pages
+	// Collection and Doc say which of the app's documents it is from:
+	// GET /documents/<doc>.
+	Collection string   `json:"collection,omitempty"`
+	Doc        string   `json:"doc,omitempty"`
+	Document   string   `json:"document,omitempty"`
+	Entities   []string `json:"entities,omitempty"`
+	Score      float64  `json:"score,omitempty"`
 }
 
 // appSlackSearch is recall (reflect false) or reflect over the channels
@@ -1042,6 +1049,9 @@ type appSlackMemoryHit struct {
 func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect bool, allowed func(string) bool) (any, error) {
 	if request.Channel != "" {
 		request.Channels = append(request.Channels, request.Channel)
+	}
+	if request.Collection != "" {
+		request.Collections = append(request.Collections, request.Collection)
 	}
 	query := strings.TrimSpace(request.Query)
 	if query == "" {
@@ -1054,7 +1064,18 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 		return nil, errors.New("the app's memory isn't running: it runs while the app's service does")
 	}
 	var tags []string
+	index := loadKnowledgeIndex(config.Name)
+	for _, name := range request.Collections {
+		if index.Collections[name] == nil {
+			return nil, fmt.Errorf("the app has no collection %s; GET collections lists them", name)
+		}
+		tags = append(tags, "collection:"+name)
+	}
+	narrowed := len(request.Collections) > 0
 	for _, sub := range config.SlackIngest {
+		if narrowed && len(request.Channels) == 0 && len(request.Labels) == 0 || request.Source == "docs" {
+			break // only the documents asked for
+		}
 		if len(request.Channels) > 0 {
 			named := false
 			for _, want := range request.Channels {
@@ -1073,7 +1094,13 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 		}
 		tags = append(tags, "channel:"+sub.Channel)
 	}
+	if !narrowed && len(request.Channels) == 0 && len(request.Labels) == 0 && len(index.Documents) > 0 && request.Source != "slack" {
+		tags = append(tags, "source:docs") // and every document
+	}
 	if len(tags) == 0 {
+		if len(config.SlackIngest) == 0 && len(index.Documents) == 0 {
+			return nil, errors.New("the knowledge has no channels or documents yet")
+		}
 		return nil, errors.New("none of the app's channels is like that; GET channels lists them")
 	}
 	maxTokens := request.MaxTokens
@@ -1112,6 +1139,7 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 	for _, result := range answer.Results {
 		hits = append(hits, appSlackMemoryHit{Text: result.Text, When: firstNonEmpty(result.OccurredFrom, result.MentionedAt),
 			Channel: result.Metadata["channel"], Name: result.Metadata["channel_name"], Thread: result.Metadata["thread"], File: result.Metadata["file"], Page: result.Metadata["page"],
+			Collection: result.Metadata["collection"], Doc: result.Metadata["document"],
 			Document: result.Document, Entities: result.Entities, Score: result.Scores.Final})
 	}
 	return map[string]any{"memories": hits}, nil
@@ -1120,7 +1148,7 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 // appSlackNoBank says the bank isn't there yet in words.
 func appSlackNoBank(err error) error {
 	if strings.Contains(err.Error(), "answered 404") {
-		return errors.New("the app's memory hasn't taken in its channels yet: it starts within two minutes of the first channel")
+		return errors.New("the app's memory hasn't taken in its channels or documents yet: it starts within two minutes of the first one")
 	}
 	return err
 }

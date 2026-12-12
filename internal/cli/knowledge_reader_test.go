@@ -460,7 +460,7 @@ func TestKnowledgeReadAgain(t *testing.T) {
 	if answer := start("U1"); answer.Code != http.StatusBadRequest || !strings.Contains(answer.Body.String(), "starts within two minutes") {
 		t.Fatalf("twice: %d %s", answer.Code, answer.Body)
 	}
-	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
+	if err := appKnowledgeWork("orders", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, asks := reader.take(); len(asks) != 4 {
@@ -491,7 +491,7 @@ func TestKnowledgeReadAgain(t *testing.T) {
 	if _, err := appKnowledgeAgainStart("orders", "U1", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := appSlackMemoryPass("orders", time.Now()); err != nil {
+	if err := appKnowledgeWork("orders", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, asks := reader.take(); len(asks) != 4 {

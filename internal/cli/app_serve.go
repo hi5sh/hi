@@ -256,6 +256,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	go broker.keepHeartbeat(ctx.Done())
 	// The memory of the Slack channels the app records (slack_ingest_memory.go).
 	go broker.keepSlackMemory(ctx.Done(), stderr)
+	go broker.keepKnowledge(ctx.Done(), stderr)
 	go broker.keepDevPage(ctx.Done(), stderr)
 	// One DM for an agent that waits with nobody on the dev page (app_devneeds.go).
 	go broker.keepNeedsYou(ctx.Done(), stderr)

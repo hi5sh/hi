@@ -2148,7 +2148,8 @@
   }
   function renderSlack(view) {
     slackView = view;
-    if (view.memory_on && view.channels.length) refreshAgain(false); else $("knowledge-again").hidden = true;
+    if (view.memory_on) refreshAgain(false); else $("knowledge-again").hidden = true;
+    refreshDocs();
     var offer = $("slack-offer");
     offer.textContent = "";
     (view.offer || []).forEach(function (channel) {
@@ -2193,6 +2194,101 @@
       ]));
     });
   }
+  // Documents (hi_knowledge.md, release 3): each collection and its
+  // documents. Owners upload; a developer deletes only trial uploads.
+  var docsTimer = null;
+  function refreshDocs() {
+    clearTimeout(docsTimer);
+    api("GET", "knowledge/documents").then(renderDocs).catch(function (error) { $("docs-note").textContent = error.message; });
+  }
+  var DOC_STATES = { reading: "Reading the pages", storing: "The memory is taking it in", done: "Done", failed: "Failed", waiting: "Waits for a later hi", deleting: "Leaving the knowledge" };
+  function renderDocs(answer) {
+    var box = $("docs-list");
+    box.textContent = "";
+    var collections = answer.collections || [], docs = answer.documents || [];
+    $("docs-note").textContent = collections.length ? "" : "No documents yet.";
+    var busy = false;
+    collections.forEach(function (c) {
+      var mine = docs.filter(function (d) { return d.collections.indexOf(c.name) >= 0; });
+      box.appendChild(el("h4", { class: "docs-collection" }, [
+        el("span", { class: "status-dot " + (c.done ? "ok" : "busy"), title: c.done ? "Done" : "Working", "aria-label": c.done ? "Done" : "Working" }),
+        document.createTextNode(" " + c.name),
+        el("span", { class: "muted small", text: " · " + c.documents + (c.documents === 1 ? " document" : " documents") + " · " + c.pages + (c.pages === 1 ? " page" : " pages") + (c.cost ? " · reading cost " + spendDollars(c.cost) : "") }),
+      ]));
+      if (c.description) box.appendChild(el("p", { class: "muted small", text: c.description }));
+      var list = el("ul", { class: "list" });
+      mine.forEach(function (d) {
+        var done = d.state === "done", bad = d.state === "failed";
+        if (!done && !bad && d.state !== "waiting") busy = true;
+        var facts = [DOC_STATES[d.state] || d.state];
+        if (d.pages) facts.push(d.pages + (d.pages === 1 ? " page" : " pages"));
+        if (d.cost) facts.push(spendDollars(d.cost));
+        var place = d.places.filter(function (p) { return p.collection === c.name; })[0] || {};
+        var pages = el("div", { class: "doc-pages", hidden: "" });
+        var canDelete = !developer() || d.preview;
+        list.appendChild(el("li", {}, [
+          el("div", { class: "what" }, [
+            el("strong", { text: place.name || d.name }),
+            d.preview ? el("span", { class: "muted small", text: " · trial" }) : null,
+            el("span", { class: "muted small facts slack-status" }, [
+              el("span", { class: "status-dot " + (bad ? "bad" : done ? "ok" : "busy") }),
+              document.createTextNode(facts.join(" · ")),
+            ]),
+            d.error ? el("span", { class: "small " + (bad ? "gone" : "muted"), text: d.error }) : null,
+            pages,
+          ]),
+          el("div", { class: "actions" }, [
+            d.pages ? el("button", { text: "Pages", onclick: function () { showDocPages(d, pages); } }) : null,
+            canDelete ? el("button", { class: "danger", text: "Delete", busy: "doc-" + d.id, onclick: function () { deleteDoc(d, c.name); } }) : null,
+          ]),
+        ]));
+      });
+      box.appendChild(list);
+    });
+    if (busy && !$("side-slack").hidden) docsTimer = setTimeout(refreshDocs, 15000);
+  }
+  function showDocPages(d, box) {
+    if (!box.hidden) { box.hidden = true; return; }
+    api("GET", "knowledge/pages?id=" + encodeURIComponent(d.id)).then(function (answer) {
+      box.textContent = "";
+      (answer.pages || []).forEach(function (p) {
+        box.appendChild(el("details", {}, [el("summary", { class: "small", text: "Page " + p.n + (p.how && p.how !== "read" ? " (" + p.how + ")" : "") }), el("pre", { class: "doc-page", text: p.text || "(empty)" })]));
+      });
+      box.hidden = false;
+    }).catch(function (error) { toast(error.message); });
+  }
+  function deleteDoc(d, collection) {
+    var others = d.collections.length > 1;
+    ask(others ? "Take " + d.name + " out of " + collection + "? It stays in " + d.collections.filter(function (c) { return c !== collection; }).join(", ") + "." : "Delete " + d.name + "? It leaves the knowledge.").then(function (answer) {
+      if (answer === null) return;
+      working("doc-" + d.id, api("POST", "knowledge/documents/delete", { id: d.id, collection: others ? collection : "" })).then(refreshDocs).catch(function (error) { toast(error.message); });
+    });
+  }
+  var DOCS_MAX = 100 * 1024 * 1024; // the server's appKnowledgeMaxUpload
+  $("docs-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var files = Array.prototype.slice.call($("docs-file").files), collection = $("docs-collection").value.trim();
+    var big = files.filter(function (f) { return f.size > DOCS_MAX; })[0];
+    if (big) { toast(big.name + " is larger than 100 MB."); return; }
+    var sent = files.reduce(function (chain, file) {
+      return chain.then(function () {
+        var form = new FormData();
+        form.append("collection", collection);
+        form.append("file", file, file.name);
+        toast("Uploading " + file.name + "…", true);
+        return fetch("api/knowledge/documents", { method: "POST", body: form, credentials: "same-origin" }).then(function (response) {
+          return response.json().catch(function () { return {}; }).then(function (data) {
+            if (!response.ok) throw new Error(file.name + ": " + (data.error || response.statusText));
+          });
+        });
+      });
+    }, Promise.resolve());
+    working("docs-add", sent).then(function () {
+      toast(files.length === 1 ? files[0].name + " is uploaded. hi reads it within a minute or two." : files.length + " files are uploaded. hi reads them within a minute or two.");
+      $("docs-file").value = "";
+      refreshDocs();
+    }).catch(function (error) { toast(error.message); refreshDocs(); });
+  });
   // Read again (hi_knowledge.md, decision 13): what an older reader
   // read, counted when asked; owners start it.
   var againAsked = 0;
@@ -2406,6 +2502,20 @@
       box.appendChild(el("h3", { text: "Knowledge: the Slack channels" }));
       box.appendChild(el("div", { class: "spend-scroll" }, [t]));
       if (answer.slack_per_unit) box.appendChild(el("p", { class: "muted small", text: "The memory costs about " + spendDollars(answer.slack_per_unit) + " for each conversation or file it takes in." }));
+    }
+    if (answer.collections && answer.collections.length) {
+      var ct = el("table", { class: "people-table spend-table" });
+      ct.appendChild(el("tr", {}, [el("th", { text: "Collection" }), el("th", { text: "Reading" }), el("th", { text: "Memory this month" }), el("th", { text: "Memory in all" })]));
+      answer.collections.forEach(function (c) {
+        ct.appendChild(el("tr", {}, [
+          el("td", {}, [el("span", { text: c.name }), el("span", { class: "muted small", text: c.documents + (c.documents === 1 ? " document" : " documents") })]),
+          el("td", { text: spendDollars(c.read_usd) }),
+          el("td", { text: c.units ? "about " + spendDollars(c.month_usd) : "–" }),
+          el("td", { text: c.units ? "about " + spendDollars(c.total_usd) : "–" }),
+        ]));
+      });
+      box.appendChild(el("h3", { text: "Knowledge: the document collections" }));
+      box.appendChild(el("div", { class: "spend-scroll" }, [ct]));
     }
   }
 

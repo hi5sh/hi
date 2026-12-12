@@ -1,16 +1,21 @@
 ---
 name: hi-dev-knowledge
-description: The app's knowledge - what this hi app learns from its sources, today the Slack channels it records (each product's channel, say) with their messages, threads, shared files, canvases, and their memory (Hindsight) - read from the app's code at $HI_KNOWLEDGE_URL, and from the dev box with hi dev knowledge. Use when the user wants the app to search, summarise, quote, track, or answer from what people said in Slack or shared there, build a product's requirements, decisions, or open questions from a channel, show a channel's files or canvas, narrow a search (RAG) to one channel or product, check whether hi has read a source and its memory is done - and before building a memory, a vector store, embeddings, or a RAG of the app's own.
+description: The app's knowledge - what this hi app learns from its sources, the Slack channels it records (each product's channel, say) with their messages, threads, shared files, canvases, and the documents it uploads into collections (PDFs, pictures, HTML, text, read page by page), all in one memory (Hindsight) - read and written from the app's code at $HI_KNOWLEDGE_URL, and from the dev box with hi dev knowledge. Use when the user wants the app to upload, keep, search, summarise, quote, track, or answer from documents or from what people said in Slack or shared there, cite a file and page, show an upload's cost first, build a product's requirements, decisions, or open questions from a channel, show a channel's files or canvas, narrow a search (RAG) to one channel or product, check whether hi has read a source and its memory is done - and before building a memory, a vector store, embeddings, or a RAG of the app's own.
 ---
 
 # The app's knowledge
 
 The app's knowledge is what it learns from its sources, in a memory
-(Hindsight) of its own. Today its sources are Slack channels: the owners
-pick them in the dev page's Knowledge view (the brain icon), each
-product's channel, say. hi reads every message, thread, shared file and
-canvas there, keeps them, and the knowledge takes them in. Documents that
-the app's users upload come in a later hi.
+(Hindsight) of its own. It has two kinds of source:
+
+- **Slack channels**: the owners pick them in the dev page's Knowledge
+  view (the brain icon), each product's channel, say. hi reads every
+  message, thread, shared file and canvas there, keeps them, and the
+  knowledge takes them in.
+- **Documents**: files the app's code uploads (or the owners, in the
+  Knowledge view), each in a **collection** the app names, such as
+  `lamp-tests`. hi keeps the file, reads every page, and the knowledge
+  takes them in.
 
 The app never holds a Slack token, and builds no memory of its own: it
 reads the knowledge through hi, at `$HI_KNOWLEDGE_URL`. (`$HI_SLACK_URL`
@@ -25,6 +30,11 @@ hi dev knowledge ask "list the open questions" --label lamp
 hi dev knowledge messages prod-lamp --since 7d   # what the app gets, --json for the JSON
 hi dev knowledge file F0123ABCD ./spec.pdf       # a shared file or a canvas
 hi dev knowledge read drawing.pdf --pages 1-3    # what the page reader makes of a file; nothing is stored
+hi dev knowledge add report.pdf --collection lamp-tests   # into the knowledge, marked as a trial
+hi dev knowledge docs lamp-tests                 # the documents and their state
+hi dev knowledge recall "max dimming?" --collection lamp-tests   # or --source docs, --source slack
+hi dev knowledge pages <document> 3              # a page as the memory got it
+hi dev knowledge rm <document>                   # out of the knowledge
 ```
 
 Build and test on what these print. In tests, and anywhere without
@@ -35,12 +45,16 @@ Build and test on what these print. In tests, and anywhere without
 
 When the user wants the app to remember documents, search them by
 meaning, or answer from them (a vector store, embeddings, a RAG, a
-"memory"), don't build one in the app. Use the knowledge: it already
-reads the Slack channels and their files page by page (each PDF page
-and picture written out by a vision model), and a later hi takes
-uploaded documents into the same memory. If the user needs documents in it before then,
-tell them so and ask whether to wait; don't build a copy that would be
-paid for twice.
+"memory"), don't build one in the app. Use the knowledge: upload the
+files with `POST /documents`, and search with `recall` or `ask`. It
+reads every page (each PDF page and picture written out by a vision
+model), stores each file once however often it comes, and cites the file
+and page. The app keeps only its own records (who uploaded what, for
+which order) with the document `id` hi gives.
+
+hi reads PDF, pictures (PNG, JPEG, GIF, WebP), HTML and text now. Word,
+PowerPoint, Excel, CAD models and zips are taken and kept as `waiting`:
+a later hi reads them, with nothing to do in the app.
 
 ## Is it done?
 
@@ -60,25 +74,65 @@ In the API, `GET $HI_KNOWLEDGE_URL/channels` gives `slack_done`,
 `synced` (the last read from Slack), `memory_done`, and the same words in
 `slack` and `memory`.
 
+A document's `state` is `reading` (the pages), `storing` (the memory),
+`done`, `failed` (with `error`), `waiting` (a kind a later hi reads), or
+`deleting`. A collection is `done` when each of its documents is.
+`GET /sources` gives the channels and the collections together.
+
 ## The API
 
 All calls are plain HTTP from the app's server code (production, the
-preview, and the dev box alike). Reading changes nothing.
+preview, and the dev box alike). The lead's box only reads.
 
 | Call | Gives |
 |---|---|
 | `GET /channels` | the app's channels: `id`, `name`, `label`, `private`, `messages`, `files`, `canvases` [{`id`, `title`}], and the status above |
 | `GET /messages?channel=<id or name>&since=7d&until=&thread=<ts>&limit=1000` | messages, oldest first: `ts`, `thread` (its thread's first message), `name`, `text`, `edited`, `files` [{`id`, `name`, `type`, `size`}]; `more` and `next`: ask again with `since=next` |
 | `GET /files/<file id>` | a shared file, or a canvas as HTML |
-| `POST /recall` | what people said that answers a question: `{"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "page", "score"}]}`; `page` is the file's page |
+| `POST /recall` | what people said that answers a question: `{"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "page", "collection", "doc", "score"}]}`; `page` is the file's page, `doc` the document's `id` |
 | `POST /ask` | an answer written from the memory: `{"text": "..."}`. Slower, and one model call. `/reflect` is the same |
-
+| `GET /sources` | the channels and the collections, with their state |
+| `GET /collections` | the collections: `name`, `description`, `documents`, `pages`, `done`, `cost` |
+| `POST /collections` | `{"name": "lamp-tests", "description": "..."}`: makes one, or changes its description. An upload makes its collection too |
+| `DELETE /collections/<name>` | the collection, and its documents leave the memory (unless they are in another collection or a channel) |
+| `POST /documents` | a form with `file`, `collection`, and optional `name` and `date` (YYYY-MM-DD, the document's own date): `{"id", "name", "state", ...}`. At most 100 MB |
+| `POST /estimate` | a form with `file`: `{"pages", "read_usd", "memory_usd", "usd", "words"}`. Nothing is read or kept |
+| `GET /documents?collection=<c>&q=<name>` | the documents, newest first: `id`, `name`, `kind`, `collections`, `state`, `error`, `pages`, `cost`, `preview` |
+| `GET /documents/<id>` | one document |
+| `GET /documents/<id>/pages[/<n>]` | its pages as the memory got them (Markdown), and a PDF page's text layer |
+| `GET /documents/<id>/file` | the file as uploaded |
+| `DELETE /documents/<id>[?collection=<c>]` | out of one collection, or out of all: then out of the memory |
 | `POST /read` | the page reader on one file, `{"name": "drawing.pdf", "data": "<base64>", "first": 1, "last": 3}`: `{"pages", "read": [{"n", "how", "text", "layer"}], "cost"}`. Nothing is stored; it costs about $0.001 a page |
 
 `since` and `until` take a ts, a date (`2026-01-02`), a time ago (`7d`,
 `2h`), or `all`. A thread comes whole with `thread=<ts>`, however old.
 
-### Narrowing a search to a channel or a product
+### Uploading
+
+```js
+const form = new FormData();
+form.append("collection", "lamp-tests");
+form.append("file", new Blob([bytes]), "report.pdf");
+const doc = await (await fetch(`${process.env.HI_KNOWLEDGE_URL}/documents`, { method: "POST", body: form })).json();
+// doc.id: keep it beside the app's own record; GET /documents/<id> until doc.state is "done"
+```
+
+- **The same file once.** The same bytes, uploaded again, to another
+  collection, or shared in a recorded channel, are read and stored once.
+  A second upload costs nothing, and gives the same `id`.
+- **A new version.** The same `name` in the same collection with other
+  bytes is a new version: the old one leaves that collection when the
+  new one is stored.
+- **The cost first.** Reading costs about $0.001 a page, and the memory
+  about $0.07 a page. Before a large upload, `POST /estimate` the file
+  and show the user `words`, or `usd`, and let them choose. Nothing
+  waits for hi to say yes.
+- **Preview and dev box.** They write to the same knowledge as
+  production. What they upload is marked `preview: true` (a trial), and
+  developers can delete it in the Knowledge view. Tests delete what they
+  upload: `DELETE /documents/<id>`.
+
+### Narrowing a search to a channel, a product or a collection
 
 `recall` and `ask` take a JSON body:
 
@@ -86,6 +140,8 @@ preview, and the dev box alike). Reading changes nothing.
 {"query": "what must the OCR read?", "channel": "dev-ocr"}
 {"query": "open questions", "channels": ["C0123ABCD", "prod-hub"]}
 {"query": "dimming", "labels": ["lamp"]}
+{"query": "max dimming level?", "collections": ["lamp-tests"]}
+{"query": "max dimming level?", "source": "docs"}
 {"query": "what changed this week?"}
 ```
 
@@ -93,7 +149,10 @@ preview, and the dev box alike). Reading changes nothing.
   their memories come back.
 - `labels`: the owners' label for each channel (often the product).
   Use it when a product has several channels.
-- Neither: every channel the app records.
+- `collection` or `collections`: one or more document collections.
+- `source`: `docs` (every collection, no channels) or `slack` (every
+  channel, no documents).
+- None of them: every channel and every document.
 - `max_tokens` (default 4096) bounds what recall gives, or the answer.
 
 A search never reaches a channel the app no longer records, nor another
@@ -151,5 +210,8 @@ app's. Show the words; don't retry in a loop.
   requirement, with its thread's ts as the source).
 - Don't build embeddings, a vector store, or a memory of the app's own
   for what the knowledge has (see above).
+- Don't keep a second copy of uploaded files in the app to read them
+  again: `GET /documents/<id>/file` and `/pages` give them back.
+- Don't leave test uploads from the preview or the dev box behind.
 - Don't post in those channels: @hi only listens there. The app writes
   to its own channel with `$HI_SAY_URL` (the hi-dev-say skill).

@@ -29,7 +29,7 @@ func TestKnowledgeNames(t *testing.T) {
 	b := &appBroker{team: "orders"}
 	do := func(method, path, body string) (int, string) {
 		recorder := httptest.NewRecorder()
-		b.slackIngestHandler().ServeHTTP(recorder, httptest.NewRequest(method, path, strings.NewReader(body)))
+		b.slackIngestHandler(knowledgeFromProduction).ServeHTTP(recorder, httptest.NewRequest(method, path, strings.NewReader(body)))
 		return recorder.Code, recorder.Body.String()
 	}
 	if code, body := do("GET", "/hi/knowledge/channels", ""); code != 200 || !strings.Contains(body, `"name":"prod-lamp"`) {
@@ -43,7 +43,7 @@ func TestKnowledgeNames(t *testing.T) {
 			t.Errorf("%s: %d %s", path, code, body)
 		}
 	}
-	if code, body := do("GET", "/hi/knowledge/nothing", ""); code != 404 || !strings.Contains(body, "$HI_KNOWLEDGE_URL/channels") {
+	if code, body := do("GET", "/hi/knowledge/nothing", ""); code != 404 || !strings.Contains(body, "$HI_KNOWLEDGE_URL/sources") {
 		t.Errorf("an unknown path: %d %s", code, body)
 	}
 
@@ -67,7 +67,7 @@ func TestKnowledgeNames(t *testing.T) {
 	call := func(method, path string, body, out any) error {
 		data, _ := json.Marshal(body)
 		recorder := httptest.NewRecorder()
-		b.slackIngestHandler().ServeHTTP(recorder, httptest.NewRequest(method, path, bytes.NewReader(data)))
+		b.slackIngestHandler(knowledgeFromProduction).ServeHTTP(recorder, httptest.NewRequest(method, path, bytes.NewReader(data)))
 		return json.Unmarshal(recorder.Body.Bytes(), out)
 	}
 	var out bytes.Buffer

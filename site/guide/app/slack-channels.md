@@ -8,8 +8,8 @@ channel, say. The app takes no part there. hi reads the channel and
 keeps what is said, and the app reads and searches it through hi.
 
 These channels are the app's **knowledge**: what it learns from its
-sources. Today the sources are Slack channels; documents that the app's
-users upload come later.
+sources. The sources are Slack channels, and documents that the app
+uploads into collections (see [Documents](#documents)).
 
 - hi keeps each message, thread, shared file and canvas.
 - The app's memory (Hindsight, a bank of its own) takes them in, so a
@@ -114,6 +114,28 @@ hi app knowledge payments read --again          # what it costs
 hi app knowledge payments read --again --yes    # start it
 ```
 
+## Documents
+
+The app's code uploads files into **collections** that it names, such
+as `lamp-tests`. The owners can upload in the Knowledge view too. hi
+keeps each file, reads every page as it reads a Slack file, and the
+memory takes the pages in. A search finds them beside the channels.
+
+- hi reads PDF, pictures, HTML and text now. Word, PowerPoint, Excel,
+  CAD models and zips are kept as "waiting", and a later hi reads them.
+- The same file is read and stored once: uploaded again, to another
+  collection, or shared in a recorded channel.
+- The same name in the same collection, with other bytes, is a new
+  version. The old version leaves when the new one is stored.
+- `POST /estimate` gives a file's pages and cost before it is uploaded.
+  Nothing waits for a yes.
+- Stage and the dev box write to the same knowledge as production. What
+  they upload is marked "trial", and developers can delete it.
+- Only owners upload in the Knowledge view, and delete other files.
+
+The Cost view has a row for each collection: what reading its pages
+cost, and its share of the memory.
+
 ## Read from the dev box
 
 ```sh
@@ -122,6 +144,10 @@ hi dev knowledge recall "what was decided about the timer?" --channel prod-lamp
 hi dev knowledge ask "list the open questions" --label lamp
 hi dev knowledge messages prod-lamp --since 7d   # --json for what the app gets
 hi dev knowledge file F0123ABCD ./spec.pdf       # a shared file or a canvas
+hi dev knowledge add report.pdf --collection lamp-tests   # a document, marked as a trial
+hi dev knowledge docs lamp-tests                 # the documents and their state
+hi dev knowledge recall "max dimming?" --collection lamp-tests
+hi dev knowledge rm <document>
 ```
 
 `hi dev slack` is the same. The agents in the dev box have a skill for
@@ -131,8 +157,8 @@ build a memory, a vector store or a RAG of the app's own.
 ## Read from the app's code
 
 Production, Stage and the dev box have `HI_KNOWLEDGE_URL` (and
-`HI_SLACK_URL`, the same). The calls are plain HTTP, and reading changes
-nothing.
+`HI_SLACK_URL`, the same). The calls are plain HTTP. The lead's box only
+reads.
 
 | Call | Gives |
 |---|---|
@@ -143,13 +169,23 @@ nothing.
 | `POST /ask` | An answer written from the memory. Slower, and one model call. `/reflect` is the same |
 | `POST /read` | The page reader on one file, `{"name": "drawing.pdf", "data": "<base64>", "first": 1, "last": 3}`: its pages and their cost. Nothing is stored. At most 30 MB |
 | `GET /again` | What reading again would read, and cost |
+| `GET /sources` | The channels and the collections, with their state |
+| `GET /collections`, `POST /collections` | The collections; `{"name", "description"}` makes one |
+| `DELETE /collections/<name>` | The collection; its documents leave the memory, unless they are somewhere else too |
+| `POST /documents` | A form with `file`, `collection`, and optional `name` and `date`. At most 100 MB |
+| `POST /estimate` | A form with `file`: its pages and cost. Nothing is read or kept |
+| `GET /documents?collection=<c>` | The documents, with their state and cost |
+| `GET /documents/<id>`, `/pages[/<n>]`, `/file` | One document, its pages as the memory got them, the file |
+| `DELETE /documents/<id>` | Out of the knowledge; `?collection=<c>` takes it out of one collection only |
 
-`recall` and `ask` take a JSON body. `channel`, `channels` or
-`labels` narrow the search:
+`recall` and `ask` take a JSON body. `channel`, `channels`, `labels`,
+`collections` or `source` (`docs` or `slack`) narrow the search; with
+none of them it is every channel and every document:
 
 ```json
 {"query": "what must the OCR read?", "channel": "dev-ocr"}
 {"query": "dimming", "labels": ["lamp"]}
+{"query": "max dimming level?", "collections": ["lamp-tests"]}
 ```
 
 A search never reaches a channel the app no longer records, or another

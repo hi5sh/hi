@@ -276,8 +276,12 @@ func knowledgeFileSum(path string) (string, error) {
 		return "", err
 	}
 	defer file.Close()
+	return knowledgeFileSumReader(file)
+}
+
+func knowledgeFileSumReader(r io.Reader) (string, error) {
 	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
+	if _, err := io.Copy(hash, r); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil

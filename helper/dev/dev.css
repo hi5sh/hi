@@ -1421,3 +1421,6 @@ body.layout-one .side-tabs { flex-wrap: wrap; }
 .firecrawl h4 { margin: 12px 0 4px; font-weight: 600; }
 .firecrawl .bad { color: var(--bad); }
 .firecrawl .link-button { background: none; border: 0; padding: 0; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; font: inherit; }
+.docs-collection { margin: 12px 0 4px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.doc-pages { margin-top: 6px; display: grid; gap: 4px; }
+.doc-page { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 12px; margin: 4px 0 0; padding: 6px; background: var(--code-bg, rgba(127, 127, 127, 0.08)); border-radius: 4px; }

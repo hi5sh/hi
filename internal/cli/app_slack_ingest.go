@@ -59,10 +59,12 @@ func appKnowledgeRest(path string) string {
 
 // appSlackIngestRule is in the dev box's instructions: how the app's code
 // reads its knowledge, today the Slack channels it records.
-const appSlackIngestRule = "The app's knowledge is what it learns from its sources: today the Slack channels it records (each product's, say; the owners add them in the dev page's Knowledge view); uploaded documents come in a later hi. " +
-	"The app reads it through hi at $HI_KNOWLEDGE_URL ($HI_SLACK_URL is the same), never with a Slack token of the app's own: " +
-	"GET /channels, /messages?channel=<id or name>, /files/<id>, and the memory: POST /recall (what people said) and /ask (an answer; /reflect is the same), " +
-	`each with {"query": "...", "channel": "<one channel>"} or "channels": [...] or "labels": [...] to narrow it, or neither for all of them. ` +
+const appSlackIngestRule = "The app's knowledge is what it learns from its sources: the Slack channels it records (each product's, say; the owners add them in the dev page's Knowledge view) and the documents it uploads, in collections. " +
+	"The app reads and writes it through hi at $HI_KNOWLEDGE_URL ($HI_SLACK_URL is the same), never with a Slack token or a vector store of the app's own: " +
+	"GET /sources, /channels, /messages?channel=<id or name>, /files/<id>; documents: POST /documents (a form with file, collection, name, date), POST /estimate first for a large file, GET /documents?collection=<c>, GET /documents/<id>/pages, DELETE /documents/<id>; " +
+	"and the memory: POST /recall (what the sources say, each with its channel, or its collection, file and page) and /ask (an answer; /reflect is the same), " +
+	`each with {"query": "...", "channels": [...], "labels": [...], "collections": [...], "source": "docs" or "slack"} to narrow it, or none of them for all. ` +
+	"The preview and the dev box write to the same knowledge as production, so delete test documents after a test. " +
 	"When the app reads for a person, it adds the header X-Hi-For with their X-Hi-Email, so private channels they aren't in stay out. " +
 	"hi dev knowledge shows the sources, searches them, and says whether each is done; the hi-dev-knowledge skill says how to build on them. " +
 	"Before building a memory, a vector store, or a RAG of the app's own, use the knowledge."
@@ -361,8 +363,11 @@ func appSlackIngestBackfillWords(b slackIngestBackfill) string {
 
 // slackIngestHandler serves the app's ingestion channels: the same for
 // production, the preview, and the dev box, as reading changes nothing.
-func (b *appBroker) slackIngestHandler() http.Handler {
+// slackIngestHandler serves the knowledge on a socket: from is which
+// (production, preview, dev, lead), set over whatever the caller sent.
+func (b *appBroker) slackIngestHandler(from string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(knowledgeFromHeader, from)
 		status, value := appSlackIngestServe(b.team, w, r)
 		if value != nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -384,6 +389,9 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 	}
 	rest := appKnowledgeRest(r.URL.Path)
 	if status, value, ok := appKnowledgeServe(app, rest, r); ok {
+		return status, value
+	}
+	if status, value, ok := appKnowledgeDocsServe(app, rest, w, r); ok {
 		return status, value
 	}
 	if rest == "/ask" {
@@ -495,7 +503,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		http.ServeContent(w, r, name, info.ModTime(), file)
 		return 0, nil
 	}
-	return refuse(http.StatusNotFound, "GET $HI_KNOWLEDGE_URL/channels, /messages?channel=<id>, or /files/<file id>; POST /recall or /ask")
+	return refuse(http.StatusNotFound, "GET $HI_KNOWLEDGE_URL/sources, /channels, /messages?channel=<id>, /files/<file id>, /collections or /documents; POST /documents, /estimate, /recall or /ask")
 }
 
 // appSlackIngestAccess says which of the app's channels a read may see.
@@ -802,9 +810,13 @@ func appSlackIngestOwner(config appConfig, by string) (string, error) {
 // appSlackClientUsage is the usage of hi dev knowledge, or of hi app
 // knowledge in the lead's box; hi dev slack and hi app slack are the same.
 func appSlackClientUsage(command string) string {
-	return "usage: " + command + "                                  the app's knowledge: the Slack channels it records\n" +
-		"       " + command + " recall \"<question>\" [--channel <c>] [--label <l>]   what was said, from their memory\n" +
-		"       " + command + " ask \"<question>\" [--channel <c>] [--label <l>]      an answer from their memory\n" +
+	return "usage: " + command + "                                  the app's knowledge: its Slack channels and document collections\n" +
+		"       " + command + " recall \"<question>\" [--channel <c>] [--label <l>] [--collection <c>] [--source docs|slack]   what the memory has\n" +
+		"       " + command + " ask \"<question>\" [same]               an answer from the memory\n" +
+		"       " + command + " docs [<collection>] [--json]     the documents and their state\n" +
+		"       " + command + " add <file>... --collection <c> [--date YYYY-MM-DD]   into the app's knowledge (from the dev box: marked as a trial)\n" +
+		"       " + command + " rm <document> [--collection <c>]   out of a collection, or out of all\n" +
+		"       " + command + " pages <document> [<n>]           a document's pages as the memory got them\n" +
 		"       " + command + " messages <channel> [--since 7d|<date>|<ts>|all] [--until …] [--thread <ts>] [--limit N] [--json]\n" +
 		"       " + command + " file <file ID> [<path>]          save a file shared in one\n" +
 		"       " + command + " read <file> [--pages 1-3] [--json]   the page reader on one file: its pages and cost, nothing stored\n" +
@@ -846,6 +858,12 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			case args[i] == "--label" && i+1 < len(args):
 				i++
 				request.Labels = append(request.Labels, args[i])
+			case args[i] == "--collection" && i+1 < len(args):
+				i++
+				request.Collections = append(request.Collections, args[i])
+			case args[i] == "--source" && i+1 < len(args) && (args[i+1] == "docs" || args[i+1] == "slack"):
+				i++
+				request.Source = args[i]
 			case strings.HasPrefix(args[i], "--"):
 				return usage
 			default:
@@ -875,6 +893,9 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 		}
 		for _, hit := range answer.Memories {
 			where := "#" + firstNonEmpty(hit.Name, hit.Channel)
+			if hit.Collection != "" {
+				where = "the collection " + hit.Collection + ", document " + hit.Doc
+			}
 			if hit.File != "" {
 				where += ", the file " + hit.File
 				if hit.Page != "" {
@@ -891,10 +912,18 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 	}
 	if len(args) == 0 || args[0] == "channels" {
 		var answer struct {
-			Channels []appSlackIngestView `json:"channels"`
+			Channels    []appSlackIngestView      `json:"channels"`
+			Collections []knowledgeCollectionView `json:"collections"`
 		}
-		if err := call("GET", appSlackIngestPath+"/channels", nil, &answer); err != nil {
+		if err := call("GET", appKnowledgePath+"/sources", nil, &answer); err != nil {
 			return err
+		}
+		if len(answer.Collections) > 0 {
+			for _, collection := range answer.Collections {
+				fmt.Fprintf(stdout, "%s %s: %d documents, %d pages%s\n", appDoneMark(collection.Done), collection.Name, collection.Documents, collection.Pages,
+					map[bool]string{true: "", false: ", still reading"}[collection.Done])
+			}
+			fmt.Fprintf(stdout, "Their documents: %s docs <collection>.\n", command)
 		}
 		if len(answer.Channels) == 0 {
 			fmt.Fprintln(stdout, "The app records no Slack channel yet. An owner adds one in the dev page's Knowledge view.")
@@ -913,6 +942,8 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 	switch args[0] {
 	case "read":
 		return appKnowledgeReadClient(command, args[1:], stdout, call)
+	case "docs", "add", "rm", "pages":
+		return appKnowledgeDocsClient(command, args, stdout, call)
 	case "messages":
 		if len(args) < 2 {
 			return usage

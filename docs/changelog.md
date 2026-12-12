@@ -8939,3 +8939,47 @@ which a busy build machine didn't make.
   cost, with nothing stored.
 - [x] A recall result names the file's page (`page`).
 
+
+### v2.6.445 — Knowledge: documents
+
+- [x] The third release of the knowledge
+  ([hi_knowledge.md](specs/approved/hi_knowledge.md)): the app's code
+  uploads files into collections it names, and the knowledge reads every
+  page and stores them beside the Slack channels.
+- [x] `$HI_KNOWLEDGE_URL` takes writes: `POST /documents` (a form with
+  `file`, `collection`, `name`, `date`; or JSON with the file in base64),
+  `GET /documents`, `GET /documents/<id>`, `/pages[/<n>]`, `/file`,
+  `DELETE /documents/<id>[?collection=]`, `GET|POST /collections`,
+  `DELETE /collections/<name>`, `GET /sources` and `POST /estimate`
+  (pages and cost, nothing read or kept). At most 100 MB a file.
+- [x] Files are kept in the app's folder, `knowledge/files/<sha256>`,
+  with their pages beside them, and `knowledge/index.json`. Each is the
+  memory document `file:<first 16 hex of sha256>`, with one item per
+  page, tagged `source:docs` and `collection:<name>`.
+- [x] The same file once: uploaded again, to another collection, or
+  shared in a recorded Slack channel, a file is read and stored once.
+  Its one document gets every place's tags (Hindsight's document PATCH),
+  and leaves the memory when no collection or channel has it.
+- [x] A file with the same name in the same collection is a new version;
+  the old one leaves that collection when the new one is stored.
+- [x] Word, PowerPoint, Excel, CAD and zips are kept as `waiting`; the
+  release that reads them reads them then.
+- [x] Stage and the dev box upload to the same knowledge as production.
+  Their files are trials: tagged `from:preview`, marked in the Knowledge
+  view, and a developer may delete them. The lead's socket only reads.
+- [x] A worker in the app's broker reads and stores uploads at once,
+  under the memory's lock, a file at a time; the requests only change
+  the index. Read again covers documents too.
+- [x] An app with no Slack channels gets its knowledge bank with its
+  first document. The bank's reflect mission names documents.
+- [x] Recall and ask take `collections` (or `collection`) and `source`
+  (`docs` or `slack`); with no filter they search every channel and
+  every document. A result names its `collection` and `doc`.
+- [x] The dev page's Knowledge view has a Documents section: each
+  collection with its documents, state, pages and cost; a document's
+  pages; owners upload; Delete. The Cost view has a row for each
+  collection: reading, and its share of the memory.
+- [x] `hi dev knowledge docs|add|rm|pages`, `--collection` and `--source`
+  on recall and ask, and the collections in `hi dev knowledge`. The
+  `hi-dev-knowledge` skill, the dev box's rule and the guide say how to
+  upload, show the estimate, and delete test uploads.

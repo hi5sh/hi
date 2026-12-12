@@ -230,7 +230,7 @@
             <div class="keys-box">
                 <section id="slack-box">
                   <h2>Knowledge</h2>
-                  <p class="muted small">What the app learns from its sources. Today, the sources are Slack channels. Documents come later.</p>
+                  <p class="muted small">What the app learns from its sources: Slack channels, and documents in collections.</p>
                   <h3>Slack channels</h3>
                   <p class="muted small">The channels the app records. @hi listens there. It does not talk there.</p>
                   <form id="slack-form" class="slack-form owners-only">
@@ -251,6 +251,22 @@
                   <p id="slack-warn" class="small warn owners-only" hidden></p>
                   <p id="slack-note" class="muted small"></p>
                   <ul id="slack-list" class="list"></ul>
+                  <h3>Documents</h3>
+                  <p class="muted small">Files in collections. The app's code uploads them, and owners upload them here.</p>
+                  <form id="docs-form" class="slack-form owners-only">
+                    <input id="docs-collection" placeholder="Collection, for example lamp-tests" aria-label="Collection" maxlength="40" pattern="[a-z0-9][a-z0-9\-]{0,39}" title="Lowercase letters, digits and dashes" autocomplete="off" spellcheck="false" required>
+                    <input id="docs-file" type="file" multiple aria-label="Files" required>
+                    <button type="submit" data-busy="docs-add">Upload</button>
+                  </form>
+                  <p id="docs-note" class="muted small"></p>
+                  <div id="docs-list"></div>
+                  <ul class="muted small">
+                    <li>hi reads every page of a PDF, every picture, HTML and text. Office files, CAD models and zips wait for a later hi.</li>
+                    <li>The same file is read and stored once, in all collections and channels.</li>
+                    <li>A file with the same name in the same collection is a new version. The old version leaves when the new one is stored.</li>
+                    <li>Stage and the dev box write to this knowledge too. Their files are marked "trial". Developers can delete them.</li>
+                    <li>Only owners upload here and delete other files.</li>
+                  </ul>
                   <form id="slack-memory-form" class="slack-memory">
                     <h3>What the knowledge keeps</h3>
                     <textarea id="slack-memory" rows="4" maxlength="2000" aria-label="What the knowledge keeps"></textarea>

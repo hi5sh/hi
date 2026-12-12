@@ -445,8 +445,8 @@ func (b *appBroker) devHandler() http.Handler {
 	}
 	// The app's knowledge, as the app reads it (app_slack_ingest.go): GET,
 	// and POST for /recall and /ask, which change nothing.
-	mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
-	mux.Handle(appKnowledgePath+"/", b.slackIngestHandler())
+	mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler(knowledgeFromDev))
+	mux.Handle(appKnowledgePath+"/", b.slackIngestHandler(knowledgeFromDev))
 	// Web pages, through Firecrawl, as the app's boxes read them
 	// (app_firecrawl.go); the box's hi app __relay brings them here.
 	mux.Handle(appFirecrawlPath+"/", newAppFirecrawlRelay(b.team, appSlotDev))

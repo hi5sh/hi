@@ -536,7 +536,7 @@ func TestSlackIngestReadAPI(t *testing.T) {
 	os.MkdirAll(filepath.Join(slackIngestDir("C0SECRET01"), "files"), 0o700)
 	os.WriteFile(filepath.Join(slackIngestDir("C0SECRET01"), "files", "F0SECRET1-x.txt"), []byte("no"), 0o600)
 	b := &appBroker{team: "orders"}
-	handler := b.slackIngestHandler()
+	handler := b.slackIngestHandler(knowledgeFromProduction)
 	get := func(path string) (int, map[string]any, string) {
 		t.Helper()
 		recorder := httptest.NewRecorder()

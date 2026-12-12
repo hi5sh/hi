@@ -89,6 +89,9 @@ func (b *appBroker) devSpendRoutes(mux *http.ServeMux, builder func(http.Respons
 		appSumModelCalls(b.team)
 		now := time.Now()
 		answer := map[string]any{"spend": appModelSpend(b.team, month), "budget": appBudgetStateOf(config, now)}
+		if collections := appKnowledgeCollectionCosts(config, now); len(collections) > 0 {
+			answer["collections"] = collections
+		}
 		if len(config.SlackIngest) > 0 {
 			answer["slack"] = appSlackChannelCosts(config, now)
 			if rate, ok := appSlackMeasuredRate(b.team); ok {

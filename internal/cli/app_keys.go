@@ -362,8 +362,12 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 		mux := http.NewServeMux()
 		mux.Handle(appAppSayPath, b.appSayHandler(slot))
 		// Its knowledge, read alike in every slot (app_slack_ingest.go).
-		mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
-		mux.Handle(appKnowledgePath+"/", b.slackIngestHandler())
+		from := knowledgeFromProduction
+		if slot == appSlotPreview {
+			from = knowledgeFromPreview
+		}
+		mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler(from))
+		mux.Handle(appKnowledgePath+"/", b.slackIngestHandler(from))
 		// Web pages, through Firecrawl (app_firecrawl.go).
 		mux.Handle(appFirecrawlPath+"/", newAppFirecrawlRelay(b.team, slot))
 		mux.Handle("/", newAppModelsProxy(b.team, appOpenRouterUpstream, slot))

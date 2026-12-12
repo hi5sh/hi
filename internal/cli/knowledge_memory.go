@@ -60,9 +60,13 @@ func appKnowledgeStrategiesHash(strategies map[string]any) string {
 
 // appKnowledgeStored is a file as stored one item per page.
 type appKnowledgeStored struct {
-	Hash  string `json:"hash"`  // knowledgePagesHash of what was stored
-	Pages int    `json:"pages"` // pages stored (empty pages aren't)
-	Parts int    `json:"parts"` // its documents: <doc>, <doc>:p2, ...
+	Hash   string `json:"hash"`  // knowledgePagesHash of what was stored
+	Pages  int    `json:"pages"` // pages stored (empty pages aren't)
+	Parts  int    `json:"parts"` // its documents: <doc>, <doc>:p2, ...
+	SHA256 string `json:"sha256,omitempty"`
+	// Doc is the app's document this file is, when the app had it first
+	// (file:<id>): tagged with the channel, not stored again.
+	Doc string `json:"doc,omitempty"`
 }
 
 // appKnowledgeFile is a file to store, and where it came from.
@@ -186,7 +190,7 @@ func appKnowledgeStorePages(team, bank string, file appKnowledgeFile, read knowl
 			return appKnowledgeStored{}, "", err
 		}
 	}
-	return appKnowledgeStored{Hash: knowledgePagesHash(dir, read), Pages: len(items), Parts: parts}, "", nil
+	return appKnowledgeStored{Hash: knowledgePagesHash(dir, read), Pages: len(items), Parts: parts, SHA256: read.SHA256}, "", nil
 }
 
 // ---------------------------------------------------------------------------
@@ -212,6 +216,8 @@ type appKnowledgeAgainFile struct {
 	// Whole: stored whole, before the reader. Older: pages an older
 	// reader read, or none read. Changed: pages changed since stored.
 	Whole, Older, Changed bool
+	// doc is the app's document, by its id: not a Slack file.
+	doc string
 }
 
 // appKnowledgeAgainList is every stored file that reading again would
@@ -244,6 +250,9 @@ func appKnowledgeAgainList(config appConfig, state appSlackMemoryState, since ti
 			}
 			item := appKnowledgeAgainFile{channel: sub.Channel, sub: sub, name: name, file: each}
 			stored, paged := channel.Paged[each.key]
+			if stored.Doc != "" {
+				continue // the app's document: read again as one
+			}
 			item.Whole = !paged
 			var read knowledgeRead
 			info, err := os.Stat(each.path)
@@ -257,6 +266,30 @@ func appKnowledgeAgainList(config appConfig, state appSlackMemoryState, since ti
 			if item.Whole || item.Older || item.Changed {
 				list = append(list, item)
 			}
+		}
+	}
+	// The app's documents, stored from their own pages.
+	index := loadKnowledgeIndex(config.Name)
+	var ids []string
+	for id := range index.Documents {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		doc := index.Documents[id]
+		if doc.State != knowledgeDone || doc.Pending != "" || !strings.HasPrefix(doc.Hindsight, "file:") {
+			continue
+		}
+		path := knowledgeDocPath(config.Name, doc)
+		item := appKnowledgeAgainFile{doc: id, file: appSlackFileCandidate{key: id, doc: doc.Hindsight, path: path, name: doc.Name}}
+		var read knowledgeRead
+		pagesDir := knowledgePagesDir(path)
+		if readJSONFile(filepath.Join(pagesDir, knowledgeReadName), &read) && len(read.Pages) > 0 {
+			item.Older = knowledgeOlder(read, now) > 0 && (since.IsZero() || read.Read.Before(since))
+			item.Changed = doc.Hash != knowledgePagesHash(pagesDir, read)
+		}
+		if item.Older || item.Changed {
+			list = append(list, item)
 		}
 	}
 	return list
@@ -432,6 +465,13 @@ func appKnowledgeAgainPass(team, bank string, config appConfig, state *appSlackM
 		if i >= appKnowledgeAgainEach {
 			return nil
 		}
+		if item.doc != "" {
+			if err := appKnowledgeAgainDoc(team, bank, config, state, item.doc, now); err != nil {
+				return fmt.Errorf("%s: %w", item.file.name, err)
+			}
+			again.Done++
+			continue
+		}
 		channel := state.Channels[item.channel]
 		read, err := knowledgeReadPages(team, item.file.path, item.file.name, knowledgeReadOptions{Again: true})
 		if skip := (knowledgeSkipError{}); errors.As(err, &skip) {
@@ -478,6 +518,53 @@ func appKnowledgeAgainPass(team, bank string, config appConfig, state *appSlackM
 	}
 	again.Finished = now.UTC()
 	return nil
+}
+
+// appKnowledgeAgainDoc reads one of the app's documents again, and
+// stores it again when a page changed.
+func appKnowledgeAgainDoc(team, bank string, config appConfig, state *appSlackMemoryState, id string, now time.Time) error {
+	index := loadKnowledgeIndex(team)
+	doc := index.Documents[id]
+	if doc == nil || len(doc.Places) == 0 {
+		return nil
+	}
+	path := knowledgeDocPath(team, doc)
+	read, err := knowledgeReadPages(team, path, doc.Name, knowledgeReadOptions{Again: true})
+	if err != nil {
+		return err
+	}
+	hash := knowledgePagesHash(knowledgePagesDir(path), read)
+	if hash == doc.Hash {
+		return knowledgeUpdate(team, func(index *knowledgeIndex) error {
+			if doc := index.Documents[id]; doc != nil {
+				doc.Cost = read.Cost
+			}
+			return nil
+		})
+	}
+	first := doc.Places[0]
+	when := doc.Added
+	if day, err := time.Parse("2006-01-02", first.Date); err == nil {
+		when = day
+	}
+	file := appKnowledgeFile{path: path, name: first.Name, doc: doc.Hindsight,
+		context: "A document uploaded to the app's knowledge, in the collection " + first.Collection,
+		where:   "collection " + first.Collection, tags: appKnowledgeTags(config, state, index, doc.Hindsight),
+		metadata: map[string]string{"collection": first.Collection, "document": doc.ID}, when: when}
+	stored, skip, err := appKnowledgeStorePages(team, bank, file, read, doc.Parts, true)
+	if err != nil {
+		return err
+	}
+	return knowledgeUpdate(team, func(index *knowledgeIndex) error {
+		if doc := index.Documents[id]; doc != nil {
+			doc.Cost = read.Cost
+			doc.Parts, doc.Stored, doc.Hash = stored.Parts, stored.Pages, stored.Hash
+			if skip != "" {
+				doc.State, doc.Error, doc.Hindsight = knowledgeFailed, strings.TrimPrefix(skip, "skip: "), ""
+			}
+		}
+		return nil
+	})
 }
 
 // ---------------------------------------------------------------------------

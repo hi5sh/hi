@@ -402,8 +402,8 @@ func (b *appBroker) handler() http.Handler {
 	})
 	// The app's knowledge: the Slack channels it records, and their memory
 	// (app_slack_ingest.go).
-	mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
-	mux.Handle(appKnowledgePath+"/", b.slackIngestHandler())
+	mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler(knowledgeFromLead))
+	mux.Handle(appKnowledgePath+"/", b.slackIngestHandler(knowledgeFromLead))
 	mux.HandleFunc("GET /slack/file", func(w http.ResponseWriter, r *http.Request) {
 		file, err := b.devSlackFile(r)
 		reply(w, file, err)
