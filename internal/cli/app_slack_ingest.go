@@ -383,6 +383,9 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		return refuse(http.StatusInternalServerError, "%v", err)
 	}
 	rest := appKnowledgeRest(r.URL.Path)
+	if status, value, ok := appKnowledgeServe(app, rest, r); ok {
+		return status, value
+	}
 	if rest == "/ask" {
 		rest = "/reflect" // its name in the knowledge
 	}
@@ -401,7 +404,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		return http.StatusOK, answer
 	}
 	if r.Method != http.MethodGet {
-		return refuse(http.StatusMethodNotAllowed, "GET: the channels are read, never written; POST is for /recall and /ask")
+		return refuse(http.StatusMethodNotAllowed, "GET: the channels are read, never written; POST is for /recall, /ask and /read")
 	}
 	query := r.URL.Query()
 	switch {
@@ -613,7 +616,12 @@ func appSlackIngestFile(config appConfig, id string, allowed func(string) bool) 
 		}
 		matches, _ := filepath.Glob(filepath.Join(slackIngestDir(each.Channel), "files", id+"-*"))
 		for _, match := range matches {
-			if strings.HasSuffix(match, ".part") {
+			// Not a download in progress, nor what hi keeps beside a
+			// file: its pages, their lock, a written-out text.
+			if strings.HasSuffix(match, ".part") || strings.HasSuffix(match, ".pages") || strings.HasSuffix(match, ".pages.lock") {
+				continue
+			}
+			if info, err := os.Stat(match); err != nil || info.IsDir() {
 				continue
 			}
 			return match, strings.TrimPrefix(filepath.Base(match), id+"-"), true
@@ -652,6 +660,7 @@ const appSlackIngestUsage = "usage: hi app knowledge <name>                     
 	"       hi app knowledge <name> add <channel ID or link> --by <owner> [--label <label>] [--from now|7d|30d|90d|all|<date>] [--yes]\n" +
 	"                                                 with history, it says what it takes first; --yes adds it\n" +
 	"       hi app knowledge <name> remove <channel>   its log stays\n" +
+	"       hi app knowledge <name> read --again [--yes]   what reading the files again costs; --yes starts it\n" +
 	"  hi app slack ingest is the same"
 
 func appSlackIngestCommand(args []string, stdout io.Writer) error {
@@ -734,6 +743,30 @@ func appSlackIngestCommand(args []string, stdout io.Writer) error {
 			fmt.Fprintln(stdout, "hi reads the history in the background; hi app knowledge "+name+" shows how far it is.")
 		}
 		return nil
+	case "read":
+		if len(args) < 3 || args[2] != "--again" || len(args) > 4 || len(args) == 4 && args[3] != "--yes" {
+			return usageError{appSlackIngestUsage}
+		}
+		if len(args) == 3 {
+			estimate, err := appKnowledgeAgainFor(name, config, true)
+			if err != nil {
+				return err
+			}
+			if progress := appKnowledgeAgainProgress(estimate.Again); progress != "" {
+				fmt.Fprintln(stdout, progress)
+			}
+			fmt.Fprintln(stdout, estimate.Words)
+			if estimate.Files > 0 {
+				fmt.Fprintln(stdout, "To start it: the same command with --yes.")
+			}
+			return nil
+		}
+		again, err := appKnowledgeAgainStart(name, "the machine", time.Now())
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "App %s reads %d files again, %d at a time every two minutes. hi app knowledge %s read --again shows how far it is.\n", name, again.Total, appKnowledgeAgainEach, name)
+		return nil
 	case "remove":
 		if len(args) != 3 {
 			return usageError{appSlackIngestUsage}
@@ -774,6 +807,8 @@ func appSlackClientUsage(command string) string {
 		"       " + command + " ask \"<question>\" [--channel <c>] [--label <l>]      an answer from their memory\n" +
 		"       " + command + " messages <channel> [--since 7d|<date>|<ts>|all] [--until …] [--thread <ts>] [--limit N] [--json]\n" +
 		"       " + command + " file <file ID> [<path>]          save a file shared in one\n" +
+		"       " + command + " read <file> [--pages 1-3] [--json]   the page reader on one file: its pages and cost, nothing stored\n" +
+		"       " + command + " read --again                     what reading again would read and cost; an owner starts it in the Knowledge view\n" +
 		"  --for <Slack ID or email> with any of them leaves out the private channels that person isn't in"
 }
 
@@ -842,6 +877,9 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			where := "#" + firstNonEmpty(hit.Name, hit.Channel)
 			if hit.File != "" {
 				where += ", the file " + hit.File
+				if hit.Page != "" {
+					where += ", page " + hit.Page
+				}
 			}
 			if hit.Thread != "" {
 				where += ", thread " + hit.Thread
@@ -873,6 +911,8 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 		return nil
 	}
 	switch args[0] {
+	case "read":
+		return appKnowledgeReadClient(command, args[1:], stdout, call)
 	case "messages":
 		if len(args) < 2 {
 			return usage
@@ -1061,6 +1101,50 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 			return
 		}
 		reply(w, http.StatusOK, estimate)
+	})
+	// Reading again (hi_knowledge.md, decision 13): everyone who builds
+	// sees what it would read and cost; owners start it.
+	mux.HandleFunc("GET "+appDevPagePrefix+"api/knowledge/again", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := builder(w, r); !ok {
+			return
+		}
+		config, err := loadApp(b.team)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		estimate, err := appKnowledgeAgainFor(b.team, config, r.URL.Query().Get("count") == "yes")
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"estimate": estimate, "progress": appKnowledgeAgainProgress(estimate.Again),
+			"running": estimate.Again != nil && estimate.Again.Finished.IsZero()})
+	})
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/knowledge/again", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		config, err := loadApp(b.team)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		if appLevel(config, person.User) != appLevelOwner {
+			failure(w, http.StatusForbidden, errors.New("only the app's owners start reading again"))
+			return
+		}
+		again, err := appKnowledgeAgainStart(b.team, person.User, time.Now())
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		if b.channel != nil {
+			b.channel.post(config.Channel, fmt.Sprintf(":brain: %s started reading %d files of the knowledge again, with today's page reader.", appMention(person.User), again.Total))
+		}
+		reply(w, http.StatusOK, map[string]any{"message": fmt.Sprintf("Reading %d files again, %d every two minutes. The memory stores again only the files whose pages changed.", again.Total, appKnowledgeAgainEach),
+			"progress": appKnowledgeAgainProgress(&again), "running": true})
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/slack", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := builder(w, r)

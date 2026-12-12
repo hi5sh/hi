@@ -41,6 +41,13 @@ Fixed and tested in unit tests, but never tried for real.
 - [ ] One app on the production machine still has old `box:team-…`
       keys in its watch state. `hi app up <name>` moves them; it
       restarts the app, so pick a quiet moment.
+- [ ] The memory box has Podman's default 64 MB of `/dev/shm`. On one
+      dev machine's app (2026-12-12), Hindsight could not make a new
+      bank: Postgres asked for 533 MB of shared memory ("could not resize
+      shared memory segment ... No space left on device"). Other apps'
+      boxes had no such error in a week. Give the box a larger
+      `--shm-size`, or turn off Postgres's parallel queries; either
+      starts each memory box again, so **ask first**.
 
 ## Old paths that can go later
 

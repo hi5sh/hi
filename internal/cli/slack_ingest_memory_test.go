@@ -59,6 +59,7 @@ func setupIngestMemory(t *testing.T) *fakeHindsight {
 	appHindsightRunning = func(string) bool { return true }
 	appSlackConvert = func(team, path, ext string) (string, error) { return "A whiteboard: dimming curve, 1% to 100%.", nil }
 	t.Cleanup(func() { appHindsightCall, appHindsightRunning, appSlackConvert = savedCall, savedRunning, savedConvert })
+	fakeKnowledgeReader(t)
 	return fake
 }
 
@@ -106,9 +107,15 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 			}
 			json.Unmarshal(data, &body)
 			for _, item := range body.Items {
-				if strings.HasPrefix(item["document_id"].(string), "slack-file:") {
-					texts = append(texts, item["document_id"].(string)+" "+item["content"].(string))
+				if doc := item["document_id"].(string); strings.HasPrefix(doc, "slack-file:") || strings.HasPrefix(doc, "slack-canvas:") {
+					if body.Async || item["strategy"] != "docs" {
+						t.Errorf("a file's pages go in one call, as documents: %+v", item)
+					}
+					texts = append(texts, doc+" "+item["content"].(string))
 				} else {
+					if item["strategy"] != "slack" {
+						t.Errorf("a thread's strategy: %+v", item)
+					}
 					threads = append(threads, item)
 				}
 			}
@@ -126,14 +133,17 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 	if string(tags) != `["channel:C0PRODLAMP","label:lamp"]` {
 		t.Errorf("tags %s", tags)
 	}
-	if strings.Join(files, ",") != "spec.pdf slack-file:F0SPEC01,Lamp_spec.html slack-canvas:F0CANVAS1" {
-		t.Errorf("files %q", files)
+	// The PDF, the picture and the canvas through the reader, a page an
+	// item; nothing whole.
+	sort.Strings(texts)
+	if len(files) != 0 || len(texts) != 3 ||
+		!strings.HasPrefix(texts[0], "slack-canvas:F0CANVAS1 `Lamp spec.html` (the Slack channel #prod-lamp):\n\n# Lamp") ||
+		!strings.HasPrefix(texts[1], "slack-file:F0BOARD1 `board.png` (the Slack channel #prod-lamp):\n\nRead: page 1") ||
+		!strings.HasPrefix(texts[2], "slack-file:F0SPEC01 `spec.pdf` (the Slack channel #prod-lamp):\n\nRead: page 1") {
+		t.Errorf("files %q, pages %q", files, texts)
 	}
-	if len(texts) != 1 || !strings.Contains(texts[0], "slack-file:F0BOARD1 The file board.png:\nA whiteboard") {
-		t.Errorf("written out %q", texts)
-	}
-	if !fileExists(filepath.Join(dir, "files", "F0BOARD1-board.png.txt")) {
-		t.Error("the written-out text isn't kept beside the file")
+	if !fileExists(filepath.Join(dir, "files", "F0BOARD1-board.png.pages", "0001.md")) || !fileExists(filepath.Join(dir, "files", "F0SPEC01-spec.pdf.pages", knowledgeReadName)) {
+		t.Error("the pages aren't kept beside the file")
 	}
 	memory := loadAppSlackMemory("orders").Channels["C0PRODLAMP"]
 	if memory.Total != 2 || memory.Waiting != 0 || memory.FilesIn != 2 || memory.Canvases != 1 || memory.Skipped != 1 {
@@ -170,7 +180,7 @@ func TestSlackMemoryThreadsFilesCanvases(t *testing.T) {
 			did = append(did, call.Method+" "+strings.TrimPrefix(call.Path, "/v1/default/banks/orders-slack"))
 		}
 	}
-	want := []string{"DELETE /documents/slack:C0PRODLAMP:day:" + appTSTime("1790000500.000100").UTC().Format("2006-01-02"), "POST /memories", "DELETE /documents/slack-canvas:F0CANVAS1", "POST /files/retain"}
+	want := []string{"DELETE /documents/slack:C0PRODLAMP:day:" + appTSTime("1790000500.000100").UTC().Format("2006-01-02"), "POST /memories", "DELETE /documents/slack-canvas:F0CANVAS1", "POST /memories"}
 	if strings.Join(did, ",") != strings.Join(want, ",") {
 		t.Fatalf("after changes: %q", did)
 	}
@@ -477,8 +487,11 @@ func TestSlackMemoryReadsHTMLWithoutExtension(t *testing.T) {
 		if call.File != nil {
 			names = append(names, call.File.Name)
 		}
+		if data, _ := json.Marshal(call.JSON); strings.Contains(string(data), "slack-file:F0CANVAS2") {
+			names = append(names, string(data))
+		}
 	}
-	if strings.Join(names, ",") != "OCR_-_Errors.html" {
+	if len(names) != 1 || !strings.Contains(names[0], "`OCR - Errors` (the Slack channel #prod-lamp):\\n\\n# OCR\\n\\nerrors") {
 		t.Fatalf("files %q", names)
 	}
 	after := loadAppSlackMemory("orders")
@@ -599,8 +612,16 @@ func TestSlackMemoryLeavesOutCADFirmwareAndDumps(t *testing.T) {
 			given = append(given, call.File.Name)
 		case strings.HasSuffix(call.Path, "/memories"):
 			data, _ := json.Marshal(call.JSON)
-			if strings.Contains(string(data), "slack-file:") {
-				given = append(given, string(data))
+			var body struct {
+				Items []struct {
+					Doc string `json:"document_id"`
+				} `json:"items"`
+			}
+			json.Unmarshal(data, &body)
+			for _, item := range body.Items {
+				if strings.HasPrefix(item.Doc, "slack-file:") {
+					given = append(given, item.Doc)
+				}
 			}
 		}
 	}
@@ -608,7 +629,7 @@ func TestSlackMemoryLeavesOutCADFirmwareAndDumps(t *testing.T) {
 	if strings.Join(deleted, ",") != "slack-file:F0HEX0001,slack-file:F0STEP001" {
 		t.Errorf("taken out %q", deleted)
 	}
-	if len(given) != 1 || given[0] != "notes.md" {
+	if len(given) != 1 || given[0] != "slack-file:F0NOTES01" {
 		t.Errorf("given %q", given)
 	}
 	after := loadAppSlackMemory("orders").Channels["C0PRODLAMP"]

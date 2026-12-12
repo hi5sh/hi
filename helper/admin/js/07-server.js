@@ -527,20 +527,23 @@ function orgModels(s) {
 const hiModelDraft = {};
 function thinkingWords(t) { return t ? t : "the model's own"; }
 function hiModelRow(key, current, thinkings, can, save) {
-  const draft = hiModelDraft[key] || (hiModelDraft[key] = { model: current.model, thinking: current.thinking || "" });
+  const draft = hiModelDraft[key] || (hiModelDraft[key] = { model: current.model, thinking: current.thinking || "", provider: current.provider || "" });
   const model = input({ value: draft.model, placeholder: "provider/model", "aria-label": "Model", disabled: !can });
   model.addEventListener("input", () => { draft.model = model.value; });
   model.addEventListener("change", () => { draft.model = model.value; });
   const thinking = el("select", { "aria-label": "Thinking", disabled: !can });
   for (const t of thinkings) thinking.append(el("option", { value: t, selected: draft.thinking === t }, "Thinking: " + thinkingWords(t)));
   thinking.addEventListener("change", () => { draft.thinking = thinking.value; });
+  // A pinned part (the page reader) goes to one provider only.
+  const provider = current.pinned ? input({ value: draft.provider, placeholder: "Any provider", "aria-label": "Provider", disabled: !can, class: "hi-model-provider" }) : null;
+  if (provider) provider.addEventListener("input", () => { draft.provider = provider.value; });
   const button = el("button", { type: "button", class: "small", disabled: !can, onclick: async () => {
     button.disabled = true;
-    const a = await save(model.value.trim(), thinking.value);
+    const a = await save(model.value.trim(), thinking.value, provider ? provider.value.trim() : "");
     button.disabled = false;
     if (a) { delete hiModelDraft[key]; toast(a.text || "Saved.", true); }
   } }, "Save");
-  return el("div", { class: "hi-model-row" }, modelSearch(model, "", () => "openrouter"), thinking, button);
+  return el("div", { class: "hi-model-row" }, modelSearch(model, "", () => "openrouter"), thinking, provider, button);
 }
 function hiModelsSection(hm) {
   if (!hm) return [];
@@ -565,12 +568,13 @@ function hiModelsSection(hm) {
   }
   const parts = [el("h2", {}, "Models hi uses"), el("p", { class: "purpose" }, "The models hi picks itself on OpenRouter, for every app on this machine. Thinking is how much the model thinks before it answers. More thinking costs more.")];
   for (const p of hm.parts) {
-    const isDefault = p.model === p.default && (p.thinking || "") === (p.default_thinking || "");
+    const isDefault = p.model === p.default && (p.thinking || "") === (p.default_thinking || "") && (p.provider || "") === (p.default_provider || "");
+    const onProvider = (pr) => pr ? ", on " + pr : "";
     parts.push(el("div", { class: "machine-block hi-model" },
       el("strong", {}, p.name), el("p", { class: "muted small" }, p.what),
-      hiModelRow("part:" + p.id, p, hm.thinkings, can, (model, thinking) => orgDo({ what: "hi_models", action: "part", name: p.id, model, thinking })),
-      el("p", { class: "muted small" }, isDefault ? "hi's default." : "hi's default is " + p.default + ", thinking " + thinkingWords(p.default_thinking) + ".",
-        !isDefault && can ? " " : null, !isDefault && can ? el("button", { type: "button", class: "link-button small", onclick: () => { delete hiModelDraft["part:" + p.id]; orgDo({ what: "hi_models", action: "part", name: p.id, model: p.default, thinking: p.default_thinking }); } }, " Use hi's default") : null)));
+      hiModelRow("part:" + p.id, p, hm.thinkings, can, (model, thinking, provider) => orgDo({ what: "hi_models", action: "part", name: p.id, model, thinking, provider })),
+      el("p", { class: "muted small" }, isDefault ? "hi's default." : "hi's default is " + p.default + ", thinking " + thinkingWords(p.default_thinking) + onProvider(p.default_provider) + ".",
+        !isDefault && can ? " " : null, !isDefault && can ? el("button", { type: "button", class: "link-button small", onclick: () => { delete hiModelDraft["part:" + p.id]; orgDo({ what: "hi_models", action: "part", name: p.id, model: p.default, thinking: p.default_thinking, provider: p.default_provider || "" }); } }, " Use hi's default") : null)));
   }
   if (hm.apps.length) {
     const t = el("table", { class: "people-matrix hi-model-apps" });
@@ -591,6 +595,8 @@ function hiModelsSection(hm) {
   }
   parts.push(el("div", { class: "how muted small" }, el("h3", {}, "How it works"), el("ul", {},
     el("li", {}, "A new memory model starts each app's memory again within a minute. What it stored stays."),
+    el("li", {}, "A new Pages model reads new files. To read old files again, an app's owner uses Read again in the app's Knowledge view."),
+    el("li", {}, "Provider: OpenRouter's name for it, such as deepinfra. Empty sends each page to any provider."),
     el("li", {}, "An app with its own memory model keeps it. Use the server's to follow the model above."),
     el("li", {}, "The lead and the roles of each app: the app's Agents card."),
     el("li", {}, "hi q's default model: hi server ai set --model on the machine."),

@@ -24,6 +24,7 @@ hi dev knowledge recall "what was decided about the timer?" --channel prod-lamp
 hi dev knowledge ask "list the open questions" --label lamp
 hi dev knowledge messages prod-lamp --since 7d   # what the app gets, --json for the JSON
 hi dev knowledge file F0123ABCD ./spec.pdf       # a shared file or a canvas
+hi dev knowledge read drawing.pdf --pages 1-3    # what the page reader makes of a file; nothing is stored
 ```
 
 Build and test on what these print. In tests, and anywhere without
@@ -35,9 +36,9 @@ Build and test on what these print. In tests, and anywhere without
 When the user wants the app to remember documents, search them by
 meaning, or answer from them (a vector store, embeddings, a RAG, a
 "memory"), don't build one in the app. Use the knowledge: it already
-reads the Slack channels and their files, and a later hi takes uploaded
-documents into the same memory, read page by page, with answers that
-name the file and page. If the user needs documents in it before then,
+reads the Slack channels and their files page by page (each PDF page
+and picture written out by a vision model), and a later hi takes
+uploaded documents into the same memory. If the user needs documents in it before then,
 tell them so and ask whether to wait; don't build a copy that would be
 paid for twice.
 
@@ -69,8 +70,10 @@ preview, and the dev box alike). Reading changes nothing.
 | `GET /channels` | the app's channels: `id`, `name`, `label`, `private`, `messages`, `files`, `canvases` [{`id`, `title`}], and the status above |
 | `GET /messages?channel=<id or name>&since=7d&until=&thread=<ts>&limit=1000` | messages, oldest first: `ts`, `thread` (its thread's first message), `name`, `text`, `edited`, `files` [{`id`, `name`, `type`, `size`}]; `more` and `next`: ask again with `since=next` |
 | `GET /files/<file id>` | a shared file, or a canvas as HTML |
-| `POST /recall` | what people said that answers a question: `{"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "score"}]}` |
+| `POST /recall` | what people said that answers a question: `{"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "page", "score"}]}`; `page` is the file's page |
 | `POST /ask` | an answer written from the memory: `{"text": "..."}`. Slower, and one model call. `/reflect` is the same |
+
+| `POST /read` | the page reader on one file, `{"name": "drawing.pdf", "data": "<base64>", "first": 1, "last": 3}`: `{"pages", "read": [{"n", "how", "text", "layer"}], "cost"}`. Nothing is stored; it costs about $0.001 a page |
 
 `since` and `until` take a ts, a date (`2026-01-02`), a time ago (`7d`,
 `2h`), or `all`. A thread comes whole with `thread=<ts>`, however old.
@@ -131,7 +134,8 @@ answer = r.json()["text"]
 - **messages** for exact words, a timeline, counting, or a summary of a
   thread or a week: give them to the app's model yourself.
 - **files** to show or parse a document; the memory has read it already
-  for search.
+  for search, page by page. Cite a file's memory by its `file` and
+  `page`.
 
 Errors come as `{"error": "hi: ..."}` with a 4xx: the memory is off,
 isn't running, hasn't taken the channels in yet, or a channel isn't the

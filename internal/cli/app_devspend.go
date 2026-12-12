@@ -12,12 +12,13 @@ import (
 )
 
 // appMemorySpend is what the app's memory cost in a month (YYYY-MM): its
-// Hindsight's model calls ("memory", the lead's own memory too) and the
-// files written out for it ("slack-memory").
+// Hindsight's model calls ("memory", the lead's own memory too), the
+// files written out for it ("slack-memory"), and the pages the reader
+// wrote out ("knowledge-pages").
 func appMemorySpend(team, month string) float64 {
 	usd := 0.0
 	for _, row := range appModelSpend(team, month).ByWho {
-		if row.Name == "memory" || row.Name == "slack-memory" {
+		if row.Name == "memory" || row.Name == "slack-memory" || row.Name == knowledgeSlot {
 			usd += row.USD
 		}
 	}

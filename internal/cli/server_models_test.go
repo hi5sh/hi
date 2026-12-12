@@ -56,7 +56,7 @@ func TestServerModelsDefaultsAndChoices(t *testing.T) {
 		t.Fatalf("own: %s %q", appMemoryModel(own), appMemoryThinking(own))
 	}
 	view := adminHiModelsView()
-	if len(view.Parts) != 2 || len(view.Apps) != 1 || !view.Apps[0].Own || view.Parts[0].Model != "google/gemini-3.8-flash" {
+	if len(view.Parts) != 3 || len(view.Apps) != 1 || !view.Apps[0].Own || view.Parts[0].Model != "google/gemini-3.8-flash" {
 		t.Fatalf("view %+v", view)
 	}
 	if _, err := adminSetHiModel(adminOrgChange{Action: "default", Name: config.Name}, "Olga"); err != nil {
@@ -97,7 +97,7 @@ func TestAdminPageSetsHiModels(t *testing.T) {
 	a, _ := orgAdminTest(t)
 	olga := a.signIn(t, "olga")
 	var settings adminOrgSettings
-	if code := a.get(t, olga, "/api/org/settings", &settings); code != 200 || len(settings.HiModels.Parts) != 2 || settings.HiModels.Parts[0].Model != defaultMemoryModel {
+	if code := a.get(t, olga, "/api/org/settings", &settings); code != 200 || len(settings.HiModels.Parts) != 3 || settings.HiModels.Parts[0].Model != defaultMemoryModel {
 		t.Fatalf("settings: %d %+v", code, settings.HiModels)
 	}
 	var answer map[string]any

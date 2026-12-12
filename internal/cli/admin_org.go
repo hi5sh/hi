@@ -296,6 +296,9 @@ type adminOrgChange struct {
 	// Models the Claude models apps' developers may use (action "dev").
 	Thinking string   `json:"thinking"`
 	Models   []string `json:"models"`
+	// Provider pins the page reader to one OpenRouter provider
+	// (what "hi_models", the part "pages"); "" is any.
+	Provider string `json:"provider"`
 	// Agent and Kind say whose picker, and its "models" or "efforts", for
 	// action "dev".
 	Agent string `json:"agent"`

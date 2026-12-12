@@ -245,6 +245,11 @@ type appSlackMemoryState struct {
 	Units map[string]int `json:"units,omitempty"`
 	// Channels by ID: what of each is in the bank.
 	Channels map[string]*appSlackMemoryChannel `json:"channels,omitempty"`
+	// Strategies are the bank's retain strategies as set: their hash.
+	Strategies string `json:"strategies,omitempty"`
+	// Again is the reading again an owner started (hi_knowledge.md,
+	// decision 13).
+	Again *appKnowledgeAgain `json:"again,omitempty"`
 }
 
 type appSlackMemoryChannel struct {
@@ -254,6 +259,10 @@ type appSlackMemoryChannel struct {
 	// Files are each file's or canvas's (canvas:<id>) state: stored, the
 	// canvas's version, or skip: and why.
 	Files map[string]string `json:"files,omitempty"`
+	// Paged are the files and canvases stored one item per page, from
+	// the reader's pages (hi_knowledge.md, release 2); a stored file
+	// that isn't here was stored whole, before it.
+	Paged map[string]appKnowledgeStored `json:"paged,omitempty"`
 	// Read is the log's last change this state has taken in.
 	Read time.Time `json:"read,omitempty"`
 	// Version is appSlackMemoryVersion when the channel was last read
@@ -344,6 +353,15 @@ func appSlackMemoryPass(team string, now time.Time) error {
 			saveAppSlackMemory(team, state)
 		}
 	}
+	// Each source's retain strategy: threads concise, documents in full.
+	if strategies := appKnowledgeStrategies(mission); state.Strategies != appKnowledgeStrategiesHash(strategies) {
+		if err := appHindsightDo(team, appHindsightRequest{Method: "PATCH", Path: appHindsightBankPath(bank, "/config"),
+			JSON: map[string]any{"updates": map[string]any{"retain_strategies": strategies}}}, nil); err != nil {
+			return err
+		}
+		state.Strategies = appKnowledgeStrategiesHash(strategies)
+		saveAppSlackMemory(team, state)
+	}
 	var failed error
 	for _, sub := range config.SlackIngest {
 		channel := state.Channels[sub.Channel]
@@ -368,6 +386,17 @@ func appSlackMemoryPass(team string, now time.Time) error {
 		channel.Error = ""
 		if err != nil {
 			channel.Error = err.Error()
+			failed = err
+		}
+		if err := saveAppSlackMemory(team, state); err != nil {
+			return err
+		}
+	}
+	// Reading again, when an owner started it: a few files a pass.
+	appKnowledgeAgainTake(team, config, &state)
+	if state.Again != nil && state.Again.Finished.IsZero() {
+		if err := appKnowledgeAgainPass(team, bank, config, &state, now); err != nil {
+			state.Again.Error = err.Error()
 			failed = err
 		}
 		if err := saveAppSlackMemory(team, state); err != nil {
@@ -565,7 +594,8 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 			metadata["thread"] = root
 		}
 		items = append(items, map[string]any{"content": text, "timestamp": appTSTime(appSlackDocTS(threads[root])).UTC().Format(time.RFC3339),
-			"document_id": appSlackThreadDoc(sub.Channel, root), "update_mode": "replace", "tags": tags, "context": context, "metadata": metadata})
+			"document_id": appSlackThreadDoc(sub.Channel, root), "update_mode": "replace", "tags": tags, "context": context, "metadata": metadata,
+			"strategy": appKnowledgeSlack})
 		hashes, itemRoots = append(hashes, hash), append(itemRoots, root)
 	}
 	for start := 0; start < len(items); start += appSlackMemoryBatch {
@@ -584,38 +614,10 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 	state.Total = len(roots)
 
 	// Files, and the channel's canvases.
-	type candidate struct {
-		key, doc, path, name, context string
-		message                       appChannelMessage
-		version                       string
-	}
-	var candidates []candidate
+	candidates := appSlackFileCandidates(sub, dir, name, messages, log)
 	present := map[string]bool{}
-	for _, message := range messages {
-		for _, file := range message.Files {
-			if file.ID == "" || file.Path == "" {
-				continue
-			}
-			present[file.ID] = true
-			context := fmt.Sprintf("A file %s shared in the Slack channel #%s on %s", message.Name, name, appTSTime(message.TS).UTC().Format("2 Jan 2006"))
-			if message.Text != "" {
-				context += ", with the words: " + clipRunes(message.Text, 400)
-			}
-			candidates = append(candidates, candidate{key: file.ID, doc: "slack-file:" + file.ID, path: filepath.Join(dir, file.Path), name: file.Name,
-				context: context, message: message, version: "stored"})
-		}
-	}
-	var canvasIDs []string
-	for id := range log.Canvases {
-		canvasIDs = append(canvasIDs, id)
-	}
-	sort.Strings(canvasIDs)
-	for _, id := range canvasIDs {
-		canvas := log.Canvases[id]
-		present["canvas:"+id] = true
-		candidates = append(candidates, candidate{key: "canvas:" + id, doc: "slack-canvas:" + id, path: filepath.Join(dir, canvas.Path), name: canvas.Title + ".html",
-			context: fmt.Sprintf("The canvas %q of the Slack channel #%s, its version of %s", canvas.Title, name, time.Unix(canvas.Updated, 0).UTC().Format("2 Jan 2006")),
-			version: fmt.Sprint(canvas.Updated)})
+	for _, each := range candidates {
+		present[each.key] = true
 	}
 	// Files whose message was deleted.
 	for key, was := range state.Files {
@@ -627,9 +629,10 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 			if id, ok := strings.CutPrefix(key, "canvas:"); ok {
 				doc = "slack-canvas:" + id
 			}
-			appHindsightDo(team, appHindsightRequest{Method: "DELETE", Path: appHindsightBankPath(bank, "/documents/"+doc)}, nil)
+			appKnowledgeDelete(team, bank, doc, state.Paged[key].Parts)
 		}
 		delete(state.Files, key)
+		delete(state.Paged, key)
 	}
 	// A file the memory took before that it doesn't read now (a CAD
 	// model, firmware, a text dump): out of the bank, once, when hi reads
@@ -669,7 +672,23 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 		if each.message.TS != "" {
 			metadata["thread"] = firstNonEmpty(each.message.Thread, each.message.TS)
 		}
-		result, err := appSlackMemoryFile(team, bank, each.path, each.name, each.doc, each.context, tags, metadata, state.Files[each.key] != "")
+		var result string
+		var err error
+		if appKnowledgeReads(each.path, each.name) {
+			// Through the reader: one item per page.
+			var stored appKnowledgeStored
+			stored, result, err = appKnowledgeStoreFile(team, bank, appKnowledgeFile{path: each.path, name: each.name, doc: each.doc, context: each.context,
+				where: "the Slack channel #" + name, tags: tags, metadata: metadata, when: appSlackCandidateTime(each)}, state.Paged[each.key].Parts, state.Files[each.key] != "")
+			if err == nil && result == "" {
+				if state.Paged == nil {
+					state.Paged = map[string]appKnowledgeStored{}
+				}
+				state.Paged[each.key] = stored
+			}
+		} else {
+			delete(state.Paged, each.key)
+			result, err = appSlackMemoryFile(team, bank, each.path, each.name, each.doc, each.context, tags, metadata, state.Files[each.key] != "")
+		}
 		if err != nil {
 			waiting++
 			state.Waiting = waiting
@@ -698,6 +717,53 @@ func appSlackMemoryChannelPass(team, bank string, sub appSlackIngest, state *app
 		state.Read, state.Version = changed, appSlackMemoryVersion
 	}
 	return nil
+}
+
+// appSlackFileCandidate is a file shared in a channel, or one of its
+// canvases: what the memory may store.
+type appSlackFileCandidate struct {
+	key, doc, path, name, context string
+	message                       appChannelMessage
+	version                       string
+	canvas                        int64 // a canvas's version, in Unix seconds
+}
+
+// appSlackFileCandidates are a channel's files and canvases.
+func appSlackFileCandidates(sub appSlackIngest, dir, name string, messages []appChannelMessage, log slackIngestChannel) []appSlackFileCandidate {
+	var candidates []appSlackFileCandidate
+	for _, message := range messages {
+		for _, file := range message.Files {
+			if file.ID == "" || file.Path == "" {
+				continue
+			}
+			context := fmt.Sprintf("A file %s shared in the Slack channel #%s on %s", message.Name, name, appTSTime(message.TS).UTC().Format("2 Jan 2006"))
+			if message.Text != "" {
+				context += ", with the words: " + clipRunes(message.Text, 400)
+			}
+			candidates = append(candidates, appSlackFileCandidate{key: file.ID, doc: "slack-file:" + file.ID, path: filepath.Join(dir, file.Path), name: file.Name,
+				context: context, message: message, version: "stored"})
+		}
+	}
+	var canvasIDs []string
+	for id := range log.Canvases {
+		canvasIDs = append(canvasIDs, id)
+	}
+	sort.Strings(canvasIDs)
+	for _, id := range canvasIDs {
+		canvas := log.Canvases[id]
+		candidates = append(candidates, appSlackFileCandidate{key: "canvas:" + id, doc: "slack-canvas:" + id, path: filepath.Join(dir, canvas.Path), name: canvas.Title + ".html",
+			context: fmt.Sprintf("The canvas %q of the Slack channel #%s, its version of %s", canvas.Title, name, time.Unix(canvas.Updated, 0).UTC().Format("2 Jan 2006")),
+			version: fmt.Sprint(canvas.Updated), canvas: canvas.Updated})
+	}
+	return candidates
+}
+
+// appSlackCandidateTime is when a file was shared, or a canvas changed.
+func appSlackCandidateTime(each appSlackFileCandidate) time.Time {
+	if each.message.TS != "" {
+		return appTSTime(each.message.TS).UTC()
+	}
+	return time.Unix(each.canvas, 0).UTC()
 }
 
 func appSlackThreadDoc(channel, root string) string { return "slack:" + channel + ":" + root }
@@ -965,6 +1031,7 @@ type appSlackMemoryHit struct {
 	Name     string   `json:"channel_name,omitempty"`
 	Thread   string   `json:"thread,omitempty"`
 	File     string   `json:"file,omitempty"`
+	Page     string   `json:"page,omitempty"` // the file's page, for a file read into pages
 	Document string   `json:"document,omitempty"`
 	Entities []string `json:"entities,omitempty"`
 	Score    float64  `json:"score,omitempty"`
@@ -1044,7 +1111,7 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 	hits := []appSlackMemoryHit{}
 	for _, result := range answer.Results {
 		hits = append(hits, appSlackMemoryHit{Text: result.Text, When: firstNonEmpty(result.OccurredFrom, result.MentionedAt),
-			Channel: result.Metadata["channel"], Name: result.Metadata["channel_name"], Thread: result.Metadata["thread"], File: result.Metadata["file"],
+			Channel: result.Metadata["channel"], Name: result.Metadata["channel_name"], Thread: result.Metadata["thread"], File: result.Metadata["file"], Page: result.Metadata["page"],
 			Document: result.Document, Entities: result.Entities, Score: result.Scores.Final})
 	}
 	return map[string]any{"memories": hits}, nil

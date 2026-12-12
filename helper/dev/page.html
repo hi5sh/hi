@@ -256,6 +256,20 @@
                     <textarea id="slack-memory" rows="4" maxlength="2000" aria-label="What the knowledge keeps"></textarea>
                     <button type="submit" class="owners-only" data-busy="slack-memory">Save</button>
                   </form>
+                  <div id="knowledge-again" class="slack-memory" hidden>
+                    <h3>Read again</h3>
+                    <p id="knowledge-again-words" class="small"></p>
+                    <div class="data-actions">
+                      <button type="button" id="knowledge-again-count" data-busy="knowledge-count">Count the cost</button>
+                      <button type="button" id="knowledge-again-start" class="owners-only" data-busy="knowledge-again" hidden>Read again</button>
+                    </div>
+                    <ul class="muted small">
+                      <li>A better page reader reads files better. Read again reads, with today's reader, the files that an older reader read.</li>
+                      <li>It also reads the files that the memory took in whole, before the reader, one page at a time.</li>
+                      <li>Count the cost first. It counts the pages. It reads nothing.</li>
+                      <li>Only owners start it. The memory stores again only the files whose pages changed.</li>
+                    </ul>
+                  </div>
                   <div class="how muted small">
                     <h3>How it works</h3>
                     <ul>
@@ -266,7 +280,8 @@
                       <li>Pick how much history to read. A long history takes time, because Slack limits how fast hi can read.</li>
                       <li>hi keeps all messages and files, also after you remove the channel. A message deleted in Slack is deleted here too.</li>
                       <li>A green dot is done. Slack: hi has all of the channel, and new messages come as they are written. Memory: it has all of it, and Hindsight has no work left.</li>
-                      <li>The knowledge's memory takes in each thread, file, and canvas. It reads PDF, Office files, and HTML. A model writes out images, sound, and video first.</li>
+                      <li>The knowledge's memory takes in each thread, file, and canvas. The page reader writes out each page of a PDF, and each picture. HTML and text go in parts. Office files go in as they are. A model writes out sound and video first.</li>
+                      <li>The memory stores a file one page at a time, so it knows the page of each fact.</li>
                       <li>The memory's model costs money for each thread and file. It is the app's spend, in the Spend section of the admin page.</li>
                       <li>The app reads the knowledge at <code>$HI_KNOWLEDGE_URL</code>, and searches it at <code>/recall</code> and <code>/ask</code>. In the dev box, type <code>hi dev knowledge</code>.</li>
                       <li>In the app's channel, the lead can search the knowledge too.</li>

@@ -346,6 +346,7 @@ func watchSpendSource(source apiSpendSource) string {
 var watchSpendWho = map[string]string{
 	"memory":       "the app's Hindsight: what it reads from the Slack channels the app records, and the lead's own memory",
 	"slack-memory": "pictures, recordings and videos from the recorded Slack channels, written out for the memory",
+	knowledgeSlot:  "the knowledge's page reader: each page of a PDF and each picture, written out before the memory stores it",
 }
 
 // ruleLocked opens the rule's incident when on and none is open, and

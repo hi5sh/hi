@@ -8897,3 +8897,45 @@ which a busy build machine didn't make.
   Method Not Allowed", and so did the app's code there: the dev box let
   only GET through to the channels. Recall and ask are POSTs that change
   nothing, so they now work there too.
+
+### v2.6.444 — Knowledge: the page reader
+
+- [x] The second release of the knowledge
+  ([hi_knowledge.md](specs/approved/hi_knowledge.md)): hi reads each file
+  shared in the recorded Slack channels into pages, and the memory stores
+  one item per page, so each fact knows its file and page.
+- [x] Every PDF page and every picture goes through the page model, also
+  a page with a text layer. The text layer is kept beside it, and used
+  when the model fails twice. A page cut at the token limit twice is
+  marked "cut", with its repeated lines taken out.
+- [x] HTML and canvases go in parts of about 3,000 characters, with tables
+  as Markdown tables. A picture inside the file goes through the page
+  model; nothing is fetched. Text, Markdown, CSV, JSON and code go in
+  parts too. Office files, sound and video go in as before.
+- [x] The admin page's Server → Models has a Pages part:
+  `qwen/qwen4-35b-a3b`, thinking high, pinned to DeepInfra with every
+  setting required (temperature 0, top-k 1, seed 0). The provider can be
+  changed or left empty. "Slack files" is now "Media": sound and video.
+- [x] PDF pages are drawn at 150 DPI in the app's memory box, with its
+  pypdfium2. The page model's calls go through the app's models proxy and
+  count as `knowledge-pages` in its spend.
+- [x] hi reads a file once on the server and keeps its pages beside it,
+  with `read.json`, which names the reader of each page. Every app that
+  records the channel stores the same pages.
+- [x] A file's pages go in one call that waits, in parts of 50 pages, each
+  a document of its own. Each item has the file, page, pages and sha256
+  in its metadata, and the date in the file's name as its time.
+- [x] The knowledge's bank has two retain strategies: `slack` for threads
+  (concise, as before) and `docs` for files' pages (full detail, with the
+  owners' "What the knowledge keeps" and words about variants, values
+  with units, part numbers and dates).
+- [x] Read again, in the Knowledge view: the files stored whole before
+  this release, and pages an older reader read. "Count the cost" counts
+  the pages for free; only owners start it. The memory stores a file
+  again only when its pages changed. On the machine: `hi app knowledge
+  <app> read --again [--yes]`.
+- [x] `hi dev knowledge read <file> [--pages 1-3]`, and `POST
+  $HI_KNOWLEDGE_URL/read`: the page reader on one file, its pages and
+  cost, with nothing stored.
+- [x] A recall result names the file's page (`page`).
+

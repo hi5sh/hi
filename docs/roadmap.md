@@ -22,7 +22,7 @@ every page, the app uploads documents, answers name the file and page.
   brain icon, the bank's alias `<app>-knowledge`, `$HI_KNOWLEDGE_URL`
   beside `$HI_SLACK_URL`, `hi dev knowledge` and `hi app knowledge`, the
   `hi-dev-knowledge` skill. No new behaviour.
-- [ ] Release 2: the reader. The Pages model (`qwen/qwen4-35b-a3b`,
+- [x] Release 2 (v2.6.444): the reader. The Pages model (`qwen/qwen4-35b-a3b`,
   thinking high, on a pinned provider); PDFs, pictures, HTML and text into
   pages, every page through the model; Slack files read by it, the old
   ones read again; "read again" when the reader changes; the `slack` and

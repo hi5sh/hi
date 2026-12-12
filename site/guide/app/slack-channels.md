@@ -68,6 +68,52 @@ Knowledge view show two lines for each channel:
 - **Memory ✓**: the memory has each conversation and file. A new
   message is in memory a few minutes after it is written.
 
+## How files are read
+
+hi reads each shared file into pages, then the memory stores one page at a
+time. Each fact then knows its file and page.
+
+| Kind | How |
+|---|---|
+| PDF | Each page is drawn and written out by the page model, also when it has a text layer. The text layer is kept, and used when the model fails |
+| Picture (PNG, JPEG, GIF, WebP) | The page model writes it out |
+| HTML, canvases | Parts of about 3,000 characters, tables as Markdown. Pictures inside the file go through the page model. Nothing is fetched |
+| Text, Markdown, CSV, JSON, code | Parts of about 3,000 characters, as they are |
+| Office files | The memory reads them as they are, for now |
+| Sound, video | The media model writes them out |
+
+The page model is the admin page's Server → Models → Pages
+(`qwen/qwen4-35b-a3b`, thinking high, on DeepInfra by default). It costs
+about $0.001 a page, in the app's Spend as `knowledge-pages`. The memory
+then costs more for each page it stores.
+
+hi reads a file once on the server, and keeps its pages beside it. Each
+app that records the channel stores the same pages.
+
+To see what the reader makes of a file, before anything is stored:
+
+```sh
+hi dev knowledge read drawing.pdf --pages 1-3    # its pages and what they cost; nothing is stored
+```
+
+## Read again
+
+Files shared before hi 2.6.444 went into the memory whole. A new page
+model may read better. **Read again**, in the Knowledge view, reads these
+files with today's reader:
+
+- **Count the cost** counts the pages and says what reading and storing
+  them costs. It reads nothing.
+- Only owners start it. hi reads six files every two minutes.
+- The memory stores a file again only when its pages changed.
+
+On the machine, an admin does the same:
+
+```sh
+hi app knowledge payments read --again          # what it costs
+hi app knowledge payments read --again --yes    # start it
+```
+
 ## Read from the dev box
 
 ```sh
@@ -95,6 +141,8 @@ nothing.
 | `GET /files/<file id>` | A shared file, or a canvas as HTML |
 | `POST /recall` | What people said that answers a question, with where each came from |
 | `POST /ask` | An answer written from the memory. Slower, and one model call. `/reflect` is the same |
+| `POST /read` | The page reader on one file, `{"name": "drawing.pdf", "data": "<base64>", "first": 1, "last": 3}`: its pages and their cost. Nothing is stored. At most 30 MB |
+| `GET /again` | What reading again would read, and cost |
 
 `recall` and `ask` take a JSON body. `channel`, `channels` or
 `labels` narrow the search:

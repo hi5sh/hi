@@ -279,7 +279,9 @@ Slack and a collection is cited in both.
 **Old Slack files** were stored whole (`slack-file:<id>`, through
 `files/retain`). Release 2 reads them again with the reader and stores
 them one item per page under their old ids, with the estimate shown and
-an owner's start (decision 13).
+an owner's start (decision 13). New Slack files keep the same ids
+(`slack-file:<id>`, `slack-canvas:<id>`); the sha256 ids come with
+documents and "the same file once", in release 3.
 
 **Reading again.** `read.json` keeps, for each page, the reader that
 wrote it. "Read again" (the Knowledge view, or `hi dev knowledge read
@@ -339,6 +341,8 @@ GET    /documents/<id>/pages[/<n>]      the page text (Markdown, and the text la
 GET    /documents/<id>/file             the file
 DELETE /documents/<id>
 POST   /search  /recall  /ask           {query, filters} -> results with sources
+POST   /read                            {name, data (base64), first, last}: the reader on one file, nothing kept
+GET    /again                           what reading again would read and cost
 GET    /channels  /messages  /files/<id>   Slack, as today
 ```
 
@@ -414,9 +418,10 @@ hi dev knowledge search|recall|ask "<question>" [--collection c] [--channel ch] 
 hi dev knowledge docs [<collection>]           the documents and their state
 hi dev knowledge add <file>... --collection c  into the app's knowledge, tagged from:preview
 hi dev knowledge read <file> [--pages 1-3]     the reader on one file: pages and cost, nothing stored
-hi dev knowledge read --again [--estimate]     read again what an older reader read
+hi dev knowledge read --again                  what reading again would read and cost (an owner starts it in the view)
 hi dev knowledge rm <document>
 hi app knowledge …                             the same reads, on production, for the lead and admins
+hi app knowledge <app> read --again [--yes]    on the machine: the cost of reading again; --yes starts it
 ```
 
 `hi dev slack` and `hi app slack recall|ask` stay as other names.
@@ -513,10 +518,12 @@ collections; a go step for large uploads, if it is needed.
 
 ## To check before building
 
-1. **Hindsight, one call a file.** A 300-page file in one synchronous
-   call: within the proxy's and the box's time limits? Else pages in parts
-   of 50, all sent at once with `update_mode: append`, and what that costs
-   (append reads the whole document again).
+1. **Hindsight, one call a file.** Checked on Hindsight 0.10.3
+   (2026-12-12): a synchronous call of 2 pages took 31 s, of 10 pages
+   49 s, so Hindsight reads the pages of one call side by side. hi stores
+   a file in parts of 50 pages, each a document of its own (`<doc>`,
+   `<doc>:p2`, ...), one call each: no append, and no call near the
+   box's 10-minute limit. Deleting a file deletes every part.
 2. **Strategies.** Checked on Hindsight 0.10.3 (2026-12-12): a strategy
    may set any of the bank's 51 configurable fields, among them
    `retain_extraction_mode`, `retain_mission`,
@@ -533,15 +540,19 @@ collections; a go step for large uploads, if it is needed.
 4. **Recall time.** About 13 s on CPU, nearly all of it the reranker:
    0.1 s without it, but then only 2 of 11 answers in the first 3
    (2026-12-11). Try reranking fewer results, or a reranker on a GPU.
-5. **Thinking "high".** hi sends its thinking levels as
-   `reasoning_effort`. Check that "high" reaches Qwen through OpenRouter
-   the same way as the benchmark's `reasoning.effort`.
+5. **Thinking "high".** The page reader sends `reasoning: {"effort"}`,
+   as the benchmark did, not `reasoning_effort`. Checked live on
+   2026-12-12: 2 report pages through an app's proxy, DeepInfra with every
+   setting required (seed, top-k), $0.00065 for both.
 6. **The picture list.** The "What the picture shows" addition appeared on
    6 of 8 slide pages with Flash and 7 of 8 with qwen4, with no test of
    its quality. Check it on 20 drawing pages against what a person reads
    in them.
-7. **pypdfium2.** A test that fails when the pinned Hindsight image lacks
-   it. Fallback: go-pdfium's WebAssembly build, in Go with no cgo.
+7. **pypdfium2.** The Hindsight image 0.10.3 has pypdfium2 5.4.0 and
+   Pillow 12.3 (checked 2026-12-12, and a live read drew 2 pages there).
+   Pillow can't open HEIC, so HEIC pictures are not read yet. Fallback,
+   if a later image drops it: go-pdfium's WebAssembly build, in Go with
+   no cgo.
 8. **The page model on slides and drawings.** The benchmark is reports.
    Read 20 slide and drawing pages with qwen4 and with Flash, both
    thinking "high", against what a person reads in them (with item 6).

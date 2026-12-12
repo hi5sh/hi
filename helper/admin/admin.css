@@ -441,6 +441,7 @@ button.spend-month:not(:disabled):hover span { opacity: 0.8; }
 .hi-model-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin: 6px 0; }
 .hi-model-row .model-search { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
 .hi-model-row .model-search input { width: 100%; }
+.hi-model-row .hi-model-provider { flex: 0 1 140px; }
 .hi-model p { margin: 4px 0; }
 .hi-model-apps td { vertical-align: top; }
 

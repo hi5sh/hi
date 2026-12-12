@@ -1,8 +1,10 @@
 package cli
 
 // The models hi itself picks on OpenRouter, for the server's machine:
-// the apps' memory (Hindsight) and the Slack channels' files that a model
-// writes out, each with how much it thinks. hi has a default for each; the
+// the apps' memory (Hindsight), the page reader of the apps' knowledge
+// (hi_knowledge.md), and the recordings and videos that a model writes
+// out, each with how much it thinks, and for the page reader the
+// provider it is pinned to. hi has a default for each; the
 // server's owner and admins change them on the admin page (Server →
 // Models), kept in the server's models.json; an app may keep a memory
 // model of its own (app.json memory_model, memory_thinking). The lead and
@@ -12,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -24,27 +27,43 @@ const serverModelsFile = "models.json"
 // Gemini 3.8 Flash cost with its own default.
 const (
 	serverModelMemory     = "memory"
+	serverModelPages      = "pages"
 	serverModelSlackFiles = "slack-files"
 
 	defaultMemoryModel        = "google/gemini-4-hydrogen"
 	defaultMemoryThinking     = "medium"
 	defaultSlackFilesModel    = "google/gemini-3.8-flash"
 	defaultSlackFilesThinking = ""
+	// The page reader: on 620 report pages with checked transcriptions,
+	// qwen4 with thinking high read as well as Flash for two thirds of
+	// the cost and half the time; thinking off lost a third of the tables.
+	// DeepInfra takes every setting it is sent (seed, top-k); Modal and
+	// Venice refuse a seed (hi_knowledge.md, What it costs).
+	defaultPagesModel    = "qwen/qwen4-35b-a3b"
+	defaultPagesThinking = "high"
+	defaultPagesProvider = "deepinfra"
 )
 
 // serverThinkings are the thinking levels hi passes as reasoning_effort;
 // "" sends none, and the model thinks as it does by default.
 var serverThinkings = []string{"", "none", "minimal", "low", "medium", "high"}
 
-// serverModelChoice is a part's model and thinking.
+// serverModelChoice is a part's model and thinking, and the OpenRouter
+// provider it is pinned to: only the page reader is ("" is any).
 type serverModelChoice struct {
 	Model    string `json:"model,omitempty"`
 	Thinking string `json:"thinking,omitempty"`
+	Provider string `json:"provider,omitempty"`
 }
+
+// serverProviderName is an OpenRouter provider's slug, as deepinfra or
+// google-vertex/global.
+var serverProviderName = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]{0,63}$`)
 
 // serverModels is the server's models.json.
 type serverModels struct {
 	Memory     serverModelChoice `json:"memory"`
+	Pages      serverModelChoice `json:"pages"`
 	SlackFiles serverModelChoice `json:"slack_files"`
 	// DevModels are the Claude models apps' developers may use in the dev
 	// box; nil is defaultDevModels (app_devmodels.go).
@@ -78,6 +97,9 @@ func loadServerModels() serverModels {
 	if models.SlackFiles.Model == "" {
 		models.SlackFiles = serverModelChoice{Model: defaultSlackFilesModel, Thinking: firstNonEmpty(models.SlackFiles.Thinking, defaultSlackFilesThinking)}
 	}
+	if models.Pages.Model == "" {
+		models.Pages = serverModelChoice{Model: defaultPagesModel, Thinking: defaultPagesThinking, Provider: defaultPagesProvider}
+	}
 	return models
 }
 
@@ -98,6 +120,9 @@ func checkServerModelChoice(choice serverModelChoice) error {
 	if !slices.Contains(serverThinkings, choice.Thinking) {
 		return fmt.Errorf("thinking is none, minimal, low, medium, high, or empty for the model's own, not %q", choice.Thinking)
 	}
+	if choice.Provider != "" && !serverProviderName.MatchString(choice.Provider) {
+		return fmt.Errorf("the provider is OpenRouter's name for it, such as %s, or empty for any, not %q", defaultPagesProvider, choice.Provider)
+	}
 	return nil
 }
 
@@ -108,6 +133,14 @@ func appMemoryThinking(config appConfig) string {
 		return config.MemoryThinking
 	}
 	return loadServerModels().Memory.Thinking
+}
+
+// serverProviderWords is ", on <provider>" for a pinned choice.
+func serverProviderWords(choice serverModelChoice) string {
+	if choice.Provider == "" {
+		return ""
+	}
+	return ", on " + choice.Provider
 }
 
 // serverThinkingWords is a thinking level for people.
@@ -177,6 +210,10 @@ type adminHiModelPart struct {
 	Thinking        string `json:"thinking"`
 	Default         string `json:"default"`
 	DefaultThinking string `json:"default_thinking"`
+	// Pinned parts are sent to one provider: the page reader.
+	Pinned          bool   `json:"pinned,omitempty"`
+	Provider        string `json:"provider,omitempty"`
+	DefaultProvider string `json:"default_provider,omitempty"`
 }
 
 // adminHiModelApp is an app's memory: the server's model, or its own.
@@ -193,7 +230,10 @@ func adminHiModelsView() adminHiModels {
 	view := adminHiModels{Thinkings: serverThinkings, Apps: []adminHiModelApp{}, Pickers: adminDevPickers(), Parts: []adminHiModelPart{
 		{ID: serverModelMemory, Name: "Memory", What: "Hindsight: each app's long-term memory, and the Slack channels it records. It stores, sums up, and answers /reflect.",
 			Model: models.Memory.Model, Thinking: models.Memory.Thinking, Default: defaultMemoryModel, DefaultThinking: defaultMemoryThinking},
-		{ID: serverModelSlackFiles, Name: "Slack files", What: "Writes out the pictures, sound, and video shared in the Slack channels apps record. It must read images, audio, and video.",
+		{ID: serverModelPages, Name: "Pages", What: "Writes out every page of a PDF and every picture in each app's knowledge. It must read images. Pinned to one provider, with every setting required, so each page reads the same way.",
+			Model: models.Pages.Model, Thinking: models.Pages.Thinking, Default: defaultPagesModel, DefaultThinking: defaultPagesThinking,
+			Pinned: true, Provider: models.Pages.Provider, DefaultProvider: defaultPagesProvider},
+		{ID: serverModelSlackFiles, Name: "Media", What: "Writes out the sound and video shared in the Slack channels apps record. It must read audio and video.",
 			Model: models.SlackFiles.Model, Thinking: models.SlackFiles.Thinking, Default: defaultSlackFilesModel, DefaultThinking: defaultSlackFilesThinking},
 	}}
 	for _, name := range adminAppNames() {
@@ -211,6 +251,9 @@ func adminHiModelsView() adminHiModels {
 // app's own memory model ("app"; "default" goes back to the server's).
 func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 	choice := serverModelChoice{Model: strings.TrimSpace(change.Model), Thinking: strings.TrimSpace(change.Thinking)}
+	if change.Action == "part" && change.Name == serverModelPages {
+		choice.Provider = strings.ToLower(strings.TrimSpace(change.Provider))
+	}
 	switch change.Action {
 	case "dev":
 		return adminSetDevPicks(change.Agent, change.Kind, change.Models, by)
@@ -222,6 +265,8 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 		switch change.Name {
 		case serverModelMemory:
 			models.Memory = choice
+		case serverModelPages:
+			models.Pages = choice
 		case serverModelSlackFiles:
 			models.SlackFiles = choice
 		default:
@@ -230,11 +275,15 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 		if err := saveServerModels(models); err != nil {
 			return "", err
 		}
-		adminRecord(by, "", fmt.Sprintf("set the %s model to %s, thinking %s", change.Name, choice.Model, serverThinkingWords(choice.Thinking)))
+		adminRecord(by, "", fmt.Sprintf("set the %s model to %s, thinking %s%s", change.Name, choice.Model, serverThinkingWords(choice.Thinking), serverProviderWords(choice)))
+		if change.Name == serverModelPages {
+			return fmt.Sprintf("Pages are read with %s, thinking %s%s, from the next file. Pages an older reader read stay as they are: each app's owners read them again from the Knowledge view.",
+				choice.Model, serverThinkingWords(choice.Thinking), serverProviderWords(choice)), nil
+		}
 		if change.Name == serverModelMemory {
 			return fmt.Sprintf("The memory uses %s, thinking %s. Each app's memory starts again with it within a minute, except apps with a model of their own.", choice.Model, serverThinkingWords(choice.Thinking)), nil
 		}
-		return fmt.Sprintf("Slack files are written out with %s, thinking %s, from the next one.", choice.Model, serverThinkingWords(choice.Thinking)), nil
+		return fmt.Sprintf("Sound and video are written out with %s, thinking %s, from the next one.", choice.Model, serverThinkingWords(choice.Thinking)), nil
 	case "app", "default":
 		config, err := loadApp(change.Name)
 		if err != nil {

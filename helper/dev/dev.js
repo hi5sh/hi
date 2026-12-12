@@ -2148,6 +2148,7 @@
   }
   function renderSlack(view) {
     slackView = view;
+    if (view.memory_on && view.channels.length) refreshAgain(false); else $("knowledge-again").hidden = true;
     var offer = $("slack-offer");
     offer.textContent = "";
     (view.offer || []).forEach(function (channel) {
@@ -2192,6 +2193,33 @@
       ]));
     });
   }
+  // Read again (hi_knowledge.md, decision 13): what an older reader
+  // read, counted when asked; owners start it.
+  var againAsked = 0;
+  function refreshAgain(count) {
+    if (!count && Date.now() - againAsked < 120000) return Promise.resolve();
+    againAsked = Date.now();
+    var asking = api("GET", "knowledge/again" + (count ? "?count=yes" : ""));
+    return (count ? working("knowledge-count", asking) : asking).then(function (answer) {
+      var e = answer.estimate || {};
+      $("knowledge-again").hidden = !answer.running && !answer.progress && !e.files;
+      var words = [answer.progress, count || answer.running || !e.files ? (answer.running ? "" : e.words) : e.files + (e.files === 1 ? " file" : " files") + " to read again. Count the cost to see what it takes."];
+      $("knowledge-again-words").textContent = words.filter(Boolean).join(" ");
+      $("knowledge-again-count").hidden = !!answer.running || !e.files;
+      $("knowledge-again-start").hidden = !count || !!answer.running || !e.files;
+    }).catch(function (error) { $("knowledge-again-words").textContent = error.message; });
+  }
+  $("knowledge-again-count").addEventListener("click", function () { refreshAgain(true); });
+  $("knowledge-again-start").addEventListener("click", function () {
+    ask("Read the files again? " + $("knowledge-again-words").textContent).then(function (answer) {
+      if (answer === null) return;
+      working("knowledge-again", api("POST", "knowledge/again", {})).then(function (result) {
+        toast(result.message);
+        againAsked = 0;
+        refreshAgain(false);
+      }).catch(function (error) { toast(error.message); });
+    });
+  });
   function slackFromWords(from) {
     if (from === "now") return "from when it was added";
     if (from === "all") return "all history";
@@ -2268,7 +2296,8 @@
   var SPEND_PARTS = {
     lead: ["Lead", "The agent in Slack, @hi"],
     memory: ["Memory", "Hindsight, for the lead and the knowledge"],
-    "slack-memory": ["Slack files", "Pictures, sound, and video written out"],
+    "knowledge-pages": ["Pages", "Each page of a PDF, and each picture, written out for the knowledge"],
+    "slack-memory": ["Slack files", "Sound and video written out, and pictures before the page reader"],
     production: ["Production", "The app's own calls"],
     preview: ["Stage", "The app's own calls on Stage"],
     dev: ["Dev box", "The coding agents"],
