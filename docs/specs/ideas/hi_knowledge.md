@@ -1,7 +1,8 @@
 # Knowledge: what an app learns from its Slack channels and documents
 
-Status: Draft (2026-12-12). Decisions 1-10 taken with the owner on
-2026-12-11, 11-14 on 2026-12-12. The open questions at the end are left.
+Status: Draft (2026-12-12), waiting for approval. Decisions 1-10 taken
+with the owner on 2026-12-11, 11-15 on 2026-12-12. No open questions are
+left; the memory's cost is tested before release 3 (To check, item 10).
 
 Dependencies: [hi_slack_ingest.md](../approved/hi_slack_ingest.md) (the
 recorded channels, the `-slack` bank, `$HI_SLACK_URL`, the estimate),
@@ -114,8 +115,13 @@ built 12,800 facts for $30. It works, and it showed what hi lacks
     and what reading them again costs; an owner starts it. A file goes to
     the memory again only where its text changed. The Slack files stored
     before the reader are read again by it, in release 2.
-14. **The word search scans the text.** No search index until a scan is
-    too slow.
+14. **The word search has an index from the start.** hi's own, in Go:
+    each word points to the pages and Slack messages it is in (see
+    "Asking").
+15. **Office files before cited answers.** Slides, Word files, sheets,
+    CAD and zips come in release 4, so an app that keeps such files can
+    move them to its knowledge one release sooner. Answers that cite the
+    page come in release 5; until then recall names the document.
 
 ## Words
 
@@ -174,6 +180,7 @@ app's snapshots and backups already cover:
 knowledge/
   collections.json        names, descriptions, app_only, who made them
   index.json              every document: collection, path, name, versions, state, cost
+  words/                  the word index (built again from the pages if it is lost)
   files/<sha256>          the file as uploaded
   files/<sha256>.pages/   0001.md ... (the page model's Markdown), 0001.txt (the text layer),
                           read.json (kind, pages, model, prompt version, cost, how each page was read)
@@ -297,10 +304,24 @@ summary (`include.source_facts`) and takes the pages from their metadata.
 Filters on all three: `source`, `collection`, `channel`, `label`,
 `since`, `until`.
 
-The word search is a scan of the kept page text, for exact words such
-as a part number. For one app's 1,655 pages (about 2 MB of text) that
-takes milliseconds. A search index (decision 14) comes only if it gets
-slow.
+**The word search** finds exact words, such as a part number, in the
+kept page text and the Slack log. hi keeps a word index of its own, in Go
+with no new dependency (decision 14):
+
+- every word, in lower case, points to the pages and messages it is in,
+  with a count. Words like part numbers (`PX-2210`, `M8x20`) are kept
+  whole, and also split at their dashes;
+- a page read, or a message recorded, adds its words; a deleted file
+  takes its words out;
+- a search takes the pages that hold all its words, then reads those
+  pages to check a quoted phrase, and ranks them by how often the words
+  appear;
+- the index is a few files in `knowledge/words/` (and beside the Slack
+  log, for the server's channels). If it is lost or its format changes,
+  hi builds it again from the kept pages.
+
+For one app's 1,655 pages (about 2 MB of text) a search takes under a
+millisecond, and still well under a second at 100 times that.
 
 ### The API: `$HI_KNOWLEDGE_URL`
 
@@ -460,7 +481,7 @@ reranker a search takes 0.1 s, but then only 2 of the 11 are in the first
 3.
 
 Hindsight costs about 4 times the app's own memory a page, at today's
-settings. See open question 2.
+settings. See To check, item 10.
 
 ## Releases
 
@@ -480,12 +501,12 @@ settings. See open question 2.
    Documents section of the view; the knowledge folder; the estimate;
    the same file once; delete; files from the preview marked; the Cost
    view's rows; the skill about documents.
-4. **Answers with sources.** `search`; recall and ask with sources (file,
-   page, link) and filters; the view's "Try it"; the lead's `hi app
-   knowledge`; `app_only` collections.
-5. **Office, CAD and zips.** Slides, Word and sheets with their pictures
+4. **Office, CAD and zips.** Slides, Word and sheets with their pictures
    and chart data; CAD names; zips into documents. An app with a document
    memory of its own can then move its files to its knowledge.
+5. **Answers with sources.** `search` with the word index; recall and
+   ask with sources (file, page, link) and filters; the view's "Try it";
+   the lead's `hi app knowledge`; `app_only` collections.
 
 Later: Google Drive folders as a source; models served by hi; shared
 collections; a go step for large uploads, if it is needed.
@@ -520,6 +541,11 @@ collections; a go step for large uploads, if it is needed.
    Keep qwen4 unless Flash's better tables show there.
 9. **A vision recipe** for a model hi serves (later): qwen4-35b-a3b with
    its vision part, on the org's own machines.
+10. **The memory's cost**, before release 3. About $0.07 a page at
+    today's settings, 4 times the app's own memory. Test on the same 24
+    files: less thinking for documents, a cheaper model for the `docs`
+    strategy, and documents without summaries. Keep the cheapest that
+    still finds all 11 answers in the first 3.
 
 ## Considered and rejected
 
@@ -533,6 +559,9 @@ collections; a go step for large uploads, if it is needed.
   Again later, if slides whose meaning is their layout read badly.
 - **A vector store of hi's own.** Hindsight has banks, tags, documents and
   recall. The word search is hi's own only because it is instant and free.
+- **SQLite's full-text search, or a search library, for the word
+  index.** A large new dependency for what a few hundred lines of Go
+  do.
 - **"App memory" as the name.** See decision 1.
 - **Collections shared between apps, and limits per person in hi.** Not
   needed now (decisions 7 and 9).
@@ -540,22 +569,3 @@ collections; a go step for large uploads, if it is needed.
   stored twice (decision 11).
 - **A go for uploads over $2 (memory) or $5 (reading).** Not now
   (decision 12).
-
-## Open questions
-
-1. **Which comes first: slides and other Office files, or answers that
-   cite the page?** Release 3 lets an app upload PDFs, pictures, HTML and
-   text. Slides, Word files, sheets, CAD and zips come only in release 5.
-   In one app, 54% of what its own reader read was slides and the
-   pictures in them, so it can't move its files to its knowledge until
-   release 5. Release 4 makes
-   answers cite the file and page (until then recall already names the
-   document, not the page), adds the word search and the lead's commands.
-   Proposal: swap them, so Office files and zips come in release 4 and
-   cited answers in release 5. That app can then move one release
-   sooner.
-2. **The memory's cost.** About $0.07 a page at today's settings, 4 times
-   the app's own memory. Before release 3, test on the same 24 files:
-   less thinking for documents, a cheaper model for the `docs` strategy,
-   and documents without summaries. Keep the one that still finds all 11
-   answers in the first 3.
