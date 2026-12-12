@@ -268,12 +268,86 @@ The owner's, on 2026-12-12:
 
 ## Verify before building
 
-1. **Same pages as DeepInfra's.** The 620-page benchmark on the DGX farm,
-   thinking high, against DeepInfra's run (results below).
+1. ~~**Same pages as DeepInfra's.**~~ Done: see [Tested](#tested-2026-12-12).
 2. **Failover.** Point an endpoint at a closed port and read a 10-page
    PDF: the pages are read on OpenRouter, and `read.json` says so.
 3. **Queue order.** An app's batch of 50 calls doesn't hold back a page
    someone uploads.
+
+## Tested (2026-12-12)
+
+### Pages on the DGX farm
+
+The 620-page benchmark, thinking high, the reader's prompt and settings,
+scored with the same code as DeepInfra's run:
+
+| 620 pages | Character errors | Table cells (F1) | Numbers found | Tables found (of 674) | Median a page |
+|---|---|---|---|---|---|
+| DeepInfra (today's reader) | 0.046 | 0.897 | 0.986 | 614 | 6.6 s |
+| The DGX farm | 0.048 | 0.905 | 0.981 | 626 | 24.9 s, with the crawler on |
+
+The same quality: page by page, the farm was better on 191, worse on 173,
+the same on 256. Two things the proxy and the reader must handle:
+
+- **Empty answers.** 3 pages of 620 came back with no text, though the
+  model wrote 900-3,000 tokens; read again, each came back whole. Today
+  the reader keeps an empty answer as the page. It must treat an empty
+  answer with tokens as a failure: try again, then fail over. (This holds
+  for OpenRouter too.)
+- **Not quite repeatable.** With seed 0 and temperature 0, the same page
+  read twice differs a little (batching). The reader's identity is by
+  model, so this doesn't offer Read again.
+- Under load a call writes about 30 tokens a second; with the crawler off,
+  8 at a time, a page took about 13 seconds.
+
+### Memory (Hindsight) on Qwen4
+
+Two fresh Hindsight 0.10.3 boxes, set up as hi sets up a knowledge bank
+(missions, the `slack` and `docs` strategies), each stored the same 24
+report pages (`docs`, verbose) and 40 conversations of a Swedish
+development channel (`slack`, concise), then built their observations.
+One box used today's model, `google/gemini-4-hydrogen` (thinking medium,
+OpenRouter); the other `qwen4-35b-a3b` on the DGX farm. Search used 43
+questions with known answers; answers (reflect) 19 of them.
+
+| | Gemini 4 Hydrogen | Qwen4, thinking off | Qwen4, thinking on |
+|---|---|---|---|
+| Stored and summed up | 18.5 min, 0 failures | 21 min, 0 failures | 1 item in 15 min: stopped |
+| Cost | $4.56 ($2.46 of it summing up) | $0 (on OpenRouter: about $0.06) | $0 |
+| Output tokens a call (median) | 2,550 (1,700 thinking) | 880 | 9,200: calls of 3-8 min, timeouts |
+| Facts / observations | 271 / 223 | 358 / 223 | - |
+| Numbers in document facts found on the page | 99.3% | 97.5%: the rest are its own (right) sums and changes | - |
+| Page numbers kept in some fact | 95.7% | 91.7% | - |
+| Search: the answer in the first 5 | 23 of 40 | 34 of 40 | - |
+| Search: the answer anywhere | 38 of 40 | 38 of 40 | - |
+| Answers right | 17 of 17, median 19 s | 17 of 17, median 21 s | - |
+| "Not in the data" questions | both said so, cleanly | both said so; one then guessed a figure per share | - |
+| Language of facts from Swedish text | Swedish | about half in English; rarely Danish | Swedish |
+
+What it shows:
+
+- **Qwen4 with thinking off does the memory's work as well**, for free:
+  the same answers, and better search. Its facts say the thing plainly
+  ("revenues of $26.0 million for Q1 2016"); Gemini's fill the top
+  results with page trivia (a cover's vessel and its IMO number). On the
+  English reports alone the answer was in the first 5 for 18 of 19
+  against 13 of 19.
+- **Thinking on is no good for the memory**: it writes ten times the
+  tokens, Hindsight's calls time out, and it keeps junk (a chart's axis
+  steps).
+- **Weaknesses**: it changes Swedish to English in about half the facts
+  (the boxes' search model, `BAAI/bge-small-en-v1.5`, knows only
+  English, so this even helps search); it adds its own comments and
+  sums; one page's company became "the company (unnamed)".
+- **Load**: storing the 64 items kept 3.6 calls in flight for 20 minutes;
+  summing up sends about 13,000 tokens a call; an answer is 3.4 calls.
+- **The gateway refuses `reasoning_effort`**, which Hindsight sends: the
+  proxy drops it for the endpoint, and turns thinking off with
+  `chat_template_kwargs.enable_thinking: false`.
+
+Hindsight's own leaderboards (on Hindsight 1.2.0; hi runs 0.10.3) rank
+`qwen4-35b-a3b` 3rd of 17 for storing, 4th of 25 for summing up and 7th
+of 25 for answering; Gemini 4 Hydrogen isn't on them.
 
 ## Open questions
 
@@ -287,6 +361,15 @@ The owner's, on 2026-12-12:
 3. **The limit by default.** 8 a machine, with the farm's numbers today.
    If the crawler goes to 48, two machines at 8 bring the farm to 64,
    its top. Lower to 6?
+4. **The Memory part on the DGX, thinking off** (decision 4 kept it on
+   OpenRouter). The test above says it works as well and costs nothing;
+   it would also store the files never read (question 1) for free. Its
+   load is the memory's: summing up is the largest part.
+5. **Search for Swedish.** Every memory box searches with an English-only
+   model. A multilingual one (`bge-m3`, `multilingual-e5`) may find
+   Swedish facts much better, whatever model stores them. Test it.
+6. **Hindsight 1.2.0.** The leaderboards test 1.2.0; hi runs 0.10.3.
+   Newer prompts may store better on every model.
 
 ## Considered and rejected
 
