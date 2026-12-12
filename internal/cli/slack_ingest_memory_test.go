@@ -579,7 +579,9 @@ func TestSlackChannelCosts(t *testing.T) {
 // A CAD model or firmware looks like text by its first bytes but isn't
 // read; a text file over 512 KB isn't either. Such a file an older hi put
 // in the bank comes out of it, once.
-func TestSlackMemoryLeavesOutCADFirmwareAndDumps(t *testing.T) {
+// Since hi 2.6.446 the reader reads a STEP model (its header and parts);
+// firmware, logs and dumps stay out.
+func TestSlackMemoryReadsCADLeavesOutFirmwareAndDumps(t *testing.T) {
 	fake := setupIngestMemory(t)
 	dir := slackIngestDir("C0PRODLAMP")
 	os.MkdirAll(filepath.Join(dir, "files"), 0o700)
@@ -626,14 +628,17 @@ func TestSlackMemoryLeavesOutCADFirmwareAndDumps(t *testing.T) {
 		}
 	}
 	sort.Strings(deleted)
-	if strings.Join(deleted, ",") != "slack-file:F0HEX0001,slack-file:F0STEP001" {
+	// The STEP model as an older hi stored it goes, and the reader's
+	// pages come in its place.
+	if strings.Join(deleted, ",") != "slack-file:F0HEX0001,slack-file:F0STEP001,slack-file:F0STEP001" {
 		t.Errorf("taken out %q", deleted)
 	}
-	if len(given) != 1 || given[0] != "slack-file:F0NOTES01" {
+	sort.Strings(given)
+	if strings.Join(given, ",") != "slack-file:F0NOTES01,slack-file:F0STEP001" {
 		t.Errorf("given %q", given)
 	}
 	after := loadAppSlackMemory("orders").Channels["C0PRODLAMP"]
-	if after.Files["F0STEP001"] != appSlackSkipKind || after.Files["F0HEX0001"] != appSlackSkipKind || after.Files["F0LOG0001"] != appSlackSkipKind ||
+	if after.Files["F0STEP001"] != "stored" || after.Paged["F0STEP001"].Pages != 1 || after.Files["F0HEX0001"] != appSlackSkipKind || after.Files["F0LOG0001"] != appSlackSkipKind ||
 		after.Files["F0BIGCSV1"] != "skip: text larger than 512 KB" || after.Files["F0NOTES01"] != "stored" || after.Version != appSlackMemoryVersion {
 		t.Fatalf("state %+v", after)
 	}

@@ -15,8 +15,11 @@ package cli
 // under the memory's lock, a file at a time.
 
 import (
+	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,12 +56,13 @@ const (
 
 // A document's state.
 const (
-	knowledgeReading  = "reading"
-	knowledgeStoring  = "storing"
-	knowledgeDone     = "done"
-	knowledgeFailed   = "failed"
-	knowledgeWaiting  = "waiting" // a kind a later hi reads
-	knowledgeDeleting = "deleting"
+	knowledgeReading   = "reading"
+	knowledgeStoring   = "storing"
+	knowledgeDone      = "done"
+	knowledgeFailed    = "failed"
+	knowledgeWaiting   = "waiting" // a kind a later hi reads
+	knowledgeDeleting  = "deleting"
+	knowledgeUnpacking = "unpacking" // a zip, into documents
 )
 
 // What the worker has to do for a document.
@@ -66,6 +70,7 @@ const (
 	knowledgeDoStore  = "store"
 	knowledgeDoRetag  = "retag"
 	knowledgeDoDelete = "delete"
+	knowledgeDoUnpack = "unpack"
 )
 
 var (
@@ -95,6 +100,8 @@ type knowledgePlace struct {
 	By         string    `json:"by,omitempty"`   // production, preview, dev, or a person's Slack ID
 	Preview    bool      `json:"preview,omitempty"`
 	Added      time.Time `json:"added"`
+	// Zip is the zip document this place came out of.
+	Zip string `json:"zip,omitempty"`
 }
 
 // knowledgeDoc is a document: one file, in one or more places.
@@ -116,6 +123,7 @@ type knowledgeDoc struct {
 	Hindsight string  `json:"hindsight,omitempty"`
 	Parts     int     `json:"parts,omitempty"`
 	Pages     int     `json:"pages"`
+	Inside    int     `json:"inside,omitempty"` // a zip's files
 	Stored    int     `json:"stored,omitempty"` // pages in the memory
 	Hash      string  `json:"hash,omitempty"`   // knowledgePagesHash, as stored
 	Cost      float64 `json:"cost"`             // reading it, in USD
@@ -351,6 +359,9 @@ func appKnowledgeWork(team string, now time.Time) error {
 	if err != nil || !appMemoryOn(config) || !appHindsightRunning(team) {
 		return err
 	}
+	if err := knowledgeWaitingRead(team); err != nil {
+		return err
+	}
 	index := loadKnowledgeIndex(team)
 	state := loadAppSlackMemory(team)
 	appKnowledgeAgainTake(team, config, &state)
@@ -440,6 +451,8 @@ func appKnowledgeDocWork(team, bank string, config appConfig, state *appSlackMem
 				doc.Hindsight, doc.Parts, doc.Stored = "", 0, 0
 			}
 		})
+	case knowledgeDoUnpack:
+		return appKnowledgeUnpack(team, id, now)
 	case knowledgeDoStore:
 	default:
 		return nil
@@ -622,45 +635,17 @@ func appKnowledgeAdd(team string, upload appKnowledgeUpload, from, by string, no
 		if index.Collections[collection] == nil {
 			index.Collections[collection] = &knowledgeCollection{Name: collection, By: place.By, Made: now.UTC()}
 		}
-		doc := index.bySum(sum)
-		if doc == nil {
-			if other := index.Documents[id]; other != nil {
-				return errors.New("another file has the same first 16 hex of its sha256: rename nothing, tell hi's makers")
+		if doc := index.bySum(sum); doc == nil {
+			if index.Documents[id] != nil {
+				return errors.New("another file has the same first 16 hex of its sha256: tell hi's makers")
 			}
-			path := filepath.Join(root, "files", sum+ext)
-			if err := writeFileAtomic(path, upload.data, 0o600); err != nil {
+			if err := writeFileAtomic(filepath.Join(root, "files", sum+ext), upload.data, 0o600); err != nil {
 				return err
 			}
-			doc = &knowledgeDoc{ID: id, SHA256: sum, Name: name, Ext: ext, Kind: knowledgeKind(path), Size: int64(len(upload.data)),
-				State: knowledgeReading, Pending: knowledgeDoStore, Added: now.UTC()}
-			if doc.Kind == "" {
-				doc.State, doc.Pending = knowledgeWaiting, ""
-			}
-			index.Documents[id] = doc
 		}
-		if slices.ContainsFunc(doc.Places, func(p knowledgePlace) bool { return p.Collection == collection && p.Name == name }) {
-			view = knowledgeView(doc)
-			return nil
-		}
-		doc.Places = append(doc.Places, place)
-		if doc.State == knowledgeDeleting {
-			doc.State, doc.Pending = knowledgeReading, knowledgeDoStore
-			if doc.Hindsight != "" {
-				doc.State, doc.Pending = knowledgeDone, knowledgeDoRetag
-			}
-		} else if doc.Hindsight != "" && doc.Pending == "" {
-			doc.Pending = knowledgeDoRetag // a new place: a new tag
-		}
-		// A new version: the same name in the same collection, another
-		// file. The old one leaves when this one is stored.
-		for otherID, other := range index.Documents {
-			if otherID != id && slices.ContainsFunc(other.Places, func(p knowledgePlace) bool { return p.Collection == collection && p.Name == name }) &&
-				!slices.Contains(doc.Replaces, otherID) {
-				doc.Replaces = append(doc.Replaces, otherID)
-			}
-		}
-		if doc.Pending == "" && len(doc.Replaces) > 0 && doc.State == knowledgeDone {
-			doc.Pending = knowledgeDoRetag
+		doc, err := knowledgeAddPlace(team, index, sum, ext, name, int64(len(upload.data)), place, now)
+		if err != nil {
+			return err
 		}
 		view = knowledgeView(doc)
 		return nil
@@ -670,6 +655,90 @@ func appKnowledgeAdd(team string, upload appKnowledgeUpload, from, by string, no
 	}
 	appKnowledgeWake(team)
 	return view, nil
+}
+
+// knowledgeAddPlace puts a kept file (files/<sum><ext>) in a place: a new
+// document for the worker, or a new place for one the app has. A file
+// with the same name in the same collection is a new version: the old
+// one leaves when this one is stored.
+func knowledgeAddPlace(team string, index *knowledgeIndex, sum, ext, name string, size int64, place knowledgePlace, now time.Time) (*knowledgeDoc, error) {
+	id := sum[:16]
+	doc := index.bySum(sum)
+	if doc == nil {
+		if index.Documents[id] != nil {
+			return nil, errors.New("another file has the same first 16 hex of its sha256: tell hi's makers")
+		}
+		path := filepath.Join(knowledgeRoot(team), "files", sum+ext)
+		doc = &knowledgeDoc{ID: id, SHA256: sum, Name: name, Ext: ext, Kind: knowledgeKind(path), Size: size,
+			State: knowledgeReading, Pending: knowledgeDoStore, Added: now.UTC()}
+		switch {
+		case ext == ".zip" && place.Zip == "":
+			doc.Kind, doc.State, doc.Pending = "zip", knowledgeUnpacking, knowledgeDoUnpack
+		case doc.Kind == "":
+			doc.State, doc.Pending = knowledgeWaiting, ""
+		}
+		index.Documents[id] = doc
+	}
+	if slices.ContainsFunc(doc.Places, func(p knowledgePlace) bool { return p.Collection == place.Collection && p.Name == place.Name }) {
+		return doc, nil
+	}
+	doc.Places = append(doc.Places, place)
+	switch {
+	case doc.Kind == "zip":
+		if doc.State == knowledgeDeleting || doc.State == knowledgeDone {
+			doc.State, doc.Pending = knowledgeUnpacking, knowledgeDoUnpack // its files into the new place too
+		}
+	case doc.State == knowledgeDeleting:
+		doc.State, doc.Pending = knowledgeReading, knowledgeDoStore
+		if doc.Hindsight != "" {
+			doc.State, doc.Pending = knowledgeDone, knowledgeDoRetag
+		}
+	case doc.Hindsight != "" && doc.Pending == "":
+		doc.Pending = knowledgeDoRetag // a new place: a new tag
+	}
+	for otherID, other := range index.Documents {
+		if otherID != id && slices.ContainsFunc(other.Places, func(p knowledgePlace) bool { return p.Collection == place.Collection && p.Name == place.Name }) &&
+			!slices.Contains(doc.Replaces, otherID) {
+			doc.Replaces = append(doc.Replaces, otherID)
+		}
+	}
+	if doc.Pending == "" && len(doc.Replaces) > 0 && doc.State == knowledgeDone {
+		doc.Pending = knowledgeDoRetag
+	}
+	return doc, nil
+}
+
+// knowledgeLeave takes a document out of places: retagged, or deleted
+// when it is nowhere. A zip's files leave with it.
+func knowledgeLeave(index *knowledgeIndex, doc *knowledgeDoc, leaves func(knowledgePlace) bool) {
+	kept := slices.DeleteFunc(slices.Clone(doc.Places), leaves)
+	if len(kept) == len(doc.Places) {
+		return
+	}
+	gone := slices.DeleteFunc(slices.Clone(doc.Places), func(p knowledgePlace) bool { return !leaves(p) })
+	doc.Places = kept
+	switch {
+	case len(kept) == 0:
+		doc.Pending, doc.State = knowledgeDoDelete, knowledgeDeleting
+	case doc.Kind == "zip":
+	case doc.Hindsight == "":
+		if doc.State != knowledgeWaiting && doc.State != knowledgeFailed {
+			doc.Pending = knowledgeDoStore
+		}
+	default:
+		doc.Pending = knowledgeDoRetag
+	}
+	if doc.Kind != "zip" {
+		return
+	}
+	for _, other := range index.Documents {
+		if other == doc {
+			continue
+		}
+		knowledgeLeave(index, other, func(p knowledgePlace) bool {
+			return p.Zip == doc.ID && slices.ContainsFunc(gone, func(g knowledgePlace) bool { return g.Collection == p.Collection })
+		})
+	}
 }
 
 // appKnowledgeRemove takes a document out of a collection, or out of
@@ -688,17 +757,10 @@ func appKnowledgeRemove(team, id, collection, from string, previewOnly bool) (kn
 		if previewOnly && slices.ContainsFunc(doc.Places, func(p knowledgePlace) bool { return !p.Preview }) {
 			return errors.New("only the app's owners delete a document that didn't come from Stage or the dev box")
 		}
-		kept := slices.DeleteFunc(slices.Clone(doc.Places), func(p knowledgePlace) bool { return collection == "" || p.Collection == collection })
-		if len(kept) == len(doc.Places) {
+		before := len(doc.Places)
+		knowledgeLeave(index, doc, func(p knowledgePlace) bool { return collection == "" || p.Collection == collection })
+		if len(doc.Places) == before {
 			return fmt.Errorf("document %s isn't in the collection %s", id, collection)
-		}
-		doc.Places = kept
-		doc.Pending = knowledgeDoRetag
-		if len(kept) == 0 {
-			doc.Pending, doc.State = knowledgeDoDelete, knowledgeDeleting
-		}
-		if doc.Hindsight == "" && len(kept) > 0 {
-			doc.Pending = knowledgeDoStore
 		}
 		view = knowledgeView(doc)
 		return nil
@@ -742,15 +804,10 @@ func appKnowledgeCollectionRemove(team, name string) (int, error) {
 		}
 		delete(index.Collections, name)
 		for _, doc := range index.Documents {
-			kept := slices.DeleteFunc(slices.Clone(doc.Places), func(p knowledgePlace) bool { return p.Collection == name })
-			if len(kept) == len(doc.Places) {
-				continue
-			}
-			n++
-			doc.Places = kept
-			doc.Pending = knowledgeDoRetag
-			if len(kept) == 0 {
-				doc.Pending, doc.State = knowledgeDoDelete, knowledgeDeleting
+			before := len(doc.Places)
+			knowledgeLeave(index, doc, func(p knowledgePlace) bool { return p.Collection == name })
+			if len(doc.Places) != before {
+				n++
 			}
 		}
 		return nil
@@ -775,6 +832,7 @@ type knowledgeDocView struct {
 	State       string           `json:"state"`
 	Error       string           `json:"error,omitempty"`
 	Pages       int              `json:"pages"`
+	Inside      int              `json:"inside,omitempty"` // a zip's files
 	Stored      int              `json:"stored"`
 	Cost        float64          `json:"cost"`
 	Preview     bool             `json:"preview"` // every place came from Stage or the dev box
@@ -784,9 +842,9 @@ type knowledgeDocView struct {
 
 func knowledgeView(doc *knowledgeDoc) knowledgeDocView {
 	view := knowledgeDocView{ID: doc.ID, Name: doc.Name, Kind: firstNonEmpty(doc.Kind, "later"), Size: doc.Size, Collections: []string{}, Places: doc.Places,
-		State: doc.State, Error: doc.Error, Pages: doc.Pages, Stored: doc.Stored, Cost: doc.Cost, Added: doc.Added, Done: doc.Done, Preview: len(doc.Places) > 0}
+		State: doc.State, Error: doc.Error, Pages: doc.Pages, Inside: doc.Inside, Stored: doc.Stored, Cost: doc.Cost, Added: doc.Added, Done: doc.Done, Preview: len(doc.Places) > 0}
 	if doc.State == knowledgeWaiting {
-		view.Error = "hi reads PDF, pictures, HTML and text now; Office files, CAD models and zips come in a later hi, which reads this file then"
+		view.Error = firstNonEmpty(doc.Error, "hi doesn't read this kind of file in documents yet (sound and video among them). It is kept, and a later hi that reads it reads it then")
 	}
 	for _, place := range doc.Places {
 		if !slices.Contains(view.Collections, place.Collection) {
@@ -883,6 +941,22 @@ func appKnowledgeEstimateFor(team string, upload appKnowledgeUpload) (appKnowled
 		estimate.Words = fmt.Sprintf("The knowledge has this file already (document %s): adding it costs nothing.", doc.ID)
 		return estimate, nil
 	}
+	if strings.EqualFold(filepath.Ext(name), ".zip") {
+		reader, err := zip.NewReader(bytes.NewReader(upload.data), int64(len(upload.data)))
+		if err != nil {
+			return estimate, fmt.Errorf("the zip can't be opened: %v", err)
+		}
+		files, size := 0, uint64(0)
+		for _, entry := range reader.File {
+			if !entry.FileInfo().IsDir() {
+				files++
+				size += entry.UncompressedSize64
+			}
+		}
+		estimate.Kind = "zip"
+		estimate.Words = fmt.Sprintf("%s holds %d files, %s unpacked. Each becomes a document of its own; POST /estimate a file for its cost.", name, files, formatAppSize(int(min(size, 1<<62))))
+		return estimate, nil
+	}
 	work, err := os.MkdirTemp(appDir(team), "knowledge-estimate-")
 	if err != nil {
 		return estimate, err
@@ -893,7 +967,7 @@ func appKnowledgeEstimateFor(team string, upload appKnowledgeUpload) (appKnowled
 		return estimate, err
 	}
 	if estimate.Kind = knowledgeKind(path); estimate.Kind == "" {
-		estimate.Words = "hi reads PDF, pictures, HTML and text now. A later hi reads this kind; adding it now costs nothing until then."
+		estimate.Words = "hi doesn't read this kind of file in documents yet. It is kept, and costs nothing until a later hi reads it."
 		return estimate, nil
 	}
 	read, err := knowledgeReadPages(team, path, name, knowledgeReadOptions{Count: true, Dir: filepath.Join(work, "pages")})
@@ -901,13 +975,14 @@ func appKnowledgeEstimateFor(team string, upload appKnowledgeUpload) (appKnowled
 		return estimate, err
 	}
 	reader := knowledgeReaderNow()
-	estimate.Pages = len(read.Pages)
+	counted := knowledgeCountedPages(read)
+	estimate.Pages = len(counted)
 	estimate.Read = knowledgeOlder(read, reader) + read.Unread
-	if read.Kind == "text" || read.Kind == "html" && read.Unread == 0 {
+	if knowledgeOwnReaders[read.Kind] != "" && read.Unread == 0 {
 		estimate.Read = 0
 	}
 	chunks := 0
-	for _, page := range read.Pages {
+	for _, page := range counted {
 		chars := page.Chars
 		if page.How == knowledgeHowTodo {
 			chars = max(page.Layer, appSlackMediaChars/2)
@@ -926,7 +1001,10 @@ func appKnowledgeEstimateFor(team string, upload appKnowledgeUpload) (appKnowled
 		pages = "1 page"
 	}
 	reading := "hi reads them itself, at no cost"
-	if estimate.Read > 0 {
+	switch {
+	case estimate.Read > 0 && knowledgeOwnReaders[read.Kind] != "":
+		reading = fmt.Sprintf("the page model reads its %d pictures for %s", estimate.Read, appAboutUSD(estimate.ReadUSD))
+	case estimate.Read > 0:
 		reading = fmt.Sprintf("the page model reads %d of them for %s", estimate.Read, appAboutUSD(estimate.ReadUSD))
 	}
 	estimate.Words = fmt.Sprintf("%s has %s: %s, and the memory takes them in for %s. In all: %s.",
@@ -1376,5 +1454,210 @@ func (b *appBroker) devKnowledgeRoutes(mux *http.ServeMux, builder func(http.Res
 			return
 		}
 		reply(w, http.StatusOK, view)
+	})
+}
+
+// ---------------------------------------------------------------------------
+// zips
+
+const (
+	knowledgeZipFiles = 10000
+	knowledgeZipBytes = 2 << 30
+	knowledgeZipDeep  = 2
+)
+
+// knowledgeZipFile is a file out of a zip, kept in files/.
+type knowledgeZipFile struct {
+	path      string // in the zip, a zip inside it as a folder: a.zip/b/c.pdf
+	sum, ext  string
+	size      int64
+	created   bool // kept by this unpacking: removed when it fails
+	keptAsZip bool // a zip too deep to unpack
+}
+
+// knowledgeUnzip keeps the files of a zip in files/, a zip inside it
+// unpacked too, two deep.
+func knowledgeUnzip(team, path string) ([]knowledgeZipFile, int, error) {
+	files := filepath.Join(knowledgeRoot(team), "files")
+	var out []knowledgeZipFile
+	var total int64
+	skipped := 0
+	var walk func(path, prefix string, depth int) error
+	walk = func(path, prefix string, depth int) error {
+		reader, err := zip.OpenReader(path)
+		if err != nil {
+			return knowledgeSkipError{"the zip can't be opened: " + err.Error()}
+		}
+		defer reader.Close()
+		for _, entry := range reader.File {
+			name := strings.TrimLeft(filepath.ToSlash(filepath.Clean("/"+entry.Name)), "/")
+			base := pathBase(name)
+			if entry.FileInfo().IsDir() || name == "" || strings.HasPrefix(name, "__MACOSX/") || strings.HasPrefix(base, ".") ||
+				strings.EqualFold(base, "Thumbs.db") || strings.EqualFold(base, "desktop.ini") {
+				continue
+			}
+			if len(out) >= knowledgeZipFiles {
+				return knowledgeSkipError{fmt.Sprintf("the zip has more than %d files", knowledgeZipFiles)}
+			}
+			if total+int64(entry.UncompressedSize64) > knowledgeZipBytes {
+				return knowledgeSkipError{"the zip is larger than 2 GB unpacked"}
+			}
+			r, err := entry.Open()
+			if err != nil {
+				skipped++ // encrypted, or a method zip doesn't know
+				continue
+			}
+			temp, err := os.CreateTemp(files, ".unzip-*")
+			if err != nil {
+				r.Close()
+				return err
+			}
+			hash := sha256.New()
+			n, err := io.Copy(io.MultiWriter(temp, hash), io.LimitReader(r, knowledgeZipBytes-total+1))
+			r.Close()
+			temp.Close()
+			if err != nil {
+				os.Remove(temp.Name())
+				skipped++
+				continue
+			}
+			total += n
+			if total > knowledgeZipBytes {
+				os.Remove(temp.Name())
+				return knowledgeSkipError{"the zip is larger than 2 GB unpacked"}
+			}
+			ext := strings.ToLower(filepath.Ext(base))
+			if !knowledgeExt.MatchString(ext) {
+				ext = ""
+			}
+			if ext == ".zip" && depth < knowledgeZipDeep {
+				err := walk(temp.Name(), prefix+name+"/", depth+1)
+				os.Remove(temp.Name())
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			sum := hex.EncodeToString(hash.Sum(nil))
+			kept := filepath.Join(files, sum+ext)
+			file := knowledgeZipFile{path: prefix + name, sum: sum, ext: ext, size: n, keptAsZip: ext == ".zip"}
+			if fileExists(kept) {
+				os.Remove(temp.Name())
+			} else if err := os.Rename(temp.Name(), kept); err != nil {
+				os.Remove(temp.Name())
+				return err
+			} else {
+				file.created = true
+			}
+			out = append(out, file)
+		}
+		return nil
+	}
+	err := walk(path, "", 1)
+	if err != nil {
+		for _, file := range out {
+			if file.created {
+				os.Remove(filepath.Join(files, file.sum+file.ext))
+			}
+		}
+		return nil, skipped, err
+	}
+	return out, skipped, nil
+}
+
+func pathBase(name string) string {
+	if at := strings.LastIndex(name, "/"); at >= 0 {
+		return name[at+1:]
+	}
+	return name
+}
+
+// appKnowledgeUnpack puts a zip's files in each of its places: each file
+// a document, named by its path in the zip. A new version of the zip
+// takes the old one's files out of the collection.
+func appKnowledgeUnpack(team, id string, now time.Time) error {
+	doc := loadKnowledgeIndex(team).Documents[id]
+	if doc == nil {
+		return nil
+	}
+	files, skipped, err := knowledgeUnzip(team, knowledgeDocPath(team, doc))
+	if skip := (knowledgeSkipError{}); errors.As(err, &skip) {
+		return knowledgeUpdate(team, func(index *knowledgeIndex) error {
+			if doc := index.Documents[id]; doc != nil {
+				doc.Pending, doc.State, doc.Error = "", knowledgeFailed, skip.why
+			}
+			return nil
+		})
+	}
+	if err != nil {
+		return err
+	}
+	err = knowledgeUpdate(team, func(index *knowledgeIndex) error {
+		doc := index.Documents[id]
+		if doc == nil {
+			return nil
+		}
+		// The older versions of the zip leave its places, and their files
+		// with them.
+		for _, old := range doc.Replaces {
+			if was := index.Documents[old]; was != nil {
+				knowledgeLeave(index, was, func(p knowledgePlace) bool {
+					return slices.ContainsFunc(doc.Places, func(mine knowledgePlace) bool { return mine.Collection == p.Collection && mine.Name == p.Name })
+				})
+			}
+		}
+		doc.Replaces = nil
+		for _, place := range doc.Places {
+			for _, file := range files {
+				inner := place
+				inner.Name, inner.Zip, inner.Added = place.Name+"/"+file.path, id, now.UTC()
+				added, err := knowledgeAddPlace(team, index, file.sum, file.ext, pathBase(file.path), file.size, inner, now)
+				if err != nil {
+					return err
+				}
+				if file.keptAsZip && added.State == knowledgeWaiting {
+					added.Error = "a zip more than two deep: not unpacked"
+				}
+			}
+		}
+		doc.Pending, doc.State, doc.Inside, doc.Done = "", knowledgeDone, len(files), now.UTC()
+		doc.Error = ""
+		if skipped > 0 {
+			doc.Error = fmt.Sprintf("%d files in it can't be read (encrypted, or packed in a way hi doesn't know)", skipped)
+		}
+		return nil
+	})
+	if err == nil {
+		appKnowledgeWake(team)
+	}
+	return err
+}
+
+// knowledgeWaitingRead turns the documents a hi before this one kept as
+// waiting into documents to read, when this hi reads their kind.
+func knowledgeWaitingRead(team string) error {
+	index := loadKnowledgeIndex(team)
+	any := false
+	for _, doc := range index.Documents {
+		if doc.State == knowledgeWaiting && doc.Pending == "" && (knowledgeKind(knowledgeDocPath(team, doc)) != "" || doc.Ext == ".zip") {
+			any = true
+		}
+	}
+	if !any {
+		return nil
+	}
+	return knowledgeUpdate(team, func(index *knowledgeIndex) error {
+		for _, doc := range index.Documents {
+			if doc.State != knowledgeWaiting || doc.Pending != "" {
+				continue
+			}
+			fromZip := slices.ContainsFunc(doc.Places, func(p knowledgePlace) bool { return p.Zip != "" })
+			if kind := knowledgeKind(knowledgeDocPath(team, doc)); kind != "" {
+				doc.Kind, doc.State, doc.Pending, doc.Error = kind, knowledgeReading, knowledgeDoStore, ""
+			} else if doc.Ext == ".zip" && !fromZip {
+				doc.Kind, doc.State, doc.Pending, doc.Error = "zip", knowledgeUnpacking, knowledgeDoUnpack, ""
+			}
+		}
+		return nil
 	})
 }

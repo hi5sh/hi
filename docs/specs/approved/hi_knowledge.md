@@ -204,7 +204,7 @@ reading.
 | Text, Markdown, JSON, XML, code | Parts of about 3,000 characters | As they are. |
 | CAD: STEP, STP, IGES | One | Header (description, file name, the program that wrote it) and the names of the parts and assemblies. |
 | CAD: 3DM, F3D, SLDPRT, STL, other | One | The file's name, kind and size. Nothing else is read from binary CAD for now. |
-| Zip | None | Each file inside becomes a document, with its path in the zip. At most 10,000 files, 2 GB unpacked, two zips deep. |
+| Zip | None | Each file inside becomes a document, with its path in the zip. At most 10,000 files, 2 GB unpacked, two zips deep. Uploads only, in release 4: a zip shared in Slack is not unpacked. |
 | Audio, video | One | The Slack media model, as today. |
 
 In one real app's 400 files, these kinds were HTML 87, PDF 72, STEP and STP

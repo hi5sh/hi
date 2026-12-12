@@ -34,7 +34,10 @@ every page, the app uploads documents, answers name the file and page.
   the 24 test files (less thinking, a cheaper model, no summaries), and
   qwen4 against Flash on 20 slide and drawing pages. They tune the `docs`
   strategy and the Pages model, not the API.
-- [ ] Release 4: Office files, CAD and zips.
+- [x] Release 4 (v2.6.446): Office files, CAD and zips. Slides, Word and
+  sheets with their pictures and chart data; STEP and IGES names; zips
+  into documents. Sound and video uploads still wait; zips shared in Slack
+  aren't unpacked.
 - [ ] Release 5: answers with sources. The word index, recall and ask with
   file and page, the view's "Try it", `hi app knowledge` for the lead,
   `app_only` collections.

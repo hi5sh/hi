@@ -176,9 +176,9 @@ func TestKnowledgeDocuments(t *testing.T) {
 		t.Fatal("an unknown collection")
 	}
 
-	// An Office file waits for a later hi, at no cost.
-	if _, answer := knowledgeUpload(t, knowledgeFromProduction, "specs", "plan.docx", []byte("PK\x03\x04docx")); answer["state"] != knowledgeWaiting || answer["kind"] != "later" {
-		t.Fatalf("docx: %v", answer)
+	// A kind hi doesn't read in documents waits, at no cost.
+	if _, answer := knowledgeUpload(t, knowledgeFromProduction, "specs", "plan.mp3", []byte("ID3 not really")); answer["state"] != knowledgeWaiting || answer["kind"] != "later" {
+		t.Fatalf("mp3: %v", answer)
 	}
 
 	// A new version of report.pdf in lamp-tests: the old one leaves
@@ -208,7 +208,7 @@ func TestKnowledgeDocuments(t *testing.T) {
 	if got := onlyDocs(hindsightDid(fake.take())); strings.Join(got, "|") != "DELETE /documents/file:"+newID {
 		t.Fatalf("delete %q", got)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(knowledgeRoot("orders"), "files")); len(entries) != 4 { // report, its .pages and lock, plan.docx
+	if entries, _ := os.ReadDir(filepath.Join(knowledgeRoot("orders"), "files")); len(entries) != 4 { // report, its .pages and lock, plan.mp3
 		var names []string
 		for _, entry := range entries {
 			names = append(names, entry.Name())

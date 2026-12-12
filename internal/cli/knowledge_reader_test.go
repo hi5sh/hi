@@ -548,9 +548,9 @@ func TestKnowledgeReadOneFile(t *testing.T) {
 		t.Errorf("kept %q", left)
 	}
 	// A kind the reader doesn't read yet.
-	odd := filepath.Join(t.TempDir(), "model.step")
-	os.WriteFile(odd, []byte("ISO-10303-21;"), 0o600)
-	if err := appSlackClient("hi dev knowledge", []string{"read", odd}, &out, call); err == nil || !strings.Contains(err.Error(), "doesn't read .step files yet") {
+	odd := filepath.Join(t.TempDir(), "talk.mp3")
+	os.WriteFile(odd, []byte("ID3 not really"), 0o600)
+	if err := appSlackClient("hi dev knowledge", []string{"read", odd}, &out, call); err == nil || !strings.Contains(err.Error(), "doesn't read .mp3 files yet") {
 		t.Fatalf("step: %v", err)
 	}
 	// read --again: what it would cost, and who starts it.

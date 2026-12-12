@@ -79,7 +79,10 @@ time. Each fact then knows its file and page.
 | Picture (PNG, JPEG, GIF, WebP) | The page model writes it out |
 | HTML, canvases | Parts of about 3,000 characters, tables as Markdown. Pictures inside the file go through the page model. Nothing is fetched |
 | Text, Markdown, CSV, JSON, code | Parts of about 3,000 characters, as they are |
-| Office files | The memory reads them as they are, for now |
+| PowerPoint | A page each slide: its text in order, tables as Markdown, the chart data as tables, speaker notes. Each picture goes through the page model |
+| Word | Parts of about 3,000 characters, split at headings: headings, lists, tables. Each picture goes through the page model |
+| Excel | Each sheet as a Markdown table, up to 2,000 rows a page. Dates and percents as the sheet shows them |
+| CAD | A STEP or IGES file's header (description, author, program) and the names of its parts and assemblies. Other CAD files by name, kind and size |
 | Sound, video | The media model writes them out |
 
 The page model is the admin page's Server → Models → Pages
@@ -98,9 +101,10 @@ hi dev knowledge read drawing.pdf --pages 1-3    # its pages and what they cost;
 
 ## Read again
 
-Files shared before hi 2.6.444 went into the memory whole. A new page
-model may read better. **Read again**, in the Knowledge view, reads these
-files with today's reader:
+Files shared before hi 2.6.444 went into the memory whole, and Office
+files before hi 2.6.446. A new page model may read better. **Read
+again**, in the Knowledge view, reads these files with today's reader,
+and the uploaded documents too:
 
 - **Count the cost** counts the pages and says what reading and storing
   them costs. It reads nothing.
@@ -121,8 +125,11 @@ as `lamp-tests`. The owners can upload in the Knowledge view too. hi
 keeps each file, reads every page as it reads a Slack file, and the
 memory takes the pages in. A search finds them beside the channels.
 
-- hi reads PDF, pictures, HTML and text now. Word, PowerPoint, Excel,
-  CAD models and zips are kept as "waiting", and a later hi reads them.
+- hi reads them as it reads a Slack file (see [How files are read](#how-files-are-read)).
+  Sound and video are kept as "waiting", and a later hi reads them.
+- A zip becomes a document for each file in it, named by its path in
+  the zip; a zip inside it too. At most 10,000 files and 2 GB unpacked.
+  Deleting the zip deletes them. A zip shared in Slack is not unpacked.
 - The same file is read and stored once: uploaded again, to another
   collection, or shared in a recorded channel.
 - The same name in the same collection, with other bytes, is a new

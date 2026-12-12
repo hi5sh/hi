@@ -8983,3 +8983,38 @@ which a busy build machine didn't make.
   on recall and ask, and the collections in `hi dev knowledge`. The
   `hi-dev-knowledge` skill, the dev box's rule and the guide say how to
   upload, show the estimate, and delete test uploads.
+
+### v2.6.446 — Knowledge: Office files, CAD and zips
+
+- [x] The fourth release of the knowledge
+  ([hi_knowledge.md](specs/approved/hi_knowledge.md)): the reader reads
+  Office files and CAD, in Go, and uploaded zips become documents.
+- [x] PowerPoint: a page each slide, with its title, its text in order
+  (lists as lists), tables as Markdown, each chart's data as a table
+  from the slide's own XML, and the speaker notes. Hidden slides are read
+  and marked. Each picture goes through the page model; icons under 48
+  pixels, and EMF, WMF and SVG pictures, don't.
+- [x] Word: headings (by the style's name, in any language hi knows),
+  lists, tables and pictures, in parts of about 3,000 characters split at
+  headings. Deleted text in tracked changes stays out.
+- [x] Excel: each sheet as a Markdown table, up to 2,000 rows a page with
+  the header on each. Dates, times and percents as the sheet shows them,
+  not as Excel's numbers.
+- [x] CAD: a STEP file's header (description, author, organization,
+  program, schema), the names of its parts and assemblies, and what each
+  assembly holds; an IGES file's start and global sections; other CAD
+  files (Rhino, Fusion 360, SolidWorks, STL, Inventor, …) by name, kind
+  and size. Slack's CAD files, skipped until now, are read this way.
+- [x] Pictures in HTML and Office files are read eight at a time, after
+  the file's text; a picture the model fails on is tried again on the
+  next reading.
+- [x] A zip uploaded to the knowledge is unpacked: each file a document
+  named by its path in the zip, a zip inside it unpacked too (two deep),
+  at most 10,000 files and 2 GB unpacked. Deleting the zip deletes its
+  files; a new version of it replaces them. `POST /estimate` says how many
+  files a zip holds. A zip shared in Slack is not unpacked.
+- [x] Documents a hi before this one kept as waiting (Office files, CAD,
+  zips) are read or unpacked now. Office files shared in Slack before
+  this release count for Read again, which an owner starts.
+- [x] The estimate's words: "1 page", no "about less than $0.01", and
+  what the page model reads (a file's pictures, or its pages).

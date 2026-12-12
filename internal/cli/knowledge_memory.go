@@ -84,6 +84,11 @@ func appKnowledgeReads(path, name string) bool {
 	if err != nil || knowledgeKind(path) == "" && knowledgeKind(name) == "" {
 		return false
 	}
+	if firstNonEmpty(knowledgeKind(path), knowledgeKind(name)) == "cad" {
+		// CAD only in the reader: hi reads a STEP or IGES file's header
+		// and parts as it streams, and names the others.
+		return info.Size() <= knowledgeMaxCAD
+	}
 	kind, ext := appSlackMemoryKind(path)
 	if kind == "" {
 		kind, ext = appSlackMemoryKindOf(strings.ToLower(filepath.Ext(name))), strings.ToLower(filepath.Ext(name))
@@ -336,14 +341,14 @@ func appKnowledgeAgainFor(team string, config appConfig, count bool) (appKnowled
 			continue
 		}
 		pages := knowledgeOlder(read, reader) + read.Unread
-		if read.Kind == "text" || read.Kind == "html" && read.Unread == 0 {
-			pages = 0 // hi cuts them itself
+		if knowledgeOwnReaders[read.Kind] != "" && read.Unread == 0 {
+			pages = 0 // hi reads them itself
 		}
 		if !item.Whole && !item.Changed && pages == 0 {
 			estimate.Store-- // nothing changes
 		}
 		estimate.Pages += pages
-		for _, page := range read.Pages {
+		for _, page := range knowledgeCountedPages(read) {
 			chars := page.Chars
 			if page.How == knowledgeHowTodo {
 				chars = max(page.Layer, appSlackMediaChars/2)
@@ -620,7 +625,7 @@ func appKnowledgeRead(team string, request appKnowledgeReadRequest) (map[string]
 		return nil, errors.New("name the file, with its extension")
 	}
 	if knowledgeKind(name) == "" {
-		return nil, fmt.Errorf("the reader doesn't read %s files yet: it reads PDF, pictures (PNG, JPEG, GIF, WebP), HTML, and text", firstNonEmpty(filepath.Ext(name), "these"))
+		return nil, fmt.Errorf("the reader doesn't read %s files yet: it reads PDF, pictures (PNG, JPEG, GIF, WebP), HTML, text, Word, PowerPoint, Excel and CAD", firstNonEmpty(filepath.Ext(name), "these"))
 	}
 	work, err := os.MkdirTemp(filepath.Join(appDir(team)), "knowledge-read-")
 	if err != nil {

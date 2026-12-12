@@ -2201,7 +2201,7 @@
     clearTimeout(docsTimer);
     api("GET", "knowledge/documents").then(renderDocs).catch(function (error) { $("docs-note").textContent = error.message; });
   }
-  var DOC_STATES = { reading: "Reading the pages", storing: "The memory is taking it in", done: "Done", failed: "Failed", waiting: "Waits for a later hi", deleting: "Leaving the knowledge" };
+  var DOC_STATES = { reading: "Reading the pages", storing: "The memory is taking it in", done: "Done", failed: "Failed", waiting: "Waits for a later hi", deleting: "Leaving the knowledge", unpacking: "Unpacking" };
   function renderDocs(answer) {
     var box = $("docs-list");
     box.textContent = "";
@@ -2221,6 +2221,7 @@
         var done = d.state === "done", bad = d.state === "failed";
         if (!done && !bad && d.state !== "waiting") busy = true;
         var facts = [DOC_STATES[d.state] || d.state];
+        if (d.kind === "zip" && d.inside) facts.push(d.inside + (d.inside === 1 ? " file inside" : " files inside"));
         if (d.pages) facts.push(d.pages + (d.pages === 1 ? " page" : " pages"));
         if (d.cost) facts.push(spendDollars(d.cost));
         var place = d.places.filter(function (p) { return p.collection === c.name; })[0] || {};

@@ -913,6 +913,9 @@ func appSlackMemoryReads(path string) bool {
 	if err != nil {
 		return false
 	}
+	if knowledgeKind(path) == "cad" {
+		return appKnowledgeReads(path, path) // the reader's, since hi 2.6.446
+	}
 	kind, ext := appSlackMemoryKind(path)
 	return appSlackMemorySkipWhy(kind, ext, info.Size()) == ""
 }

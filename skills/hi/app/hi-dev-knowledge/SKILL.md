@@ -52,9 +52,23 @@ model), stores each file once however often it comes, and cites the file
 and page. The app keeps only its own records (who uploaded what, for
 which order) with the document `id` hi gives.
 
-hi reads PDF, pictures (PNG, JPEG, GIF, WebP), HTML and text now. Word,
-PowerPoint, Excel, CAD models and zips are taken and kept as `waiting`:
-a later hi reads them, with nothing to do in the app.
+What hi reads, each into pages the memory stores one by one:
+
+- PDF (each page) and pictures (PNG, JPEG, GIF, WebP): through the page
+  model, a vision model.
+- PowerPoint (a page a slide: its text, tables, the chart data, speaker
+  notes, each picture through the page model), Word (headings, lists,
+  tables, pictures), Excel (each sheet as a table, 2,000 rows a page,
+  dates and percents as shown), HTML, text, Markdown, CSV, JSON and code.
+- CAD: a STEP or IGES file's header and the names of its parts and
+  assemblies; other CAD files (Rhino, Fusion, SolidWorks, STL, …) by name,
+  kind and size only. Search finds a part by its name, not its shape.
+- A zip: unpacked, each file a document named by its path in the zip
+  (`tests.zip/specs/a.pdf`), a zip inside it too. Deleting the zip
+  deletes them. At most 10,000 files and 2 GB unpacked.
+
+Sound and video uploads are kept as `waiting`: a later hi reads them,
+with nothing to do in the app.
 
 ## Is it done?
 
@@ -75,8 +89,9 @@ In the API, `GET $HI_KNOWLEDGE_URL/channels` gives `slack_done`,
 `slack` and `memory`.
 
 A document's `state` is `reading` (the pages), `storing` (the memory),
-`done`, `failed` (with `error`), `waiting` (a kind a later hi reads), or
-`deleting`. A collection is `done` when each of its documents is.
+`done`, `failed` (with `error`), `waiting` (a kind a later hi reads),
+`unpacking` (a zip), or `deleting`. A zip's `inside` is how many files
+came out of it. A collection is `done` when each of its documents is.
 `GET /sources` gives the channels and the collections together.
 
 ## The API

@@ -136,9 +136,24 @@ type knowledgeRead struct {
 	// Pictures are the HTML file's pictures as the page model wrote
 	// them out, by the picture's sha256: read once for each reader.
 	Pictures map[string]knowledgePicture `json:"pictures,omitempty"`
-	// Unread, when counted, are an HTML file's pictures the page model
-	// would read.
-	Unread int `json:"-"`
+	// Unread, when counted, are an HTML or Office file's pictures the
+	// page model would read; Counted its pages' characters without them,
+	// when it has some.
+	Unread  int   `json:"-"`
+	Counted []int `json:"-"`
+}
+
+// knowledgeCountedPages are a file's pages as counted: its pages, or,
+// for a file whose pictures aren't read yet, its parts without them.
+func knowledgeCountedPages(read knowledgeRead) []knowledgePage {
+	if len(read.Pages) > 0 || len(read.Counted) == 0 {
+		return read.Pages
+	}
+	var pages []knowledgePage
+	for i, chars := range read.Counted {
+		pages = append(pages, knowledgePage{N: i + 1, How: knowledgeHowTodo, Chars: chars, Layer: chars})
+	}
+	return pages
 }
 
 // knowledgePage is one page as read.
@@ -201,6 +216,10 @@ func knowledgeKind(path string) string {
 		return "html"
 	case appSlackMemoryData[ext] || appSlackMemoryText[ext]:
 		return "text"
+	case knowledgeOfficeKinds[ext] != "":
+		return knowledgeOfficeKinds[ext]
+	case knowledgeCADKinds[ext] != "":
+		return "cad"
 	case ext != "":
 		return ""
 	}
@@ -238,11 +257,13 @@ func knowledgeMime(path, name string, data []byte) string {
 
 // knowledgeWantReader is the reader today's hi reads a page with.
 func knowledgeWantReader(kind string, page knowledgePage, now knowledgeReader) string {
+	own := knowledgeOwnReaders[kind]
 	switch {
-	case kind == "text":
-		return knowledgeTextReader
-	case kind == "html" && page.Pictures == 0:
-		return knowledgeHTMLReader
+	case own == "":
+	case kind == "text" || kind == "sheet" || kind == "cad":
+		return own
+	case page.Pictures == 0:
+		return own
 	}
 	return now.ID()
 }
@@ -348,7 +369,7 @@ func knowledgeReadPages(team, path, name string, opts knowledgeReadOptions) (kno
 	read.Kind, read.Name, read.Size = kind, name, info.Size()
 	now := knowledgeReaderNow()
 	switch kind {
-	case "text", "html":
+	case "text", "html", "slides", "word", "sheet", "cad":
 		err = knowledgeReadText(team, path, dir, &read, now, opts)
 	case "picture":
 		if len(read.Pages) == 0 {
@@ -666,52 +687,129 @@ var knowledgePDFCall = func(team string, pdf []byte, args ...string) ([]byte, er
 // pictures (data: URLs only: nothing is fetched) go through the page
 // model, once for each reader.
 func knowledgeReadText(team, path, dir string, read *knowledgeRead, now knowledgeReader, opts knowledgeReadOptions) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
 	// Read already: again only when an owner says so, and only when an
 	// older reader read it.
 	if len(read.Pages) > 0 && (!opts.Again || knowledgeOlder(*read, now) == 0) {
 		return nil
 	}
-	if read.Kind == "text" {
-		if !utf8.Valid(data) {
-			data = []byte(strings.ToValidUTF8(string(data), "�"))
-		}
-		return knowledgeKeepParts(dir, read, knowledgeSplit(string(data), knowledgePartChars), nil, now)
+	// First the file's parts with the pictures read before; the pictures
+	// not read yet are collected, read eight at a time, and the parts made
+	// again with them.
+	type picture struct {
+		data []byte
+		mime string
 	}
-	var cost float64
-	pictures := map[int]int{}
-	readPicture := func(image []byte, mime string) string {
+	need := map[string]picture{}
+	cached := func(image []byte, mime string) (string, string, bool) {
 		sum := sha256.Sum256(image)
 		key := hex.EncodeToString(sum[:])
 		if was, ok := read.Pictures[key]; ok && (was.Reader == now.ID() || !opts.Again) {
-			return was.Text
+			return key, was.Text, true
 		}
-		if opts.Count {
-			read.Unread++
-			return ""
-		}
-		page, text := knowledgeReadPage(team, now, image, mime, knowledgePage{})
-		cost += page.Cost
-		if read.Pictures == nil {
-			read.Pictures = map[string]knowledgePicture{}
-		}
-		read.Pictures[key] = knowledgePicture{Reader: now.ID(), Text: strings.TrimSpace(text)}
-		return strings.TrimSpace(text)
+		return key, "", false
 	}
-	text := knowledgeHTMLText(data, readPicture)
-	if opts.Count && read.Unread > 0 {
+	collect := func(image []byte, mime, alt string) string {
+		key, text, ok := cached(image, mime)
+		if !ok {
+			need[key] = picture{image, mime}
+		}
+		return text
+	}
+	parts, err := knowledgeFileParts(path, read.Name, read.Kind, collect)
+	if err != nil {
+		return err
+	}
+	if len(need) > 0 && opts.Count {
 		// Counted: its pictures aren't read, so its parts aren't kept.
+		read.Unread = len(need)
+		for _, part := range parts {
+			read.Counted = append(read.Counted, utf8.RuneCountInString(part))
+		}
 		return nil
 	}
-	parts := knowledgeSplit(text, knowledgePartChars)
+	if len(need) > 0 {
+		knowledgeReadPictures(team, read, now, func(each func(key string, image []byte, mime string)) {
+			for key, p := range need {
+				each(key, p.data, p.mime)
+			}
+		})
+		parts, err = knowledgeFileParts(path, read.Name, read.Kind, func(image []byte, mime, alt string) string {
+			_, text, _ := cached(image, mime)
+			return text
+		})
+		if err != nil {
+			return err
+		}
+	}
+	pictures := map[int]int{}
 	for i, part := range parts {
 		pictures[i+1] = strings.Count(part, knowledgePictureMark)
 	}
-	read.Cost += cost
 	return knowledgeKeepParts(dir, read, parts, pictures, now)
+}
+
+// knowledgeFileParts are a file's parts: a text, HTML or Word file cut at
+// about 3,000 characters, a deck's slides, a workbook's sheets, a CAD
+// file's header and parts. Pictures go through readPicture.
+func knowledgeFileParts(path, name, kind string, readPicture knowledgePictureFunc) ([]string, error) {
+	switch kind {
+	case "slides":
+		return knowledgePPTXPages(path, readPicture)
+	case "sheet":
+		return knowledgeXLSXPages(path)
+	case "word":
+		text, err := knowledgeDOCXText(path, readPicture)
+		if err != nil {
+			return nil, err
+		}
+		return knowledgeSplit(text, knowledgePartChars), nil
+	case "cad":
+		text, err := knowledgeCADText(path, name)
+		if err != nil {
+			return nil, err
+		}
+		return knowledgeSplit(text, knowledgePartChars), nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if kind == "text" {
+		if !utf8.Valid(data) {
+			data = []byte(strings.ToValidUTF8(string(data), "\uFFFD"))
+		}
+		return knowledgeSplit(string(data), knowledgePartChars), nil
+	}
+	text := knowledgeHTMLText(data, func(image []byte, mime string) string { return readPicture(image, mime, "") })
+	return knowledgeSplit(text, knowledgePartChars), nil
+}
+
+// knowledgeReadPictures reads pictures with the page model, eight at a
+// time, into the file's read pictures. A picture the model fails on twice
+// isn't kept: the next reading tries it again.
+func knowledgeReadPictures(team string, read *knowledgeRead, now knowledgeReader, pictures func(each func(key string, image []byte, mime string))) {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	slots := make(chan struct{}, knowledgeAtOnce)
+	if read.Pictures == nil {
+		read.Pictures = map[string]knowledgePicture{}
+	}
+	pictures(func(key string, image []byte, mime string) {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			page, text := knowledgeReadPage(team, now, image, mime, knowledgePage{})
+			mu.Lock()
+			defer mu.Unlock()
+			read.Cost += page.Cost
+			if page.How != knowledgeHowLayer {
+				read.Pictures[key] = knowledgePicture{Reader: now.ID(), Text: strings.TrimSpace(text)}
+			}
+		}()
+	})
+	wg.Wait()
 }
 
 // knowledgeKeepParts writes the parts as pages.
