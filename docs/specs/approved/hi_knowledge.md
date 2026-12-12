@@ -1,14 +1,14 @@
 # Knowledge: what an app learns from its Slack channels and documents
 
-Status: Draft (2026-12-12), waiting for approval. Decisions 1-10 taken
-with the owner on 2026-12-11, 11-15 on 2026-12-12. No open questions are
-left; the memory's cost is tested before release 3 (To check, item 10).
+Status: Approved (2026-12-12). Decisions 1-10 taken with the owner on
+2026-12-11, 11-15 on 2026-12-12. The memory's cost is tested before
+release 3 (To check, item 10).
 
-Dependencies: [hi_slack_ingest.md](../approved/hi_slack_ingest.md) (the
+Dependencies: [hi_slack_ingest.md](hi_slack_ingest.md) (the
 recorded channels, the `-slack` bank, `$HI_SLACK_URL`, the estimate),
-[hi_app_dev_view.md](../approved/hi_app_dev_view.md) (the dev page's side
-views), [hi_model_spend.md](../approved/hi_model_spend.md) (the models
-proxy and what each call counts as), [hi_serve.md](../approved/hi_serve.md)
+[hi_app_dev_view.md](hi_app_dev_view.md) (the dev page's side
+views), [hi_model_spend.md](hi_model_spend.md) (the models
+proxy and what each call counts as), [hi_serve.md](hi_serve.md)
 (models served by hi, for later), the lead's memory (Hindsight,
 `app_memory.go`), the server's models (`server_models.go`).
 

@@ -12,6 +12,32 @@ Drafts in `specs/ideas/` remain outside the roadmap until approved.
 
 ## Planned
 
+### Now — knowledge: an app's Slack channels and documents in one memory
+
+Spec: [hi_knowledge.md](specs/approved/hi_knowledge.md). What an app
+learns from its sources, in its memory box's knowledge bank: hi reads
+every page, the app uploads documents, answers name the file and page.
+
+- [ ] Release 1: Knowledge, the name. The dev page's Knowledge view with a
+  brain icon, the bank's alias `<app>-knowledge`, `$HI_KNOWLEDGE_URL`
+  beside `$HI_SLACK_URL`, `hi dev knowledge` and `hi app knowledge`, the
+  `hi-dev-knowledge` skill. No new behaviour.
+- [ ] Release 2: the reader. The Pages model (`qwen/qwen4-35b-a3b`,
+  thinking high, on a pinned provider); PDFs, pictures, HTML and text into
+  pages, every page through the model; Slack files read by it, the old
+  ones read again; "read again" when the reader changes; the `slack` and
+  `docs` strategies; `hi dev knowledge read`.
+- [ ] Before release 3: the memory's cost on the 24 test files (less
+  thinking, a cheaper model, no summaries), and qwen4 against Flash on 20
+  slide and drawing pages.
+- [ ] Release 3: documents. Collections and uploads through
+  `$HI_KNOWLEDGE_URL`, the estimate, the same file once, delete, files from
+  the preview marked, the Cost view's rows.
+- [ ] Release 4: Office files, CAD and zips.
+- [ ] Release 5: answers with sources. The word index, recall and ask with
+  file and page, the view's "Try it", `hi app knowledge` for the lead,
+  `app_only` collections.
+
 ### Now — entrances: the apps on the machine's own address
 
 Spec: [hi_net_entrances.md](specs/approved/hi_net_entrances.md). People on
@@ -254,7 +280,7 @@ Spec: [hi_serve.md](specs/approved/hi_serve.md), which took in hi_model.md:
   part (llama.cpp `--mmproj`): `qwen3.8-flash-next` has none yet;
   `qwen4-35b-a3b`, the page model's proposed default, is the one to try. First a
   section in hi_serve.md; the page reader is in the draft
-  [hi_knowledge.md](specs/ideas/hi_knowledge.md).
+  [hi_knowledge.md](specs/approved/hi_knowledge.md).
 - [ ] Later: web servers, file shares, and databases as recipes
   ([hi_serve_recipes.md](specs/ideas/hi_serve_recipes.md), draft).
 
