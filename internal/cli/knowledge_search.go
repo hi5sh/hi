@@ -447,7 +447,7 @@ func appKnowledgeSearch(config appConfig, request appSlackSearchRequest, allowed
 	index.mu.Lock()
 	defer index.mu.Unlock()
 	hidden := request.from == knowledgeFromLead || request.from == knowledgeFromDev
-	var hits []knowledgeHit
+	hits := []knowledgeHit{} // [] in the JSON, not null
 	for key, part := range index.parts {
 		if channel, ok := strings.CutPrefix(key, "slack:"); ok && !scope.channels[channel] {
 			continue

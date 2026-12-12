@@ -106,6 +106,11 @@ func TestKnowledgeSearch(t *testing.T) {
 	if _, hits, _ := searchHits(t, knowledgeFromProduction, `{"query":"\"holds bracket\""}`); len(hits) != 0 {
 		t.Errorf("phrase out of order: %v", hitWhere(hits))
 	}
+	recorder := httptest.NewRecorder()
+	(&appBroker{team: "orders"}).slackIngestHandler(knowledgeFromProduction).ServeHTTP(recorder, httptest.NewRequest("POST", appKnowledgePath+"/search", strings.NewReader(`{"query":"nowhere"}`)))
+	if recorder.Body.String() != "{\"results\":[]}\n" {
+		t.Errorf("nothing found: %s", recorder.Body.String())
+	}
 	// Filters.
 	if _, hits, _ := searchHits(t, knowledgeFromProduction, `{"query":"PX-2210","collection":"specs"}`); fmt.Sprint(hitWhere(hits)) != "[housing.md]" {
 		t.Errorf("collection: %v", hitWhere(hits))

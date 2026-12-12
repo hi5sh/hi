@@ -9048,3 +9048,9 @@ which a busy build machine didn't make.
 - [x] The lead's instructions name search, documents and sources.
 - [x] A STEP model in Slack, read whole by an older hi, is read through
   the reader (since v2.6.446); its test now says so.
+
+### v2.6.448 — Knowledge search: an empty list
+
+- [x] `POST /search` with nothing found gives `{"results": []}`, not
+  `null`, so the app's code can count the results. Found on hi5plejd
+  right after v2.6.447.
