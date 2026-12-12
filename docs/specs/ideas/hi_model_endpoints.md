@@ -107,7 +107,9 @@ their calls.
 
 An added endpoint has:
 
-- a name (`dgx`), the URL (`http://<host>:4000/v1`), and the key;
+- a name (`dgx`), the URL (`http://<host>:4000/v1`), and the key: a
+  shared key from the server's vault (`shared/local-inference`, set in
+  Shared keys), so it has versions and one place to change it;
 - **At most at once**: how many calls hi sends it at a time, for all apps
   together (4 by default: the DGX farm asks for 4);
 - its models, from `GET /v1/models`, and for each whether it reads
@@ -230,7 +232,11 @@ OpenRouter's cost.
 3. **Sharing the endpoint with apps' own code.** May an app's code and its
    agents use the endpoint through `$OPENROUTER_BASE_URL` too, at no cost?
    Then **At most at once** is shared with them, and a big job of one app
-   slows every app's pages. Proposed: hi's parts only, at first.
+   slows every app's pages. Proposed: hi's parts only, at first. Today an
+   app's production box reaches the endpoint's address directly (its
+   egress isn't limited), and the dev box only after `hi dev allow`: an
+   app given the shared key could call it without hi's limit or spend
+   log. Through the proxy instead, it keeps to both.
 4. **Read again after moving.** Moving Pages to the DGX makes every page
    read before "another reader". Read them all again on the DGX (free,
    slow at 4 at a time), or only new ones?
