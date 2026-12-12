@@ -61,9 +61,11 @@ func appKnowledgeRest(path string) string {
 // reads its knowledge, today the Slack channels it records.
 const appSlackIngestRule = "The app's knowledge is what it learns from its sources: the Slack channels it records (each product's, say; the owners add them in the dev page's Knowledge view) and the documents it uploads, in collections. " +
 	"The app reads and writes it through hi at $HI_KNOWLEDGE_URL ($HI_SLACK_URL is the same), never with a Slack token or a vector store of the app's own: " +
-	"GET /sources, /channels, /messages?channel=<id or name>, /files/<id>; documents: POST /documents (a form with file, collection, name, date), POST /estimate first for a large file, GET /documents?collection=<c>, GET /documents/<id>/pages, DELETE /documents/<id>; " +
-	"and the memory: POST /recall (what the sources say, each with its channel, or its collection, file and page) and /ask (an answer; /reflect is the same), " +
-	`each with {"query": "...", "channels": [...], "labels": [...], "collections": [...], "source": "docs" or "slack"} to narrow it, or none of them for all. ` +
+	"GET /sources, /channels, /messages?channel=<id or name>, /files/<id>; documents: POST /documents (a form with file, collection, name, date; PDF, pictures, Office, CAD, text, HTML, zips; at most 100 MB), POST /estimate first for a large file, GET /documents?collection=<c>, GET /documents/<id>/pages, DELETE /documents/<id>; " +
+	"a person's upload goes from the browser to the app's own server, which sends it on: the browser can't reach $HI_KNOWLEDGE_URL. " +
+	"Searching: POST /search (exact words such as a part number, instant and free), /recall (what the memory has) and /ask (an answer; /reflect is the same), each result with its sources (file, page, collection, document, or Slack channel and link), " +
+	`each with {"query": "...", "channels": [...], "labels": [...], "collections": [...], "source": "docs" or "slack", "since": "30d"} to narrow it, or none of them for all. ` +
+	"A collection made with app_only is for the app's code only: the lead and the dev box don't see it. " +
 	"The preview and the dev box write to the same knowledge as production, so delete test documents after a test. " +
 	"When the app reads for a person, it adds the header X-Hi-For with their X-Hi-Email, so private channels they aren't in stay out. " +
 	"hi dev knowledge shows the sources, searches them, and says whether each is done; the hi-dev-knowledge skill says how to build on them. " +

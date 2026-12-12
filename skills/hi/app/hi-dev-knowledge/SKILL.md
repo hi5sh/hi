@@ -1,6 +1,6 @@
 ---
 name: hi-dev-knowledge
-description: The app's knowledge - what this hi app learns from its sources, the Slack channels it records (each product's channel, say) with their messages, threads, shared files, canvases, and the documents it uploads into collections (PDFs, pictures, HTML, text, read page by page), all in one memory (Hindsight) - read and written from the app's code at $HI_KNOWLEDGE_URL, and from the dev box with hi dev knowledge. Use when the user wants the app to upload, keep, search, summarise, quote, track, or answer from documents or from what people said in Slack or shared there, cite a file and page, show an upload's cost first, build a product's requirements, decisions, or open questions from a channel, show a channel's files or canvas, narrow a search (RAG) to one channel or product, check whether hi has read a source and its memory is done - and before building a memory, a vector store, embeddings, or a RAG of the app's own.
+description: The app's knowledge - what this hi app learns from its sources, the Slack channels it records (each product's, say) with their messages, threads, files, canvases, and the documents it uploads into collections (PDF, pictures, Word, PowerPoint, Excel, CAD, HTML, text, zips, read page by page), all in one memory (Hindsight) - read and written by the app's code at $HI_KNOWLEDGE_URL, and in the dev box with hi dev knowledge. Use when the user wants the app (or a page in it where people upload files) to upload, keep, search (exact words or by meaning), summarise, quote, track, or answer from documents or from what people said in Slack or shared there, cite a file and page, show an upload's cost first, build a product's requirements, decisions, or open questions from a channel, show a channel's files or canvas, narrow a search (RAG) to one channel or product, check whether hi has read a source and its memory is done - and before building a memory, a vector store, embeddings, or a RAG of the app's own.
 ---
 
 # The app's knowledge
@@ -98,7 +98,11 @@ came out of it. A collection is `done` when each of its documents is.
 ## The API
 
 All calls are plain HTTP from the app's server code (production, the
-preview, and the dev box alike). The lead's box only reads.
+preview, and the dev box alike): `$HI_KNOWLEDGE_URL` is
+`http://127.0.0.1:3129/hi/knowledge` in each. (A dev box started before
+hi v2.6.449 lacks the variable until it starts again; the address
+works.) The lead's box only reads. The browser can't reach it: a page
+calls the app's own server, which calls hi.
 
 | Call | Gives |
 |---|---|
@@ -142,9 +146,61 @@ with `GET /documents/<document>/pages/<page>`), or the Slack link. A
 const form = new FormData();
 form.append("collection", "lamp-tests");
 form.append("file", new Blob([bytes]), "report.pdf");
+form.append("date", "2026-11-02"); // optional: the document's own date
 const doc = await (await fetch(`${process.env.HI_KNOWLEDGE_URL}/documents`, { method: "POST", body: form })).json();
 // doc.id: keep it beside the app's own record; GET /documents/<id> until doc.state is "done"
 ```
+
+```python
+with open(path, "rb") as f:
+    r = requests.post(f"{os.environ['HI_KNOWLEDGE_URL']}/documents",
+                      data={"collection": "lamp-tests"}, files={"file": (name, f)})
+doc = r.json()  # {"error": "hi: ..."} with a 4xx when it is refused
+```
+
+JSON works too, for a file the code already holds:
+`{"collection": "lamp-tests", "name": "report.pdf", "data": "<base64>"}`.
+
+`state` goes `reading` → `storing` → `done` (or `failed`, with `error`;
+`waiting` for sound and video, which a later hi reads; `unpacking` for a
+zip, whose files become documents of their own). A text or Office file
+is done in seconds; a PDF of 100 pages in a few minutes.
+
+### A page where people upload
+
+When people upload files in the app (a "Documents" page, an attachment
+on an order), build it in three parts:
+
+1. **The page** posts the file to the app's own server (a form or
+   `fetch` with `FormData`). Show the 100 MB limit before sending.
+2. **The app's server** checks who it is (`X-Hi-Email`, from hi's
+   sign-in) and what they may upload, then sends the same form on to
+   `$HI_KNOWLEDGE_URL/documents`. It keeps its own record: the document
+   `id`, who uploaded it, and for what. For a large file, `POST
+   /estimate` first and show `words`, so the person can choose.
+3. **The page** shows `state` until it is `done` (ask the app's server,
+   which asks `GET /documents/<id>`, every few seconds), then the pages
+   (`GET /documents/<id>/pages`) or a search box.
+
+```js
+// The app's server (Express-like): the browser's form, sent on to hi.
+app.post("/api/documents", upload.single("file"), async (req, res) => {
+  const form = new FormData();
+  form.append("collection", "orders");
+  form.append("file", new Blob([req.file.buffer]), req.file.originalname);
+  const answer = await fetch(`${process.env.HI_KNOWLEDGE_URL}/documents`, { method: "POST", body: form });
+  const doc = await answer.json();
+  if (!answer.ok) return res.status(answer.status).json(doc); // show doc.error to the person
+  await db.documents.insert({ id: doc.id, by: req.headers["x-hi-email"], order: req.body.order });
+  res.json(doc);
+});
+```
+
+Use one collection per kind of document (`orders`, `supplier-specs`),
+not one per person or record: the app's own records say whose a document
+is, and a search narrows to a collection. When people may only see some
+documents, make the collection `app_only` and filter by the app's
+records before showing results.
 
 - **The same file once.** The same bytes, uploaded again, to another
   collection, or shared in a recorded channel, are read and stored once.

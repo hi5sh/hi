@@ -9054,3 +9054,19 @@ which a busy build machine didn't make.
 - [x] `POST /search` with nothing found gives `{"results": []}`, not
   `null`, so the app's code can count the results. Found on hi5plejd
   right after v2.6.447.
+
+### v2.6.449 — Knowledge: uploads from the app's code, in the dev box too
+
+- [x] The dev box has `HI_KNOWLEDGE_URL` (and `HI_SLACK_URL`), as
+  production and the preview do, so the app's code can upload and search
+  while an agent builds it there. What it uploads is marked as a trial.
+  A dev box gets the variable when it next starts; the address,
+  `http://127.0.0.1:3129/hi/knowledge`, works in it already.
+- [x] The hi-dev-knowledge skill shows uploads in Python and JSON, the
+  states a document goes through, and how to build a page where people
+  upload files: the browser to the app's server, the server to hi, the
+  app's own record of who uploaded what. Its description names the
+  Office, CAD and zip files, and fits the 1,024-character limit again (a
+  test now checks every dev box skill).
+- [x] The dev box's instructions name `POST /search`, sources, `since`,
+  `app_only`, and that a browser upload goes through the app's server.

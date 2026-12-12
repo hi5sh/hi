@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,4 +119,30 @@ func TestSkillDescriptionFitsTheAgentSkillsLimit(t *testing.T) {
 		}
 	}
 	t.Fatal("no description in the skill frontmatter")
+}
+
+func TestAppDevSkillDescriptionsFitTheLimit(t *testing.T) {
+	err := fs.WalkDir(appDevSkills, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || entry.Name() != "SKILL.md" {
+			return err
+		}
+		data, _ := fs.ReadFile(appDevSkills, path)
+		found := false
+		for _, line := range strings.Split(string(data), "\n") {
+			if description, ok := strings.CutPrefix(line, "description: "); ok {
+				found = true
+				if len(description) > 1024 {
+					t.Errorf("%s: the description is %d characters; the limit is 1024", path, len(description))
+				}
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s: no description", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

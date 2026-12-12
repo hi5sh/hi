@@ -364,3 +364,15 @@ func TestAppForward(t *testing.T) {
 		t.Fatal(string(reply), err)
 	}
 }
+
+// The dev box reaches the knowledge at the same address as the app's
+// slots, through its relay.
+func TestAppDevEnvHasTheKnowledge(t *testing.T) {
+	env := appDevEnv("payments", "10.234.9.2")
+	slot := appBoxOwnEnv("payments", appSlotProduction, 0)
+	for _, key := range []string{"HI_KNOWLEDGE_URL", "HI_SLACK_URL"} {
+		if env[key] == "" || env[key] != slot[key] {
+			t.Errorf("%s: dev %q, production %q", key, env[key], slot[key])
+		}
+	}
+}

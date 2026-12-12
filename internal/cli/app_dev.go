@@ -199,6 +199,11 @@ func appDevEnv(team, proxyIP string) map[string]string {
 		"CLAUDE_CODE_TMPDIR":      "/box/home/.tmp",
 		// hi dev reaches the team's broker here (app_devwork.go).
 		appDevSocketEnv: appDevSocketInBox,
+		// The app's knowledge, as production and the preview have it: the
+		// box's relay (hi app __relay) takes it to the broker, which marks
+		// what the dev box uploads as a trial.
+		"HI_KNOWLEDGE_URL": appKnowledgeURL,
+		"HI_SLACK_URL":     appSlackIngestURL,
 		// Codex, on the team's ChatGPT sign-in through the proxy.
 		codexBoxKeyEnv: boxClaudePlacehold,
 	}

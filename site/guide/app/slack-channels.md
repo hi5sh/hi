@@ -185,8 +185,10 @@ build a memory, a vector store or a RAG of the app's own.
 ## Read from the app's code
 
 Production, Stage and the dev box have `HI_KNOWLEDGE_URL` (and
-`HI_SLACK_URL`, the same). The calls are plain HTTP. The lead's box only
-reads.
+`HI_SLACK_URL`, the same). The calls are plain HTTP from the app's
+server. The lead's box only reads. A page where people upload files
+sends them to the app's server, which sends them on to hi: the browser
+can't reach `HI_KNOWLEDGE_URL`.
 
 | Call | Gives |
 |---|---|
