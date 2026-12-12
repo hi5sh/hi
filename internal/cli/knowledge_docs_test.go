@@ -289,7 +289,7 @@ func TestKnowledgePreviewAndEstimate(t *testing.T) {
 	data := []byte("%PDF-fake pages=5 scanned=2")
 	body, contentType := knowledgeUploadForm(t, "", "big.pdf", "", data)
 	status, answer := knowledgeDocsCall(t, knowledgeFromPreview, "POST", "/estimate", body, contentType)
-	if status != 200 || answer["pages"] != 5.0 || answer["read"] != 5.0 || answer["usd"].(float64) <= 0 || !strings.Contains(fmt.Sprint(answer["words"]), "big.pdf has 5 pages") {
+	if status != 200 || answer["pages"] != 5.0 || answer["read"] != 5.0 || answer["usd"].(float64) <= 0 || !strings.Contains(fmt.Sprint(answer["words"]), "big.pdf has 5 pages: the page model reads 5 of them for less than $0.01, and the memory takes them in for less than $0.01. In all: about $0.01.") {
 		t.Fatalf("estimate %d %v", status, answer)
 	}
 	if _, asks := reader.take(); len(asks) != 0 {

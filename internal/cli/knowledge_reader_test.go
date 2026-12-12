@@ -411,7 +411,7 @@ func TestKnowledgeReadAgain(t *testing.T) {
 	}
 	counted, err := appKnowledgeAgainFor("orders", config, true)
 	if err != nil || counted.Files != 1 || counted.Pages != 4 || counted.Store != 1 || counted.ReadUSD <= 0 || counted.MemoryUSD <= 0 ||
-		!strings.Contains(counted.Words, "1 files to read again. The page model (qwen/qwen4-35b-a3b) reads 4 pages for about") {
+		!strings.Contains(counted.Words, "1 file to read again. The page model (qwen/qwen4-35b-a3b) reads 4 pages for less than $0.01.") {
 		t.Fatalf("counted %+v %v", counted, err)
 	}
 	if _, asks := reader.take(); len(asks) != 0 {

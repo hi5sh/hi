@@ -372,17 +372,22 @@ func appKnowledgeAgainWords(e appKnowledgeAgainEstimate) string {
 		return "Nothing to read again: today's reader read every file, and the memory has every page."
 	}
 	text := fmt.Sprintf("%d files to read again.", e.Files)
+	if e.Files == 1 {
+		text = "1 file to read again."
+	}
 	if e.Pages > 0 {
 		text += fmt.Sprintf(" The page model (%s) reads %s pages", e.Reader, appGroupThousands(e.Pages))
 		if e.ReadUSD >= 0 {
-			text += " for about " + appUSDWords(e.ReadUSD)
+			text += " for " + appAboutUSD(e.ReadUSD)
 		}
 		text += "."
 	}
 	if e.Store > 0 {
 		text += fmt.Sprintf(" The memory stores at most %d files again, %s pages", e.Store, appGroupThousands(e.StorePages))
-		if e.MemoryUSD >= 0 {
+		if e.MemoryUSD >= 0.01 {
 			text += ", for at most about " + appUSDWords(e.MemoryUSD)
+		} else if e.MemoryUSD >= 0 {
+			text += ", for less than $0.01"
 		}
 		text += ", only those whose pages changed."
 	}
@@ -395,6 +400,15 @@ func appUSDWords(usd float64) string {
 		return "less than $0.01"
 	}
 	return fmt.Sprintf("$%.2f", math.Round(usd*100)/100)
+}
+
+// appAboutUSD is an estimate in words: "about $0.42", or "less than
+// $0.01".
+func appAboutUSD(usd float64) string {
+	if usd < 0.01 {
+		return "less than $0.01"
+	}
+	return "about " + appUSDWords(usd)
 }
 
 // appKnowledgeAgainAsk is an owner's start, kept until the next pass

@@ -921,8 +921,16 @@ func appKnowledgeEstimateFor(team string, upload appKnowledgeUpload) (appKnowled
 		estimate.MemoryUSD = float64(chunks) * (appSlackChunkIn*in + appSlackChunkOut*out)
 	}
 	estimate.USD = estimate.ReadUSD + estimate.MemoryUSD
-	estimate.Words = fmt.Sprintf("%s has %d pages. Reading them costs about %s, and the memory about %s: about %s in all.",
-		name, estimate.Pages, appUSDWords(estimate.ReadUSD), appUSDWords(estimate.MemoryUSD), appUSDWords(estimate.USD))
+	pages := fmt.Sprintf("%d pages", estimate.Pages)
+	if estimate.Pages == 1 {
+		pages = "1 page"
+	}
+	reading := "hi reads them itself, at no cost"
+	if estimate.Read > 0 {
+		reading = fmt.Sprintf("the page model reads %d of them for %s", estimate.Read, appAboutUSD(estimate.ReadUSD))
+	}
+	estimate.Words = fmt.Sprintf("%s has %s: %s, and the memory takes them in for %s. In all: %s.",
+		name, pages, reading, appAboutUSD(estimate.MemoryUSD), appAboutUSD(estimate.USD))
 	return estimate, nil
 }
 
