@@ -715,27 +715,54 @@ func (w *appWatcher) matchApp(name string, now time.Time) ([]watchEvent, string,
 	return events, report, nil
 }
 
+// advisoryGrouped says whether a part's advisories share one fix and so
+// one incident: the machine's kernel (upgrade and restart the machine) and
+// an image (build it again, or update hi). A kernel can have twenty
+// critical CVEs on one day; twenty incidents for one apt full-upgrade is
+// noise. The app's own packages, the agents' and hi's keep one each: each
+// has its own upgrade.
+func advisoryGrouped(part string) bool {
+	return part == "machine" || strings.HasPrefix(part, "image:")
+}
+
+// advisoryGroupRule is the one incident rule for a grouped part.
+func advisoryGroupRule(part string) string { return "advisory:part:" + part }
+
+// advisoryWhy says why an advisory is loud enough for an incident.
+func advisoryWhy(advisory apiAdvisory) string {
+	switch {
+	case advisory.tier() == "kev":
+		return "known to be exploited (CISA KEV)"
+	case advisory.Severity == "critical":
+		return "critical"
+	}
+	return fmt.Sprintf("EPSS %.2f", advisory.EPSS)
+}
+
 // advisoryRulesLocked opens an incident for each advisory loud enough,
-// and closes those no longer matched or now ignored.
+// one for all of a grouped part's, and closes those no longer matched or
+// now ignored.
 func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchEvent {
 	var events []watchEvent
 	current := map[string]bool{}
+	groups := map[string][]apiAdvisory{}
+	var groupOrder []string
 	for _, advisory := range team.Advisories {
 		tier := advisory.tier()
 		if tier != "kev" && tier != "incident" {
 			continue
 		}
+		if advisoryGrouped(advisory.Part) {
+			if groups[advisory.Part] == nil {
+				groupOrder = append(groupOrder, advisory.Part)
+			}
+			groups[advisory.Part] = append(groups[advisory.Part], advisory)
+			continue
+		}
 		rule := advisoryRule(advisory.ID, advisory)
 		current[rule] = true
 		opened := w.ruleLocked(team, rule, true, now, func() watchIncident {
-			why := "known to be exploited (CISA KEV)"
-			if tier == "incident" {
-				why = fmt.Sprintf("EPSS %.2f", advisory.EPSS)
-				if advisory.Severity == "critical" {
-					why = "critical"
-				}
-			}
-			return watchIncident{Title: advisoryTitle(team.Team, advisory, why),
+			return watchIncident{Title: advisoryTitle(team.Team, advisory, advisoryWhy(advisory)),
 				Detail: strings.TrimSpace(advisory.Summary + "\n" + advisoryAction(team.Team, team.Hostname, advisory) + "\nhttps://osv.dev/vulnerability/" + advisory.ID),
 				Tell:   advisory.Part == "app", Push: tier == "kev"}
 		}, "")
@@ -747,36 +774,133 @@ func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchE
 			w.wantLocked(team, "freeze", "watch", fmt.Sprintf("production runs %s %s, which has %s, known to be exploited", advisory.Package, advisory.Version, advisory.ID), now)
 		}
 	}
+	for _, part := range groupOrder {
+		group := groups[part]
+		rule := advisoryGroupRule(part)
+		current[rule] = true
+		events = append(events, w.ruleLocked(team, rule, true, now, func() watchIncident {
+			return advisoryGroupIncident(team.Team, team.Hostname, group)
+		}, "")...)
+	}
 	for rule := range team.Open {
 		if strings.HasPrefix(rule, "advisory:") && !current[rule] {
-			cleared := "Production no longer runs the package at that version."
-			if strings.HasSuffix(rule, ":machine") {
-				cleared = "The machine now runs a kernel without it."
-			}
-			for _, advisory := range team.Advisories {
-				if advisoryRule(advisory.ID, advisory) == rule && advisory.Ignored != "" {
-					cleared = "An owner said it doesn't apply: " + advisory.Ignored
-				}
-				for _, also := range advisory.Also {
-					if advisoryRule(also, advisory) == rule {
-						cleared = "It is about the same as " + advisory.ID + ", which is kept instead."
-					}
-				}
-			}
-			// One that named the Linux kernel's headers in an image, which
-			// no box runs: hi matches the machine's own kernel instead.
-			if id, pkg, _ := strings.Cut(strings.TrimPrefix(rule, "advisory:"), ":"); appKernelSource(pkg) && !strings.HasSuffix(rule, ":machine") {
-				cleared = "It named the Linux kernel's headers in an image, which no box runs: the boxes run on the machine's kernel, which doesn't have it."
-				for _, advisory := range team.Advisories {
-					if advisory.Part == "machine" && (advisory.ID == id || slices.Contains(advisory.Also, id)) {
-						cleared = "It is in the machine's Linux kernel, not in hi's base image: every box runs on the machine's kernel, so hi app rebuild doesn't fix it. A new incident says what does: updating the machine and restarting it."
-					}
-				}
-			}
-			events = append(events, w.ruleLocked(team, rule, false, now, nil, cleared)...)
+			events = append(events, w.ruleLocked(team, rule, false, now, nil, advisoryCleared(team, rule, groups))...)
 		}
 	}
 	return events
+}
+
+// advisoryCleared says why an advisory incident closed.
+func advisoryCleared(team *watchApp, rule string, groups map[string][]apiAdvisory) string {
+	if part, ok := strings.CutPrefix(rule, "advisory:part:"); ok {
+		if part == "machine" {
+			return "The machine now runs a fixed kernel."
+		}
+		return "The image no longer has those packages at those versions."
+	}
+	cleared := "Production no longer runs the package at that version."
+	if strings.HasSuffix(rule, ":machine") {
+		cleared = "The machine now runs a kernel without it."
+	}
+	for _, advisory := range team.Advisories {
+		if advisoryRule(advisory.ID, advisory) == rule && advisory.Ignored != "" {
+			cleared = "An owner said it doesn't apply: " + advisory.Ignored
+		}
+		for _, also := range advisory.Also {
+			if advisoryRule(also, advisory) == rule {
+				cleared = "It is about the same as " + advisory.ID + ", which is kept instead."
+			}
+		}
+	}
+	// One incident per advisory from before hi kept one for all of a
+	// part's: still there, now in the part's one incident.
+	for part, group := range groups {
+		for _, advisory := range group {
+			if advisoryRule(advisory.ID, advisory) == rule || slices.ContainsFunc(advisory.Also, func(also string) bool { return advisoryRule(also, advisory) == rule }) {
+				return "Still open, now in one incident for all of " + advisoryPartName(part) + "'s advisories: they have one fix."
+			}
+		}
+	}
+	// One that named the Linux kernel's headers in an image, which
+	// no box runs: hi matches the machine's own kernel instead.
+	if id, pkg, _ := strings.Cut(strings.TrimPrefix(rule, "advisory:"), ":"); appKernelSource(pkg) && !strings.HasSuffix(rule, ":machine") {
+		cleared = "It named the Linux kernel's headers in an image, which no box runs: the boxes run on the machine's kernel, which doesn't have it."
+		for _, advisory := range team.Advisories {
+			if advisory.Part == "machine" && (advisory.ID == id || slices.Contains(advisory.Also, id)) {
+				cleared = "It is in the machine's Linux kernel, not in hi's base image: every box runs on the machine's kernel, so hi app rebuild doesn't fix it. One incident says what does: updating the machine and restarting it."
+			}
+		}
+	}
+	return cleared
+}
+
+// advisoryGroupIncident is the one incident for a grouped part's loud
+// advisories. One alone reads as it always did.
+func advisoryGroupIncident(team, machine string, group []apiAdvisory) watchIncident {
+	push := slices.ContainsFunc(group, func(a apiAdvisory) bool { return a.tier() == "kev" })
+	if len(group) == 1 {
+		advisory := group[0]
+		return watchIncident{Title: advisoryTitle(team, advisory, advisoryWhy(advisory)),
+			Detail: strings.TrimSpace(advisory.Summary + "\n" + advisoryAction(team, machine, advisory) + "\nhttps://osv.dev/vulnerability/" + advisory.ID),
+			Push:   push}
+	}
+	part := group[0].Part
+	kev, critical := 0, 0
+	var fixed, packages, lines []string
+	for _, advisory := range group {
+		switch {
+		case advisory.tier() == "kev":
+			kev++
+		case advisory.Severity == "critical":
+			critical++
+		}
+		for _, version := range advisory.Fixed {
+			if !slices.Contains(fixed, version) {
+				fixed = append(fixed, version)
+			}
+		}
+		if !slices.Contains(packages, advisory.Package) {
+			packages = append(packages, advisory.Package)
+		}
+		has := advisory.ID
+		if len(advisory.Also) > 0 {
+			has += " (also " + strings.Join(advisory.Also, ", ") + ")"
+		}
+		line := fmt.Sprintf("- %s: %s %s, %s", has, advisory.Package, advisory.Version, advisoryWhy(advisory))
+		if len(advisory.Fixed) > 0 {
+			line += ", fixed in " + strings.Join(advisory.Fixed, ", ")
+		}
+		lines = append(lines, line+" https://osv.dev/vulnerability/"+advisory.ID)
+	}
+	var why []string
+	if kev > 0 {
+		why = append(why, fmt.Sprintf("%d known to be exploited (CISA KEV)", kev))
+	}
+	if critical > 0 {
+		why = append(why, fmt.Sprintf("%d critical", critical))
+	}
+	if rest := len(group) - kev - critical; rest > 0 {
+		why = append(why, fmt.Sprintf("%d likely to be exploited (EPSS)", rest))
+	}
+	count := fmt.Sprintf("%d advisories (%s)", len(group), strings.Join(why, ", "))
+	var title, action string
+	switch {
+	case part == "machine":
+		title = fmt.Sprintf("%s's machine needs an update: its Linux kernel, %s %s, has %s", team, group[0].Package, group[0].Version, count)
+		rep := group[0]
+		rep.Fixed = fixed
+		action = advisoryMachineAction(machine, rep, "fixed in "+strings.Join(fixed, ", "))
+		if len(fixed) == 0 {
+			action = advisoryMachineAction(machine, rep, "no fixed version yet")
+		}
+	case part == "image:base":
+		title = fmt.Sprintf("%s runs in hi's base image, whose packages (%s) have %s", team, strings.Join(packages, ", "), count)
+		action = fmt.Sprintf("All are in hi's base image, which the app and the lead run in. The lead can't change it: someone at the machine runs hi app rebuild %s, which builds the image again with Ubuntu's current packages and restarts the app on it. The image is the machine's, so its other apps have the same advisories, and move to the new image too.", team)
+	default:
+		title = fmt.Sprintf("%s's memory image (Hindsight) has %s", team, count)
+		action = "All are in the image of the lead's memory (Hindsight). A fix comes with a hi that uses a newer image: hi update on the machine."
+	}
+	return watchIncident{Title: title, Detail: strings.Join(appClipLines(lines, 30), "\n") + "\n" + action, Push: push}
 }
 
 // advisoryTitle says where the package is: the app's own, or hi's base

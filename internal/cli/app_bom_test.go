@@ -288,7 +288,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	}
 	w.mu.Unlock()
 	sort.Strings(rules)
-	if strings.Join(rules, " ") != "advisory:GHSA-r3ac-t000-0001:react advisory:UBUNTU-CVE-2026-3333:openssl" {
+	if strings.Join(rules, " ") != "advisory:GHSA-r3ac-t000-0001:react advisory:part:image:base" {
 		t.Fatal(rules)
 	}
 	incidents := loadAppIncidents("payments")

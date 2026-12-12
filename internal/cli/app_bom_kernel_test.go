@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -113,7 +114,7 @@ func TestWatchTellsTheMachineNeedsAnUpdate(t *testing.T) {
 	if closed == nil || closed.ID != "w-1" || !strings.Contains(closed.Cleared, "machine's Linux kernel, not in hi's base image") {
 		t.Fatalf("%+v", closed)
 	}
-	if opened == nil || opened.Rule != "advisory:UBUNTU-CVE-2026-98725:linux:machine" || opened.Tell {
+	if opened == nil || opened.Rule != "advisory:part:machine" || opened.Tell {
 		t.Fatalf("%+v", opened)
 	}
 	if opened.Title != "payments's machine needs an update: its Linux kernel, linux 7.0.0-42.42, has UBUNTU-CVE-2026-98725, critical" {
@@ -131,7 +132,7 @@ func TestWatchTellsTheMachineNeedsAnUpdate(t *testing.T) {
 	// Upgraded and restarted: the machine's kernel no longer has it.
 	team.Advisories = nil
 	events = w.advisoryRulesLocked(team, time.Now())
-	if len(events) != 1 || !events[0].closed || events[0].incident.Cleared != "The machine now runs a kernel without it." {
+	if len(events) != 1 || !events[0].closed || events[0].incident.Cleared != "The machine now runs a fixed kernel." {
 		t.Fatalf("%+v", events)
 	}
 	// A kernel advisory only an image's headers had closes without a
@@ -146,6 +147,61 @@ func TestWatchTellsTheMachineNeedsAnUpdate(t *testing.T) {
 	kernel.Fixed = nil
 	if action := advisoryAction("payments", "", kernel); !strings.Contains(action, "Ubuntu has no fixed kernel yet. Once it has, someone with sudo on the machine") {
 		t.Fatal(action)
+	}
+}
+
+// Many critical CVEs in the machine's kernel on one day are one
+// incident, since one upgrade and restart fixes them all; the incidents
+// opened one per CVE before close and say where they went.
+func TestWatchKeepsOneIncidentForTheKernel(t *testing.T) {
+	w := &appWatcher{state: watchState{Teams: map[string]*watchApp{}, Incidents: map[string]*watchIncident{}}}
+	team := &watchApp{Team: "payments", Hostname: "gpu1.corp.example", Open: map[string]string{}}
+	w.state.Teams["payments"] = team
+	for i := range 18 {
+		id := fmt.Sprintf("UBUNTU-CVE-2026-%d", 100+i)
+		team.Advisories = append(team.Advisories, apiAdvisory{ID: id, Package: "linux", Version: "7.0.0-43.43", Part: "machine",
+			Kernel: "7.0.0-43-generic", Fixed: []string{"7.0.0-48.48"}, Severity: "critical"})
+		if i < 3 {
+			w.state.Next++
+			old := fmt.Sprintf("w-%d", w.state.Next)
+			team.Open["advisory:"+id+":linux:machine"] = old
+			w.state.Incidents[old] = &watchIncident{ID: old}
+		}
+	}
+	team.Advisories = append(team.Advisories, apiAdvisory{ID: "UBUNTU-CVE-2026-1", Package: "linux", Version: "7.0.0-43.43", Part: "machine", Severity: "low"})
+	events := w.advisoryRulesLocked(team, time.Now())
+	var opened []watchIncident
+	closed := 0
+	for _, event := range events {
+		if event.closed {
+			closed++
+			if !strings.Contains(event.incident.Cleared, "now in one incident for all of the machine's Linux kernel's advisories") {
+				t.Fatal(event.incident.Cleared)
+			}
+		} else {
+			opened = append(opened, event.incident)
+		}
+	}
+	if len(opened) != 1 || closed != 3 || len(team.Open) != 1 {
+		t.Fatalf("%d opened, %d closed, %v", len(opened), closed, team.Open)
+	}
+	if opened[0].Title != "payments's machine needs an update: its Linux kernel, linux 7.0.0-43.43, has 18 advisories (18 critical)" {
+		t.Fatal(opened[0].Title)
+	}
+	for _, want := range []string{"UBUNTU-CVE-2026-100: linux 7.0.0-43.43, critical, fixed in 7.0.0-48.48", "UBUNTU-CVE-2026-117", "(fixed in 7.0.0-48.48)", "sudo apt update && sudo apt full-upgrade", "sudo reboot"} {
+		if !strings.Contains(opened[0].Detail, want) {
+			t.Errorf("no %q in:\n%s", want, opened[0].Detail)
+		}
+	}
+	// The next match, and a new CVE in the same kernel: no new post.
+	team.Advisories = append(team.Advisories, apiAdvisory{ID: "UBUNTU-CVE-2026-999", Package: "linux", Version: "7.0.0-43.43", Part: "machine", Fixed: []string{"7.0.0-48.48"}, Severity: "critical"})
+	if events := w.advisoryRulesLocked(team, time.Now()); len(events) != 0 {
+		t.Fatalf("%+v", events)
+	}
+	// Upgraded and restarted: one close.
+	team.Advisories = nil
+	if events := w.advisoryRulesLocked(team, time.Now()); len(events) != 1 || events[0].incident.Cleared != "The machine now runs a fixed kernel." {
+		t.Fatalf("%+v", events)
 	}
 }
 
