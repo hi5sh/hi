@@ -517,8 +517,15 @@ collections; a go step for large uploads, if it is needed.
    call: within the proxy's and the box's time limits? Else pages in parts
    of 50, all sent at once with `update_mode: append`, and what that costs
    (append reads the whole document again).
-2. **Strategies.** Which bank settings a retain strategy may set
-   (extraction mode, mission, chunk size).
+2. **Strategies.** Checked on Hindsight 0.10.3 (2026-12-12): a strategy
+   may set any of the bank's 51 configurable fields, among them
+   `retain_extraction_mode`, `retain_mission`,
+   `retain_custom_instructions`, `retain_chunk_size` and
+   `enable_observations`; others are ignored without a word. Not the
+   model: `retain_llm_model` is the memory box's. So "a cheaper model for
+   the `docs` strategy" (item 10) is not a strategy; "documents without
+   summaries" may be, if consolidation honours the item's strategy (to
+   check with item 10).
 3. **Sources from recall.** Do `source_facts` bring back each page's
    metadata for both facts and summaries? Yes for the 11 test questions
    (2026-12-11): facts carry their own, and summaries name the facts
