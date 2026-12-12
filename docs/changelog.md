@@ -8870,3 +8870,30 @@ which a busy build machine didn't make.
   also says which Slack channels were added with their history in the
   last day, and what the memory has yet to read. Before, the lead's
   agent took `memory` for the lead's own memory.
+
+### v2.6.443 — Knowledge: what an app learns from its Slack channels, under its new name
+
+- [x] The first release of the knowledge
+  ([hi_knowledge.md](specs/approved/hi_knowledge.md)): what an app learns
+  from its sources. Today its sources are the Slack channels it records;
+  documents come in later releases. Nothing is read again and nothing
+  costs more.
+- [x] The dev page's Slack view is the Knowledge view, with a brain icon.
+  "What the memory keeps" is "What the knowledge keeps".
+- [x] The app reads its knowledge at `$HI_KNOWLEDGE_URL`. `$HI_SLACK_URL`
+  is the same and keeps working. `POST /ask` is the same as `/reflect`.
+- [x] `hi dev knowledge` in the dev box, and `hi app knowledge` for the
+  lead, are the new names of `hi dev slack` and `hi app slack`. On the
+  machine, `hi app knowledge <app>` is the new name of `hi app slack
+  ingest <app>`. The old names keep working.
+- [x] The dev box's skill `hi-dev-slack` is `hi-dev-knowledge`. It tells
+  the agents to use the knowledge before they build a memory, a vector
+  store or a RAG of the app's own. The old skill leaves the dev box at
+  its next start.
+- [x] The knowledge's bank in the app's memory keeps its id,
+  `<app>-slack`, and gets the alias `<app>-knowledge`, shown in its
+  place.
+- [x] `hi dev slack recall` and `ask` in the dev box failed with "405
+  Method Not Allowed", and so did the app's code there: the dev box let
+  only GET through to the channels. Recall and ask are POSTs that change
+  nothing, so they now work there too.

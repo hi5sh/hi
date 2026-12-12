@@ -1139,8 +1139,9 @@ The people who use you are the app's owners: its developers.
   is in headers (the hi-dev-web skill).
 - **The app:** hi dev status (what runs where), hi dev task (the app's
   tasks), hi dev say (its Slack channel), hi dev incidents (what failed),
-  hi dev slack (the Slack channels it records, and their memory, to
-  build search and summaries on). Their skills say more.
+  hi dev knowledge (what the app learns from its sources: the Slack
+  channels it records, and their memory, to build search and summaries
+  on). Their skills say more.
 - **Help:** hi dev review asks the other agent for a second opinion before
   shipping; hi dev deep-review and hi dev brainstorm run several agents,
   and cost money: ask the user for the budget first. hi dev agy has
@@ -1244,7 +1245,7 @@ func installAppDevKit(config appConfig, home string) error {
 		return nil
 	}
 	// Skills an older hi wrote under another name.
-	for _, retired := range []string{"hi-dev-tickets"} {
+	for _, retired := range []string{"hi-dev-tickets", "hi-dev-slack"} {
 		boxedRemoveAll(home, filepath.Join(home, ".agents", "skills", retired))
 		boxedRemoveAll(home, filepath.Join(home, ".claude", "skills", retired))
 	}
@@ -1263,7 +1264,7 @@ func installAppDevKit(config appConfig, home string) error {
 		}
 	}
 	block := fmt.Sprintf(appDevInstructions, config.Name, config.Branch)
-	block = strings.Replace(block, appDevBlockEnd, "\n## The project's docs\n\n"+appMapRule+"\n\n"+appDrawRule+"\n\n## The app's long work\n\n"+appJobsRule+"\n\n## Messages from the app\n\n"+appSayRule+"\n\n## Slack channels the app records\n\n"+appSlackIngestRule+"\n"+appDevBlockEnd, 1)
+	block = strings.Replace(block, appDevBlockEnd, "\n## The project's docs\n\n"+appMapRule+"\n\n"+appDrawRule+"\n\n## The app's long work\n\n"+appJobsRule+"\n\n## Messages from the app\n\n"+appSayRule+"\n\n## The app's knowledge\n\n"+appSlackIngestRule+"\n"+appDevBlockEnd, 1)
 	if adopted := config.Adopted; adopted != nil && adopted.Local {
 		block = strings.Replace(block, appDevBlockEnd, fmt.Sprintf("- **Adopted:** this project is a copy of %s, a folder on the app's machine, without its history; it has no upstream. When docs/map.md is missing, offer a survey first (the hi-dev-survey skill).\n", adopted.From)+appDevBlockEnd, 1)
 	} else if adopted != nil {

@@ -2,8 +2,10 @@ package cli
 
 // An app's ingestion channels (docs/specs/approved/hi_slack_ingest.md),
 // as owners add and remove them, and as the app reads them: the dev page's
-// Slack view, hi app slack ingest, $HI_SLACK_URL in the app's boxes, and
-// hi dev slack in the dev box. The server records them (slack_ingest.go).
+// Knowledge view, hi app knowledge (hi app slack ingest), $HI_KNOWLEDGE_URL
+// ($HI_SLACK_URL) in the app's boxes, and hi dev knowledge (hi dev slack)
+// in the dev box. The server records them (slack_ingest.go). They are the
+// first of the app's knowledge's sources (hi_knowledge.md).
 
 import (
 	"encoding/base64"
@@ -29,25 +31,41 @@ import (
 
 const (
 	// appSlackIngestPath is where the slot's socket, and the dev box's,
-	// serve the app's ingestion channels.
+	// serve the app's ingestion channels; appKnowledgePath is its name
+	// since the knowledge (hi_knowledge.md). Both serve the same.
 	appSlackIngestPath = "/hi/slack"
+	appKnowledgePath   = "/hi/knowledge"
 	// appSlackIngestMaxRead is the most messages one read gives.
 	appSlackIngestMaxRead = 5000
-	// appSlackIngestDevFile is the largest file hi dev slack file fetches:
+	// appSlackIngestDevFile is the largest file hi dev knowledge file fetches:
 	// it comes as base64 in JSON.
 	appSlackIngestDevFile = 100 << 20
 )
 
-// appSlackIngestURL is $HI_SLACK_URL in an app's box.
-var appSlackIngestURL = fmt.Sprintf("http://127.0.0.1:%d%s", appBoxModelsPort, appSlackIngestPath)
+// appSlackIngestURL is $HI_SLACK_URL in an app's box, and
+// appKnowledgeURL $HI_KNOWLEDGE_URL: the same API.
+var (
+	appSlackIngestURL = fmt.Sprintf("http://127.0.0.1:%d%s", appBoxModelsPort, appSlackIngestPath)
+	appKnowledgeURL   = fmt.Sprintf("http://127.0.0.1:%d%s", appBoxModelsPort, appKnowledgePath)
+)
+
+// appKnowledgeRest is a read's path without its prefix, either name.
+func appKnowledgeRest(path string) string {
+	if rest, ok := strings.CutPrefix(path, appKnowledgePath); ok {
+		return rest
+	}
+	return strings.TrimPrefix(path, appSlackIngestPath)
+}
 
 // appSlackIngestRule is in the dev box's instructions: how the app's code
-// reads its ingestion channels.
-const appSlackIngestRule = "The Slack channels the app records (each product's, say; the owners add them in the dev page's Slack view) are read through hi at $HI_SLACK_URL, never with a Slack token of the app's own: " +
-	"GET /channels, /messages?channel=<id or name>, /files/<id>, and the memory: POST /recall (what people said) and /reflect (an answer), " +
+// reads its knowledge, today the Slack channels it records.
+const appSlackIngestRule = "The app's knowledge is what it learns from its sources: today the Slack channels it records (each product's, say; the owners add them in the dev page's Knowledge view); uploaded documents come in a later hi. " +
+	"The app reads it through hi at $HI_KNOWLEDGE_URL ($HI_SLACK_URL is the same), never with a Slack token of the app's own: " +
+	"GET /channels, /messages?channel=<id or name>, /files/<id>, and the memory: POST /recall (what people said) and /ask (an answer; /reflect is the same), " +
 	`each with {"query": "...", "channel": "<one channel>"} or "channels": [...] or "labels": [...] to narrow it, or neither for all of them. ` +
 	"When the app reads for a person, it adds the header X-Hi-For with their X-Hi-Email, so private channels they aren't in stay out. " +
-	"hi dev slack shows them, searches them, and says whether each is done; the hi-dev-slack skill says how to build on them."
+	"hi dev knowledge shows the sources, searches them, and says whether each is done; the hi-dev-knowledge skill says how to build on them. " +
+	"Before building a memory, a vector store, or a RAG of the app's own, use the knowledge."
 
 // appSlackChannelInLink finds a channel's ID in what someone pasted: the
 // ID, or a link to the channel (…/archives/C0123ABCD).
@@ -338,7 +356,8 @@ func appSlackIngestBackfillWords(b slackIngestBackfill) string {
 }
 
 // ---------------------------------------------------------------------------
-// the read API: $HI_SLACK_URL in the app's boxes, and the dev box's
+// the read API: $HI_KNOWLEDGE_URL and $HI_SLACK_URL in the app's boxes,
+// and the dev box's
 
 // slackIngestHandler serves the app's ingestion channels: the same for
 // production, the preview, and the dev box, as reading changes nothing.
@@ -363,7 +382,10 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "%v", err)
 	}
-	rest := strings.TrimPrefix(r.URL.Path, appSlackIngestPath)
+	rest := appKnowledgeRest(r.URL.Path)
+	if rest == "/ask" {
+		rest = "/reflect" // its name in the knowledge
+	}
 	if rest == "/recall" || rest == "/reflect" {
 		if r.Method != http.MethodPost {
 			return refuse(http.StatusMethodNotAllowed, `POST {"query": "...", "channels": [...], "labels": [...]} as JSON`)
@@ -379,7 +401,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		return http.StatusOK, answer
 	}
 	if r.Method != http.MethodGet {
-		return refuse(http.StatusMethodNotAllowed, "GET: the channels are read, never written; POST is for /recall and /reflect")
+		return refuse(http.StatusMethodNotAllowed, "GET: the channels are read, never written; POST is for /recall and /ask")
 	}
 	query := r.URL.Query()
 	switch {
@@ -398,7 +420,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 			ok = false // a private channel the person isn't in: as if it weren't there
 		}
 		if !ok {
-			return refuse(http.StatusNotFound, "the app doesn't record channel %q; GET %s/channels lists those it does", query.Get("channel"), appSlackIngestPath)
+			return refuse(http.StatusNotFound, "the app doesn't record channel %q; GET $HI_KNOWLEDGE_URL/channels lists those it does", query.Get("channel"))
 		}
 		now := time.Now()
 		since, err := appSlackIngestWhen(firstNonEmpty(query.Get("since"), "7d"), now)
@@ -470,7 +492,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		http.ServeContent(w, r, name, info.ModTime(), file)
 		return 0, nil
 	}
-	return refuse(http.StatusNotFound, "GET %s/channels, /messages?channel=<id>, or /files/<file id>; POST /recall or /reflect", appSlackIngestPath)
+	return refuse(http.StatusNotFound, "GET $HI_KNOWLEDGE_URL/channels, /messages?channel=<id>, or /files/<file id>; POST /recall or /ask")
 }
 
 // appSlackIngestAccess says which of the app's channels a read may see.
@@ -624,12 +646,13 @@ func appSlackIngestWhen(text string, now time.Time) (string, error) {
 }
 
 // ---------------------------------------------------------------------------
-// hi app slack ingest, on the machine
+// hi app knowledge (hi app slack ingest), on the machine
 
-const appSlackIngestUsage = "usage: hi app slack ingest <name>                     the channels the app records\n" +
-	"       hi app slack ingest <name> add <channel ID or link> --by <owner> [--label <label>] [--from now|7d|30d|90d|all|<date>] [--yes]\n" +
-	"                                                    with history, it says what it takes first; --yes adds it\n" +
-	"       hi app slack ingest <name> remove <channel>   its log stays"
+const appSlackIngestUsage = "usage: hi app knowledge <name>                     the app's knowledge: the Slack channels it records\n" +
+	"       hi app knowledge <name> add <channel ID or link> --by <owner> [--label <label>] [--from now|7d|30d|90d|all|<date>] [--yes]\n" +
+	"                                                 with history, it says what it takes first; --yes adds it\n" +
+	"       hi app knowledge <name> remove <channel>   its log stays\n" +
+	"  hi app slack ingest is the same"
 
 func appSlackIngestCommand(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
@@ -643,7 +666,7 @@ func appSlackIngestCommand(args []string, stdout io.Writer) error {
 	if len(args) == 1 {
 		views := appSlackIngestViews(config)
 		if len(views) == 0 {
-			fmt.Fprintf(stdout, "App %s records no Slack channel. An owner adds one in the dev page's Slack view, or: hi app slack ingest %s add <channel> --by <owner>\n", name, name)
+			fmt.Fprintf(stdout, "App %s records no Slack channel. An owner adds one in the dev page's Knowledge view, or: hi app knowledge %s add <channel> --by <owner>\n", name, name)
 			return nil
 		}
 		table := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -708,7 +731,7 @@ func appSlackIngestCommand(args []string, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "App %s records #%s now, %s. Within a minute @%s posts a welcome there, so everyone in it knows.\n", name, added.Name, appSlackIngestFromWords(added.From), appServerBotHandle)
 		if added.From != "now" {
-			fmt.Fprintln(stdout, "hi reads the history in the background; hi app slack ingest "+name+" shows how far it is.")
+			fmt.Fprintln(stdout, "hi reads the history in the background; hi app knowledge "+name+" shows how far it is.")
 		}
 		return nil
 	case "remove":
@@ -741,12 +764,12 @@ func appSlackIngestOwner(config appConfig, by string) (string, error) {
 }
 
 // ---------------------------------------------------------------------------
-// hi dev slack, in the dev box
+// hi dev knowledge (hi dev slack), in the dev box
 
-// appSlackClientUsage is the usage of hi dev slack, or of hi app slack in
-// the lead's box.
+// appSlackClientUsage is the usage of hi dev knowledge, or of hi app
+// knowledge in the lead's box; hi dev slack and hi app slack are the same.
 func appSlackClientUsage(command string) string {
-	return "usage: " + command + "                                  the Slack channels the app records\n" +
+	return "usage: " + command + "                                  the app's knowledge: the Slack channels it records\n" +
 		"       " + command + " recall \"<question>\" [--channel <c>] [--label <l>]   what was said, from their memory\n" +
 		"       " + command + " ask \"<question>\" [--channel <c>] [--label <l>]      an answer from their memory\n" +
 		"       " + command + " messages <channel> [--since 7d|<date>|<ts>|all] [--until …] [--thread <ts>] [--limit N] [--json]\n" +
@@ -754,8 +777,8 @@ func appSlackClientUsage(command string) string {
 		"  --for <Slack ID or email> with any of them leaves out the private channels that person isn't in"
 }
 
-// appSlackClient is hi dev slack in the dev box, and hi app slack in the
-// lead's: the same reads as the app's, through the broker's socket.
+// appSlackClient is hi dev knowledge in the dev box, and hi app knowledge
+// in the lead's: the same reads as the app's, through the broker's socket.
 func appSlackClient(command string, args []string, stdout io.Writer, call func(method, path string, body, out any) error) error {
 	usage := usageError{appSlackClientUsage(command)}
 	// --for <someone>: leave out the private channels they aren't in.
@@ -836,7 +859,7 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			return err
 		}
 		if len(answer.Channels) == 0 {
-			fmt.Fprintln(stdout, "The app records no Slack channel yet. An owner adds one in the dev page's Slack view.")
+			fmt.Fprintln(stdout, "The app records no Slack channel yet. An owner adds one in the dev page's Knowledge view.")
 			return nil
 		}
 		for _, view := range answer.Channels {
@@ -846,7 +869,7 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 				fmt.Fprintf(stdout, "  %s Memory: %s\n", appDoneMark(view.MemoryDone), firstNonEmpty(view.MemoryError, view.Memory))
 			}
 		}
-		fmt.Fprintf(stdout, "Search them: %s recall \"<question>\". The app reads them at $HI_SLACK_URL.\n", command)
+		fmt.Fprintf(stdout, "Search them: %s recall \"<question>\". The app reads them at $HI_KNOWLEDGE_URL.\n", command)
 		return nil
 	}
 	switch args[0] {
@@ -918,7 +941,7 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 	return usage
 }
 
-// devSlackFile is hi dev slack file's answer: the file, in JSON.
+// devSlackFile is hi dev knowledge file's answer: the file, in JSON.
 func (b *appBroker) devSlackFile(r *http.Request) (map[string]string, error) {
 	id := r.URL.Query().Get("id")
 	config, err := loadApp(b.team)
@@ -934,7 +957,7 @@ func (b *appBroker) devSlackFile(r *http.Request) (map[string]string, error) {
 		return nil, err
 	}
 	if info.Size() > appSlackIngestDevFile {
-		return nil, fmt.Errorf("%s is %s; hi dev slack file fetches up to %s. The app reads it at $HI_SLACK_URL/files/%s", name, formatAppSize(int(info.Size())), formatAppSize(appSlackIngestDevFile), id)
+		return nil, fmt.Errorf("%s is %s; hi dev knowledge file fetches up to %s. The app reads it at $HI_KNOWLEDGE_URL/files/%s", name, formatAppSize(int(info.Size())), formatAppSize(appSlackIngestDevFile), id)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -1071,7 +1094,7 @@ func (b *appBroker) devSlackRoutes(mux *http.ServeMux, builder func(http.Respons
 		case request.Memory != nil:
 			text := strings.TrimSpace(*request.Memory)
 			if utf8.RuneCountInString(text) > 2000 {
-				failure(w, http.StatusBadRequest, errors.New("say what the memory keeps in up to 2,000 characters"))
+				failure(w, http.StatusBadRequest, errors.New("say what the knowledge keeps in up to 2,000 characters"))
 				return
 			}
 			if text == appSlackMemoryDefault {

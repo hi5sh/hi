@@ -3,7 +3,8 @@ package cli
 // The memory of an app's ingestion channels (hi_slack_ingest.md, release
 // 2): each app's broker takes in the channels it records, from the
 // server's log, into a Hindsight bank of its own beside the lead's,
-// <bank>-slack. A thread is one document, stored again when it changes and
+// <bank>-slack: the app's knowledge bank (hi_knowledge.md), shown as
+// <app>-knowledge. A thread is one document, stored again when it changes and
 // deleted when it is gone from the log; a file is one document, as
 // Hindsight reads it (PDF, Office, HTML, text) or as a model wrote it out
 // first (images, audio, video), and each canvas is one, as HTML. The app
@@ -62,8 +63,48 @@ const (
 // nothing.
 const appSlackMemoryDefault = "Slack channels where people talk about development. Keep requirements, decisions, open questions, problems people report, ideas, and who asked for what for each product. Keep what shared files and canvases say."
 
-// appSlackBank is the app's bank for its ingestion channels.
+// appSlackBank is the app's bank for its ingestion channels: its
+// knowledge bank.
 func appSlackBank(config appConfig) string { return config.madeAs() + "-slack" }
+
+// appKnowledgeAlias is the knowledge bank's name as Hindsight shows it.
+// The bank keeps its id, so nothing is read again (hi_knowledge.md,
+// decision 2); hi's own calls use the id.
+func appKnowledgeAlias(config appConfig) string { return config.Name + "-knowledge" }
+
+// appKnowledgeSetAlias gives the bank its alias, shown in place of its
+// id, and takes away one from the app's name before a rename.
+func appKnowledgeSetAlias(team, bank, alias string) error {
+	var now struct {
+		Aliases []struct {
+			Alias   string `json:"alias"`
+			Primary bool   `json:"primary"`
+		} `json:"aliases"`
+	}
+	if err := appHindsightDo(team, appHindsightRequest{Method: "GET", Path: appHindsightBankPath(bank, "/aliases")}, &now); err != nil {
+		return err
+	}
+	have := false
+	for _, each := range now.Aliases {
+		switch {
+		case each.Alias == alias:
+			have = true
+			if !each.Primary {
+				if err := appHindsightDo(team, appHindsightRequest{Method: "PATCH", Path: appHindsightBankPath(bank, "/aliases/"+alias), JSON: map[string]bool{"primary": true}}, nil); err != nil {
+					return err
+				}
+			}
+		case strings.HasSuffix(each.Alias, "-knowledge"):
+			if err := appHindsightDo(team, appHindsightRequest{Method: "DELETE", Path: appHindsightBankPath(bank, "/aliases/"+each.Alias)}, nil); err != nil {
+				return err
+			}
+		}
+	}
+	if have {
+		return nil
+	}
+	return appHindsightDo(team, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/aliases"), JSON: map[string]any{"alias": alias, "primary": true}}, nil)
+}
 
 // appSlackMemoryKinds are the files Hindsight reads itself, and those a
 // model writes out first, by extension. Only these: a file of another
@@ -188,6 +229,7 @@ func appHindsightBankPath(bank, rest string) string {
 
 type appSlackMemoryState struct {
 	Bank    string `json:"bank"`
+	Alias   string `json:"alias,omitempty"`   // the bank's alias, as set
 	Mission string `json:"mission,omitempty"` // the bank's retain mission, as set
 	// Queue is the work Hindsight has yet to do in the bank (operations
 	// pending or processing), as it said at Asked: what hi gave it is in
@@ -293,6 +335,14 @@ func appSlackMemoryPass(team string, now time.Time) error {
 		}
 		state.Bank, state.Mission = bank, mission
 		saveAppSlackMemory(team, state)
+	}
+	// Its name as the knowledge's bank; a memory that refuses it is tried
+	// again next pass, and stores what it is given meanwhile.
+	if alias := appKnowledgeAlias(config); state.Alias != alias {
+		if err := appKnowledgeSetAlias(team, bank, alias); err == nil {
+			state.Alias = alias
+			saveAppSlackMemory(team, state)
+		}
 	}
 	var failed error
 	for _, sub := range config.SlackIngest {

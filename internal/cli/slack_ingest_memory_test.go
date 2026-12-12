@@ -673,7 +673,7 @@ func TestSpendIncidentSaysWhatTheMemoryReads(t *testing.T) {
 	saveAppSlackMemory("orders", appSlackMemoryState{Channels: map[string]*appSlackMemoryChannel{"C0PRODLAMP": {Waiting: 12}}})
 	words := appMemoryWorkWords("orders", now)
 	if !strings.Contains(words, "#prod-lamp was added at "+now.UTC().Format("2006-01-02")) || !strings.Contains(words, "with the last 90 days, which it reads once") ||
-		!strings.Contains(words, "12 conversations and files from Slack wait for it") || !strings.HasSuffix(words, "hi app slack ingest orders shows each channel.") {
+		!strings.Contains(words, "12 conversations and files from Slack wait for it") || !strings.HasSuffix(words, "hi app knowledge orders shows each channel.") {
 		t.Errorf("words %q", words)
 	}
 	if words := appMemoryWorkWords("orders", now.Add(25*time.Hour)); strings.Contains(words, "added") {

@@ -28,8 +28,7 @@ const appSlackUsage = "usage: hi app slack <name>                           whic
 	"       hi app slack shared <name>\n" +
 	"                                                    the server's Slack app, @hi, for the app\n" +
 	"       hi app slack channel <name> <channel ID>     move the app's channel, App Dev, to another\n" +
-	"       hi app slack ingest <name> [add <channel> --by <owner> [--label L] [--from F] | remove <channel>]\n" +
-	"                                                    the Slack channels the app records without taking part"
+	"       hi app slack ingest <name> …                 the Slack channels the app records: hi app knowledge"
 
 func appSlackCommand(args []string, stdout io.Writer) error {
 	switch {

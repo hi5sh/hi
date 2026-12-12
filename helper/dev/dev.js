@@ -2138,7 +2138,8 @@
     });
   }
 
-  // ---- Slack: the channels the app records without taking part
+  // ---- Knowledge (hi_knowledge.md; "slack" inside, as the view was
+  // named): the Slack channels the app records without taking part
   // (hi_slack_ingest.md). Everyone who builds sees them; owners add and
   // remove them.
   var slackView = null;
@@ -2266,7 +2267,7 @@
   var spendMonth = "year";
   var SPEND_PARTS = {
     lead: ["Lead", "The agent in Slack, @hi"],
-    memory: ["Memory", "Hindsight, for the lead and the Slack channels"],
+    memory: ["Memory", "Hindsight, for the lead and the knowledge"],
     "slack-memory": ["Slack files", "Pictures, sound, and video written out"],
     production: ["Production", "The app's own calls"],
     preview: ["Stage", "The app's own calls on Stage"],
@@ -2373,7 +2374,7 @@
           el("td", { text: c.units ? "about " + spendDollars(c.total_usd) : "–" }),
         ]));
       });
-      box.appendChild(el("h3", { text: "Slack channels' memory" }));
+      box.appendChild(el("h3", { text: "Knowledge: the Slack channels" }));
       box.appendChild(el("div", { class: "spend-scroll" }, [t]));
       if (answer.slack_per_unit) box.appendChild(el("p", { class: "muted small", text: "The memory costs about " + spendDollars(answer.slack_per_unit) + " for each conversation or file it takes in." }));
     }
@@ -2770,7 +2771,7 @@
   // the work, the preview, and publishing; what more, they choose
   // (Customize Vibe mode). Pro shows everything.
   var MODE_PARTS = [
-    { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"], ["slack", "Slack"]] },
+    { group: "Left panel", items: [["tasks", "Tasks"], ["spaces", "Workspaces"], ["files", "Files"], ["search", "Search"], ["checks", "Checks"], ["decisions", "Decisions"], ["people", "Users (owners)"], ["signin", "Sign-in (owners)"], ["security", "Keys"], ["slack", "Knowledge"]] },
     { group: "The middle", items: [["terminal", "Terminal"], ["editor", "Editor ↗"]] },
     { group: "Right panel", items: [["git", "Source control"], ["logs", "Logs"], ["preview", "Preview"], ["release", "Publish"], ["data", "Data (owners)"], ["spend", "Cost"], ["devcost", "Developer cost"], ["usage", "Usage"], ["system", "System"]] },
   ];

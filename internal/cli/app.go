@@ -141,6 +141,8 @@ func appCommands() []subcommand {
 		{names: []string{"env"}, run: func(c commandCall) error { return appEnv(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"ops"}, run: func(c commandCall) error { return appOpsCommand(c.rest, c.stdout) }},
 		{names: []string{"slack"}, run: func(c commandCall) error { return appSlackCommand(c.rest, c.stdout) }},
+		// knowledge: hi app slack ingest's name since hi_knowledge.md.
+		{names: []string{"knowledge"}, run: func(c commandCall) error { return appSlackIngestCommand(c.rest, c.stdout) }},
 		{names: []string{"heartbeat"}, run: func(c commandCall) error { return appHeartbeatCommand(c.rest, c.stdout) }},
 		{names: []string{"watch"}, run: func(c commandCall) error { return appWatchCommand(c.rest, c.stdout) }},
 		{names: []string{"freeze", "unfreeze", "pause", "unpause"}, run: func(c commandCall) error { return appStopCommand(c.name, c.rest, c.stdout) }},
@@ -301,9 +303,10 @@ usage:
                                    the server's Slack app, @hi, for the app: no Slack app of its own
   hi app slack channel <name> <channel ID>
                                    App Dev: move the app's channel, where people talk to @hi
-  hi app slack ingest <name> [add <channel> --by <owner> [--label L] [--from now|7d|30d|90d|all|<date>]
-                                   | remove <channel>]  the Slack channels the app records without
-                                   taking part; @hi says so there, and keeps the log for good
+  hi app knowledge <name> [add <channel> --by <owner> [--label L] [--from now|7d|30d|90d|all|<date>]
+                                   | remove <channel>]  the app's knowledge: the Slack channels it
+                                   records without taking part; @hi says so there, and keeps the
+                                   log for good (hi app slack ingest is the same)
   hi app heartbeat <name> [<url> [--every 1m] | off | test]  a GET to an outside service, such as
                                    healthchecks.io, while the app runs: it alerts when they stop
   hi app watch <name>              the app's watcher, on its machine: health, network, advisories

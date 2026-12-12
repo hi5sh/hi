@@ -276,6 +276,9 @@ func TestAppDevKit(t *testing.T) {
 	os.MkdirAll(filepath.Join(home, ".agents", "skills", "hi-dev-tickets"), 0o700)
 	os.MkdirAll(filepath.Join(home, ".claude", "skills"), 0o700)
 	os.Symlink(filepath.Join("..", "..", ".agents", "skills", "hi-dev-tickets"), filepath.Join(home, ".claude", "skills", "hi-dev-tickets"))
+	// So does the Slack skill, hi-dev-knowledge since the knowledge.
+	os.MkdirAll(filepath.Join(home, ".agents", "skills", "hi-dev-slack"), 0o700)
+	os.Symlink(filepath.Join("..", "..", ".agents", "skills", "hi-dev-slack"), filepath.Join(home, ".claude", "skills", "hi-dev-slack"))
 	config := testAppConfig()
 	for i := 0; i < 2; i++ {
 		if err := installAppDevKit(config, home); err != nil {
@@ -285,7 +288,10 @@ func TestAppDevKit(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", "hi-dev-tickets")); err == nil || fileExists(filepath.Join(home, ".agents", "skills", "hi-dev-tickets")) {
 		t.Fatal("the old tickets skill is still there")
 	}
-	for _, name := range []string{"hi-dev-ship", "hi-dev-tasks", "hi-dev-say", "hi-dev-status", "hi-dev-review", "hi-dev-brainstorm", "hi-dev-data", "hi-dev-settings", "hi-dev-incidents", "hi-dev-survey", "hi-dev-upstream", "hi-dev-agents", "hi-dev-web", "hi-dev-firecrawl"} {
+	if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", "hi-dev-slack")); err == nil || fileExists(filepath.Join(home, ".agents", "skills", "hi-dev-slack")) {
+		t.Fatal("the old Slack skill is still there")
+	}
+	for _, name := range []string{"hi-dev-ship", "hi-dev-tasks", "hi-dev-say", "hi-dev-status", "hi-dev-review", "hi-dev-brainstorm", "hi-dev-data", "hi-dev-settings", "hi-dev-incidents", "hi-dev-survey", "hi-dev-upstream", "hi-dev-agents", "hi-dev-web", "hi-dev-firecrawl", "hi-dev-knowledge"} {
 		data, err := os.ReadFile(filepath.Join(home, ".claude", "skills", name, "SKILL.md"))
 		if err != nil || !strings.Contains(string(data), "name: "+name) {
 			t.Fatal(name, err)
@@ -295,7 +301,8 @@ func TestAppDevKit(t *testing.T) {
 		t.Fatal("no herdr skill")
 	}
 	claude, _ := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
-	if strings.Count(string(claude), appDevBlockStart) != 1 || !strings.Contains(string(claude), "My own notes.") || !strings.Contains(string(claude), "payments app's dev box") {
+	if strings.Count(string(claude), appDevBlockStart) != 1 || !strings.Contains(string(claude), "My own notes.") || !strings.Contains(string(claude), "payments app's dev box") ||
+		!strings.Contains(string(claude), "## The app's knowledge") || !strings.Contains(string(claude), "$HI_KNOWLEDGE_URL") {
 		t.Fatal(string(claude))
 	}
 	if codex, _ := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md")); !strings.Contains(string(codex), "hi dev ship merges it into dev (main)") {

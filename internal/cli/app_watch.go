@@ -501,7 +501,7 @@ func appMemoryWorkWords(team string, now time.Time) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return strings.Join(parts, "; ") + ". hi app slack ingest " + team + " shows each channel."
+	return strings.Join(parts, "; ") + ". hi app knowledge " + team + " shows each channel."
 }
 
 // appGatewayPart is the lead's gateway, from the state Hermes writes every

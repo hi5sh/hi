@@ -18,7 +18,7 @@ Spec: [hi_knowledge.md](specs/approved/hi_knowledge.md). What an app
 learns from its sources, in its memory box's knowledge bank: hi reads
 every page, the app uploads documents, answers name the file and page.
 
-- [ ] Release 1: Knowledge, the name. The dev page's Knowledge view with a
+- [x] Release 1 (v2.6.443): Knowledge, the name. The dev page's Knowledge view with a
   brain icon, the bank's alias `<app>-knowledge`, `$HI_KNOWLEDGE_URL`
   beside `$HI_SLACK_URL`, `hi dev knowledge` and `hi app knowledge`, the
   `hi-dev-knowledge` skill. No new behaviour.

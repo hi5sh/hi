@@ -443,8 +443,10 @@ func (b *appBroker) devHandler() http.Handler {
 		// Attached files come base64-encoded, a third larger.
 		return decodeBody(r, appMaxAttachments*4/3+1<<20, into)
 	}
-	// The app's ingestion channels, as the app reads them (app_slack_ingest.go).
-	mux.Handle("GET "+appSlackIngestPath+"/", b.slackIngestHandler())
+	// The app's knowledge, as the app reads it (app_slack_ingest.go): GET,
+	// and POST for /recall and /ask, which change nothing.
+	mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
+	mux.Handle(appKnowledgePath+"/", b.slackIngestHandler())
 	// Web pages, through Firecrawl, as the app's boxes read them
 	// (app_firecrawl.go); the box's hi app __relay brings them here.
 	mux.Handle(appFirecrawlPath+"/", newAppFirecrawlRelay(b.team, appSlotDev))
@@ -594,11 +596,12 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev ship --pushed <branch> [-m <title>]
                                     merge a pushed branch into dev, as its author's work
   hi dev say [--thread <ts>] <text|->  post in the app's Slack channel
-  hi dev slack [messages <channel> [--since 7d] [--thread <ts>] [--json] | file <file ID> [<path>]]
-                                    the Slack channels the app records, as it reads them at
-                                    $HI_SLACK_URL; a file shared in one
-  hi dev slack recall|ask "<question>" [--channel <c>] [--label <l>]
+  hi dev knowledge [messages <channel> [--since 7d] [--thread <ts>] [--json] | file <file ID> [<path>]]
+                                    the app's knowledge, as it reads it at $HI_KNOWLEDGE_URL:
+                                    the Slack channels it records; a file shared in one
+  hi dev knowledge recall|ask "<question>" [--channel <c>] [--label <l>]
                                     search their memory: what was said, or an answer from it
+                                    (hi dev slack is the same)
   hi dev note "<a line>" | --clear  where this workspace's work stands, on the dev page and in
                                     Needs you, until the next ("tests pass; waiting for the API key")
   hi dev allow <site> --why <what for> [--wait]
@@ -805,8 +808,8 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		fmt.Fprintln(stdout, "Done with this branch? Done ✓ beside its workspace on the dev page (in Workspaces) removes its worktree, workspace, and branch, and closes its task.")
 		return nil
-	case "slack":
-		return appSlackClient("hi dev slack", rest, stdout, call)
+	case "slack", "knowledge":
+		return appSlackClient("hi dev "+command, rest, stdout, call)
 	case "say":
 		request := appDevSayRequest{}
 		if len(rest) >= 2 && rest[0] == "--thread" {

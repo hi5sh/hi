@@ -400,8 +400,10 @@ func (b *appBroker) handler() http.Handler {
 		result, err := appTicketDo(b.team, request)
 		reply(w, result, err)
 	})
-	// The Slack channels the app records, and their memory (app_slack_ingest.go).
+	// The app's knowledge: the Slack channels it records, and their memory
+	// (app_slack_ingest.go).
 	mux.Handle(appSlackIngestPath+"/", b.slackIngestHandler())
+	mux.Handle(appKnowledgePath+"/", b.slackIngestHandler())
 	mux.HandleFunc("GET /slack/file", func(w http.ResponseWriter, r *http.Request) {
 		file, err := b.devSlackFile(r)
 		reply(w, file, err)
@@ -597,7 +599,7 @@ var appLeadCommands = map[string]bool{"versions": true, "web": true, "alert": tr
 
 // appLeadOrHost are commands both the lead and the people on the machine
 // have; in the lead's box they go to its socket.
-var appLeadOrHost = map[string]bool{"slack": true, "env": true, "helper": true, "data": true, "upstream": true, "jobs": true, "incidents": true, "advisories": true,
+var appLeadOrHost = map[string]bool{"slack": true, "knowledge": true, "env": true, "helper": true, "data": true, "upstream": true, "jobs": true, "incidents": true, "advisories": true,
 	"task": true, "tasks": true, "ticket": true, "tickets": true}
 
 func runAppLeadCommand(command string, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -627,8 +629,8 @@ func runAppLeadCommand(command string, args []string, stdin io.Reader, stdout io
 		return json.Unmarshal(data, out)
 	}
 	switch command {
-	case "slack":
-		return appSlackClient("hi app slack", args, stdout, call)
+	case "slack", "knowledge":
+		return appSlackClient("hi app "+command, args, stdout, call)
 	case "mcp":
 		return runAppMCPBridge(args, stdin, stdout, client)
 	case "task", "tasks", "ticket", "tickets":

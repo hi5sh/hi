@@ -80,7 +80,7 @@ func appCheckChannelFree(config appConfig, channel string) error {
 	}
 	for _, ingest := range config.SlackIngest {
 		if ingest.Channel == channel {
-			return fmt.Errorf("app %s records that channel without taking part; stop that first: hi app slack ingest %s remove %s", config.Name, config.Name, channel)
+			return fmt.Errorf("app %s records that channel without taking part; stop that first: hi app knowledge %s remove %s", config.Name, config.Name, channel)
 		}
 	}
 	for _, name := range adminAppNames() {

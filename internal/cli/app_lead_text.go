@@ -428,11 +428,12 @@ job reads what's new and keeps what matters in your memory; don't remove
 that job.
 
 The app may also record other Slack channels, such as each product's
-(its ingestion channels: the owners add them on the dev page). You
-don't talk there. To know what was said there, search their memory:
-hi app slack recall "<question>" for what people said, hi app slack ask
-"<question>" for an answer from it, hi app slack messages <channel> for
-the messages themselves, and hi app slack for the list and whether each
+(its ingestion channels: the owners add them in the dev page's
+Knowledge view). They are the app's knowledge. You don't talk there. To
+know what was said there, search their memory: hi app knowledge recall
+"<question>" for what people said, hi app knowledge ask "<question>"
+for an answer from it, hi app knowledge messages <channel> for the
+messages themselves, and hi app knowledge for the list and whether each
 is done. Add --channel <name> (or --label <product>) to look in one
 channel or product, or nothing for all of them. When you answer
 someone, add --for <their Slack member ID>: a private channel they

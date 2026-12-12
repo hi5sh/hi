@@ -68,7 +68,8 @@ reads them; it does not set them, except `HI_WORKERS_GRACE`.
 | `HI_WORKERS_FILE`       | Background workers run while this file exists                     |
 | `HI_WORKERS_GRACE`      | A setting (`hi app env <name> HI_WORKERS_GRACE=120`): how long the workers get to stop at a release; default 30 seconds, at most 300 |
 | `HI_SAY_URL`            | Where the app posts a message for hi to send to its Slack channel |
-| `HI_SLACK_URL`          | Where the app reads the Slack channels it records                 |
+| `HI_KNOWLEDGE_URL`      | Where the app reads its [knowledge](/guide/app/slack-channels/): the Slack channels it records, and their memory |
+| `HI_SLACK_URL`          | The same as `HI_KNOWLEDGE_URL`, under its old name                |
 
 ## In a best-of run
 

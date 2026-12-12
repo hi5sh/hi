@@ -65,7 +65,7 @@
             <button data-side="people" class="owners-only" role="tab" aria-selected="false" title="Users: who may do what in the app" aria-label="Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
             <button data-side="signin" class="owners-only" role="tab" aria-selected="false" title="Sign-in: who must sign in to the app, and who may" aria-label="Sign-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></button>
             <button data-side="security" role="tab" aria-selected="false" title="Keys: your SSH key, Env variables, keys and sign-ins, and the sites the dev box can reach" aria-label="Keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg><span id="security-count" class="side-badge" hidden></span></button>
-            <button data-side="slack" role="tab" aria-selected="false" title="Slack: the Slack channels the app records" aria-label="Slack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="3" height="8" x="13" y="2" rx="1.5"/><path d="M19 8.5V10h1.5A1.5 1.5 0 1 0 19 8.5"/><rect width="3" height="8" x="8" y="14" rx="1.5"/><path d="M5 15.5V14H3.5A1.5 1.5 0 1 0 5 15.5"/><rect width="8" height="3" x="14" y="13" rx="1.5"/><path d="M15.5 19H14v1.5a1.5 1.5 0 1 0 1.5-1.5"/><rect width="8" height="3" x="2" y="8" rx="1.5"/><path d="M8.5 5H10V3.5A1.5 1.5 0 1 0 8.5 5"/></svg></button>
+            <button data-side="slack" role="tab" aria-selected="false" title="Knowledge: what the app learns from its sources, the Slack channels it records" aria-label="Knowledge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/></svg></button>
             <span class="grow"></span>
             <button id="left-close" class="side-icon" title="Hide the panel" aria-label="Hide the panel">✕</button>
           </nav>
@@ -226,10 +226,12 @@
                 </section>
             </div>
           </section>
-          <section id="side-slack" class="side-view page-view" role="tabpanel" aria-label="Slack" hidden>
+          <section id="side-slack" class="side-view page-view" role="tabpanel" aria-label="Knowledge" hidden>
             <div class="keys-box">
                 <section id="slack-box">
-                  <h2>Slack channels</h2>
+                  <h2>Knowledge</h2>
+                  <p class="muted small">What the app learns from its sources. Today, the sources are Slack channels. Documents come later.</p>
+                  <h3>Slack channels</h3>
                   <p class="muted small">The channels the app records. @hi listens there. It does not talk there.</p>
                   <form id="slack-form" class="slack-form owners-only">
                     <input id="slack-channel" list="slack-offer" placeholder="Channel ID or link" aria-label="Channel ID or link" autocomplete="off" spellcheck="false" required>
@@ -250,8 +252,8 @@
                   <p id="slack-note" class="muted small"></p>
                   <ul id="slack-list" class="list"></ul>
                   <form id="slack-memory-form" class="slack-memory">
-                    <h3>What the memory keeps</h3>
-                    <textarea id="slack-memory" rows="4" maxlength="2000" aria-label="What the memory keeps"></textarea>
+                    <h3>What the knowledge keeps</h3>
+                    <textarea id="slack-memory" rows="4" maxlength="2000" aria-label="What the knowledge keeps"></textarea>
                     <button type="submit" class="owners-only" data-busy="slack-memory">Save</button>
                   </form>
                   <div class="how muted small">
@@ -264,10 +266,10 @@
                       <li>Pick how much history to read. A long history takes time, because Slack limits how fast hi can read.</li>
                       <li>hi keeps all messages and files, also after you remove the channel. A message deleted in Slack is deleted here too.</li>
                       <li>A green dot is done. Slack: hi has all of the channel, and new messages come as they are written. Memory: it has all of it, and Hindsight has no work left.</li>
-                      <li>The app's memory takes in each thread, file, and canvas. It reads PDF, Office files, and HTML. A model writes out images, sound, and video first.</li>
+                      <li>The knowledge's memory takes in each thread, file, and canvas. It reads PDF, Office files, and HTML. A model writes out images, sound, and video first.</li>
                       <li>The memory's model costs money for each thread and file. It is the app's spend, in the Spend section of the admin page.</li>
-                      <li>The app reads the channels at <code>$HI_SLACK_URL</code>, and searches the memory at <code>/recall</code> and <code>/reflect</code>. In the dev box, type <code>hi dev slack</code>.</li>
-                      <li>In the app's channel, the lead can search the memory too.</li>
+                      <li>The app reads the knowledge at <code>$HI_KNOWLEDGE_URL</code>, and searches it at <code>/recall</code> and <code>/ask</code>. In the dev box, type <code>hi dev knowledge</code>.</li>
+                      <li>In the app's channel, the lead can search the knowledge too.</li>
                       <li>The app's channel gets a message for each change here.</li>
                     </ul>
                   </div>

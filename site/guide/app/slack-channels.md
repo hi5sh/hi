@@ -1,16 +1,21 @@
 ---
 title: Record Slack channels
-description: "How a hi app records Slack channels it takes no part in: the owners add a channel, hi keeps its messages, threads, files and canvases, the app's memory takes them in, and the app's code reads and searches them through hi without a Slack token."
+description: "How a hi app records Slack channels it takes no part in, as its knowledge: the owners add a channel, hi keeps its messages, threads, files and canvases, the app's memory takes them in, and the app's code reads and searches them through hi without a Slack token."
 ---
 
 An app can record Slack channels other than its own: each product's
 channel, say. The app takes no part there. hi reads the channel and
 keeps what is said, and the app reads and searches it through hi.
 
+These channels are the app's **knowledge**: what it learns from its
+sources. Today the sources are Slack channels; documents that the app's
+users upload come later.
+
 - hi keeps each message, thread, shared file and canvas.
 - The app's memory (Hindsight, a bank of its own) takes them in, so a
   search finds them.
-- The app holds no Slack token. Its code reads at `$HI_SLACK_URL`.
+- The app holds no Slack token. Its code reads at `$HI_KNOWLEDGE_URL`
+  (`$HI_SLACK_URL` is the same).
 - `@hi` posts a welcome in the channel, so everyone in it knows.
 
 The app's own channel is not one of these: there the lead talks with
@@ -19,15 +24,17 @@ the people. A recorded channel is one `@hi` only listens in.
 ## Add a channel
 
 Only the app's owners add and remove channels. An owner does it on the
-dev page, in the **Slack** view. An admin of the machine can do it for
-an owner:
+dev page, in the **Knowledge** view (the brain icon). An admin of the
+machine can do it for an owner:
 
 ```sh
-hi app slack ingest payments                                   # the channels, and how far each is
-hi app slack ingest payments add C0123ABCD --by U07OWNER1 --label lamp
-hi app slack ingest payments add C0123ABCD --by U07OWNER1 --from 90d
-hi app slack ingest payments remove C0123ABCD
+hi app knowledge payments                                   # the channels, and how far each is
+hi app knowledge payments add C0123ABCD --by U07OWNER1 --label lamp
+hi app knowledge payments add C0123ABCD --by U07OWNER1 --from 90d
+hi app knowledge payments remove C0123ABCD
 ```
+
+`hi app slack ingest` is the same command, under its old name.
 
 Before a channel can be added:
 
@@ -53,8 +60,8 @@ When a channel is removed, `@hi` says goodbye there. Its log stays.
 
 ## Is it done?
 
-`hi app slack ingest <app>`, `hi dev slack` in the dev box, and the Slack
-view show two lines for each channel:
+`hi app knowledge <app>`, `hi dev knowledge` in the dev box, and the
+Knowledge view show two lines for each channel:
 
 - **Slack ✓**: hi has all the history the owners asked for, and read
   Slack in the last 40 minutes. New messages come in as they are written.
@@ -64,19 +71,22 @@ view show two lines for each channel:
 ## Read from the dev box
 
 ```sh
-hi dev slack                                 # the channels, and whether each is done
-hi dev slack recall "what was decided about the timer?" --channel prod-lamp
-hi dev slack ask "list the open questions" --label lamp
-hi dev slack messages prod-lamp --since 7d   # --json for what the app gets
-hi dev slack file F0123ABCD ./spec.pdf       # a shared file or a canvas
+hi dev knowledge                                 # the channels, and whether each is done
+hi dev knowledge recall "what was decided about the timer?" --channel prod-lamp
+hi dev knowledge ask "list the open questions" --label lamp
+hi dev knowledge messages prod-lamp --since 7d   # --json for what the app gets
+hi dev knowledge file F0123ABCD ./spec.pdf       # a shared file or a canvas
 ```
 
-The agents in the dev box have a skill for this, `hi-dev-slack`.
+`hi dev slack` is the same. The agents in the dev box have a skill for
+this, `hi-dev-knowledge`. It tells them to use the knowledge before they
+build a memory, a vector store or a RAG of the app's own.
 
 ## Read from the app's code
 
-Production, Stage and the dev box have `HI_SLACK_URL`. The calls are
-plain HTTP, and reading changes nothing.
+Production, Stage and the dev box have `HI_KNOWLEDGE_URL` (and
+`HI_SLACK_URL`, the same). The calls are plain HTTP, and reading changes
+nothing.
 
 | Call | Gives |
 |---|---|
@@ -84,9 +94,9 @@ plain HTTP, and reading changes nothing.
 | `GET /messages?channel=<id or name>&since=7d` | Messages, oldest first; `thread=<ts>` gives one thread whole |
 | `GET /files/<file id>` | A shared file, or a canvas as HTML |
 | `POST /recall` | What people said that answers a question, with where each came from |
-| `POST /reflect` | An answer written from the memory. Slower, and one model call |
+| `POST /ask` | An answer written from the memory. Slower, and one model call. `/reflect` is the same |
 
-`recall` and `reflect` take a JSON body. `channel`, `channels` or
+`recall` and `ask` take a JSON body. `channel`, `channels` or
 `labels` narrow the search:
 
 ```json
