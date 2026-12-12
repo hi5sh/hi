@@ -382,7 +382,7 @@ func TestKnowledgeDocsCommands(t *testing.T) {
 		t.Fatalf("pages %q", out)
 	}
 	fake.answer["POST /memories/recall"] = `{"results":[{"text":"Dimming goes to 1%","document_id":"file:` + id + `:p1","metadata":{"collection":"manuals","document":"` + id + `","file":"manual.pdf","page":"2"}}]}`
-	if out := run("recall", "dimming", "--collection", "manuals"); !strings.Contains(out, "(the collection manuals, document "+id+", the file manual.pdf, page 2)") {
+	if out := run("recall", "dimming", "--collection", "manuals"); !strings.Contains(out, "(manuals: manual.pdf, page 2 (document "+id+"))") {
 		t.Fatalf("recall %q", out)
 	}
 	if out := run("rm", id); !strings.Contains(out, "manual.pdf leaves the knowledge") {

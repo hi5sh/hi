@@ -9018,3 +9018,33 @@ which a busy build machine didn't make.
   this release count for Read again, which an owner starts.
 - [x] The estimate's words: "1 page", no "about less than $0.01", and
   what the page model reads (a file's pictures, or its pages).
+
+### v2.6.447 — Knowledge: answers with sources
+
+- [x] The fifth release of the knowledge
+  ([hi_knowledge.md](specs/approved/hi_knowledge.md)): every result says
+  where it is from, and a word search finds exact words.
+- [x] `POST /search` (and `hi dev knowledge search`, `hi app knowledge
+  search`): every word on the same page or in the same message, a quoted
+  phrase as written, part numbers such as `PX-2210` as one word. It looks
+  in the documents' pages, the channels' messages, and the pages of the
+  files shared there. hi keeps the index in memory, a part for each
+  document and channel, made again when its pages or log change: instant
+  and free.
+- [x] Recall and ask give sources: a document's file, page, collection
+  and id, or a Slack channel, thread and link. A summary's sources are
+  the facts it was made from (Hindsight's `source_facts`); an answer's are
+  the facts it used. The commands print them under each result.
+- [x] `since` and `until` on search, recall and ask (a date, a ts, or a
+  time ago). Recall ranks by the window and leaves out the rest; ask is
+  told the dates.
+- [x] Collections with `app_only`: only the app's code reads them. The
+  lead, the dev box and developers in the dev page don't see them, can't
+  add to them or delete them; owners see them, marked "app only".
+- [x] The dev page's Knowledge view has "Try it": search, recall or ask,
+  with each result's file and page (open the page under it) or Slack
+  link. It leaves out the private channels the person isn't in, and a
+  developer doesn't reach `app_only` collections.
+- [x] The lead's instructions name search, documents and sources.
+- [x] A STEP model in Slack, read whole by an older hi, is read through
+  the reader (since v2.6.446); its test now says so.

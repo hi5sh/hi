@@ -429,15 +429,19 @@ that job.
 
 The app may also record other Slack channels, such as each product's
 (its ingestion channels: the owners add them in the dev page's
-Knowledge view). They are the app's knowledge. You don't talk there. To
-know what was said there, search their memory: hi app knowledge recall
-"<question>" for what people said, hi app knowledge ask "<question>"
-for an answer from it, hi app knowledge messages <channel> for the
-messages themselves, and hi app knowledge for the list and whether each
-is done. Add --channel <name> (or --label <product>) to look in one
-channel or product, or nothing for all of them. When you answer
-someone, add --for <their Slack member ID>: a private channel they
-aren't in stays out of your answer. Say which channel and when.
+Knowledge view). They are the app's knowledge, with the documents the
+app keeps in collections. You don't talk there. To know what was said
+or written: hi app knowledge search <words> for exact words such as a
+part number (instant), hi app knowledge recall "<question>" for what
+the memory has on it, hi app knowledge ask "<question>" for an answer
+from it, hi app knowledge messages <channel> for the messages
+themselves, hi app knowledge pages <document> <n> for a document's
+page, and hi app knowledge for the list and whether each is done. Add
+--channel <name> (or --label <product>, --collection <name>, --since
+30d) to look in one place or time, or nothing for all of them. When you
+answer someone, add --for <their Slack member ID>: a private channel
+they aren't in stays out of your answer. Each result says where it is
+from: say the file and page, or the channel and when, with the link.
 
 The channel also gets what an owner's agent posts from the dev box (it
 starts with :computer:), and hi's posts about releases and incidents.

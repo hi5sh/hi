@@ -84,11 +84,49 @@ type knowledgeIndex struct {
 	Documents   map[string]*knowledgeDoc        `json:"documents"`
 }
 
+// knowledgeHides says whether a reader doesn't see app_only collections:
+// hi's lead and the dev box.
+func knowledgeHides(from string) bool {
+	return from == knowledgeFromLead || from == knowledgeFromDev
+}
+
+// appOnly says whether a place is in an app_only collection.
+func (index knowledgeIndex) appOnly(place knowledgePlace) bool {
+	collection := index.Collections[place.Collection]
+	return collection != nil && collection.AppOnly
+}
+
+// knowledgeSeen is the index as a reader sees it: with hide, without the
+// app_only collections and the documents only in them.
+func knowledgeSeen(index knowledgeIndex, hide bool) knowledgeIndex {
+	if !hide {
+		return index
+	}
+	seen := knowledgeIndex{Collections: map[string]*knowledgeCollection{}, Documents: map[string]*knowledgeDoc{}}
+	for name, collection := range index.Collections {
+		if !collection.AppOnly {
+			seen.Collections[name] = collection
+		}
+	}
+	for id, doc := range index.Documents {
+		shown := *doc
+		shown.Places = slices.DeleteFunc(slices.Clone(doc.Places), index.appOnly)
+		if len(doc.Places) > 0 && len(shown.Places) == 0 {
+			continue
+		}
+		seen.Documents[id] = &shown
+	}
+	return seen
+}
+
 type knowledgeCollection struct {
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	By          string    `json:"by,omitempty"`
-	Made        time.Time `json:"made"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// AppOnly is a collection only the app's code reads: hi's lead and
+	// the dev box leave it out.
+	AppOnly bool      `json:"app_only,omitempty"`
+	By      string    `json:"by,omitempty"`
+	Made    time.Time `json:"made"`
 }
 
 // knowledgePlace is where a document is: a collection, under the name it
@@ -635,6 +673,9 @@ func appKnowledgeAdd(team string, upload appKnowledgeUpload, from, by string, no
 		if index.Collections[collection] == nil {
 			index.Collections[collection] = &knowledgeCollection{Name: collection, By: place.By, Made: now.UTC()}
 		}
+		if knowledgeHides(from) && index.appOnly(place) {
+			return fmt.Errorf("the collection %s is the app's own (app_only): only the app's code adds to it", collection)
+		}
 		if doc := index.bySum(sum); doc == nil {
 			if index.Documents[id] != nil {
 				return errors.New("another file has the same first 16 hex of its sha256: tell hi's makers")
@@ -757,8 +798,14 @@ func appKnowledgeRemove(team, id, collection, from string, previewOnly bool) (kn
 		if previewOnly && slices.ContainsFunc(doc.Places, func(p knowledgePlace) bool { return !p.Preview }) {
 			return errors.New("only the app's owners delete a document that didn't come from Stage or the dev box")
 		}
+		hide := knowledgeHides(from)
+		if hide && !slices.ContainsFunc(doc.Places, func(p knowledgePlace) bool { return !index.appOnly(p) }) {
+			return fmt.Errorf("no document %s in the knowledge", id)
+		}
 		before := len(doc.Places)
-		knowledgeLeave(index, doc, func(p knowledgePlace) bool { return collection == "" || p.Collection == collection })
+		knowledgeLeave(index, doc, func(p knowledgePlace) bool {
+			return (collection == "" || p.Collection == collection) && !(hide && index.appOnly(p))
+		})
 		if len(doc.Places) == before {
 			return fmt.Errorf("document %s isn't in the collection %s", id, collection)
 		}
@@ -773,7 +820,8 @@ func appKnowledgeRemove(team, id, collection, from string, previewOnly bool) (kn
 
 // appKnowledgeCollectionAdd makes a collection, or changes its
 // description.
-func appKnowledgeCollectionAdd(team, name, description, by string, now time.Time) (knowledgeCollection, error) {
+// appOnly, when set, turns the switch on or off: the app's code only.
+func appKnowledgeCollectionAdd(team, name, description, by string, appOnly *bool, now time.Time) (knowledgeCollection, error) {
 	if !knowledgeCollectionName.MatchString(name) {
 		return knowledgeCollection{}, fmt.Errorf("a collection is up to 40 lowercase letters, digits and dashes, such as lamp-tests, not %q", name)
 	}
@@ -783,11 +831,20 @@ func appKnowledgeCollectionAdd(team, name, description, by string, now time.Time
 	var made knowledgeCollection
 	err := knowledgeUpdate(team, func(index *knowledgeIndex) error {
 		collection := index.Collections[name]
+		if collection != nil && collection.AppOnly && knowledgeHides(by) {
+			return fmt.Errorf("the collection %s is the app's own (app_only): only the app's code changes it", name)
+		}
+		if appOnly != nil && knowledgeHides(by) {
+			return errors.New("only the app's code makes a collection app_only")
+		}
 		if collection == nil {
 			collection = &knowledgeCollection{Name: name, By: by, Made: now.UTC()}
 			index.Collections[name] = collection
 		}
 		collection.Description = strings.TrimSpace(description)
+		if appOnly != nil {
+			collection.AppOnly = *appOnly
+		}
 		made = *collection
 		return nil
 	})
@@ -1055,8 +1112,27 @@ func appKnowledgeDocsServe(app, rest string, w http.ResponseWriter, r *http.Requ
 		return status, map[string]string{"error": "hi: " + fmt.Sprintf(format, args...)}, true
 	}
 	from := firstNonEmpty(r.Header.Get(knowledgeFromHeader), knowledgeFromProduction)
+	seen := func() knowledgeIndex { return knowledgeSeen(loadKnowledgeIndex(app), knowledgeHides(from)) }
 	now := time.Now()
 	switch {
+	case rest == "/search":
+		if r.Method != http.MethodPost {
+			return refuse(http.StatusMethodNotAllowed, `POST {"query": "PX-2210", "collection": "...", "source": "docs|slack"} as JSON`)
+		}
+		config, err := loadApp(app)
+		if err != nil {
+			return refuse(http.StatusInternalServerError, "%v", err)
+		}
+		var request appSlackSearchRequest
+		if err := decodeBody(r, 64<<10, &request); err != nil {
+			return refuse(http.StatusBadRequest, `the body isn't JSON like {"query": "..."}: %v`, err)
+		}
+		request.from = from
+		hits, err := appKnowledgeSearch(config, request, appSlackIngestAccess(config, r), now)
+		if err != nil {
+			return refuse(http.StatusBadRequest, "%v", err)
+		}
+		return http.StatusOK, map[string]any{"results": hits}, true
 	case rest == "/sources":
 		if r.Method != http.MethodGet {
 			return refuse(http.StatusMethodNotAllowed, "GET")
@@ -1072,11 +1148,11 @@ func appKnowledgeDocsServe(app, rest string, w http.ResponseWriter, r *http.Requ
 				channels = append(channels, view)
 			}
 		}
-		return http.StatusOK, map[string]any{"channels": channels, "collections": knowledgeCollectionViews(loadKnowledgeIndex(app))}, true
+		return http.StatusOK, map[string]any{"channels": channels, "collections": knowledgeCollectionViews(seen())}, true
 	case rest == "/collections":
 		switch r.Method {
 		case http.MethodGet:
-			return http.StatusOK, map[string]any{"collections": knowledgeCollectionViews(loadKnowledgeIndex(app))}, true
+			return http.StatusOK, map[string]any{"collections": knowledgeCollectionViews(seen())}, true
 		case http.MethodPost:
 			if from == knowledgeFromLead {
 				return refuse(http.StatusForbidden, "the lead reads the knowledge; the app's code and the dev box change it")
@@ -1084,17 +1160,18 @@ func appKnowledgeDocsServe(app, rest string, w http.ResponseWriter, r *http.Requ
 			var request struct {
 				Name        string `json:"name"`
 				Description string `json:"description"`
+				AppOnly     *bool  `json:"app_only"`
 			}
 			if err := decodeBody(r, 8<<10, &request); err != nil {
 				return refuse(http.StatusBadRequest, `the body isn't JSON like {"name": "lamp-tests", "description": "..."}: %v`, err)
 			}
-			made, err := appKnowledgeCollectionAdd(app, strings.TrimSpace(request.Name), request.Description, from, now)
+			made, err := appKnowledgeCollectionAdd(app, strings.TrimSpace(request.Name), request.Description, from, request.AppOnly, now)
 			if err != nil {
 				return refuse(http.StatusBadRequest, "%v", err)
 			}
 			return http.StatusOK, made, true
 		}
-		return refuse(http.StatusMethodNotAllowed, "GET, or POST {name, description}")
+		return refuse(http.StatusMethodNotAllowed, "GET, or POST {name, description, app_only}")
 	case strings.HasPrefix(rest, "/collections/"):
 		if r.Method != http.MethodDelete {
 			return refuse(http.StatusMethodNotAllowed, "DELETE a collection; GET /documents?collection=<name> lists its documents")
@@ -1103,6 +1180,9 @@ func appKnowledgeDocsServe(app, rest string, w http.ResponseWriter, r *http.Requ
 			return refuse(http.StatusForbidden, "the lead reads the knowledge; the app's code and the dev box change it")
 		}
 		name, _ := url.PathUnescape(strings.TrimPrefix(rest, "/collections/"))
+		if seen().Collections[name] == nil {
+			return refuse(http.StatusNotFound, "no collection %s", name)
+		}
 		n, err := appKnowledgeCollectionRemove(app, name)
 		if err != nil {
 			return refuse(http.StatusNotFound, "%v", err)
@@ -1125,7 +1205,7 @@ func appKnowledgeDocsServe(app, rest string, w http.ResponseWriter, r *http.Requ
 		switch r.Method {
 		case http.MethodGet:
 			query := r.URL.Query()
-			return http.StatusOK, map[string]any{"documents": knowledgeDocViews(loadKnowledgeIndex(app), query.Get("collection"), query.Get("q"))}, true
+			return http.StatusOK, map[string]any{"documents": knowledgeDocViews(seen(), query.Get("collection"), query.Get("q"))}, true
 		case http.MethodPost:
 			upload, err := appKnowledgeReadUpload(r)
 			if err != nil {
@@ -1140,7 +1220,7 @@ func appKnowledgeDocsServe(app, rest string, w http.ResponseWriter, r *http.Requ
 		return refuse(http.StatusMethodNotAllowed, "GET, or POST a form with file, collection, name and date")
 	case strings.HasPrefix(rest, "/documents/"):
 		parts := strings.Split(strings.TrimPrefix(rest, "/documents/"), "/")
-		index := loadKnowledgeIndex(app)
+		index := seen()
 		doc := index.Documents[parts[0]]
 		if doc == nil || len(doc.Places) == 0 && doc.State != knowledgeDeleting {
 			return refuse(http.StatusNotFound, "no document %s; GET /documents lists them", parts[0])
@@ -1382,17 +1462,19 @@ func appKnowledgeCollectionCosts(config appConfig, now time.Time) []appKnowledge
 func (b *appBroker) devKnowledgeRoutes(mux *http.ServeMux, builder func(http.ResponseWriter, *http.Request) (appPersonKey, bool),
 	reply func(http.ResponseWriter, int, any), failure func(http.ResponseWriter, int, error)) {
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/knowledge/documents", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := builder(w, r); !ok {
+		person, ok := builder(w, r)
+		if !ok {
 			return
 		}
-		index := loadKnowledgeIndex(b.team)
+		index := knowledgeSeen(loadKnowledgeIndex(b.team), !b.devOwner(person))
 		reply(w, http.StatusOK, map[string]any{"collections": knowledgeCollectionViews(index), "documents": knowledgeDocViews(index, "", "")})
 	})
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/knowledge/pages", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := builder(w, r); !ok {
+		person, ok := builder(w, r)
+		if !ok {
 			return
 		}
-		doc := loadKnowledgeIndex(b.team).Documents[r.URL.Query().Get("id")]
+		doc := knowledgeSeen(loadKnowledgeIndex(b.team), !b.devOwner(person)).Documents[r.URL.Query().Get("id")]
 		if doc == nil {
 			failure(w, http.StatusNotFound, errors.New("no such document"))
 			return
@@ -1403,6 +1485,50 @@ func (b *appBroker) devKnowledgeRoutes(mux *http.ServeMux, builder func(http.Res
 			return
 		}
 		reply(w, http.StatusOK, pages)
+	})
+	// Try it: search, recall or ask, as the app would, without the
+	// private channels the person isn't in; a developer without the
+	// app_only collections.
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/knowledge/try", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var request struct {
+			How string `json:"how"` // search, recall or ask
+			appSlackSearchRequest
+		}
+		if err := decodeBody(r, 16<<10, &request); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		config, err := loadApp(b.team)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		search := request.appSlackSearchRequest
+		search.from = knowledgeFromProduction
+		if appLevel(config, person.User) != appLevelOwner {
+			search.from = knowledgeFromDev
+		}
+		allowed := appSlackAccessFor(person.User)
+		var answer any
+		switch request.How {
+		case "search":
+			var hits []knowledgeHit
+			hits, err = appKnowledgeSearch(config, search, allowed, time.Now())
+			answer = map[string]any{"results": hits}
+		case "recall", "ask":
+			answer, err = appSlackSearch(config, search, request.How == "ask", allowed)
+		default:
+			err = errors.New(`how is search, recall or ask`)
+		}
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		reply(w, http.StatusOK, answer)
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/knowledge/documents", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := builder(w, r)
@@ -1448,13 +1574,25 @@ func (b *appBroker) devKnowledgeRoutes(mux *http.ServeMux, builder func(http.Res
 			failure(w, http.StatusInternalServerError, err)
 			return
 		}
-		view, err := appKnowledgeRemove(b.team, request.ID, request.Collection, knowledgeFromProduction, appLevel(config, person.User) != appLevelOwner)
+		owner := appLevel(config, person.User) == appLevelOwner
+		from := knowledgeFromProduction
+		if !owner {
+			from = knowledgeFromDev // a developer: not the app_only collections
+		}
+		view, err := appKnowledgeRemove(b.team, request.ID, request.Collection, from, !owner)
 		if err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
 		reply(w, http.StatusOK, view)
 	})
+}
+
+// devOwner says whether someone on the dev page is an owner: the others
+// don't see the app_only collections.
+func (b *appBroker) devOwner(person appPersonKey) bool {
+	config, err := loadApp(b.team)
+	return err == nil && appLevel(config, person.User) == appLevelOwner
 }
 
 // ---------------------------------------------------------------------------

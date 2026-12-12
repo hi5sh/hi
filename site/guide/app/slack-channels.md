@@ -139,23 +139,44 @@ memory takes the pages in. A search finds them beside the channels.
 - Stage and the dev box write to the same knowledge as production. What
   they upload is marked "trial", and developers can delete it.
 - Only owners upload in the Knowledge view, and delete other files.
+- A collection the app makes with `app_only` is for the app's code
+  only. The lead, the dev box and developers don't see it; owners do.
 
 The Cost view has a row for each collection: what reading its pages
 cost, and its share of the memory.
+
+## Try it
+
+The Knowledge view's **Try it** box searches the knowledge as the app
+would:
+
+- **Search words** finds exact words, such as a part number, in the
+  pages and the messages. It is instant and free.
+- **Recall** finds what the memory has on a question, in about 15
+  seconds. It costs less than a cent.
+- **Ask** writes an answer from the memory, in 20 to 60 seconds. It
+  costs a few cents.
+- Each result names its file and page (open the page under it), or its
+  Slack thread, with a link.
+- It leaves out the private channels you aren't in.
 
 ## Read from the dev box
 
 ```sh
 hi dev knowledge                                 # the channels, and whether each is done
+hi dev knowledge search PX-2210                  # exact words: instant and free
 hi dev knowledge recall "what was decided about the timer?" --channel prod-lamp
 hi dev knowledge ask "list the open questions" --label lamp
 hi dev knowledge messages prod-lamp --since 7d   # --json for what the app gets
 hi dev knowledge file F0123ABCD ./spec.pdf       # a shared file or a canvas
 hi dev knowledge add report.pdf --collection lamp-tests   # a document, marked as a trial
 hi dev knowledge docs lamp-tests                 # the documents and their state
-hi dev knowledge recall "max dimming?" --collection lamp-tests
+hi dev knowledge recall "max dimming?" --collection lamp-tests --since 90d
 hi dev knowledge rm <document>
 ```
+
+The lead reads the same way, on production: `hi app knowledge search`,
+`recall`, `ask`, `messages` and `pages`. It can't change anything.
 
 `hi dev slack` is the same. The agents in the dev box have a skill for
 this, `hi-dev-knowledge`. It tells them to use the knowledge before they
@@ -172,12 +193,13 @@ reads.
 | `GET /channels` | The app's channels, with their status |
 | `GET /messages?channel=<id or name>&since=7d` | Messages, oldest first; `thread=<ts>` gives one thread whole |
 | `GET /files/<file id>` | A shared file, or a canvas as HTML |
-| `POST /recall` | What people said that answers a question, with where each came from |
-| `POST /ask` | An answer written from the memory. Slower, and one model call. `/reflect` is the same |
+| `POST /search` | Exact words in the pages and the messages, the best first, each with its source. Instant and free |
+| `POST /recall` | What the memory has that answers a question, each with its sources |
+| `POST /ask` | An answer written from the memory, with its sources. Slower, and one model call. `/reflect` is the same |
 | `POST /read` | The page reader on one file, `{"name": "drawing.pdf", "data": "<base64>", "first": 1, "last": 3}`: its pages and their cost. Nothing is stored. At most 30 MB |
 | `GET /again` | What reading again would read, and cost |
 | `GET /sources` | The channels and the collections, with their state |
-| `GET /collections`, `POST /collections` | The collections; `{"name", "description"}` makes one |
+| `GET /collections`, `POST /collections` | The collections; `{"name", "description", "app_only"}` makes one |
 | `DELETE /collections/<name>` | The collection; its documents leave the memory, unless they are somewhere else too |
 | `POST /documents` | A form with `file`, `collection`, and optional `name` and `date`. At most 100 MB |
 | `POST /estimate` | A form with `file`: its pages and cost. Nothing is read or kept |
@@ -185,15 +207,26 @@ reads.
 | `GET /documents/<id>`, `/pages[/<n>]`, `/file` | One document, its pages as the memory got them, the file |
 | `DELETE /documents/<id>` | Out of the knowledge; `?collection=<c>` takes it out of one collection only |
 
-`recall` and `ask` take a JSON body. `channel`, `channels`, `labels`,
-`collections` or `source` (`docs` or `slack`) narrow the search; with
-none of them it is every channel and every document:
+`search`, `recall` and `ask` take a JSON body. `channel`, `channels`,
+`labels`, `collections` or `source` (`docs` or `slack`) narrow the
+search; with none of them it is every channel and every document.
+`since` and `until` (a date, or a time ago such as `30d`) narrow it in
+time:
 
 ```json
 {"query": "what must the OCR read?", "channel": "dev-ocr"}
-{"query": "dimming", "labels": ["lamp"]}
+{"query": "dimming", "labels": ["lamp"], "since": "30d"}
 {"query": "max dimming level?", "collections": ["lamp-tests"]}
+{"query": "PX-2210 \"drop test\""}
 ```
+
+Each result has its **sources**: a document's `file`, `page`,
+`collection` and `document`, or a Slack `channel`, `ts` and `link`. A
+summary's sources are the facts it was made from.
+
+`search` finds every word on the same page or in the same message. A
+phrase in quotes is found as written. A part number such as `PX-2210` is
+one word.
 
 A search never reaches a channel the app no longer records, or another
 app's.

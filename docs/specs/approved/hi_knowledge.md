@@ -333,6 +333,14 @@ with no new dependency (decision 14):
 For one app's 1,655 pages (about 2 MB of text) a search takes under a
 millisecond, and still well under a second at 100 times that.
 
+As built (v2.6.447): the index lives in the broker's memory, not in
+`knowledge/words/`. Each document and each channel is a part of it, made
+again from its kept pages or log when they change (by the document's
+hash and places, and the log folder's file sizes and times). It is made
+at the first search after the broker starts. Nothing on disk can go
+stale, and an app's index is a few MB. A search reads only its own
+parts' postings, so the speed above holds.
+
 ### The API: `$HI_KNOWLEDGE_URL`
 
 The broker's API (today `$HI_SLACK_URL`, which only reads) under a new

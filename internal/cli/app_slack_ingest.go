@@ -405,6 +405,7 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 		if err := decodeBody(r, 64<<10, &request); err != nil {
 			return refuse(http.StatusBadRequest, `the body isn't JSON like {"query": "..."}: %v`, err)
 		}
+		request.from = firstNonEmpty(r.Header.Get(knowledgeFromHeader), knowledgeFromProduction)
 		answer, err := appSlackSearch(config, request, rest == "/reflect", appSlackIngestAccess(config, r))
 		if err != nil {
 			return refuse(http.StatusBadRequest, "%v", err)
@@ -512,7 +513,13 @@ func appSlackIngestServe(app string, w http.ResponseWriter, r *http.Request) (in
 // channel only when they are in it; a read for nobody named, the app's
 // own, sees them all.
 func appSlackIngestAccess(config appConfig, r *http.Request) func(channel string) bool {
-	who := strings.TrimSpace(firstNonEmpty(r.Header.Get("X-Hi-For"), r.URL.Query().Get("for")))
+	return appSlackAccessFor(strings.TrimSpace(firstNonEmpty(r.Header.Get("X-Hi-For"), r.URL.Query().Get("for"))))
+}
+
+// appSlackAccessFor says which channels someone (a Slack ID or an email)
+// may read: every public one, and the private ones they are in. Everyone
+// reads all of them when who is "".
+func appSlackAccessFor(who string) func(channel string) bool {
 	if who == "" {
 		return func(string) bool { return true }
 	}
@@ -811,8 +818,9 @@ func appSlackIngestOwner(config appConfig, by string) (string, error) {
 // knowledge in the lead's box; hi dev slack and hi app slack are the same.
 func appSlackClientUsage(command string) string {
 	return "usage: " + command + "                                  the app's knowledge: its Slack channels and document collections\n" +
-		"       " + command + " recall \"<question>\" [--channel <c>] [--label <l>] [--collection <c>] [--source docs|slack]   what the memory has\n" +
-		"       " + command + " ask \"<question>\" [same]               an answer from the memory\n" +
+		"       " + command + " search <words> [--channel <c>] [--label <l>] [--collection <c>] [--source docs|slack] [--since 30d|<date>] [--until <date>]   exact words, such as a part number: instant, free\n" +
+		"       " + command + " recall \"<question>\" [same]            what the memory has on it, with the pages and threads it is from\n" +
+		"       " + command + " ask \"<question>\" [same]               an answer from the memory, with its sources\n" +
 		"       " + command + " docs [<collection>] [--json]     the documents and their state\n" +
 		"       " + command + " add <file>... --collection <c> [--date YYYY-MM-DD]   into the app's knowledge (from the dev box: marked as a trial)\n" +
 		"       " + command + " rm <document> [--collection <c>]   out of a collection, or out of all\n" +
@@ -844,10 +852,11 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			break
 		}
 	}
-	if len(args) > 0 && (args[0] == "recall" || args[0] == "ask") {
+	if len(args) > 0 && (args[0] == "recall" || args[0] == "ask" || args[0] == "search") {
 		if len(args) < 2 {
 			return usage
 		}
+		asJSON := false
 		var request appSlackSearchRequest
 		var words []string
 		for i := 1; i < len(args); i++ {
@@ -864,6 +873,17 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			case args[i] == "--source" && i+1 < len(args) && (args[i+1] == "docs" || args[i+1] == "slack"):
 				i++
 				request.Source = args[i]
+			case args[i] == "--since" && i+1 < len(args):
+				i++
+				request.Since = args[i]
+			case args[i] == "--until" && i+1 < len(args):
+				i++
+				request.Until = args[i]
+			case args[i] == "--limit" && i+1 < len(args) && args[0] == "search":
+				i++
+				fmt.Sscan(args[i], &request.Limit)
+			case args[i] == "--json":
+				asJSON = true
 			case strings.HasPrefix(args[i], "--"):
 				return usage
 			default:
@@ -871,14 +891,48 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 			}
 		}
 		request.Query = strings.Join(words, " ")
-		if args[0] == "ask" {
+		show := func(answer any) error {
+			encoder := json.NewEncoder(stdout)
+			encoder.SetIndent("", "  ")
+			return encoder.Encode(answer)
+		}
+		switch args[0] {
+		case "search":
 			var answer struct {
-				Text string `json:"text"`
+				Results []knowledgeHit `json:"results"`
+			}
+			if err := call("POST", appKnowledgePath+"/search", request, &answer); err != nil {
+				return err
+			}
+			if asJSON {
+				return show(answer)
+			}
+			if len(answer.Results) == 0 {
+				fmt.Fprintf(stdout, "No page or message has those words. For what they mean: %s recall \"<question>\".\n", command)
+				return nil
+			}
+			for _, hit := range answer.Results {
+				fmt.Fprintf(stdout, "- %s\n  (%s)\n", hit.Text, knowledgeSourceWords(hit.Source))
+			}
+			return nil
+		case "ask":
+			var answer struct {
+				Text    string            `json:"text"`
+				Sources []knowledgeSource `json:"sources"`
 			}
 			if err := call("POST", appSlackIngestPath+"/reflect", request, &answer); err != nil {
 				return err
 			}
+			if asJSON {
+				return show(answer)
+			}
 			fmt.Fprintln(stdout, strings.TrimSpace(answer.Text))
+			if len(answer.Sources) > 0 {
+				fmt.Fprintln(stdout, "\nFrom:")
+				for _, source := range answer.Sources {
+					fmt.Fprintf(stdout, "- %s\n", knowledgeSourceWords(source))
+				}
+			}
 			return nil
 		}
 		var answer struct {
@@ -887,27 +941,27 @@ func appSlackClient(command string, args []string, stdout io.Writer, call func(m
 		if err := call("POST", appSlackIngestPath+"/recall", request, &answer); err != nil {
 			return err
 		}
+		if asJSON {
+			return show(answer)
+		}
 		if len(answer.Memories) == 0 {
 			fmt.Fprintln(stdout, "The memory has nothing on that.")
 			return nil
 		}
 		for _, hit := range answer.Memories {
-			where := "#" + firstNonEmpty(hit.Name, hit.Channel)
-			if hit.Collection != "" {
-				where = "the collection " + hit.Collection + ", document " + hit.Doc
+			var wheres []string
+			for _, source := range hit.Sources {
+				wheres = append(wheres, knowledgeSourceWords(source))
 			}
-			if hit.File != "" {
-				where += ", the file " + hit.File
-				if hit.Page != "" {
-					where += ", page " + hit.Page
-				}
+			if len(wheres) > 3 {
+				wheres = append(wheres[:3], fmt.Sprintf("%d more", len(wheres)-3))
 			}
-			if hit.Thread != "" {
-				where += ", thread " + hit.Thread
+			if len(wheres) == 0 {
+				wheres = []string{"#" + firstNonEmpty(hit.Name, hit.Channel, "the knowledge")}
 			}
-			fmt.Fprintf(stdout, "- %s\n  (%s)\n", hit.Text, where)
+			fmt.Fprintf(stdout, "- %s\n  (%s)\n", hit.Text, strings.Join(wheres, "; "))
 		}
-		fmt.Fprintf(stdout, "A thread's messages: %s messages <channel> --thread <ts>\n", command)
+		fmt.Fprintf(stdout, "A thread's messages: %s messages <channel> --thread <ts>; a document's page: %s pages <document> <n>\n", command, command)
 		return nil
 	}
 	if len(args) == 0 || args[0] == "channels" {

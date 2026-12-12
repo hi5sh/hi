@@ -1027,6 +1027,15 @@ type appSlackSearchRequest struct {
 	Collection  string   `json:"collection,omitempty"`
 	// Source is docs (the documents only) or slack (the channels only).
 	Source string `json:"source,omitempty"`
+	// Since and Until bound when it was said or dated: a ts, a date, a
+	// time ago (7d).
+	Since string `json:"since,omitempty"`
+	Until string `json:"until,omitempty"`
+	// Limit is the most results a search gives (20, at most 100).
+	Limit int `json:"limit,omitempty"`
+	// from is the socket it came on: the lead and the dev box don't read
+	// app_only collections.
+	from string
 }
 
 // appSlackMemoryHit is one memory, as the app gets it.
@@ -1045,17 +1054,15 @@ type appSlackMemoryHit struct {
 	Document   string   `json:"document,omitempty"`
 	Entities   []string `json:"entities,omitempty"`
 	Score      float64  `json:"score,omitempty"`
+	// Sources are where it comes from: its own page or thread, or, for a
+	// summary, those of the facts it was made from.
+	Sources []knowledgeSource `json:"sources"`
 }
 
 // appSlackSearch is recall (reflect false) or reflect over the channels
-// the app records now, and only those.
+// and collections the request reaches, and only those. Each result
+// carries its sources.
 func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect bool, allowed func(string) bool) (any, error) {
-	if request.Channel != "" {
-		request.Channels = append(request.Channels, request.Channel)
-	}
-	if request.Collection != "" {
-		request.Collections = append(request.Collections, request.Collection)
-	}
 	query := strings.TrimSpace(request.Query)
 	if query == "" {
 		return nil, errors.New("ask something: query is empty")
@@ -1066,86 +1073,154 @@ func appSlackSearch(config appConfig, request appSlackSearchRequest, reflect boo
 	if !appHindsightRunning(config.Name) {
 		return nil, errors.New("the app's memory isn't running: it runs while the app's service does")
 	}
+	scope, err := knowledgeScopeOf(config, request, allowed, time.Now())
+	if err != nil {
+		return nil, err
+	}
 	var tags []string
+	for channel := range scope.channels {
+		tags = append(tags, "channel:"+channel)
+	}
 	index := loadKnowledgeIndex(config.Name)
-	for _, name := range request.Collections {
-		if index.Collections[name] == nil {
-			return nil, fmt.Errorf("the app has no collection %s; GET collections lists them", name)
+	hidden := false
+	if request.from == knowledgeFromLead || request.from == knowledgeFromDev {
+		for _, collection := range index.Collections {
+			hidden = hidden || collection.AppOnly
 		}
-		tags = append(tags, "collection:"+name)
 	}
-	narrowed := len(request.Collections) > 0
-	for _, sub := range config.SlackIngest {
-		if narrowed && len(request.Channels) == 0 && len(request.Labels) == 0 || request.Source == "docs" {
-			break // only the documents asked for
+	if scope.allDocs && len(index.Documents) > 0 && !hidden {
+		tags = append(tags, "source:docs") // every document
+	} else {
+		for name := range scope.collections {
+			tags = append(tags, "collection:"+name)
 		}
-		if len(request.Channels) > 0 {
-			named := false
-			for _, want := range request.Channels {
-				want = strings.TrimPrefix(want, "#")
-				named = named || want == sub.Channel || want == sub.Name || want == loadSlackIngestChannel(sub.Channel).Name
-			}
-			if !named {
-				continue
-			}
-		}
-		if len(request.Labels) > 0 && !slices.Contains(request.Labels, sub.Label) {
-			continue
-		}
-		if allowed != nil && !allowed(sub.Channel) {
-			continue
-		}
-		tags = append(tags, "channel:"+sub.Channel)
 	}
-	if !narrowed && len(request.Channels) == 0 && len(request.Labels) == 0 && len(index.Documents) > 0 && request.Source != "slack" {
-		tags = append(tags, "source:docs") // and every document
-	}
-	if len(tags) == 0 {
-		if len(config.SlackIngest) == 0 && len(index.Documents) == 0 {
-			return nil, errors.New("the knowledge has no channels or documents yet")
-		}
-		return nil, errors.New("none of the app's channels is like that; GET channels lists them")
-	}
+	sort.Strings(tags)
 	maxTokens := request.MaxTokens
 	if maxTokens <= 0 || maxTokens > 16000 {
 		maxTokens = 4096
 	}
 	bank := appSlackBank(config)
 	body := map[string]any{"query": query, "tags": tags, "tags_match": "any_strict", "max_tokens": maxTokens}
+	bases := knowledgeSlackBases(config)
+	dated := !scope.since.IsZero() || !scope.until.IsZero()
 	if reflect {
+		if dated {
+			body["query"] = query + "\n\n(Only what was said or dated " + knowledgeScopeWords(scope) + ".)"
+		}
+		body["include"] = map[string]any{"facts": map[string]any{}}
 		var answer struct {
-			Text  string         `json:"text"`
-			Usage map[string]any `json:"usage"`
+			Text    string `json:"text"`
+			BasedOn struct {
+				Memories []knowledgeFact `json:"memories"`
+			} `json:"based_on"`
 		}
 		if err := appHindsightDo(config.Name, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/reflect"), JSON: body}, &answer); err != nil {
 			return nil, appSlackNoBank(err)
 		}
-		return map[string]any{"text": answer.Text}, nil
+		sources := []knowledgeSource{}
+		for _, fact := range answer.BasedOn.Memories {
+			sources = knowledgeAddSource(sources, fact.source(bases))
+		}
+		return map[string]any{"text": answer.Text, "sources": sources}, nil
+	}
+	body["include"] = map[string]any{"source_facts": map[string]any{}}
+	if dated {
+		window := map[string]string{}
+		if !scope.since.IsZero() {
+			window["start"] = scope.since.UTC().Format(time.RFC3339)
+		}
+		if !scope.until.IsZero() {
+			window["end"] = scope.until.UTC().Format(time.RFC3339)
+		}
+		body["temporal_window"] = window
 	}
 	var answer struct {
 		Results []struct {
-			Text         string            `json:"text"`
-			OccurredFrom string            `json:"occurred_start"`
-			MentionedAt  string            `json:"mentioned_at"`
-			Document     string            `json:"document_id"`
-			Metadata     map[string]string `json:"metadata"`
-			Entities     []string          `json:"entities"`
-			Scores       struct {
+			knowledgeFact
+			Entities    []string `json:"entities"`
+			SourceFacts []string `json:"source_fact_ids"`
+			Scores      struct {
 				Final float64 `json:"final"`
 			} `json:"scores"`
 		} `json:"results"`
+		SourceFacts map[string]knowledgeFact `json:"source_facts"`
 	}
 	if err := appHindsightDo(config.Name, appHindsightRequest{Method: "POST", Path: appHindsightBankPath(bank, "/memories/recall"), JSON: body}, &answer); err != nil {
 		return nil, appSlackNoBank(err)
 	}
 	hits := []appSlackMemoryHit{}
 	for _, result := range answer.Results {
-		hits = append(hits, appSlackMemoryHit{Text: result.Text, When: firstNonEmpty(result.OccurredFrom, result.MentionedAt),
-			Channel: result.Metadata["channel"], Name: result.Metadata["channel_name"], Thread: result.Metadata["thread"], File: result.Metadata["file"], Page: result.Metadata["page"],
-			Collection: result.Metadata["collection"], Doc: result.Metadata["document"],
-			Document: result.Document, Entities: result.Entities, Score: result.Scores.Final})
+		when := firstNonEmpty(result.OccurredFrom, result.MentionedAt)
+		if dated {
+			at, err := time.Parse(time.RFC3339Nano, when)
+			if err != nil || !scope.in(at) {
+				continue
+			}
+		}
+		m := result.Metadata
+		hit := appSlackMemoryHit{Text: result.Text, When: when, Channel: m["channel"], Name: m["channel_name"], Thread: m["thread"], File: m["file"], Page: m["page"],
+			Collection: m["collection"], Doc: m["document"], Document: result.Document, Entities: result.Entities, Score: result.Scores.Final, Sources: []knowledgeSource{}}
+		hit.Sources = knowledgeAddSource(hit.Sources, result.source(bases))
+		for _, id := range result.SourceFacts {
+			if fact, ok := answer.SourceFacts[id]; ok {
+				hit.Sources = knowledgeAddSource(hit.Sources, fact.source(bases))
+			}
+		}
+		hits = append(hits, hit)
 	}
 	return map[string]any{"memories": hits}, nil
+}
+
+// knowledgeFact is a memory as Hindsight gives it, in recall and in an
+// answer's evidence.
+type knowledgeFact struct {
+	Text         string            `json:"text"`
+	OccurredFrom string            `json:"occurred_start"`
+	MentionedAt  string            `json:"mentioned_at"`
+	Document     string            `json:"document_id"`
+	Metadata     map[string]string `json:"metadata"`
+}
+
+// source is where a memory comes from, by its metadata: a document's
+// page, a file shared in Slack, a thread or a day of a channel. Empty for
+// a summary: its sources are the facts it was made from.
+func (fact knowledgeFact) source(bases map[string]string) knowledgeSource {
+	m := fact.Metadata
+	if len(m) == 0 {
+		return knowledgeSource{}
+	}
+	var page int
+	fmt.Sscan(m["page"], &page)
+	source := knowledgeSource{File: m["file"], Page: page, Collection: m["collection"], Document: m["document"], Channel: m["channel"], ChannelName: m["channel_name"]}
+	if source.Channel != "" {
+		source.Thread, source.TS = m["thread"], m["thread"]
+		source.Link = knowledgeSlackLink(bases[source.Channel], source.Channel, source.TS, "")
+		if source.TS == "" {
+			source.Link = knowledgeSlackLink("", source.Channel, "", "")
+		}
+	}
+	return source
+}
+
+// knowledgeAddSource adds a source, once.
+func knowledgeAddSource(sources []knowledgeSource, source knowledgeSource) []knowledgeSource {
+	if source == (knowledgeSource{}) || slices.Contains(sources, source) {
+		return sources
+	}
+	return append(sources, source)
+}
+
+// knowledgeScopeWords says a scope's since and until, for the answer's
+// model.
+func knowledgeScopeWords(scope knowledgeScope) string {
+	switch {
+	case !scope.since.IsZero() && !scope.until.IsZero():
+		return "from " + scope.since.UTC().Format("2006-01-02") + " to " + scope.until.UTC().Format("2006-01-02")
+	case !scope.since.IsZero():
+		return "from " + scope.since.UTC().Format("2006-01-02") + " on"
+	}
+	return "before " + scope.until.UTC().Format("2006-01-02")
 }
 
 // appSlackNoBank says the bank isn't there yet in words.

@@ -1424,3 +1424,6 @@ body.layout-one .side-tabs { flex-wrap: wrap; }
 .docs-collection { margin: 12px 0 4px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .doc-pages { margin-top: 6px; display: grid; gap: 4px; }
 .doc-page { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 12px; margin: 4px 0 0; padding: 6px; background: var(--code-bg, rgba(127, 127, 127, 0.08)); border-radius: 4px; }
+.try-text { white-space: pre-wrap; }
+.try-sources { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.try-sources button.link { margin-left: 6px; font-size: 11px; text-decoration: underline; }

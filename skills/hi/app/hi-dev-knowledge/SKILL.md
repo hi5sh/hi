@@ -25,6 +25,7 @@ Look first, from the dev box:
 
 ```bash
 hi dev knowledge                                 # the sources, and whether each is done
+hi dev knowledge search PX-2210                  # exact words, such as a part number: instant, free
 hi dev knowledge recall "what was decided about the timer?" --channel prod-lamp
 hi dev knowledge ask "list the open questions" --label lamp
 hi dev knowledge messages prod-lamp --since 7d   # what the app gets, --json for the JSON
@@ -32,7 +33,7 @@ hi dev knowledge file F0123ABCD ./spec.pdf       # a shared file or a canvas
 hi dev knowledge read drawing.pdf --pages 1-3    # what the page reader makes of a file; nothing is stored
 hi dev knowledge add report.pdf --collection lamp-tests   # into the knowledge, marked as a trial
 hi dev knowledge docs lamp-tests                 # the documents and their state
-hi dev knowledge recall "max dimming?" --collection lamp-tests   # or --source docs, --source slack
+hi dev knowledge recall "max dimming?" --collection lamp-tests --since 90d   # or --source docs, --source slack
 hi dev knowledge pages <document> 3              # a page as the memory got it
 hi dev knowledge rm <document>                   # out of the knowledge
 ```
@@ -46,7 +47,7 @@ Build and test on what these print. In tests, and anywhere without
 When the user wants the app to remember documents, search them by
 meaning, or answer from them (a vector store, embeddings, a RAG, a
 "memory"), don't build one in the app. Use the knowledge: upload the
-files with `POST /documents`, and search with `recall` or `ask`. It
+files with `POST /documents`, and search with `search`, `recall` or `ask`. It
 reads every page (each PDF page and picture written out by a vision
 model), stores each file once however often it comes, and cites the file
 and page. The app keeps only its own records (who uploaded what, for
@@ -104,11 +105,12 @@ preview, and the dev box alike). The lead's box only reads.
 | `GET /channels` | the app's channels: `id`, `name`, `label`, `private`, `messages`, `files`, `canvases` [{`id`, `title`}], and the status above |
 | `GET /messages?channel=<id or name>&since=7d&until=&thread=<ts>&limit=1000` | messages, oldest first: `ts`, `thread` (its thread's first message), `name`, `text`, `edited`, `files` [{`id`, `name`, `type`, `size`}]; `more` and `next`: ask again with `since=next` |
 | `GET /files/<file id>` | a shared file, or a canvas as HTML |
-| `POST /recall` | what people said that answers a question: `{"memories": [{"text", "when", "channel", "channel_name", "thread", "file", "page", "collection", "doc", "score"}]}`; `page` is the file's page, `doc` the document's `id` |
-| `POST /ask` | an answer written from the memory: `{"text": "..."}`. Slower, and one model call. `/reflect` is the same |
+| `POST /search` | exact words, in the documents' pages and the channels' messages and files: `{"results": [{"text", "score", "when", "source"}]}`, the best first. `text` is the words around the match. Instant and free |
+| `POST /recall` | what the memory has that answers a question: `{"memories": [{"text", "when", "score", "sources": [...]}]}`. A summary's `sources` are those of the facts it was made from |
+| `POST /ask` | an answer written from the memory: `{"text": "...", "sources": [...]}`. Slower, and one model call. `/reflect` is the same |
 | `GET /sources` | the channels and the collections, with their state |
 | `GET /collections` | the collections: `name`, `description`, `documents`, `pages`, `done`, `cost` |
-| `POST /collections` | `{"name": "lamp-tests", "description": "..."}`: makes one, or changes its description. An upload makes its collection too |
+| `POST /collections` | `{"name": "lamp-tests", "description": "...", "app_only": false}`: makes one, or changes it. An upload makes its collection too. `app_only: true`: only the app's code reads it (below) |
 | `DELETE /collections/<name>` | the collection, and its documents leave the memory (unless they are in another collection or a channel) |
 | `POST /documents` | a form with `file`, `collection`, and optional `name` and `date` (YYYY-MM-DD, the document's own date): `{"id", "name", "state", ...}`. At most 100 MB |
 | `POST /estimate` | a form with `file`: `{"pages", "read_usd", "memory_usd", "usd", "words"}`. Nothing is read or kept |
@@ -121,6 +123,18 @@ preview, and the dev box alike). The lead's box only reads.
 
 `since` and `until` take a ts, a date (`2026-01-02`), a time ago (`7d`,
 `2h`), or `all`. A thread comes whole with `thread=<ts>`, however old.
+
+A **source** says where a result comes from:
+
+```json
+{"file": "report.pdf", "page": 3, "collection": "lamp-tests", "document": "1a2b3c4d5e6f7a8b"}
+{"channel": "C0123ABCD", "channel_name": "prod-lamp", "ts": "1790000000.000100", "thread": "1790000000.000100", "link": "https://….slack.com/archives/…"}
+{"file": "spec.pdf", "page": 2, "channel": "C0123ABCD", "channel_name": "prod-lamp", "link": "…"}
+```
+
+Show each result with its source: the file and page (link to the page
+with `GET /documents/<document>/pages/<page>`), or the Slack link. A
+`link` that has no `/archives/` only opens the channel.
 
 ### Uploading
 
@@ -147,9 +161,9 @@ const doc = await (await fetch(`${process.env.HI_KNOWLEDGE_URL}/documents`, { me
   developers can delete it in the Knowledge view. Tests delete what they
   upload: `DELETE /documents/<id>`.
 
-### Narrowing a search to a channel, a product or a collection
+### Narrowing a search to a channel, a product, a collection or a time
 
-`recall` and `ask` take a JSON body:
+`search`, `recall` and `ask` take a JSON body:
 
 ```json
 {"query": "what must the OCR read?", "channel": "dev-ocr"}
@@ -157,7 +171,8 @@ const doc = await (await fetch(`${process.env.HI_KNOWLEDGE_URL}/documents`, { me
 {"query": "dimming", "labels": ["lamp"]}
 {"query": "max dimming level?", "collections": ["lamp-tests"]}
 {"query": "max dimming level?", "source": "docs"}
-{"query": "what changed this week?"}
+{"query": "what changed this week?", "since": "7d"}
+{"query": "PX-2210 \"drop test\"", "source": "slack", "limit": 50}
 ```
 
 - `channel` or `channels`: one or more channels, by ID or name. Only
@@ -168,10 +183,26 @@ const doc = await (await fetch(`${process.env.HI_KNOWLEDGE_URL}/documents`, { me
 - `source`: `docs` (every collection, no channels) or `slack` (every
   channel, no documents).
 - None of them: every channel and every document.
+- `since` and `until`: when it was said, or the document's date. Recall
+  leaves out the rest; ask is told the dates.
 - `max_tokens` (default 4096) bounds what recall gives, or the answer.
+- `limit` (search; default 20, at most 100): the most results.
+
+`search` finds every word of the query on the same page or in the same
+message, in any order. Put a phrase in quotes to find it as written. A
+part number (`PX-2210`, `M8x20`) is a word; its pieces are words too,
+but `PX-2211` doesn't find `PX-2210`.
 
 A search never reaches a channel the app no longer records, nor another
 app's.
+
+### Collections only the app reads
+
+A collection with `app_only: true` is for the app's code only. hi's
+lead, `hi dev knowledge` in the dev box, and developers in the dev page
+don't see it: use it when the app shows its documents only to some
+people (by its own rules), so nobody gets round them. Owners still see
+it in the dev page. The preview reads it, as it is the app's code.
 
 ### For a person: private channels
 
@@ -200,13 +231,15 @@ answer = r.json()["text"]
 
 ## Choosing
 
-- **recall** for search and RAG: memories with where they came from;
+- **search** for exact words: a part number, a name, an error code. It
+  is instant and free: use it for a search box as you type.
+- **recall** for search by meaning and RAG: memories with their sources;
   the app's own model (`$OPENROUTER_BASE_URL`) writes the answer, or the
-  page lists them with links to the thread.
+  page lists them with links to the page or the thread.
 - **ask** for a quick answer in a sentence or a list, when the app
   doesn't need its own prompt.
-- **messages** for exact words, a timeline, counting, or a summary of a
-  thread or a week: give them to the app's model yourself.
+- **messages** for a timeline, counting, or a summary of a thread or a
+  week: give them to the app's model yourself.
 - **files** to show or parse a document; the memory has read it already
   for search, page by page. Cite a file's memory by its `file` and
   `page`.

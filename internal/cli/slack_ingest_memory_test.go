@@ -53,6 +53,9 @@ func setupIngestMemory(t *testing.T) *fakeHindsight {
 	t.Helper()
 	setupIngestTest(t)
 	slackIngestTestApps(t, "all")
+	knowledgeIndexesMu.Lock()
+	knowledgeIndexes = map[string]*kwIndex{} // each test's app is new
+	knowledgeIndexesMu.Unlock()
 	fake := &fakeHindsight{answer: map[string]string{}}
 	savedCall, savedRunning, savedConvert := appHindsightCall, appHindsightRunning, appSlackConvert
 	appHindsightCall = fake.call
@@ -234,7 +237,7 @@ func TestSlackMemorySearch(t *testing.T) {
 		t.Fatalf("reflect: %d %s", code, body)
 	}
 	data, _ = json.Marshal(fake.take()[0].JSON)
-	if !strings.Contains(string(data), `"tags":["channel:C0PRODLAMP","channel:C0PRODHUB1"]`) {
+	if !strings.Contains(string(data), `"tags":["channel:C0PRODHUB1","channel:C0PRODLAMP"]`) {
 		t.Errorf("all the app's channels: %s", data)
 	}
 	if code, body := post("/hi/slack/recall", `{"query":"x","channels":["C0SECRET01"]}`); code != 400 || !strings.Contains(body, "none of the app's channels") {
@@ -249,7 +252,7 @@ func TestSlackMemorySearch(t *testing.T) {
 		return json.Unmarshal(recorder.Body.Bytes(), out)
 	}
 	if err := appSlackClient("hi app slack", []string{"recall", "how", "far?", "--channel", "prod-lamp"}, &out, call); err != nil ||
-		!strings.Contains(out.String(), "- Dimming goes to 0.5%\n  (#prod-lamp, thread 1790000000.000100)") {
+		!strings.Contains(out.String(), "- Dimming goes to 0.5%\n  (#prod-lamp, "+appTSTime("1790000000.000100").UTC().Format("2 Jan 2006 15:04")+" UTC)") {
 		t.Fatalf("hi app slack recall: %v\n%s", err, out.String())
 	}
 	out.Reset()

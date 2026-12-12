@@ -2213,6 +2213,7 @@
       box.appendChild(el("h4", { class: "docs-collection" }, [
         el("span", { class: "status-dot " + (c.done ? "ok" : "busy"), title: c.done ? "Done" : "Working", "aria-label": c.done ? "Done" : "Working" }),
         document.createTextNode(" " + c.name),
+        c.app_only ? el("span", { class: "muted small", text: " · app only" }) : null,
         el("span", { class: "muted small", text: " · " + c.documents + (c.documents === 1 ? " document" : " documents") + " · " + c.pages + (c.pages === 1 ? " page" : " pages") + (c.cost ? " · reading cost " + spendDollars(c.cost) : "") }),
       ]));
       if (c.description) box.appendChild(el("p", { class: "muted small", text: c.description }));
@@ -2289,6 +2290,47 @@
       $("docs-file").value = "";
       refreshDocs();
     }).catch(function (error) { toast(error.message); refreshDocs(); });
+  });
+  // Try it (hi_knowledge.md, release 5): search, recall or ask, with the
+  // sources of each result.
+  function sourceWords(s) {
+    var where = s.collection ? s.collection + ": " + s.file : s.channel ? "#" + (s.channel_name || s.channel) + (s.file ? ": " + s.file : "") : s.file || "";
+    if (s.page) where += ", page " + s.page;
+    return where;
+  }
+  function sourceItem(s) {
+    var link = s.link && s.link.indexOf("/archives/") > 0 ? s.link : "";
+    return el("li", { class: "small" }, [
+      link ? el("a", { href: link, target: "_blank", rel: "noopener", text: sourceWords(s) }) : document.createTextNode(sourceWords(s)),
+      s.document && s.page ? el("button", { type: "button", class: "link", text: "Page", onclick: function () { showSourcePage(s, this); } }) : null,
+    ]);
+  }
+  function showSourcePage(s, button) {
+    api("GET", "knowledge/pages?id=" + encodeURIComponent(s.document)).then(function (answer) {
+      var page = (answer.pages || []).filter(function (p) { return p.n === s.page; })[0];
+      button.replaceWith(el("details", { open: "" }, [el("summary", { class: "small", text: "Page " + s.page }), el("pre", { class: "doc-page", text: page ? page.text || "(empty)" : "(not found)" })]));
+    }).catch(function (error) { toast(error.message); });
+  }
+  $("try-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var how = $("try-how").value, body = { how: how, query: $("try-query").value.trim() };
+    var collection = $("try-collection").value.trim();
+    if (collection) body.collection = collection;
+    var box = $("try-answer");
+    box.textContent = "";
+    working("try", api("POST", "knowledge/try", body)).then(function (answer) {
+      if (how === "ask") {
+        box.appendChild(el("p", { class: "small try-text", text: answer.text || "(no answer)" }));
+        if ((answer.sources || []).length) box.appendChild(el("ul", { class: "list" }, answer.sources.map(sourceItem)));
+        return;
+      }
+      var items = how === "search" ? answer.results || [] : answer.memories || [];
+      if (!items.length) { box.appendChild(el("p", { class: "muted small", text: how === "search" ? "No page or message has those words." : "The memory has nothing on that." })); return; }
+      box.appendChild(el("ul", { class: "list" }, items.map(function (item) {
+        var sources = how === "search" ? [item.source] : item.sources || [];
+        return el("li", {}, [el("div", { class: "what" }, [el("span", { class: "small", text: item.text }), el("ul", { class: "try-sources" }, sources.slice(0, 4).map(sourceItem))])]);
+      })));
+    }).catch(function (error) { box.appendChild(el("p", { class: "small gone", text: error.message })); });
   });
   // Read again (hi_knowledge.md, decision 13): what an older reader
   // read, counted when asked; owners start it.

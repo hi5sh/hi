@@ -38,9 +38,11 @@ every page, the app uploads documents, answers name the file and page.
   sheets with their pictures and chart data; STEP and IGES names; zips
   into documents. Sound and video uploads still wait; zips shared in Slack
   aren't unpacked.
-- [ ] Release 5: answers with sources. The word index, recall and ask with
-  file and page, the view's "Try it", `hi app knowledge` for the lead,
-  `app_only` collections.
+- [x] Release 5 (v2.6.447): answers with sources. The word search, recall
+  and ask with file, page and link, since and until, the view's "Try it",
+  `hi app knowledge search` for the lead, `app_only` collections.
+- [ ] Later: Google Drive folders as a source; models served by hi;
+  shared collections; zips shared in Slack; sound and video uploads.
 
 ### Now — entrances: the apps on the machine's own address
 

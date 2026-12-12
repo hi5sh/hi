@@ -267,7 +267,29 @@
                     <li>A file with the same name in the same collection is a new version. The old version leaves when the new one is stored.</li>
                     <li>Stage and the dev box write to this knowledge too. Their files are marked "trial". Developers can delete them.</li>
                     <li>Only owners upload here and delete other files.</li>
+                    <li>A collection marked "app only" is for the app's code. hi's lead, the dev box and developers do not see it.</li>
                   </ul>
+                  <form id="try-form" class="slack-memory">
+                    <h3>Try it</h3>
+                    <div class="slack-form">
+                      <select id="try-how" aria-label="How">
+                        <option value="search">Search words</option>
+                        <option value="recall">Recall</option>
+                        <option value="ask">Ask</option>
+                      </select>
+                      <input id="try-query" placeholder="A part number, or a question" aria-label="Words or a question" maxlength="2000" autocomplete="off" required>
+                      <input id="try-collection" placeholder="Collection (all)" aria-label="Collection" maxlength="40" autocomplete="off" spellcheck="false">
+                      <button type="submit" data-busy="try">Go</button>
+                    </div>
+                    <div id="try-answer"></div>
+                    <ul class="muted small">
+                      <li>Search finds the exact words in the pages and the Slack messages. It is instant and free.</li>
+                      <li>Recall finds what the memory has on a question, in about 15 seconds. It costs less than a cent.</li>
+                      <li>Ask writes an answer from the memory, in 20 to 60 seconds. It costs a few cents.</li>
+                      <li>Each result names its file and page, or its Slack thread.</li>
+                      <li>The app gets the same results at <code>$HI_KNOWLEDGE_URL/search</code>, <code>/recall</code> and <code>/ask</code>.</li>
+                    </ul>
+                  </form>
                   <form id="slack-memory-form" class="slack-memory">
                     <h3>What the knowledge keeps</h3>
                     <textarea id="slack-memory" rows="4" maxlength="2000" aria-label="What the knowledge keeps"></textarea>
