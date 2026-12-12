@@ -38,6 +38,9 @@ hi dev knowledge pages <document> 3              # a page as the memory got it
 hi dev knowledge rm <document>                   # out of the knowledge
 ```
 
+To read a file once without keeping it (OCR, a form, an invoice), use
+the hi-dev-read skill.
+
 Build and test on what these print. In tests, and anywhere without
 `$HI_KNOWLEDGE_URL`, the code uses fixtures: save some with
 `hi dev knowledge messages <channel> --json`.

@@ -291,7 +291,7 @@ func TestAppDevKit(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", "hi-dev-slack")); err == nil || fileExists(filepath.Join(home, ".agents", "skills", "hi-dev-slack")) {
 		t.Fatal("the old Slack skill is still there")
 	}
-	for _, name := range []string{"hi-dev-ship", "hi-dev-tasks", "hi-dev-say", "hi-dev-status", "hi-dev-review", "hi-dev-brainstorm", "hi-dev-data", "hi-dev-settings", "hi-dev-incidents", "hi-dev-survey", "hi-dev-upstream", "hi-dev-agents", "hi-dev-web", "hi-dev-firecrawl", "hi-dev-knowledge"} {
+	for _, name := range []string{"hi-dev-ship", "hi-dev-tasks", "hi-dev-say", "hi-dev-status", "hi-dev-review", "hi-dev-brainstorm", "hi-dev-data", "hi-dev-settings", "hi-dev-incidents", "hi-dev-survey", "hi-dev-upstream", "hi-dev-agents", "hi-dev-web", "hi-dev-firecrawl", "hi-dev-knowledge", "hi-dev-read"} {
 		data, err := os.ReadFile(filepath.Join(home, ".claude", "skills", name, "SKILL.md"))
 		if err != nil || !strings.Contains(string(data), "name: "+name) {
 			t.Fatal(name, err)

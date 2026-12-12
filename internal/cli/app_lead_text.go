@@ -442,6 +442,9 @@ page, and hi app knowledge for the list and whether each is done. Add
 answer someone, add --for <their Slack member ID>: a private channel
 they aren't in stays out of your answer. Each result says where it is
 from: say the file and page, or the channel and when, with the link.
+To read a file someone shares (a PDF, a scan, a photo, a drawing),
+use hi app knowledge read <file>: it writes out every page, also
+scans and tables. Don't install an OCR tool.
 
 The channel also gets what an owner's agent posts from the dev box (it
 starts with :computer:), and hi's posts about releases and incidents.

@@ -9070,3 +9070,15 @@ which a busy build machine didn't make.
   test now checks every dev box skill).
 - [x] The dev box's instructions name `POST /search`, sources, `since`,
   `app_only`, and that a browser upload goes through the app's server.
+
+### v2.6.450 — The page reader for agents
+
+- [x] A dev box skill, `hi-dev-read`
+  ([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md), release 1):
+  to read a document (OCR of a PDF or a scan, a photo, a drawing, a
+  form, Office or CAD), agents use hi's page reader, `hi dev knowledge
+  read <file>` or `POST $HI_KNOWLEDGE_URL/read`, and don't install an OCR
+  or PDF library or send pages to a vision model themselves. It says when
+  to read once and when to keep a document in the knowledge.
+- [x] The dev box's instructions and the lead's say the same in a line;
+  the lead reads a shared file with `hi app knowledge read <file>`.

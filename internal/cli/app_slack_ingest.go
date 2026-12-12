@@ -69,7 +69,8 @@ const appSlackIngestRule = "The app's knowledge is what it learns from its sourc
 	"The preview and the dev box write to the same knowledge as production, so delete test documents after a test. " +
 	"When the app reads for a person, it adds the header X-Hi-For with their X-Hi-Email, so private channels they aren't in stay out. " +
 	"hi dev knowledge shows the sources, searches them, and says whether each is done; the hi-dev-knowledge skill says how to build on them. " +
-	"Before building a memory, a vector store, or a RAG of the app's own, use the knowledge."
+	"Before building a memory, a vector store, or a RAG of the app's own, use the knowledge. " +
+	"To read a document (OCR of a PDF, a scan, a photo, a drawing, Office or CAD), use hi's reader: hi dev knowledge read <file>, or POST /read from the app's code (the hi-dev-read skill); never install an OCR or PDF-reading library or send pages to a vision model yourself."
 
 // appSlackChannelInLink finds a channel's ID in what someone pasted: the
 // ID, or a link to the channel (…/archives/C0123ABCD).

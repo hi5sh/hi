@@ -1,6 +1,8 @@
 # The page reader for agents, and model endpoints in Server → Models
 
-Status: Draft (2026-12-12), for the owner's decisions at the end.
+Status: Draft (2026-12-12). The owner decided: the reader skill
+(release 1, built in v2.6.450), endpoints first as proposed, failing over
+to OpenRouter when an endpoint is down. Open questions at the end.
 
 Dependencies: [hi_knowledge.md](../approved/hi_knowledge.md) (the page
 reader, the Pages part, Read again), [hi_serve.md](../approved/hi_serve.md)
@@ -47,6 +49,21 @@ only, speaks OpenAI's API, has 16 slots and 262k context, and:
 - has vision off: it was started without its vision tower. It takes
   pictures as data URLs once it is started with one.
 
+The org also runs a DGX farm with a gateway for the same model, Qwen4-35B-A3B,
+reachable only on the VPN, with a key. Checked on 2026-12-12 from the
+machine that runs the apps:
+
+- it answers in about 0.1 seconds, and lists `qwen4-35b-a3b`;
+- it reads pictures: a test page with a table, sent with the reader's
+  prompt and settings as they are (`reasoning.effort`, `seed`, `top_k`,
+  temperature 0), came back right, table and all, in 9.4 seconds with
+  thinking high (185 thinking tokens) and 3.7 seconds with thinking off;
+- it is shared with a production crawler that keeps about 25 requests in
+  flight: a client keeps 4 or fewer at once, waits up to 30 minutes, and
+  retries a 5xx at most twice, with backoff;
+- with thinking on, the thinking comes back in `message.reasoning`, the
+  answer in `message.content`.
+
 What is missing:
 
 - Agents find the reader only through the knowledge skill, so an agent
@@ -84,134 +101,144 @@ their calls.
 
 | Endpoint | Comes from | Key |
 |---|---|---|
-| OpenRouter | built in, the default | the machine's or the app's, as today |
-| `local/<name>` | each model served with `hi serve llm --on local --org` and approved | the org server's, never shown |
-| `local/<name>`, adopted | a server already running on a machine, started by hand: `hi serve llm --url http://127.0.0.1:<port>/v1 --org` runs only hi's front for it, so it is named to the org as a served model is | the org server's, never shown |
-| `<name>`, added by an admin | an OpenAI-compatible URL on another network: a vendor's private endpoint | typed once, kept in the server's vault, never shown |
+| OpenRouter | built in | the machine's or the app's, as today |
+| `<name>`, added by an admin | an OpenAI-compatible URL the org runs: the DGX farm's gateway, a vLLM or llama.cpp server | typed once, kept in the server's vault |
+| `local/<name>` | a model served with `hi serve llm --on local --org` and approved (release 3) | the org server's |
 
-Each endpoint shows:
+An added endpoint has:
 
-- whether it is up, and its models (from `GET /v1/models`);
-- whether it reads pictures: hi sends a small test page and checks the
-  answer;
-- **Test**: reads a sample page and shows the text and the seconds it
-  took.
+- a name (`dgx`), the URL (`http://<host>:4000/v1`), and the key;
+- **At most at once**: how many calls hi sends it at a time, for all apps
+  together (4 by default: the DGX farm asks for 4);
+- its models, from `GET /v1/models`, and for each whether it reads
+  pictures (hi sends a small test page);
+- **Test**: reads a sample page, and shows the text and the seconds.
 
 Each part (Memory, Pages, Media) gets **Runs on**: OpenRouter, with a model
-and a provider as today, or an endpoint and one of its models.
+and a provider as today, or an endpoint and one of its models. A part on
+an endpoint keeps its OpenRouter model too: it is the **fallback**
+(section 4).
 
 Simple words under the card:
 
-- A page read on an endpoint costs nothing on OpenRouter. The document
-  goes only to that endpoint.
-- A model the org serves is slower than OpenRouter. A large upload takes
-  longer.
-- When the endpoint is down, the pages wait. They are read when it is
-  up again.
+- A page read on an endpoint costs nothing. The document goes only to
+  that endpoint, unless it is down.
+- When the endpoint is down, hi uses the OpenRouter model below it.
+- hi sends an endpoint at most the calls it allows at once, for all apps.
+
+`hi serve llm` doesn't change for this. It starts and runs servers on
+the org's own machines; an endpoint is a server someone else runs, and
+hi only sends it calls.
 
 ### 3. How a call reaches an endpoint
 
 The app's models proxy (`newAppModelsProxy`) gains the endpoints. A
-call whose model is `local/<name>` or `<endpoint>/<model>` goes to that
-endpoint with its key, not to OpenRouter:
+call whose model is `<endpoint>/<model>` goes to that endpoint with its
+key:
 
-- the request is sent as OpenAI's chat API: `provider` is left out, and
-  OpenRouter's `reasoning.effort` becomes what the endpoint takes
-  (`reasoning_effort`, or llama.cpp's `chat_template_kwargs`), as the
-  verification below finds;
-- the call is recorded in the app's spend as `Via: local`, at $0, with
-  its tokens and time, so the Cost view counts the pages;
-- the timeout is 10 minutes, as for `hi server ai`'s local models.
+- the request is sent as OpenAI's chat API, without OpenRouter's
+  `provider`; thinking is sent as `reasoning.effort` and, for an endpoint
+  that wants it, as `chat_template_kwargs.enable_thinking`;
+- the answer is `message.content`; `message.reasoning` is not part of a
+  page;
+- a queue per endpoint, shared by every app on the machine, keeps to
+  **At most at once**. The reader still reads 8 pages of a file at a
+  time; the rest wait in the queue;
+- the call is recorded in the app's spend as `Via: <endpoint>`, at $0,
+  with its tokens and seconds, so the Cost view counts the pages;
+- the timeout is 30 minutes.
 
-The reader's identity becomes `local/<name>@org thinking:high prompt:…`,
-so moving the Pages part to an endpoint shows Read again, as a new
+The reader's identity becomes `dgx/qwen4-35b-a3b thinking:high prompt:…`,
+so moving the Pages part to an endpoint offers Read again, as a new
 model does today. Nothing is read again until an owner says so.
 
-### 4. Waiting, not falling back
+### 4. Failing over to OpenRouter
 
-Today a page the model fails on twice keeps its PDF text layer. That is
-right for a page the model can't read. It is wrong when the endpoint is
-down: every page would quietly lose its pictures and tables.
+When the endpoint can't take a call, the call goes to the part's
+OpenRouter model:
 
-When the Pages part runs on an endpoint and the endpoint is down, or
-answers 502, 503 or 504:
+- **Down**: a refused connection, a name that doesn't resolve, a timeout,
+  or a 5xx after 2 retries with backoff (5 and 20 seconds).
+- **Not down**: a 4xx. A 401 is a wrong key: the call fails, and the
+  admin page says so on the endpoint; it doesn't quietly go to OpenRouter.
+- After a failure, the endpoint is marked down for 2 minutes: calls go
+  straight to OpenRouter, then hi tries the endpoint again. The
+  Endpoints card shows when it was last down, and the app's ops channel
+  hears once when it goes down and when it is back.
+- A page read on OpenRouter keeps OpenRouter's reader in `read.json`. Read
+  again then offers those pages, to read them on the endpoint at no cost,
+  when an owner wants it.
 
-- the page is not marked read; the document waits, with the words "The
-  page model, local/<name>, is stopped. hi reads the pages when it is up
-  again.";
-- the worker tries again every 5 minutes, and the Knowledge view and
-  `GET /documents` show the wait;
-- `POST /read` answers 503 with the same words, so an agent tells the
-  person and doesn't retry in a loop.
+A page the model can't read (it fails on the endpoint and on OpenRouter)
+keeps its PDF text layer, as today.
 
 ### 5. The estimate
 
-On an endpoint the estimate says "hi reads its N pages on local/<name>,
-at no cost, in about M minutes", from the endpoint's measured seconds per
-page (Test, and each page read since).
+On an endpoint the estimate says "hi reads its N pages on dgx, at no
+cost, in about M minutes", from the endpoint's measured seconds per page
+and its **At most at once**; if the endpoint is down, it gives
+OpenRouter's cost.
 
 ### 6. Security
 
 - Only the server's owner and admins add, change or remove an endpoint.
   The change is logged with who made it.
-- An added endpoint's key is write-only: kept in the server's vault,
-  given to the proxy, never in the page, a log or `models.json`.
-- The page says, beside an added endpoint, that documents are sent to
-  its address.
-- A served model is reached only on a NetBird address, as `hi server ai`
-  does today (`100.64.0.0/10`).
+- An endpoint's key is kept in the server's vault and given to the proxy.
+  The page shows only that it is set; a log never has it.
+- The page says, beside each endpoint, that documents are sent to its
+  address.
+- No real address goes in hi's repository, docs or tests:
+  `http://inference.corp.example:4000/v1` stands for one.
 
 ## Releases
 
-1. **The reader for agents.** The `hi-dev-read` skill and the lead's line.
-   No new code beyond the skill and its test.
-2. **The Pages part on a model the org serves.** `local/<name>` in the
-   app's models proxy, Runs on for the Pages part, waiting, the estimate,
-   the identity. `hi serve llm --url … --org`: hi's front for a server
-   started by hand (its key, its NetBird address, its access log, the
-   admin's approval), so the server already running on the Strix Halo is
-   the first endpoint. A vision recipe for `hi serve` comes after, for
-   machines without such a server.
-3. **Endpoints an admin adds.** The Endpoints card, Test, the vault key,
-   Runs on for the other parts.
-
-Later: the Memory part on an endpoint (Hindsight's own model setting);
-an app's own code using the org's endpoints through `OPENROUTER_BASE_URL`;
-`hi read <file>` on a device, outside apps.
+1. **The reader for agents** (v2.6.450). The `hi-dev-read` skill, a line in
+   the dev box's instructions and in the lead's.
+2. **Endpoints an admin adds, and the Pages part on one.** The Endpoints
+   card (name, URL, key, at most at once, Test), Runs on for the Pages
+   part, the proxy's queue, failover, the reader's identity, the
+   estimate. The DGX farm's gateway is the first.
+3. **Models the org serves, and the other parts.** `local/<name>` from
+   `hi serve llm --on local --org`, and a server started by hand on a
+   machine (`hi serve llm --url http://127.0.0.1:<port>/v1 --org` runs
+   only hi's front for it: its key, its NetBird address, its access log,
+   the admin's approval). Runs on for Memory and Media.
 
 ## Verify before building
 
-1. **Vision on the server already running.** Started with its vision
-   tower, it reads a page as a data URL. Its owner restarts it so. For
-   other machines: Unsloth publishes Qwen4-35B-A3B as GGUF and says it
-   reads images in llama.cpp with its vision projector; check that the
-   repository has the `mmproj` file, and that the pinned llama.cpp image
-   serves it with `--mmproj`.
-2. **Same pages as today.** Read 50 pages of the 620-page benchmark
-   locally (Q8 and a 4-bit quant) and compare them with DeepInfra's at full
-   precision: numbers found, tables, cut pages.
-3. **Speed.** Seconds per page with thinking high, one page and 16 at a
-   time, with a team running beside it. A page today is about 1,800
-   tokens in and 900 out; the server already running writes about 125
-   tokens a second on a short answer.
-4. **The request.** Which of `seed`, `top_k`, `temperature` and thinking
-   the endpoint honours, and how thinking is turned up.
-5. **Down and up.** Stop the served model halfway through a 30-page PDF:
-   the pages wait, and they are read when it starts again.
+1. **Same pages as OpenRouter's.** Read 50 pages of the 620-page benchmark
+   on the DGX farm and compare them with DeepInfra's at full precision:
+   numbers found, tables, cut pages, thinking high and off.
+2. **Speed with neighbours.** Seconds per page with 4 at a time while the
+   crawler runs.
+3. **Failover.** Point an endpoint at a closed port and read a 10-page
+   PDF: the pages are read on OpenRouter, marked so, and Read again
+   offers them.
+4. **The thinking setting.** That `reasoning.effort` reaches the model
+   (the test page had 185 thinking tokens with it), and what `low` and
+   `none` do.
 
-## Decisions for the owner
+## Open questions
 
-1. **When the endpoint is down:** the pages wait (proposed: documents
-   never leave the org), or they go to OpenRouter's model.
-2. **Release 2's endpoints:** models served or adopted with `hi serve
-   --org` (proposed: approved, keyed, NetBird only, and it covers the
-   server already running), with endpoints added by URL in release 3; or
-   both in release 2.
-3. **The apps' own code:** may an app's code and its agents use the org's
-   served models through their models proxy? A Strix Halo serves a few
-   calls at a time, for every app. Proposed: hi's parts only, at first.
-4. **Outside apps:** do people on their devices need `hi read <file>` now,
-   or later?
+1. **Which parts may run on an endpoint, and when.** Pages first. Memory
+   (Hindsight's own model, which stores and sums up every app's memory,
+   with structured answers) is a bigger change and much more traffic;
+   Media needs sound and video, which the DGX model doesn't take.
+2. **Thinking on the endpoint.** Thinking high is what the benchmark
+   chose, on OpenRouter. On the DGX it takes 9.4 seconds a page, against
+   3.7 with it off. Keep high, or measure off on the benchmark first?
+3. **Sharing the endpoint with apps' own code.** May an app's code and its
+   agents use the endpoint through `$OPENROUTER_BASE_URL` too, at no cost?
+   Then **At most at once** is shared with them, and a big job of one app
+   slows every app's pages. Proposed: hi's parts only, at first.
+4. **Read again after moving.** Moving Pages to the DGX makes every page
+   read before "another reader". Read them all again on the DGX (free,
+   slow at 4 at a time), or only new ones?
+5. **Outside apps.** Do people on their devices need `hi read <file>`?
+6. **Several machines.** Each machine that runs apps has its own hi
+   server, Models view and queue; two machines would each send the DGX
+   up to 4. Is the limit per machine, or should the org server hand out
+   the endpoint's slots?
 
 ## Considered and rejected
 
@@ -226,3 +253,6 @@ an app's own code using the org's endpoints through `OPENROUTER_BASE_URL`;
 - **OCR libraries in the boxes** (tesseract, PaddleOCR). They miss tables,
   drawings and handwriting that the page model reads, and they would be
   one more thing in every box to keep up to date.
+- **Endpoints through `hi serve llm`.** `hi serve` runs servers on the
+  org's machines; an endpoint someone else runs needs only its URL, key
+  and limit.
