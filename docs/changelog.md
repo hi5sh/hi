@@ -9189,3 +9189,29 @@ which a busy build machine didn't make.
   errors, the endpoint's first. Only the fallback's ("Provider returned
   error") was kept.
 
+### v2.6.457 — Hindsight 1.3.2, updated like the agents, with multilingual search
+
+- [x] The apps' memory runs Hindsight 1.3.2 (from 0.10.3). `hi agent
+  versions` and the admin page's Agents card list it beside the agents;
+  `hi agent update` moves the machine to a newer one: the image, the
+  leads' client library and the search models first, then each app's
+  memory within a minute.
+- [x] Before a newer Hindsight changes an app's memory for good, hi
+  copies its folder to `memory.before-<version>` (the newest copy only).
+  Data of a Hindsight newer than the machine runs is refused, not
+  opened. A move that fails is tried again an hour later.
+- [x] The memory searches with Hindsight's own multilingual models,
+  hs-embed-1 and hs-rerank-1, in place of English-only ones. In a test on
+  two apps' memories (600 questions each, Swedish and English), a
+  Swedish question found its English fact in the first five 14 to 18
+  times in 100 before, and 76 to 89 now; an English question its Swedish
+  fact 29 to 41 times before, and 81 to 95 now. Every fact is embedded
+  again once, before the memory starts.
+- [x] The models are downloaded once a machine and mounted read-only in
+  every memory box, which works offline. Hindsight's own knowledge banks
+  stay off (they load a 1.5 GB model; hi's knowledge is its own).
+- [x] The memory box has 1 GB of shared memory: a new bank's vector
+  index failed in the engine's 64 MB ("could not resize shared memory
+  segment").
+- Google Drive folders as a knowledge source: a draft spec,
+  `docs/specs/ideas/hi_knowledge_drive.md`, for the owner's decisions.

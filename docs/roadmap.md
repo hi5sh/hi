@@ -41,8 +41,10 @@ every page, the app uploads documents, answers name the file and page.
 - [x] Release 5 (v2.6.447): answers with sources. The word search, recall
   and ask with file, page and link, since and until, the view's "Try it",
   `hi app knowledge search` for the lead, `app_only` collections.
-- [ ] Later: Google Drive folders as a source; models served by hi;
-  shared collections; zips shared in Slack; sound and video uploads.
+- [ ] Later: Google Drive folders as a source (draft spec, for the
+  owner's decisions: [hi_knowledge_drive.md](specs/ideas/hi_knowledge_drive.md));
+  models served by hi; shared collections; zips shared in Slack; sound
+  and video uploads.
 
 ### Now — entrances: the apps on the machine's own address
 

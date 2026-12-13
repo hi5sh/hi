@@ -24,15 +24,13 @@ import (
 // pins, and its one client library is installed once on this machine and
 // mounted read-only, so the lead's box installs nothing.
 
+// The version, the image and the search models: app_memory_hindsight.go.
 const (
-	appHindsightImage   = "ghcr.io/vectorize-io/hindsight:0.10.3"
-	appHindsightClient  = "hindsight-client==0.10.3"
-	appHindsightRetry   = "aiohttp-retry==2.9.1"
-	appHindsightPort    = 8888
-	appHindsightHostIP  = 200 // the server's address on the team's /24
-	appHindsightPlugin  = "hindsight"
-	appHindsightReady   = 5 * time.Minute
-	appHindsightSiteDir = "hindsight-client-0.10.3"
+	appHindsightAiohttpRetry = "aiohttp-retry==2.9.1"
+	appHindsightPort         = 8888
+	appHindsightHostIP       = 200 // the server's address on the team's /24
+	appHindsightPlugin       = "hindsight"
+	appHindsightReady        = 5 * time.Minute
 )
 
 // appMemoryOn says whether the team uses Hindsight; team.json's
@@ -55,7 +53,12 @@ func hiShareDir() string {
 // machine, in a folder of its own: Hermes' Python has everything else it
 // needs.
 func appHindsightSite(runtime hermesRuntime) (string, error) {
-	site := filepath.Join(hiShareDir(), appHindsightSiteDir)
+	return appHindsightSiteFor(runtime, appHindsightVersion())
+}
+
+// appHindsightSiteFor is the client library of one Hindsight version.
+func appHindsightSiteFor(runtime hermesRuntime, version string) (string, error) {
+	site := filepath.Join(hiShareDir(), "hindsight-client-"+version)
 	if fileExists(filepath.Join(site, "hindsight_client")) {
 		return site, nil
 	}
@@ -63,7 +66,7 @@ func appHindsightSite(runtime hermesRuntime) (string, error) {
 	partial := site + ".part"
 	os.RemoveAll(partial)
 	out, err := exec.Command(python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-deps",
-		"--target", partial, appHindsightClient, appHindsightRetry).CombinedOutput()
+		"--target", partial, "hindsight-client=="+version, appHindsightAiohttpRetry).CombinedOutput()
 	if err != nil {
 		os.RemoveAll(partial)
 		return "", fmt.Errorf("installing Hindsight's client: %s", qFirstLine(strings.TrimSpace(string(out)), err.Error()))
@@ -190,9 +193,10 @@ func appPrepareMemory(engine boxEngine, config appConfig, runtime hermesRuntime,
 		fmt.Fprintf(stderr, "hi: the lead's long-term memory (Hindsight) is off this time: %v\n", err)
 		return "", false
 	}
-	if _, err := engine.output("image", "exists", appHindsightImage); err != nil {
-		fmt.Fprintf(stderr, "hi: downloading Hindsight's image (%s, about 2.6 GB) for the lead's memory\n", appHindsightImage)
-		if out, err := engine.output("pull", "-q", appHindsightImage); err != nil {
+	image := appHindsightImage()
+	if _, err := engine.output("image", "exists", image); err != nil {
+		fmt.Fprintf(stderr, "hi: downloading Hindsight's image (%s, about 2.2 GB) for the lead's memory\n", image)
+		if out, err := engine.output("pull", "-q", image); err != nil {
 			return fail(fmt.Errorf("%s pull: %s", engine.name, qFirstLine(strings.TrimSpace(out), err.Error())))
 		}
 	}
@@ -226,16 +230,26 @@ func appMemoryLabel(config appConfig) string {
 	return appMemoryModel(config) + " " + firstNonEmpty(appMemoryThinking(config), "-")
 }
 
-// startAppMemory starts the team's Hindsight server on its network.
-func startAppMemory(engine boxEngine, config appConfig, proxyIP string) error {
+// startAppMemory starts the team's Hindsight server on its network, once
+// its folder is moved to the version and the search models it runs
+// (appMoveMemory).
+func startAppMemory(engine boxEngine, config appConfig, proxyIP string, stderr io.Writer) error {
 	data := filepath.Join(appDir(config.Name), "memory")
 	if err := os.MkdirAll(data, 0o700); err != nil {
+		return err
+	}
+	// The models first: embedding the facts again needs them, and a box
+	// started again after hi agent update finds them there.
+	if err := appHindsightModels(engine, appHindsightImage()); err != nil {
+		return err
+	}
+	if err := appMoveMemory(engine, config.Name, data, stderr); err != nil {
 		return err
 	}
 	model := appMemoryModel(config)
 	proxy := fmt.Sprintf("http://%s:%d", proxyIP, boxProxyPort)
 	run := []string{"run", "-d", "--rm", "--init", "--name", appMemoryContainer(config.Name), "--hostname", config.Name + "-memory",
-		"--label", "hi.memory-model=" + appMemoryLabel(config),
+		"--label", "hi.memory-model=" + appMemoryLabel(config), "--label", "hi.memory-hindsight=" + appHindsightWant(),
 		"--network", "hi-box-app-" + config.Name, "--ip", appMemoryIP(proxyIP), "--dns", "127.0.0.1"}
 	run = append(run, engine.userArgs()...)
 	run = append(run, boxHardening("4g")...)
@@ -246,6 +260,7 @@ func startAppMemory(engine boxEngine, config appConfig, proxyIP string) error {
 		"-e", "HINDSIGHT_API_LLM_PROVIDER=openai",
 		"-e", fmt.Sprintf("HINDSIGHT_API_LLM_BASE_URL=http://%s:%d/api/v1", proxyIP, boxInjectPort),
 		"-e", "HINDSIGHT_API_LLM_API_KEY="+boxClaudePlacehold)
+	run = append(run, appHindsightEnv()...)
 	if model != "" {
 		run = append(run, "-e", "HINDSIGHT_API_LLM_MODEL="+model)
 	}
@@ -253,7 +268,7 @@ func startAppMemory(engine boxEngine, config appConfig, proxyIP string) error {
 	if thinking := appMemoryThinking(config); thinking != "" {
 		run = append(run, "-e", "HINDSIGHT_API_LLM_REASONING_EFFORT="+thinking)
 	}
-	run = append(run, appHindsightImage)
+	run = append(run, appHindsightImage())
 	if out, err := engine.output(run...); err != nil {
 		return fmt.Errorf("%s run: %s", engine.name, qFirstLine(strings.TrimSpace(out), err.Error()))
 	}
@@ -300,8 +315,8 @@ func appCheckMemory(engine boxEngine, team, proxyIP string, stderr io.Writer) {
 	if err != nil || !appMemoryOn(config) {
 		return
 	}
-	want := appMemoryLabel(config)
-	out, err := engine.output("container", "inspect", "--format", `{{index .Config.Labels "hi.memory-model"}}`, appMemoryContainer(team))
+	want := appMemoryLabel(config) + "|" + appHindsightWant()
+	out, err := engine.output("container", "inspect", "--format", `{{index .Config.Labels "hi.memory-model"}}|{{index .Config.Labels "hi.memory-hindsight"}}`, appMemoryContainer(team))
 	gone := err != nil && strings.Contains(strings.ToLower(err.Error()), "no such")
 	switch {
 	case gone:
@@ -309,11 +324,11 @@ func appCheckMemory(engine boxEngine, team, proxyIP string, stderr io.Writer) {
 	case err != nil || strings.TrimSpace(out) == want:
 		return // the engine didn't answer, or all is as it should be
 	default:
-		fmt.Fprintf(stderr, "hi: the memory runs with %s now; starting it again\n", want)
+		fmt.Fprintf(stderr, "hi: the memory runs with %s now; starting it again\n", strings.ReplaceAll(want, "|", ", Hindsight "))
 		engine.output("stop", "-t", "20", appMemoryContainer(team))
 	}
 	engine.output("rm", "-f", appMemoryContainer(team))
-	if err := startAppMemory(engine, config, proxyIP); err != nil {
+	if err := startAppMemory(engine, config, proxyIP, stderr); err != nil {
 		fmt.Fprintf(stderr, "hi: starting the memory again: %v\n", err)
 		return
 	}

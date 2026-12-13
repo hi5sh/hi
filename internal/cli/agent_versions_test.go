@@ -20,10 +20,26 @@ import (
 func fakeAgents(t *testing.T, failing string) (*map[string]string, *[]string) {
 	t.Helper()
 	var mu sync.Mutex
-	installed := map[string]string{"claude": "2.1.329", "hermes": "0.23.0"}
-	newest := map[string]string{"claude": "2.1.332", "codex": "0.172.0", "hermes": "0.23.5"}
+	installed := map[string]string{"claude": "2.1.329", "hermes": "0.23.0", "hindsight": "1.3.2"}
+	newest := map[string]string{"claude": "2.1.332", "codex": "0.172.0", "hermes": "0.23.5", "hindsight": "1.3.4"}
 	var ran []string
 	path, version, latest, run := agentPath, agentInstalledVersion, agentNewest, agentRunUpdate
+	hindsightInstalled, hindsightUpdate := appHindsightInstalled, appHindsightUpdate
+	appHindsightInstalled = func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return installed["hindsight"]
+	}
+	appHindsightUpdate = func(version string, stdout io.Writer) error {
+		mu.Lock()
+		defer mu.Unlock()
+		ran = append(ran, "hindsight "+version)
+		if failing == "hindsight" {
+			return errors.New("podman pull: no such image")
+		}
+		installed["hindsight"] = version
+		return nil
+	}
 	agentPath = func(id string) string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -54,7 +70,10 @@ func fakeAgents(t *testing.T, failing string) (*map[string]string, *[]string) {
 		installed[id] = newest[id]
 		return nil
 	}
-	t.Cleanup(func() { agentPath, agentInstalledVersion, agentNewest, agentRunUpdate = path, version, latest, run })
+	t.Cleanup(func() {
+		agentPath, agentInstalledVersion, agentNewest, agentRunUpdate = path, version, latest, run
+		appHindsightInstalled, appHindsightUpdate = hindsightInstalled, hindsightUpdate
+	})
 	return &installed, &ran
 }
 
@@ -65,6 +84,7 @@ func TestAgentVersions(t *testing.T) {
 		{ID: "claude", Name: "Claude Code", Installed: "2.1.329", Newest: "2.1.332", Update: true},
 		{ID: "codex", Name: "Codex"},
 		{ID: "hermes", Name: "Hermes", Installed: "0.23.0", Newest: "0.23.5", Update: true},
+		{ID: "hindsight", Name: "Hindsight", Installed: "1.3.2", Newest: "1.3.4", Update: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("versions = %+v\nwant %+v", got, want)
@@ -73,7 +93,7 @@ func TestAgentVersions(t *testing.T) {
 	if err := agentVersionsCommand(nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{"Claude Code 2.1.329: 2.1.332 is out", "Codex: not installed (hi install codex)", "Hermes 0.23.0: 0.23.5 is out"} {
+	for _, line := range []string{"Claude Code 2.1.329: 2.1.332 is out", "Codex: not installed (hi install codex)", "Hermes 0.23.0: 0.23.5 is out", "Hindsight 1.3.2: 1.3.4 is out"} {
 		if !strings.Contains(out.String(), line) {
 			t.Fatalf("hi agent versions = %q, want %q", out.String(), line)
 		}
@@ -99,11 +119,11 @@ func TestAgentUpdate(t *testing.T) {
 	if err := agentUpdateCommand([]string{"--no-restart"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"claude update", "hermes update --yes --no-gateway-restart"}; !reflect.DeepEqual(*ran, want) {
+	if want := []string{"claude update", "hermes update --yes --no-gateway-restart", "hindsight 1.3.4"}; !reflect.DeepEqual(*ran, want) {
 		t.Fatalf("ran %q, want %q", *ran, want)
 	}
 	for _, line := range []string{"Updating Claude Code 2.1.329 to 2.1.332:", "Claude Code is now 2.1.332.", "Hermes is now 0.23.5.",
-		"Updated Claude Code 2.1.332, Hermes 0.23.5.", "hi agent restart --dev"} {
+		"Hindsight is now 1.3.4.", "Updated Claude Code 2.1.332, Hermes 0.23.5, Hindsight 1.3.4.", "hi agent restart --dev"} {
 		if !strings.Contains(out.String(), line) {
 			t.Fatalf("output = %q, want %q", out.String(), line)
 		}
@@ -134,7 +154,7 @@ func TestAgentUpdateGoesOnPastOneThatFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Claude Code didn't update") {
 		t.Fatalf("err = %v", err)
 	}
-	if len(*ran) != 2 || !strings.Contains(out.String(), "Hermes is now 0.23.5.") || !strings.Contains(out.String(), "Updated Hermes 0.23.5.") {
+	if len(*ran) != 3 || !strings.Contains(out.String(), "Hermes is now 0.23.5.") || !strings.Contains(out.String(), "Updated Hermes 0.23.5, Hindsight 1.3.4.") {
 		t.Fatalf("ran %q, output %q", *ran, out.String())
 	}
 }
@@ -155,7 +175,7 @@ func TestAgentUpdateWhenTheNewVersionCantBeRead(t *testing.T) {
 	if err := agentUpdateCommand([]string{"--no-restart"}, strings.NewReader(""), &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "Hermes updated, but its version can't be read now") || !strings.Contains(out.String(), ", Hermes. A running box") {
+	if !strings.Contains(out.String(), "Hermes updated, but its version can't be read now") || !strings.Contains(out.String(), ", Hermes, Hindsight 1.3.4. A running box") {
 		t.Fatalf("output = %q", out.String())
 	}
 }
@@ -257,5 +277,30 @@ func TestAdminAgents(t *testing.T) {
 	}
 	if code := a.post(t, cookie, "/api/agents", map[string]any{"action": "remove"}, nil); code != http.StatusBadRequest {
 		t.Fatalf("an unknown action: %d", code)
+	}
+}
+
+func TestAgentUpdateHindsight(t *testing.T) {
+	// Hindsight failing doesn't stop the others; without its newest
+	// version known, it isn't moved.
+	installed, _ := fakeAgents(t, "hindsight")
+	var out bytes.Buffer
+	err := agentUpdateCommand([]string{"--no-restart"}, strings.NewReader(""), &out)
+	if err == nil || !strings.Contains(err.Error(), "Hindsight didn't update") || (*installed)["hindsight"] != "1.3.2" || (*installed)["hermes"] != "0.23.5" {
+		t.Fatalf("err = %v, installed %v, output %q", err, *installed, out.String())
+	}
+
+	// A machine without the image: not listed as to update.
+	fakeAgents(t, "")
+	appHindsightInstalled = func() string { return "" }
+	for _, v := range readAgentVersions() {
+		if v.ID == "hindsight" && (v.Installed != "" || v.Update) {
+			t.Fatalf("hindsight = %+v", v)
+		}
+	}
+	out.Reset()
+	agentVersionsCommand(nil, &out)
+	if !strings.Contains(out.String(), "Hindsight: not on this machine") {
+		t.Fatalf("versions = %q", out.String())
 	}
 }

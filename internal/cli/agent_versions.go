@@ -44,6 +44,11 @@ type agentTool struct {
 	id, name string
 	newest   func() (string, error)
 	update   []string
+	// installed and apply are a tool without a command of its own
+	// (Hindsight, an image): the version installed ("" when it isn't),
+	// and moving to a newer one.
+	installed func() string
+	apply     func(version string, stdout io.Writer) error
 }
 
 var agentTools = []agentTool{
@@ -56,6 +61,13 @@ var agentTools = []agentTool{
 	// 2026-11-30 it killed seven. hi restarts the leads itself (hi agent
 	// restart).
 	{id: "hermes", name: "Hermes", newest: func() (string, error) { return githubLatest("NousResearch/hermes-agent") }, update: []string{"update", "--yes", "--no-gateway-restart"}},
+	// The apps' memory: the image every memory box runs, the leads' client
+	// library and the search models (app_memory_hindsight.go). A box moves
+	// to a new version within a minute, with a copy of its data from
+	// before; the leads take the client at their next start.
+	{id: "hindsight", name: "Hindsight", newest: func() (string, error) { return githubLatest(appHindsightGitHub) },
+		installed: func() string { return appHindsightInstalled() },
+		apply:     func(version string, stdout io.Writer) error { return appHindsightUpdate(version, stdout) }},
 }
 
 // agentPath is where an agent's command is, "" when it isn't installed;
@@ -137,18 +149,28 @@ func readAgentVersions() []agentVersion {
 	var wait sync.WaitGroup
 	for i, tool := range agentTools {
 		versions[i] = agentVersion{ID: tool.id, Name: tool.name}
-		path := agentPath(tool.id)
-		if path == "" {
-			continue
+		path := ""
+		if tool.installed == nil {
+			if path = agentPath(tool.id); path == "" {
+				continue
+			}
 		}
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
 			v := &versions[i]
-			installed, err := agentInstalledVersion(path)
-			if err != nil {
-				v.Installed, v.Problem = "unknown", err.Error()
+			installed, err := "", error(nil)
+			if tool.installed != nil {
+				installed = tool.installed()
 			} else {
+				installed, err = agentInstalledVersion(path)
+			}
+			switch {
+			case err != nil:
+				v.Installed, v.Problem = "unknown", err.Error()
+			case installed == "":
+				return // a tool of its own that isn't on this machine
+			default:
 				v.Installed = installed
 			}
 			if newest, err := agentNewest(tool); err != nil {
@@ -237,6 +259,8 @@ func agentVersionsCommand(args []string, stdout io.Writer) error {
 // agentVersionLine is "Codex 0.171.0: 0.172.0 is out".
 func agentVersionLine(v agentVersion) string {
 	switch {
+	case v.Installed == "" && v.ID == "hindsight":
+		return v.Name + ": not on this machine (an app with a memory brings it)"
 	case v.Installed == "":
 		return v.Name + ": not installed (hi install " + v.ID + ")"
 	case v.Update:
@@ -306,19 +330,41 @@ func agentYes(answer string) bool {
 func agentUpdateAll(stdout io.Writer) ([]string, error) {
 	var updated, failed []string
 	for _, v := range readAgentVersions() {
-		path := agentPath(v.ID)
-		switch {
-		case v.Installed == "" || path == "":
-			continue
-		case !v.Update && v.Newest != "" && v.Installed != "unknown":
-			fmt.Fprintf(stdout, "%s %s is the newest.\n", v.Name, v.Installed)
-			continue
-		}
 		var tool agentTool
 		for _, t := range agentTools {
 			if t.id == v.ID {
 				tool = t
 			}
+		}
+		path := ""
+		if tool.installed == nil {
+			path = agentPath(v.ID)
+		}
+		switch {
+		case v.Installed == "" || path == "" && tool.installed == nil:
+			continue
+		case !v.Update && v.Newest != "" && v.Installed != "unknown":
+			fmt.Fprintf(stdout, "%s %s is the newest.\n", v.Name, v.Installed)
+			continue
+		case tool.apply != nil:
+			// A tool of its own moves only to a version it knows.
+			if v.Newest == "" {
+				fmt.Fprintf(stdout, "%s %s: the newest version is not known (%s).\n", v.Name, v.Installed, v.Problem)
+				continue
+			}
+			fmt.Fprintf(stdout, "Updating %s %s to %s:\n", v.Name, v.Installed, v.Newest)
+			if err := tool.apply(v.Newest, stdout); err != nil {
+				fmt.Fprintf(stdout, "%s didn't update: %v\n", v.Name, err)
+				failed = append(failed, v.Name)
+				continue
+			}
+			os.MkdirAll(hiShareDir(), 0o700)
+			if f, err := os.Create(agentsUpdatedFile()); err == nil {
+				f.Close()
+			}
+			fmt.Fprintf(stdout, "%s is now %s.\n", v.Name, v.Newest)
+			updated = append(updated, v.Name+" "+v.Newest)
+			continue
 		}
 		if v.Newest != "" {
 			fmt.Fprintf(stdout, "Updating %s %s to %s:\n$ %s %s\n", v.Name, v.Installed, v.Newest, v.ID, strings.Join(tool.update, " "))

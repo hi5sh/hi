@@ -105,15 +105,24 @@ progress stays in the dev box and on the dev page.
 
 ## The lead's memory
 
-The lead's long-term memory is [Hindsight](https://github.com/vectorize-io/hindsight):
+The lead's long-term memory is [Hindsight](https://github.com/hindsightai/hindsight):
 a memory server that runs beside the lead, keeps the facts, people, and
 decisions from every conversation, and recalls the ones that matter before
 the lead answers. It runs in a container of its own on the app's private
 network, with its database in the app's `memory/` folder. Its model calls
 go through the app's proxy like the lead's, so it holds no keys. The
-first `hi app up` downloads its image, about 2.6 GB. To do without it, set
+first `hi app up` downloads its image, about 2.2 GB, and its search
+models, about 0.5 GB, once for the machine. They find a Swedish fact for
+an English question, and the other way. To do without it, set
 `"memory": "off"` in `app.json`; the lead then keeps Hermes' small
 built-in notepad only.
+
+Hindsight updates as the agents do: `hi agent versions` shows a newer
+one, and `hi agent update` (or **Update agents** on the admin page) moves
+the machine to it. Each app's memory moves within a minute: hi copies its
+folder to `memory.before-<version>` first, as a newer Hindsight changes
+the database for good. When hi changes the search models, every fact is
+embedded again before the memory starts, in a minute or a few.
 
 The memory is for the people and the conversation. Facts about the app
 belong in the project, where the owners' agents read them: the lead puts

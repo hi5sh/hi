@@ -19,7 +19,7 @@ import (
 func appTestBomTools() appBomMachine {
 	return appBomMachine{
 		image: func(image string) (appImageList, error) {
-			if image == appHindsightImage {
+			if image == appHindsightImage() {
 				return appImageList{ID: "sha256:hind", OS: "debian", Release: "12", Packages: [][4]string{{"glibc", "2.36-9", "libc6", "2.36-9"}}}, nil
 			}
 			return appImageList{ID: "sha256:abc", Digest: "sha256:def", OS: "ubuntu", Release: "24.04",

@@ -158,7 +158,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	// The lead's long-term memory: Hindsight on the team's network.
 	memoryIP := ""
 	if site, ok := appPrepareMemory(engine, config, runtime, stderr); ok {
-		if err := startAppMemory(engine, config, meta.ProxyIP); err != nil {
+		if err := startAppMemory(engine, config, meta.ProxyIP, stderr); err != nil {
 			fmt.Fprintf(stderr, "hi: the lead's long-term memory (Hindsight) is off this time: %v\n", err)
 		} else {
 			defer engine.output("stop", "-t", "20", appMemoryContainer(name))

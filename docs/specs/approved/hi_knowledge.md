@@ -529,8 +529,9 @@ settings. See To check, item 10.
    ask with sources (file, page, link) and filters; the view's "Try it";
    the lead's `hi app knowledge`; `app_only` collections.
 
-Later: Google Drive folders as a source; models served by hi; shared
-collections; a go step for large uploads, if it is needed.
+Later: Google Drive folders as a source (draft:
+[hi_knowledge_drive.md](../ideas/hi_knowledge_drive.md)); models served
+by hi; shared collections; a go step for large uploads, if it is needed.
 
 ## To check before building
 

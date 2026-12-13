@@ -20,6 +20,7 @@ finds it by name from anywhere, through a link in `~/.local/share/hi/apps`.
 | `incidents/` | What went wrong while nobody looked, and what the lead did about it, one file each; `rules.json`, the owners' decisions about the app's jobs. See [When something goes wrong](/guide/app/incidents/) |
 | `channel/` | The channel's log, a file per day, and the files people shared |
 | `memory/` | The lead's long-term memory: Hindsight's database |
+| `memory.before-<version>/` | Its copy from before a newer Hindsight; only the newest is kept |
 | `app/` | Production's data: what the app keeps in `$HI_DATA_DIR` |
 | `run/` | What hi keeps while the app runs: sockets, its own state, the network log, and Stage's data. No snapshot holds it |
 

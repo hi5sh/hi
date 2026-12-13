@@ -508,8 +508,8 @@ func appMakeBom(team, version, commit string, tools appBomMachine) (cdxBom, erro
 		bom.Components = append(bom.Components, appBomKernel(kernel))
 	}
 	if appMemoryOn(config) {
-		if list, err := tools.image(appHindsightImage); err == nil {
-			bom.Components = append(bom.Components, appBomImage("image:memory", appHindsightImage, list)...)
+		if list, err := tools.image(appHindsightImage()); err == nil {
+			bom.Components = append(bom.Components, appBomImage("image:memory", appHindsightImage(), list)...)
 		}
 	}
 	bom.Components = append(bom.Components, appBomPackage("hi", "Go", "golang", "github.com/hi5sh/hi", version_()))

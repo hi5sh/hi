@@ -82,11 +82,12 @@ func TestStartAppMemoryThinking(t *testing.T) {
 	t.Cleanup(func() { boxCommand = saved })
 	config := testAppConfig()
 	writeAppForAdmin(t, config)
-	if err := startAppMemory(boxEngine{name: "podman", bin: "podman"}, config, "10.9.0.2"); err != nil {
+	if err := startAppMemory(boxEngine{name: "podman", bin: "podman"}, config, "10.9.0.2", io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	run := strings.Join(ran, "\n")
-	for _, want := range []string{"HINDSIGHT_API_LLM_MODEL=z-ai/glm-5.3-flash", "HINDSIGHT_API_LLM_REASONING_EFFORT=medium", "hi.memory-model=z-ai/glm-5.3-flash medium"} {
+	for _, want := range []string{"HINDSIGHT_API_LLM_MODEL=z-ai/glm-5.3-flash", "HINDSIGHT_API_LLM_REASONING_EFFORT=medium", "hi.memory-model=z-ai/glm-5.3-flash medium",
+		"hi.memory-hindsight=" + appHindsightWant(), "HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=" + appHindsightEmbedModel, "HINDSIGHT_API_ENABLE_KB=false", appHindsightImage()} {
 		if !strings.Contains(run, want) {
 			t.Errorf("no %s in %s", want, run)
 		}
@@ -116,7 +117,7 @@ func TestMemoryBoxStartsAgainWhenItIsGone(t *testing.T) {
 	setupServerModelsTest(t)
 	config := testAppConfig()
 	writeAppForAdmin(t, config)
-	want := appMemoryLabel(mustLoadApp(t, config.Name))
+	want := appMemoryLabel(mustLoadApp(t, config.Name)) + "|" + appHindsightWant()
 	inspect := func(stdout, stderr io.Writer) error { return nil }
 	var ran []string
 	saved := boxCommand
@@ -151,5 +152,15 @@ func TestMemoryBoxStartsAgainWhenItIsGone(t *testing.T) {
 	appCheckMemory(engine, config.Name, "10.9.0.2", &log)
 	if !slices.Contains(ran, "run") || slices.Contains(ran, "stop") || !strings.Contains(log.String(), "the memory box is gone; starting it again") {
 		t.Fatalf("a box that is gone: %v\n%s", ran, log.String())
+	}
+	// A box on an older Hindsight: stopped, started on the new one.
+	ran = nil
+	inspect = func(stdout, _ io.Writer) error {
+		fmt.Fprintln(stdout, strings.Split(want, "|")[0]+"|0.10.3 BAAI/bge-small-en-v1.5 cross-encoder/ms-marco-MiniLM-L-6-v2")
+		return nil
+	}
+	appCheckMemory(engine, config.Name, "10.9.0.2", &log)
+	if !slices.Contains(ran, "stop") || !slices.Contains(ran, "run") || !strings.Contains(log.String(), "Hindsight "+appHindsightVersion()) {
+		t.Fatalf("an older Hindsight: %v\n%s", ran, log.String())
 	}
 }

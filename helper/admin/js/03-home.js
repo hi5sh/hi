@@ -179,7 +179,7 @@ function agentsCard() {
 
 async function updateAgents() {
   const behind = (state.agents || []).filter((a) => a.update);
-  const ok = await ask({ title: "Update the agents?", text: "hi updates " + behind.map((a) => a.name + " " + a.installed + " to " + a.newest).join(", ") + ". Each agent updates with its own updater. The apps keep running. After the update, hi asks to restart the apps and dev boxes.", ok: "Update" });
+  const ok = await ask({ title: "Update the agents?", text: "hi updates " + behind.map((a) => a.name + " " + a.installed + " to " + a.newest).join(", ") + ". Each agent updates with its own updater. The apps keep running. After the update, hi asks to restart the apps and dev boxes." + (behind.some((a) => a.id === "hindsight") ? " Each app's memory moves to the new Hindsight within a minute, and keeps a copy of its data from before." : ""), ok: "Update" });
   if (!ok) return;
   const before = Object.fromEntries((state.agents || []).map((a) => [a.id, a.installed]));
   try {
