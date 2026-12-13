@@ -425,25 +425,63 @@ for answering, last of 25 for summing up alone and 2nd with Hindsight's
 decision model, `hs-decide-1-flash`. For all operations it is 16th
 alone and 1st with the decision model.
 
+## Search for Swedish, tested
+
+On 2026-12-13, on two apps' real memories (about 4,000 facts each, in
+Swedish and English) and a public set; questions in both languages.
+
+**The search model**, share of questions with the fact in the top 5 by
+the model alone (the other app, the public set):
+
+| Model | Size | One app | Other app | Public |
+|---|---|---|---|---|
+| `bge-small-en-v1.5` (before) | 33M | 0.59 | 0.51 | 0.63 |
+| **`hs-embed-1` (chosen)** | 112M | 0.94 | 0.84 | 0.83 |
+| `granite-embedding-278m-multilingual` | 278M | 0.93 | 0.85 | 0.85 |
+| `bge-m3` | 568M | 0.96 | 0.88 | 0.89 |
+| `snowflake-arctic-embed-l-v2.0` | 568M | 0.95 | 0.90 | 0.91 |
+| `embeddinggemma-2` | 308M | 0.93 | 0.84 | 0.91 |
+| `Qwen3-Embedding-0.6B` | 600M | 0.90 | 0.81 | 0.86 |
+| `multilingual-e5` small, base, large | 118–560M | 0.77–0.84 | 0.67–0.75 | 0.83–0.88 |
+
+The larger models gain 1–6 points at five times the size and time, and
+a change of search model embeds every fact again. With the questions'
+and facts' languages crossed, the old model found 14–41%, `hs-embed-1`
+76–95%.
+
+**The reranker**, the whole recall on Hindsight 1.3.2, 120 questions
+per app:
+
+| Reranker reads | Top 5 | Top 10 | Median time |
+|---|---|---|---|
+| Nothing (no reranker) | 0.26–0.29 | 0.36–0.48 | 0.2 s |
+| 100 candidates of 256 tokens (chosen) | 0.67–0.73 | 0.79–0.80 | 7.4 s |
+| 100–150 candidates of 512–1,024 tokens | 0.66–0.73 | 0.78–0.83 | 11–15 s |
+| Everything (Hindsight's default) | 0.63–0.70 | 0.74–0.76 | 50–59 s |
+
+Times are with two tests sharing the machine; alone, a recall in the
+large memories takes 4–5 s. Reading everything finds less: hundreds of
+weak candidates, some of which outrank the right one.
+
 ## Open questions
 
 1. **Files never read.** About 960 Slack files on one machine came in
    before the reader and were never read (about 400 pictures and 230 PDF
    pages). This isn't reading again: read them once on the DGX, at no
    cost, about an hour? An owner starts it per app, as Read again.
-2. **The Media part's pictures.** Pictures in Slack messages go to the
-   Media part today; should a picture go to the Pages part (on the DGX)
-   instead?
+2. ~~**The Media part's pictures.**~~ Settled: pictures in Slack messages
+   are read by the page reader, so they go to the Pages part on the DGX,
+   with OpenRouter as failover (v2.6.444, v2.6.452). Nothing to build.
 3. **The limit by default.** 8 a machine, with the farm's numbers today.
    If the crawler goes to 48, two machines at 8 bring the farm to 64,
    its top. Lower to 6?
 4. ~~**The Memory part's model.**~~ Decided (decision 10): GLM 5.3 Flash
    on OpenRouter, v2.6.451.
-5. **Search for Swedish.** Every memory box searches with an English-only
-   model. A multilingual one (`bge-m3`, `multilingual-e5`) may find
-   Swedish facts much better, whatever model stores them. Test it.
-6. **Hindsight 1.2.0.** The leaderboards test 1.2.0; hi runs 0.10.3.
-   Newer prompts may store better on every model.
+5. ~~**Search for Swedish.**~~ Decided: `hindsight-ai/hs-embed-1` from
+   v2.6.457, with `hs-rerank-1` capped at 100 candidates of 256 tokens
+   (v2.6.458). See "Search for Swedish, tested".
+6. ~~**Hindsight 1.2.0.**~~ Done: hi runs Hindsight 1.3.2 from v2.6.457
+   and updates it as it updates the agents (`hi agent update hindsight`).
 
 ## Considered and rejected
 
