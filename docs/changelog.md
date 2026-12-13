@@ -9215,3 +9215,21 @@ which a busy build machine didn't make.
   segment").
 - Google Drive folders as a knowledge source: a draft spec,
   `docs/specs/ideas/hi_knowledge_drive.md`, for the owner's decisions.
+
+### v2.6.458 — The memory's reranker reads less, and recall is quick again
+
+- [x] Hindsight 1.3.2's reranker read up to 300 candidates of up to
+  8,192 tokens each: a recall in a memory of knowledge pages took 30
+  seconds, before every answer of the lead. It now reads the first 100
+  candidates, 256 tokens of each, with candidates of alike length
+  batched together. In a test on two apps' memories (240 questions in
+  Swedish and English), that found the fact as often as 150 candidates
+  or 1,024 tokens did, in a quarter of the time. Without the reranker,
+  Hindsight found it in the first five 26 to 29 times in 100; with it,
+  67 to 73. A memory box starts again with the new limits; nothing is
+  embedded again.
+- [x] The apps installed Hindsight's client library at once after an
+  update, in one shared folder: one app's install failed, and its memory
+  stayed off until it started again. One app installs it now, under a
+  lock, and the others find it there.
+

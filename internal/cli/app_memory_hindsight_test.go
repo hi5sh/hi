@@ -129,9 +129,44 @@ func TestAppHindsightModels(t *testing.T) {
 		t.Fatalf("downloads %q", downloads)
 	}
 	env := strings.Join(appHindsightEnv(), " ")
-	for _, want := range []string{"--shm-size 1g", appHindsightModelsDir() + ":/hi-models:ro", "HF_HUB_OFFLINE=1", "HINDSIGHT_API_RERANKER_LOCAL_MODEL=" + appHindsightRerankModel} {
+	if appHindsightBoxLabel() != appHindsightWant()+" rerank=100/256" {
+		t.Fatalf("label %s", appHindsightBoxLabel())
+	}
+	for _, want := range []string{"--shm-size 1g", "HINDSIGHT_API_RERANKER_MAX_CANDIDATES=100", "HINDSIGHT_API_RERANKER_MAX_TOKENS_PER_CANDIDATE=256", appHindsightModelsDir() + ":/hi-models:ro", "HF_HUB_OFFLINE=1", "HINDSIGHT_API_RERANKER_LOCAL_MODEL=" + appHindsightRerankModel} {
 		if !strings.Contains(env, want) {
 			t.Errorf("no %s in %s", want, env)
 		}
+	}
+}
+
+func TestAppHindsightSiteOnceForManyApps(t *testing.T) {
+	// The apps start at once after an update: one installs the client,
+	// the others find it there.
+	setupHindsightTest(t)
+	dir := t.TempDir()
+	count := filepath.Join(dir, "runs")
+	python := filepath.Join(dir, "python")
+	script := "#!/bin/sh\necho run >> " + count + "\nwhile [ \"$1\" != --target ]; do shift; done\nsleep 0.3\nmkdir -p \"$2/hindsight_client\"\n"
+	if err := os.WriteFile(python, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runtime := hermesRuntime{Command: []string{python}}
+	errs := make(chan error, 8)
+	for range 8 {
+		go func() {
+			site, err := appHindsightSiteFor(runtime, "1.3.2")
+			if err == nil && !fileExists(filepath.Join(site, "hindsight_client")) {
+				err = errors.New("no client in " + site)
+			}
+			errs <- err
+		}()
+	}
+	for range 8 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, _ := os.ReadFile(count); strings.Count(string(data), "run") != 1 {
+		t.Fatalf("installed %d times", strings.Count(string(data), "run"))
 	}
 }

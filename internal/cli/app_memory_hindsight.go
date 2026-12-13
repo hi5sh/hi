@@ -35,6 +35,16 @@ const (
 	// first five 14 to 18 times in 100, with hs-embed-1 76 to 89.
 	appHindsightEmbedModel  = "hindsight-ai/hs-embed-1"
 	appHindsightRerankModel = "hindsight-ai/hs-rerank-1"
+	// How much the reranker reads: the first candidates of a recall, and
+	// the first tokens of each (its context and text). It reads up to
+	// 8,192 tokens, and Hindsight sends it 300 candidates: a recall in a
+	// memory of knowledge pages took 30 seconds on 32 cores. In a test
+	// on two apps' memories (240 questions), 100 candidates of 256 tokens
+	// found the fact as often as 150 candidates or 1,024 tokens, in a
+	// quarter of the time. Without the reranker Hindsight found it in
+	// the first five 26 to 29 times in 100; with it, 67 to 73.
+	appHindsightRerankCandidates = 100
+	appHindsightRerankTokens     = 256
 	// appHindsightLegacy is what a memory folder without a stamp holds: hi
 	// before 2.6.457 ran Hindsight 0.10.3 with its default models.
 	appHindsightLegacy = "0.10.3 BAAI/bge-small-en-v1.5 cross-encoder/ms-marco-MiniLM-L-6-v2"
@@ -71,6 +81,13 @@ func appHindsightImageOf(version string) string { return appHindsightRegistry + 
 // the version, the embedding model, the reranker.
 func appHindsightWant() string {
 	return appHindsightVersion() + " " + appHindsightEmbedModel + " " + appHindsightRerankModel
+}
+
+// appHindsightBoxLabel is what a memory box runs with, on its label: a
+// change starts the box again (appCheckMemory). The reranker's limits
+// are on it, not in the folder's stamp: they change nothing stored.
+func appHindsightBoxLabel() string {
+	return fmt.Sprintf("%s rerank=%d/%d", appHindsightWant(), appHindsightRerankCandidates, appHindsightRerankTokens)
 }
 
 // ---------------------------------------------------------------------------
@@ -138,6 +155,10 @@ func appHindsightEnv() []string {
 		"-e", "HF_HUB_CACHE=/hi-models", "-e", "HF_HUB_OFFLINE=1", "-e", "TRANSFORMERS_OFFLINE=1",
 		"-e", "HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=" + appHindsightEmbedModel,
 		"-e", "HINDSIGHT_API_RERANKER_LOCAL_MODEL=" + appHindsightRerankModel,
+		"-e", fmt.Sprintf("HINDSIGHT_API_RERANKER_MAX_CANDIDATES=%d", appHindsightRerankCandidates),
+		"-e", fmt.Sprintf("HINDSIGHT_API_RERANKER_MAX_TOKENS_PER_CANDIDATE=%d", appHindsightRerankTokens),
+		// Candidates of alike length batched together: faster on a CPU.
+		"-e", "HINDSIGHT_API_RERANKER_LOCAL_BUCKET_BATCHING=true",
 		// Hindsight's knowledge banks (its own documents feature) load a
 		// 1.5 GB model; hi's knowledge is its own.
 		"-e", "HINDSIGHT_API_ENABLE_KB=false"}

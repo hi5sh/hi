@@ -87,7 +87,7 @@ func TestStartAppMemoryThinking(t *testing.T) {
 	}
 	run := strings.Join(ran, "\n")
 	for _, want := range []string{"HINDSIGHT_API_LLM_MODEL=z-ai/glm-5.3-flash", "HINDSIGHT_API_LLM_REASONING_EFFORT=medium", "hi.memory-model=z-ai/glm-5.3-flash medium",
-		"hi.memory-hindsight=" + appHindsightWant(), "HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=" + appHindsightEmbedModel, "HINDSIGHT_API_ENABLE_KB=false", appHindsightImage()} {
+		"hi.memory-hindsight=" + appHindsightBoxLabel(), "HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=" + appHindsightEmbedModel, "HINDSIGHT_API_ENABLE_KB=false", appHindsightImage()} {
 		if !strings.Contains(run, want) {
 			t.Errorf("no %s in %s", want, run)
 		}
@@ -117,7 +117,7 @@ func TestMemoryBoxStartsAgainWhenItIsGone(t *testing.T) {
 	setupServerModelsTest(t)
 	config := testAppConfig()
 	writeAppForAdmin(t, config)
-	want := appMemoryLabel(mustLoadApp(t, config.Name)) + "|" + appHindsightWant()
+	want := appMemoryLabel(mustLoadApp(t, config.Name)) + "|" + appHindsightBoxLabel()
 	inspect := func(stdout, stderr io.Writer) error { return nil }
 	var ran []string
 	saved := boxCommand

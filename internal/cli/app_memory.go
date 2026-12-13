@@ -62,6 +62,21 @@ func appHindsightSiteFor(runtime hermesRuntime, version string) (string, error) 
 	if fileExists(filepath.Join(site, "hindsight_client")) {
 		return site, nil
 	}
+	// The apps start at once after an update: one installs, the others
+	// wait and find it there. Without the lock they shared the .part
+	// folder, and one's rename failed, or removed what another had
+	// mounted.
+	if err := os.MkdirAll(hiShareDir(), 0o700); err != nil {
+		return "", err
+	}
+	unlock, err := lockFile(site + ".lock")
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	if fileExists(filepath.Join(site, "hindsight_client")) {
+		return site, nil
+	}
 	python := runtime.Command[0]
 	partial := site + ".part"
 	os.RemoveAll(partial)
@@ -249,7 +264,7 @@ func startAppMemory(engine boxEngine, config appConfig, proxyIP string, stderr i
 	model := appMemoryModel(config)
 	proxy := fmt.Sprintf("http://%s:%d", proxyIP, boxProxyPort)
 	run := []string{"run", "-d", "--rm", "--init", "--name", appMemoryContainer(config.Name), "--hostname", config.Name + "-memory",
-		"--label", "hi.memory-model=" + appMemoryLabel(config), "--label", "hi.memory-hindsight=" + appHindsightWant(),
+		"--label", "hi.memory-model=" + appMemoryLabel(config), "--label", "hi.memory-hindsight=" + appHindsightBoxLabel(),
 		"--network", "hi-box-app-" + config.Name, "--ip", appMemoryIP(proxyIP), "--dns", "127.0.0.1"}
 	run = append(run, engine.userArgs()...)
 	run = append(run, boxHardening("4g")...)
@@ -315,7 +330,7 @@ func appCheckMemory(engine boxEngine, team, proxyIP string, stderr io.Writer) {
 	if err != nil || !appMemoryOn(config) {
 		return
 	}
-	want := appMemoryLabel(config) + "|" + appHindsightWant()
+	want := appMemoryLabel(config) + "|" + appHindsightBoxLabel()
 	out, err := engine.output("container", "inspect", "--format", `{{index .Config.Labels "hi.memory-model"}}|{{index .Config.Labels "hi.memory-hindsight"}}`, appMemoryContainer(team))
 	gone := err != nil && strings.Contains(strings.ToLower(err.Error()), "no such")
 	switch {
