@@ -212,7 +212,12 @@ func appHindsightDo(team string, request appHindsightRequest, out any) error {
 			Detail any `json:"detail"`
 		}
 		json.Unmarshal(body, &failure)
-		return fmt.Errorf("the app's memory answered %d to %s %s: %s", status, request.Method, request.Path, qFirstLine(fmt.Sprint(failure.Detail), strings.TrimSpace(string(body))))
+		detail := ""
+		if failure.Detail != nil {
+			detail = fmt.Sprint(failure.Detail)
+		}
+		return fmt.Errorf("the app's memory answered %d to %s %s: %s", status, request.Method, request.Path,
+			clipRunes(qFirstLine(detail, firstNonEmpty(strings.TrimSpace(string(body)), http.StatusText(status))), 300))
 	}
 	if out != nil {
 		return json.Unmarshal(body, out)

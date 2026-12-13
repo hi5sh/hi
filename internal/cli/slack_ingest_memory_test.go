@@ -712,3 +712,20 @@ func TestSpendIncidentSaysWhatTheMemoryReads(t *testing.T) {
 		t.Errorf("nothing given %q", words)
 	}
 }
+
+// A memory error without detail says what the box answered, not <nil>.
+func TestAppHindsightErrorWords(t *testing.T) {
+	saved := appHindsightCall
+	t.Cleanup(func() { appHindsightCall = saved })
+	for body, want := range map[string]string{
+		"Internal Server Error":         "memories: Internal Server Error",
+		`{"detail":"Embedding failed"}`: "memories: Embedding failed",
+		"":                              "memories: Internal Server Error",
+	} {
+		appHindsightCall = func(string, appHindsightRequest) (int, []byte, error) { return 500, []byte(body), nil }
+		err := appHindsightDo("payments", appHindsightRequest{Method: "POST", Path: "/v1/default/banks/x/memories"}, nil)
+		if err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%q: %v", body, err)
+		}
+	}
+}

@@ -9170,3 +9170,10 @@ which a busy build machine didn't make.
   then that it is back. A shorter outage still sends its calls to
   OpenRouter, and shows on the Endpoints card.
 
+### v2.6.455 — The memory's error says what it answered
+
+- [x] When the app's memory answered an error without a `detail`, hi
+  wrote `<nil>` (as in "answered 500 to POST …/memories: <nil>", in
+  `hi app knowledge <name> read --again`). It now writes the memory's
+  own answer, or the status's name.
+
