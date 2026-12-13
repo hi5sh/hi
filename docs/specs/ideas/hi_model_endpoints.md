@@ -205,10 +205,17 @@ OpenRouter model:
   admin page says so on the endpoint; it doesn't quietly go to OpenRouter.
 - After a failure, the endpoint is marked down for 2 minutes: calls go
   straight to OpenRouter, then hi tries the endpoint again. The
-  Endpoints card shows when it was last down, and the server's ops
-  channel hears once when it goes down and when it is back. (Built so:
-  the endpoint is the machine's, for every app, and each app's ops
-  channel hearing it would be a dozen messages for one outage.)
+  Endpoints card shows when it was last down. The server's ops channel
+  hears once when every try has failed for 10 minutes, and when it is
+  back; an outage that ends sooner shows on the card only (v2.6.454:
+  moments of failure posted "down" and "back" every few minutes). Built
+  for the server's channel, not each app's: the endpoint is the
+  machine's, and each app's channel hearing it would be a dozen messages
+  for one outage.
+- A connection lost before the answer (EOF, reset) is sent again at
+  once, on a new connection: uvicorn, under a LiteLLM gateway and vLLM,
+  closes an idle connection after 5 seconds, and a call that goes out on
+  it as it closes is lost. hi closes its idle connections after 3.
 - A page read on OpenRouter during an outage is the same model's page:
   `read.json` keeps where it ran, and Read again doesn't offer it.
 

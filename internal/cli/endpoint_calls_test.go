@@ -150,14 +150,31 @@ func TestEndpointFailsOverWhenDown(t *testing.T) {
 	if et.gotOR[0]["model"] != "qwen/qwen4-35b-a3b" || et.gotOR[0]["provider"] != nil {
 		t.Fatalf("%v", et.gotOR[0])
 	}
+	// Down, but the ops channel doesn't hear a moment's outage.
 	state := loadEndpointState("dgx")
-	if !state.DownUntil.After(time.Now().Add(time.Minute)) || !strings.Contains(state.Error, "503") || len(et.told) != 1 || !strings.Contains(et.told[0], "dgx is down") {
+	if !state.DownUntil.After(time.Now().Add(time.Minute)) || !strings.Contains(state.Error, "503") || len(et.told) != 0 {
 		t.Fatalf("%+v %q", state, et.told)
 	}
 	// Marked down: straight to OpenRouter, the gateway not asked.
 	et.call(t, appSlotProduction, `{"model":"dgx/qwen4-35b-a3b","messages":[]}`)
-	if len(et.gotGate) != 3 || len(et.gotOR) != 2 || len(et.told) != 1 {
+	if len(et.gotGate) != 3 || len(et.gotOR) != 2 || len(et.told) != 0 {
 		t.Fatalf("gateway %d, OpenRouter %d, told %q", len(et.gotGate), len(et.gotOR), et.told)
+	}
+	// Still down when tried again: not yet ten minutes, still quiet.
+	again := func() {
+		updateEndpointState("dgx", func(s *endpointState) { s.DownUntil = time.Now().Add(-time.Second) })
+		et.call(t, appSlotProduction, `{"model":"dgx/qwen4-35b-a3b","messages":[]}`)
+	}
+	again()
+	if len(et.told) != 0 || len(et.gotGate) != 6 {
+		t.Fatalf("told %q after %d tries", et.told, len(et.gotGate))
+	}
+	// Every try failing for ten minutes: told once.
+	updateEndpointState("dgx", func(s *endpointState) { s.DownSince = time.Now().Add(-11 * time.Minute) })
+	again()
+	again()
+	if len(et.told) != 1 || !strings.Contains(et.told[0], "dgx has been down since") || !strings.Contains(et.told[0], "503") {
+		t.Fatalf("%q", et.told)
 	}
 	// Two minutes on, it is tried again, and it's back.
 	updateEndpointState("dgx", func(s *endpointState) { s.DownUntil = time.Now().Add(-time.Second) })
@@ -171,7 +188,7 @@ func TestEndpointFailsOverWhenDown(t *testing.T) {
 	et.answer = func(w http.ResponseWriter, body map[string]any) {
 		http.Error(w, `{"error":"bad key"}`, http.StatusUnauthorized)
 	}
-	if code, via, _ := et.call(t, appSlotProduction, `{"model":"dgx/qwen4-35b-a3b","messages":[]}`); code != 401 || via != "dgx" || len(et.gotOR) != 2 {
+	if code, via, _ := et.call(t, appSlotProduction, `{"model":"dgx/qwen4-35b-a3b","messages":[]}`); code != 401 || via != "dgx" || len(et.gotOR) != 5 {
 		t.Fatalf("%d %q", code, via)
 	}
 	view := adminEndpointsView(loadServerModels(), time.Now())
@@ -490,5 +507,47 @@ func TestEndpointDevBoxOnly(t *testing.T) {
 	}
 	if log := appCallsLog(t); !strings.Contains(log, `"via":"dgx"`) {
 		t.Fatal(log)
+	}
+}
+
+// The server closing a connection as a call goes out on it (uvicorn closes
+// an idle one after 5 seconds) isn't down: the call goes once more, on a
+// new connection. An outage that ends with a call going well is quiet.
+func TestEndpointLostConnectionIsSentAgain(t *testing.T) {
+	et := newEndpointTest(t)
+	var mu sync.Mutex
+	lose := 1
+	et.answer = func(w http.ResponseWriter, body map[string]any) {
+		mu.Lock()
+		drop := lose > 0
+		lose--
+		mu.Unlock()
+		if drop {
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
+		io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}
+	if code, via, _ := et.call(t, appSlotProduction, `{"model":"dgx/qwen4-35b-a3b","messages":[]}`); code != 200 || via != "dgx" || len(et.gotGate) != 2 || len(et.gotOR) != 0 {
+		t.Fatalf("%d %q after %d tries", code, via, len(et.gotGate))
+	}
+	if state := loadEndpointState("dgx"); !state.LastDown.IsZero() || len(et.told) != 0 {
+		t.Fatalf("%+v %q", state, et.told)
+	}
+	// Lost twice: down, to OpenRouter; the next call that goes well ends
+	// it, and the channel heard nothing.
+	mu.Lock()
+	lose = 2
+	mu.Unlock()
+	if _, via, _ := et.call(t, appSlotProduction, `{"model":"dgx/qwen4-35b-a3b","messages":[]}`); via != "openrouter" {
+		t.Fatalf("%q", via)
+	}
+	updateEndpointState("dgx", func(s *endpointState) { s.DownUntil = time.Now().Add(-time.Second) })
+	if _, via, _ := et.call(t, appSlotProduction, `{"model":"dgx/qwen4-35b-a3b","messages":[]}`); via != "dgx" {
+		t.Fatalf("%q", via)
+	}
+	if state := loadEndpointState("dgx"); !state.DownSince.IsZero() || state.Back.IsZero() || len(et.told) != 0 {
+		t.Fatalf("%+v %q", state, et.told)
 	}
 }

@@ -31,6 +31,11 @@ const (
 	// endpointDownFor is how long calls go straight to OpenRouter after
 	// the endpoint failed; then hi tries it again.
 	endpointDownFor = 2 * time.Minute
+	// endpointTellAfter is how long the endpoint fails every try, no call
+	// going well between, before the server's ops channel hears of it;
+	// endpointStillDown how close two failures are to count as one outage.
+	endpointTellAfter = 10 * time.Minute
+	endpointStillDown = 30 * time.Minute
 	// endpointNoAnswer: a call with no answer this long counts as down.
 	// The farm queues calls beyond its slots: a call that waits is
 	// slower, not failed.
@@ -55,7 +60,10 @@ var endpointHTTP = &http.Client{Timeout: endpointTimeout, Transport: &http.Trans
 	DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 	ResponseHeaderTimeout: endpointNoAnswer,
 	MaxIdleConnsPerHost:   endpointAtOnceMax,
-	IdleConnTimeout:       90 * time.Second,
+	// Before the server closes it: uvicorn (a LiteLLM gateway, vLLM)
+	// closes an idle connection after 5 seconds, and a call sent on it as
+	// it closes is lost (EOF). endpointSend sends such a call again.
+	IdleConnTimeout: 3 * time.Second,
 }}
 
 // endpointStateRoot is where this machine keeps each endpoint's slots and
@@ -73,6 +81,8 @@ func endpointStateDir(name string) string { return filepath.Join(endpointStateRo
 // endpointState is how an endpoint is doing, as this machine saw it.
 type endpointState struct {
 	DownUntil time.Time `json:"down_until,omitzero"`
+	// DownSince is the first failure of an outage: every try failed since.
+	DownSince time.Time `json:"down_since,omitzero"`
 	LastDown  time.Time `json:"last_down,omitzero"`
 	Back      time.Time `json:"back,omitzero"`
 	Error     string    `json:"error,omitempty"`
@@ -111,32 +121,41 @@ func updateEndpointState(name string, change func(*endpointState)) endpointState
 	return state
 }
 
-// endpointMarkDown marks the endpoint down for endpointDownFor; the
-// server's ops channel hears it once.
+// endpointMarkDown marks the endpoint down for endpointDownFor; calls
+// go to OpenRouter meanwhile. The server's ops channel hears it once, when
+// every try has failed for endpointTellAfter: an outage that ends sooner
+// (a call that goes well) shows on the admin page only.
 func endpointMarkDown(e serverEndpoint, reason string, now time.Time) {
-	tell := false
+	tell, since := false, time.Time{}
 	updateEndpointState(e.Name, func(s *endpointState) {
+		still := !s.LastDown.IsZero() && s.LastDown.After(s.Back) && now.Sub(s.LastDown) < endpointStillDown
+		if !still || s.DownSince.IsZero() {
+			s.DownSince = now
+		}
 		s.DownUntil, s.LastDown, s.Error = now.Add(endpointDownFor), now, clipRunes(reason, 300)
-		if s.Told != "down" {
-			s.Told, tell = "down", true
+		if now.Sub(s.DownSince) >= endpointTellAfter && s.Told != "down" {
+			s.Told, tell, since = "down", true, s.DownSince
 		}
 	})
 	if tell {
-		endpointTell(fmt.Sprintf("The endpoint %s is down: %s. hi sends its calls to OpenRouter, and tries %s again every %d minutes.",
-			e.Name, clipRunes(reason, 200), e.Name, int(endpointDownFor.Minutes())))
+		endpointTell(fmt.Sprintf("The endpoint %s has been down since %s UTC: %s. hi sends its calls to OpenRouter, and tries %s again every %d minutes.",
+			e.Name, since.UTC().Format("15:04"), clipRunes(reason, 200), e.Name, int(endpointDownFor.Minutes())))
 	}
 }
 
 // endpointMarkUp notes a call that went well: after an outage, the
 // server's ops channel hears it is back, once.
 func endpointMarkUp(e serverEndpoint, now time.Time) {
-	if loadEndpointState(e.Name).Told != "down" {
+	if state := loadEndpointState(e.Name); state.Told != "down" && !state.LastDown.After(state.Back) {
 		return
 	}
 	tell := false
 	updateEndpointState(e.Name, func(s *endpointState) {
 		if s.Told == "down" {
-			s.Told, s.Back, s.DownUntil, s.Error, tell = "up", now, time.Time{}, "", true
+			s.Told, tell = "up", true
+		}
+		if s.LastDown.After(s.Back) {
+			s.Back, s.DownUntil, s.DownSince, s.Error = now, time.Time{}, time.Time{}, ""
 		}
 	})
 	if tell {
@@ -428,7 +447,7 @@ func endpointServe(w http.ResponseWriter, r *http.Request, team, slot string, op
 // endpointSend sends the call, with its 5xx tried again twice: the
 // answer, or nil and why the endpoint is down.
 func endpointSend(ctx context.Context, e serverEndpoint, key string, body []byte) (*http.Response, string) {
-	reason := ""
+	reason, lostOnce := "", false
 	for attempt := 0; ; attempt++ {
 		request, err := http.NewRequestWithContext(ctx, http.MethodPost, e.URL+"/chat/completions", bytes.NewReader(body))
 		if err != nil {
@@ -443,7 +462,15 @@ func endpointSend(ctx context.Context, e serverEndpoint, key string, body []byte
 			if errors.As(err, &timeout) && timeout.Timeout() {
 				return nil, "no answer in " + endpointNoAnswer.String()
 			}
-			return nil, endpointErrorWords(err)
+			words := endpointErrorWords(err)
+			// A connection lost before the answer (EOF, reset), as when
+			// the server closed it idle as the call went out: once more at
+			// once, on a new one. Refused or unknown isn't sent again.
+			if !lostOnce && !endpointUnreachable(err) && ctx.Err() == nil {
+				lostOnce, attempt = true, attempt-1
+				continue
+			}
+			return nil, words
 		case response.StatusCode >= 500:
 			data, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
 			response.Body.Close()
@@ -460,6 +487,14 @@ func endpointSend(ctx context.Context, e serverEndpoint, key string, body []byte
 		case <-time.After(endpointRetryWaits[attempt]):
 		}
 	}
+}
+
+// endpointUnreachable says the call never reached the server: its name
+// doesn't resolve, or it refuses connections.
+func endpointUnreachable(err error) bool {
+	var dns *net.DNSError
+	var op *net.OpError
+	return errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial"
 }
 
 // endpointErrorWords says a connection's failure in a few words.

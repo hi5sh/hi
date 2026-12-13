@@ -9155,3 +9155,18 @@ which a busy build machine didn't make.
 - The Pages part runs on the DGX farm on the two servers that reach it,
   since v2.6.452; the files two apps had never read are being read there.
 
+### v2.6.454 — An endpoint's moment of failure is quiet
+
+([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md))
+
+- [x] The DGX farm's gateway (uvicorn) closes an idle connection after 5
+  seconds. hi kept its own for 90, so now and then a page went out on a
+  connection as it closed, came back `EOF`, and marked the endpoint down;
+  the server's ops channel heard "down" and, seconds later, "back", every
+  few minutes. hi now closes idle connections after 3 seconds, and sends
+  a call whose connection was lost before the answer once more at once.
+- [x] The server's ops channel hears an endpoint is down only when every
+  try has failed for 10 minutes ("has been down since 10:14 UTC"), and
+  then that it is back. A shorter outage still sends its calls to
+  OpenRouter, and shows on the Endpoints card.
+
