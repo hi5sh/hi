@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -306,6 +307,26 @@ func TestKnowledgeReaderOnEndpoint(t *testing.T) {
 	answers = []knowledgeAnswer{{Tokens: 3000}, {Tokens: 3000}, {Tokens: 200}}
 	if page, text = knowledgeReadPage("payments", now, []byte("png"), "image/png", knowledgePage{N: 3}); page.How != knowledgeHowRead || text != "" {
 		t.Fatalf("%+v %q", page, text)
+	}
+	// Refused everywhere: the text layer, with the endpoint's words as
+	// well as the fallback's.
+	knowledgePageModel = func(team string, reader knowledgeReader, image []byte, mime string) (knowledgeAnswer, error) {
+		if reader.On != "" {
+			return knowledgeAnswer{}, errors.New("the page model answered 400: image decode error: Memory limit exceeded")
+		}
+		return knowledgeAnswer{}, errors.New("the page model: Provider returned error")
+	}
+	page, _ = knowledgeReadPage("payments", now, []byte("png"), "image/png", knowledgePage{N: 4})
+	if page.How != knowledgeHowLayer || page.Error != "dgx/qwen4-35b-a3b: the page model answered 400: image decode error: Memory limit exceeded; qwen/qwen4-35b-a3b: the page model: Provider returned error" {
+		t.Fatalf("%+v", page)
+	}
+}
+
+// A huge PDF page (a poster, a simulation sheet) is drawn at most 2,500
+// pixels on its longest side: a page model refuses a picture of 16,830.
+func TestKnowledgePDFDrawCap(t *testing.T) {
+	if !strings.Contains(knowledgePDFScript, "scale = min(150 / 72, 2500 / max(w, h, 1))") {
+		t.Fatal(knowledgePDFScript)
 	}
 }
 

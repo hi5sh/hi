@@ -9177,3 +9177,15 @@ which a busy build machine didn't make.
   `hi app knowledge <name> read --again`). It now writes the memory's
   own answer, or the status's name.
 
+### v2.6.456 — A huge PDF page is drawn smaller
+
+- [x] The reader draws a PDF page at 150 DPI, now at most 2,500 pixels on
+  its longest side. A simulation sheet 112 by 95 inches was drawn at
+  16,830 by 14,232 pixels (19.5 MB): the DGX farm refused it ("image
+  decode error: Memory limit exceeded"), OpenRouter too, so the page kept
+  only its text layer and was offered for reading again on every pass.
+  A4 and A3 pages are drawn as before.
+- [x] A page that fails on the endpoint and on its fallback keeps both
+  errors, the endpoint's first. Only the fallback's ("Provider returned
+  error") was kept.
+

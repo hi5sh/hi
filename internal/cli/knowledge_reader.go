@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -559,6 +560,7 @@ func knowledgeReadPage(team string, now knowledgeReader, image []byte, mime stri
 	}
 	var text string
 	var lastErr error
+	var errs []string
 	for try, reader := range readers {
 		answer, err := knowledgePageModel(team, reader, image, mime)
 		page.Cost += answer.Cost
@@ -571,6 +573,11 @@ func knowledgeReadPage(team string, now knowledgeReader, image []byte, mime stri
 		}
 		if err != nil {
 			lastErr = err
+			// Each reader's own words: the endpoint's are kept when the
+			// fallback fails as well.
+			if words := firstNonEmpty(reader.On, reader.Model) + ": " + err.Error(); !slices.Contains(errs, words) {
+				errs = append(errs, words)
+			}
 			continue
 		}
 		text = answer.Text
@@ -589,6 +596,9 @@ func knowledgeReadPage(team string, now knowledgeReader, image []byte, mime stri
 	}
 	if page.How == "" {
 		page.How, page.Error, text = knowledgeHowLayer, clipRunes(lastErr.Error(), 300), ""
+		if len(errs) > 1 {
+			page.Error = clipRunes(strings.Join(errs, "; "), 300)
+		}
 	}
 	text = strings.TrimSpace(text)
 	if text != "" {
@@ -683,8 +693,13 @@ var knowledgePageModel = func(team string, reader knowledgeReader, image []byte,
 
 // knowledgePDFScript runs in the app's memory box, whose Hindsight image
 // has pypdfium2: "count" gives the pages and each page's text layer,
-// "draw <first> <last>" those pages as 150 DPI PNGs. The PDF comes on
-// stdin.
+// "draw <first> <last>" those pages as 150 DPI PNGs, at most
+// knowledgeDrawMaxPy pixels on the longest side. The PDF comes on stdin.
+//
+// A poster or a simulation sheet can be a hundred inches wide: drawn at
+// 150 DPI it was 16,830 by 14,232 pixels, 19.5 MB, and both the DGX farm
+// ("image decode error: Memory limit exceeded") and OpenRouter refused
+// it. A4 and A3 pages are drawn as they were.
 const knowledgePDFScript = `import base64, io, json, sys
 import pypdfium2 as pdfium
 try:
@@ -705,10 +720,16 @@ else:
     out = []
     for i in range(first - 1, min(last, len(pdf))):
         b = io.BytesIO()
-        pdf[i].render(scale=150 / 72).to_pil().save(b, "PNG")
+        w, h = pdf[i].get_size()
+        scale = min(150 / 72, ` + knowledgeDrawMaxPy + ` / max(w, h, 1))
+        pdf[i].render(scale=scale).to_pil().save(b, "PNG")
         out.append(base64.b64encode(b.getvalue()).decode())
     json.dump({"png": out}, sys.stdout)
 `
+
+// knowledgeDrawMaxPy is the most pixels a drawn PDF page has on its
+// longest side (knowledgePDFScript): an A3 page at 150 DPI is 2,480.
+const knowledgeDrawMaxPy = "2500"
 
 // knowledgePDFCall runs knowledgePDFScript in the app's memory box;
 // tests replace it.
