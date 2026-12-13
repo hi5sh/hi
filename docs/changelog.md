@@ -9137,3 +9137,21 @@ which a busy build machine didn't make.
   so a later hi's default reaches it. It used to write the defaults of
   the day into `models.json`.
 
+### v2.6.453 — The org's own models for the apps and their agents
+
+([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md), release 2, second part)
+
+- [x] `GET $OPENROUTER_BASE_URL/models` lists the endpoints' models
+  first, those Test found answering, at no cost, each with its limits in
+  its description: text and pictures or text only, how many calls at
+  once, shared and slower when busy, and the OpenRouter model its calls
+  go to when it is down.
+- [x] The dev box reaches the endpoints' models at `$HI_MODELS_URL`,
+  through its relay: only those, in the app's spend as the dev box's.
+  No key and no address in the box.
+- [x] A new dev box skill, `hi-dev-models`: which models the org runs,
+  when to use one (bulk extracting, tagging, sorting, summing up) and
+  when not, and how to call one.
+- The Pages part runs on the DGX farm on the two servers that reach it,
+  since v2.6.452; the files two apps had never read are being read there.
+

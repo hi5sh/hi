@@ -47,6 +47,8 @@ const (
 var (
 	appSlackIngestURL = fmt.Sprintf("http://127.0.0.1:%d%s", appBoxModelsPort, appSlackIngestPath)
 	appKnowledgeURL   = fmt.Sprintf("http://127.0.0.1:%d%s", appBoxModelsPort, appKnowledgePath)
+	// appModelsURL is $HI_MODELS_URL in the dev box: the org's own models.
+	appModelsURL = fmt.Sprintf("http://127.0.0.1:%d/api/v1", appBoxModelsPort)
 )
 
 // appKnowledgeRest is a read's path without its prefix, either name.

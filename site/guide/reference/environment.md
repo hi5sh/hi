@@ -70,6 +70,7 @@ reads them; it does not set them, except `HI_WORKERS_GRACE`.
 | `HI_SAY_URL`            | Where the app posts a message for hi to send to its Slack channel |
 | `HI_KNOWLEDGE_URL`      | Where the app reads its [knowledge](/guide/app/slack-channels/): the Slack channels it records, and their memory |
 | `HI_SLACK_URL`          | The same as `HI_KNOWLEDGE_URL`, under its old name                |
+| `HI_MODELS_URL`         | In the dev box: the org's own [models](/guide/app/keys/) (an endpoint, as `dgx/<model>`), and only those |
 
 ## In a best-of run
 

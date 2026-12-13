@@ -398,6 +398,13 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 // the server's endpoints' models to that endpoint. The preview's calls
 // stop for the day once they cost the team's limit.
 func newAppModelsProxy(team, upstream, slot string) http.Handler {
+	return newAppModelsProxyFor(team, upstream, slot, false)
+}
+
+// newAppModelsProxyFor is newAppModelsProxy; with only, it passes on
+// only the calls for the endpoints' models (and their fallback when one
+// is down), as the dev box reaches them.
+func newAppModelsProxyFor(team, upstream, slot string, only bool) http.Handler {
 	target, _ := url.Parse(upstream)
 	proxy := newInjector(target, func(r *http.Request) {
 		r.Header.Del("Authorization")
@@ -443,9 +450,13 @@ func newAppModelsProxy(team, upstream, slot string) http.Handler {
 			http.Error(w, "only OpenRouter's API is here: "+fmt.Sprintf("http://127.0.0.1:%d/api/v1/...", appBoxModelsPort), http.StatusNotFound)
 			return
 		}
-		// A model of one of the server's endpoints goes there, at no cost
-		// (endpoint_calls.go).
-		if endpointServe(w, r, team, slot, openRouter) {
+		// A model of one of the server's endpoints goes there, at no cost,
+		// and the list of models has them first (endpoint_calls.go).
+		if endpointServeModels(w, r, openRouter, only) || endpointServe(w, r, team, slot, openRouter) {
+			return
+		}
+		if only {
+			appModelsRefuseStatus(w, http.StatusForbidden, "hi: here are only the org's own models, as dgx/<model> (GET $HI_MODELS_URL/models lists them); the app's code reaches OpenRouter at $OPENROUTER_BASE_URL in the preview and production.")
 			return
 		}
 		openRouter(w, r)

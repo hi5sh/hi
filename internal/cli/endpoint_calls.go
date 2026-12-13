@@ -535,3 +535,72 @@ func endpointMinutesWords(minutes int) string {
 	}
 	return fmt.Sprintf("about %d hours", (minutes+30)/60)
 }
+
+// ---------------------------------------------------------------------------
+// the models list
+
+// endpointModelEntries are the endpoints' models that answered Test, as
+// OpenRouter lists models, each with its limits in its description, for
+// GET $OPENROUTER_BASE_URL/models.
+func endpointModelEntries(models serverModels) []any {
+	entries := []any{}
+	for _, e := range models.Endpoints {
+		for _, m := range e.Models {
+			if !m.Pictures && m.Problem != endpointNoPictures {
+				continue // not tested, or it failed
+			}
+			reads, inputs := "text and pictures", []string{"text", "image"}
+			if !m.Pictures {
+				reads, inputs = "text only", []string{"text"}
+			}
+			fallback := fmt.Sprintf("When %s is down, calls go to %s on OpenRouter, at its price.", e.Name, m.Is)
+			if m.Is == "" {
+				fallback = fmt.Sprintf("When %s is down, calls fail.", e.Name)
+			}
+			entries = append(entries, map[string]any{
+				"id":   e.Name + "/" + m.ID,
+				"name": m.ID + " on " + e.Name + ", the org's own",
+				"description": fmt.Sprintf("The org's own model server %s, at no cost. It reads %s; not sound or video. Other apps and a crawler share it, so it is slower when busy. "+
+					"This machine sends it at most %d calls at once, and the pages hi reads go first. %s Good for bulk work: extracting fields, sorting and summing up text.",
+					e.Name, reads, e.atOnce(), fallback),
+				"pricing":      map[string]string{"prompt": "0", "completion": "0"},
+				"architecture": map[string]any{"input_modalities": inputs, "output_modalities": []string{"text"}},
+				"hi_endpoint":  map[string]any{"endpoint": e.Name, "at_once": e.atOnce(), "fallback": m.Is, "shared": true},
+			})
+		}
+	}
+	return entries
+}
+
+// endpointServeModels answers GET /api/v1/models with the endpoints'
+// models first, then OpenRouter's (none for a box that reaches only the
+// endpoints). It says false when there is nothing of the endpoints'.
+func endpointServeModels(w http.ResponseWriter, r *http.Request, openRouter http.HandlerFunc, only bool) bool {
+	if r.Method != http.MethodGet || r.URL.Path != "/api/v1/models" {
+		return false
+	}
+	entries := endpointModelEntries(loadServerModels())
+	if len(entries) == 0 && !only {
+		return false
+	}
+	list := struct {
+		Data []any `json:"data"`
+	}{Data: entries}
+	if !only {
+		answer := &appMemoryWriter{header: http.Header{}}
+		openRouter(answer, r)
+		var theirs struct {
+			Data []any `json:"data"`
+		}
+		if answer.status != http.StatusOK || json.Unmarshal(answer.body.Bytes(), &theirs) != nil {
+			maps.Copy(w.Header(), answer.header)
+			w.WriteHeader(max(answer.status, http.StatusOK))
+			w.Write(answer.body.Bytes())
+			return true
+		}
+		list.Data = append(list.Data, theirs.Data...)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(list)
+	return true
+}

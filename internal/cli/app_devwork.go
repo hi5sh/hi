@@ -450,6 +450,9 @@ func (b *appBroker) devHandler() http.Handler {
 	// Web pages, through Firecrawl, as the app's boxes read them
 	// (app_firecrawl.go); the box's hi app __relay brings them here.
 	mux.Handle(appFirecrawlPath+"/", newAppFirecrawlRelay(b.team, appSlotDev))
+	// The org's own models, at $HI_MODELS_URL (endpoint_calls.go): only
+	// the endpoints', in the app's spend as the dev box's.
+	mux.Handle("/api/v1/", newAppModelsProxyFor(b.team, appOpenRouterUpstream, appSlotDev, true))
 	mux.HandleFunc("GET /slack/file", func(w http.ResponseWriter, r *http.Request) {
 		file, err := b.devSlackFile(r)
 		reply(w, file, err)

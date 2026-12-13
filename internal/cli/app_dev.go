@@ -204,6 +204,9 @@ func appDevEnv(team, proxyIP string) map[string]string {
 		// what the dev box uploads as a trial.
 		"HI_KNOWLEDGE_URL": appKnowledgeURL,
 		"HI_SLACK_URL":     appSlackIngestURL,
+		// The org's own models (an endpoint, as dgx/qwen4-35b-a3b),
+		// through the same relay; nothing else of OpenRouter's.
+		"HI_MODELS_URL": appModelsURL,
 		// Codex, on the team's ChatGPT sign-in through the proxy.
 		codexBoxKeyEnv: boxClaudePlacehold,
 	}

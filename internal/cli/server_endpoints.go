@@ -42,6 +42,10 @@ const (
 //go:embed endpoint_page.png
 var endpointTestPage []byte
 
+// endpointNoPictures is a tested model's problem when it answered, but
+// not with the test page's table: it reads text only.
+const endpointNoPictures = "it didn't read the test page's table"
+
 // endpointTestWords are what an answer to the test page must have.
 var endpointTestWords = []string{"4711", "Bracket", "1200"}
 
@@ -417,7 +421,7 @@ func adminTestEndpoint(name, by string) (string, error) {
 		case m.Pictures:
 			lines = append(lines, fmt.Sprintf("%s read the test page in %.1f seconds: %s", m.ID, seconds, clipRunes(strings.Join(strings.Fields(text), " "), 160)))
 		default:
-			m.Problem = "it didn't read the test page's table"
+			m.Problem = endpointNoPictures
 			lines = append(lines, fmt.Sprintf("%s answered in %.1f seconds, but not with the test page's table: it may not read pictures", m.ID, seconds))
 		}
 		e.Models[i] = m

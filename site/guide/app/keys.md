@@ -20,6 +20,15 @@ hi app key payments openrouter            # asked for; it shows as *
 hi app key payments openrouter --unset    # this machine's key again
 ```
 
+**The org's own models.** When the server's admins add a model server
+the org runs (an endpoint, as a DGX farm, in Server → Models or with
+`hi server endpoint`), its models are at the same address, named
+`<endpoint>/<model>` (`dgx/qwen4-35b-a3b`), at no cost. They come first
+in `GET $OPENROUTER_BASE_URL/models`, each with its limits. hi puts the
+endpoint's key on the call, and sends it to the OpenRouter model it is
+when the endpoint is down. The dev box reaches only these, at
+`$HI_MODELS_URL`, to try a prompt before the app sends thousands.
+
 Instead of a key you paste, the app can use a
 [shared key](/guide/reference/vault/#shared-keys) from the vault
 (`--from shared/<name>`): one key several apps use, changed in one place.

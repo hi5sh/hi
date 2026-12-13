@@ -2,8 +2,9 @@
 
 Status: Draft (2026-12-12). The owner's decisions are in
 [Decisions](#decisions); release 1 (the reader skill) is built in
-v2.6.450, release 2's first part (endpoints, the Pages part on them,
-failover) in v2.6.452. Open questions at the end.
+v2.6.450, release 2 in v2.6.452 (endpoints, the Pages part on them,
+failover) and v2.6.453 (the apps' and agents' calls). Open questions at
+the end.
 
 Dependencies: [hi_knowledge.md](../approved/hi_knowledge.md) (the page
 reader, the Pages part, Read again), [hi_serve.md](../approved/hi_serve.md)
@@ -275,8 +276,11 @@ On 2026-12-13:
      the proxy's queue for every app on the machine with pages first,
      failover, the reader's identity by model, an empty answer read
      again, the estimate. The DGX farm is the first.
-   - Next: the apps' and agents' own calls through the proxy (the dev
-     box's too), the models list with limits, the dev box skill's lines.
+   - v2.6.453: the apps' and agents' own calls through the proxy, the
+     models list with limits, the `hi-dev-models` skill. The dev box
+     reaches only the endpoints' models, at `$HI_MODELS_URL` through its
+     relay (it has no app key for OpenRouter's). The list doesn't give a
+     model's context: a LiteLLM gateway's `/models` doesn't say it.
 3. **Models the org serves.** `local/<name>` from `hi serve llm --on local
    --org`, and a server started by hand on a machine (`hi serve llm --url
    http://127.0.0.1:<port>/v1 --org` runs only hi's front for it: its key,

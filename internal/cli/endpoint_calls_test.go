@@ -422,3 +422,73 @@ func TestServerEndpointCommand(t *testing.T) {
 		t.Fatal("add without a URL")
 	}
 }
+
+// GET /models lists the endpoints' tested models first, at no cost and
+// with their limits, then OpenRouter's.
+func TestEndpointModelsList(t *testing.T) {
+	newEndpointTest(t)
+	models := loadServerModels()
+	models.Endpoints[0].Models = append(models.Endpoints[0].Models,
+		serverEndpointModel{ID: "qwen3.8-flash-next", Tested: time.Now(), Problem: endpointNoPictures},
+		serverEndpointModel{ID: "broken", Tested: time.Now(), Problem: "dgx answered 500"})
+	saveServerModels(models)
+	openrouter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models" {
+			t.Errorf("OpenRouter got %s", r.URL.Path)
+		}
+		io.WriteString(w, `{"data":[{"id":"z-ai/glm-5.3-flash"}]}`)
+	}))
+	defer openrouter.Close()
+	list := func(only bool) []map[string]any {
+		answer := httptest.NewRecorder()
+		newAppModelsProxyFor("payments", openrouter.URL, appSlotDev, only).ServeHTTP(answer, httptest.NewRequest("GET", "http://hi/api/v1/models", nil))
+		var got struct {
+			Data []map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal(answer.Body.Bytes(), &got); answer.Code != 200 || err != nil {
+			t.Fatal(answer.Code, answer.Body.String())
+		}
+		return got.Data
+	}
+	all := list(false)
+	ids := []string{}
+	for _, m := range all {
+		ids = append(ids, m["id"].(string))
+	}
+	if strings.Join(ids, " ") != "dgx/qwen4-35b-a3b dgx/qwen3.8-flash-next z-ai/glm-5.3-flash" {
+		t.Fatal(ids)
+	}
+	description := all[0]["description"].(string)
+	for _, want := range []string{"at no cost", "text and pictures", "at most 2 calls at once", "qwen/qwen4-35b-a3b on OpenRouter"} {
+		if !strings.Contains(description, want) {
+			t.Errorf("no %q in %s", want, description)
+		}
+	}
+	if !strings.Contains(all[1]["description"].(string), "text only") || !strings.Contains(all[1]["description"].(string), "calls fail") {
+		t.Error(all[1]["description"])
+	}
+	if only := list(true); len(only) != 2 {
+		t.Fatal(only)
+	}
+}
+
+// The dev box reaches only the endpoints' models: anything else is
+// refused, and a call for one goes there in the dev box's spend.
+func TestEndpointDevBoxOnly(t *testing.T) {
+	et := newEndpointTest(t)
+	call := func(body string) *httptest.ResponseRecorder {
+		answer := httptest.NewRecorder()
+		request := httptest.NewRequest("POST", "http://hi/api/v1/chat/completions", strings.NewReader(body))
+		newAppModelsProxyFor("payments", et.openrouter.URL, appSlotDev, true).ServeHTTP(answer, request)
+		return answer
+	}
+	if answer := call(`{"model":"z-ai/glm-5.3-flash","messages":[]}`); answer.Code != http.StatusForbidden || !strings.Contains(answer.Body.String(), "org's own models") || len(et.gotOR) != 0 {
+		t.Fatal(answer.Code, answer.Body.String())
+	}
+	if answer := call(`{"model":"dgx/qwen4-35b-a3b","messages":[]}`); answer.Code != 200 || answer.Header().Get(endpointHeader) != "dgx" || len(et.gotGate) != 1 {
+		t.Fatal(answer.Code, answer.Body.String())
+	}
+	if log := appCallsLog(t); !strings.Contains(log, `"via":"dgx"`) {
+		t.Fatal(log)
+	}
+}
