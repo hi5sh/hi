@@ -1046,7 +1046,8 @@ func appKnowledgeEstimateFor(team string, upload appKnowledgeUpload) (appKnowled
 		}
 		chunks += appSlackChunks(chars)
 	}
-	if in, out, ok := appSlackModelPrice(reader.Model); ok {
+	endpoint, minutes, free := knowledgeOnEndpoint(reader, estimate.Read)
+	if in, out, ok := appSlackModelPrice(reader.Model); ok && !free {
 		estimate.ReadUSD = float64(estimate.Read) * (knowledgePageIn*in + knowledgePageOut*out)
 	}
 	if in, out, ok := appSlackModelPrice(appMemoryModel(config)); ok {
@@ -1058,11 +1059,15 @@ func appKnowledgeEstimateFor(team string, upload appKnowledgeUpload) (appKnowled
 		pages = "1 page"
 	}
 	reading := "hi reads them itself, at no cost"
+	cost := "for " + appAboutUSD(estimate.ReadUSD)
+	if free {
+		cost = fmt.Sprintf("on %s, at no cost, in %s", endpoint, endpointMinutesWords(minutes))
+	}
 	switch {
 	case estimate.Read > 0 && knowledgeOwnReaders[read.Kind] != "":
-		reading = fmt.Sprintf("the page model reads its %d pictures for %s", estimate.Read, appAboutUSD(estimate.ReadUSD))
+		reading = fmt.Sprintf("the page model reads its %d pictures %s", estimate.Read, cost)
 	case estimate.Read > 0:
-		reading = fmt.Sprintf("the page model reads %d of them for %s", estimate.Read, appAboutUSD(estimate.ReadUSD))
+		reading = fmt.Sprintf("the page model reads %d of them %s", estimate.Read, cost)
 	}
 	estimate.Words = fmt.Sprintf("%s has %s: %s, and the memory takes them in for %s. In all: %s.",
 		name, pages, reading, appAboutUSD(estimate.MemoryUSD), appAboutUSD(estimate.USD))

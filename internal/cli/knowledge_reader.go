@@ -104,23 +104,53 @@ var knowledgePromptVersion = func() string {
 }()
 
 // knowledgeReader is the page model as the server set it, and the prompt.
+// On is the endpoint's model the Pages part runs on (dgx/qwen4-35b-a3b),
+// and Is the OpenRouter model it is; Model and Provider are then its
+// fallback on OpenRouter.
 type knowledgeReader struct {
 	Model, Provider, Thinking string
+	On, Is                    string
 }
 
 func knowledgeReaderNow() knowledgeReader {
-	choice := loadServerModels().Pages
-	return knowledgeReader{Model: choice.Model, Provider: choice.Provider, Thinking: choice.Thinking}
+	models := loadServerModels()
+	choice := models.Pages
+	reader := knowledgeReader{Model: choice.Model, Provider: choice.Provider, Thinking: choice.Thinking}
+	if _, m, ok := serverEndpointModelRef(models, choice.On); ok {
+		reader.On, reader.Is = choice.On, m.Is
+	}
+	return reader
 }
 
 // ID names the reader in read.json: a page whose reader isn't today's is
-// read again when an owner says so.
+// read again when an owner says so. It names the model, not where it ran
+// (decision 4 of hi_model_endpoints.md): an endpoint's model is the
+// OpenRouter model it is, and the provider isn't part of it, so a page
+// read on the endpoint, or on OpenRouter while it was down, is the same
+// reader's.
 func (r knowledgeReader) ID() string {
-	id := r.Model
-	if r.Provider != "" {
-		id += "@" + r.Provider
+	model := r.Model
+	if r.On != "" {
+		model = firstNonEmpty(r.Is, r.On)
 	}
-	return id + " thinking:" + firstNonEmpty(r.Thinking, "default") + " prompt:" + knowledgePromptVersion
+	return model + " thinking:" + firstNonEmpty(r.Thinking, "default") + " prompt:" + knowledgePromptVersion
+}
+
+// fallback is the reader on OpenRouter alone.
+func (r knowledgeReader) fallback() knowledgeReader {
+	return knowledgeReader{Model: r.Model, Provider: r.Provider, Thinking: r.Thinking}
+}
+
+// knowledgeSameReader says whether two readers' IDs are the same reader.
+// Before 2.6.452 an ID named the provider (qwen/qwen4-35b-a3b@deepinfra):
+// such a page is the same model's.
+func knowledgeSameReader(a, b string) bool {
+	plain := func(id string) string {
+		model, rest, _ := strings.Cut(id, " ")
+		model, _, _ = strings.Cut(model, "@")
+		return model + " " + rest
+	}
+	return a == b || plain(a) == plain(b)
 }
 
 // knowledgeRead is read.json: what the reader made of a file.
@@ -166,6 +196,8 @@ type knowledgePage struct {
 	Cost   float64 `json:"cost,omitempty"`
 	Tokens int     `json:"tokens,omitempty"`
 	Error  string  `json:"error,omitempty"`
+	// Via is where the page model ran: an endpoint's name, or openrouter.
+	Via string `json:"via,omitempty"`
 	// Pictures is how many pictures of an HTML part the page model read.
 	Pictures int `json:"pictures,omitempty"`
 }
@@ -273,7 +305,7 @@ func knowledgeWantReader(kind string, page knowledgePage, now knowledgeReader) s
 func knowledgeOlder(read knowledgeRead, now knowledgeReader) int {
 	n := 0
 	for _, page := range read.Pages {
-		if page.Reader != knowledgeWantReader(read.Kind, page, now) || page.How == knowledgeHowLayer || page.How == knowledgeHowTodo {
+		if !knowledgeSameReader(page.Reader, knowledgeWantReader(read.Kind, page, now)) || page.How == knowledgeHowLayer || page.How == knowledgeHowTodo {
 			n++
 		}
 	}
@@ -475,7 +507,7 @@ func knowledgeReadModelPages(team, dir string, read *knowledgeRead, now knowledg
 		if opts.First > 0 && (page.N < opts.First || page.N > max(opts.Last, opts.First)) {
 			continue
 		}
-		if page.How == knowledgeHowTodo || page.Reader == "" || opts.Again && (page.Reader != now.ID() || page.How == knowledgeHowLayer) {
+		if page.How == knowledgeHowTodo || page.Reader == "" || opts.Again && (!knowledgeSameReader(page.Reader, now.ID()) || page.How == knowledgeHowLayer) {
 			todo = append(todo, i)
 		}
 	}
@@ -516,23 +548,40 @@ func knowledgeReadModelPages(team, dir string, read *knowledgeRead, now knowledg
 }
 
 // knowledgeReadPage reads one page with the page model: once more when
-// it fails or is cut at the token limit. A page that fails twice keeps
-// its text layer.
+// it fails, answers with no text, or is cut at the token limit; on an
+// endpoint, a third time on its OpenRouter fallback. A page that fails
+// every time keeps its text layer.
 func knowledgeReadPage(team string, now knowledgeReader, image []byte, mime string, was knowledgePage) (knowledgePage, string) {
 	page := knowledgePage{N: was.N, Layer: was.Layer, Reader: now.ID()}
+	readers := []knowledgeReader{now, now}
+	if now.On != "" {
+		readers = append(readers, now.fallback())
+	}
 	var text string
 	var lastErr error
-	for try := 0; try < 2; try++ {
-		answer, err := knowledgePageModel(team, now, image, mime)
+	for try, reader := range readers {
+		answer, err := knowledgePageModel(team, reader, image, mime)
 		page.Cost += answer.Cost
 		page.Tokens += answer.Tokens
+		if err == nil && strings.TrimSpace(answer.Text) == "" && answer.Tokens > 0 && try < len(readers)-1 {
+			// No text from a model that wrote tokens: the DGX farm gave 3
+			// pages of 620 so, and each came back whole when read again. An
+			// empty answer the last time is a blank page.
+			err = errors.New("the page model answered with no text")
+		}
 		if err != nil {
 			lastErr = err
 			continue
 		}
 		text = answer.Text
-		page.How, page.Error = knowledgeHowRead, ""
-		if !answer.Cut {
+		page.How, page.Error, page.Via, page.Reader = knowledgeHowRead, "", answer.Via, reader.ID()
+		if reader.On != "" && answer.Via == "openrouter" {
+			page.Reader = reader.fallback().ID() // the endpoint was down
+		}
+		if !answer.Cut || try >= 1 {
+			if answer.Cut {
+				page.How, text = knowledgeHowCut, knowledgeTrimRepeats(text)
+			}
 			break
 		}
 		page.How = knowledgeHowCut
@@ -568,20 +617,22 @@ func knowledgeTrimRepeats(text string) string {
 	return strings.Join(kept, "\n")
 }
 
-// knowledgeAnswer is the page model's answer.
+// knowledgeAnswer is the page model's answer, and where it ran.
 type knowledgeAnswer struct {
 	Text   string
 	Cut    bool
 	Cost   float64
 	Tokens int
+	Via    string
 }
 
 // knowledgePageModel has the page model write out one page, through the
 // app's models proxy, so its spend is the app's, as knowledge-pages: the
 // benchmark's request, pinned to the provider with every setting
-// required. Tests replace it.
+// required, or sent to the endpoint the part runs on, which the proxy
+// sends to the fallback when it is down. Tests replace it.
 var knowledgePageModel = func(team string, reader knowledgeReader, image []byte, mime string) (knowledgeAnswer, error) {
-	ask := map[string]any{"model": reader.Model, "max_tokens": knowledgeMaxTokens, "temperature": 0, "top_k": 1, "seed": 0,
+	ask := map[string]any{"model": firstNonEmpty(reader.On, reader.Model), "max_tokens": knowledgeMaxTokens, "temperature": 0, "top_k": 1, "seed": 0,
 		"messages": []any{map[string]any{"role": "user", "content": []any{
 			map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(image)}},
 			map[string]string{"type": "text", "text": knowledgePagePrompt}}}}}
@@ -589,7 +640,7 @@ var knowledgePageModel = func(team string, reader knowledgeReader, image []byte,
 		// As the benchmark sent it: reasoning.effort.
 		ask["reasoning"] = map[string]string{"effort": reader.Thinking}
 	}
-	if reader.Provider != "" {
+	if reader.Provider != "" && reader.On == "" {
 		ask["provider"] = map[string]any{"only": []string{reader.Provider}, "allow_fallbacks": false, "require_parameters": true}
 	}
 	body, _ := json.Marshal(ask)
@@ -616,7 +667,7 @@ var knowledgePageModel = func(team string, reader knowledgeReader, image []byte,
 		} `json:"error"`
 	}
 	json.Unmarshal(answer.body.Bytes(), &reply)
-	result := knowledgeAnswer{Cost: reply.Usage.Cost, Tokens: reply.Usage.TotalTokens}
+	result := knowledgeAnswer{Cost: reply.Usage.Cost, Tokens: reply.Usage.TotalTokens, Via: firstNonEmpty(answer.header.Get(endpointHeader), "openrouter")}
 	switch {
 	case reply.Error != nil:
 		return result, errors.New("the page model: " + reply.Error.Message)
@@ -703,7 +754,7 @@ func knowledgeReadText(team, path, dir string, read *knowledgeRead, now knowledg
 	cached := func(image []byte, mime string) (string, string, bool) {
 		sum := sha256.Sum256(image)
 		key := hex.EncodeToString(sum[:])
-		if was, ok := read.Pictures[key]; ok && (was.Reader == now.ID() || !opts.Again) {
+		if was, ok := read.Pictures[key]; ok && (knowledgeSameReader(was.Reader, now.ID()) || !opts.Again) {
 			return key, was.Text, true
 		}
 		return key, "", false
@@ -805,7 +856,7 @@ func knowledgeReadPictures(team string, read *knowledgeRead, now knowledgeReader
 			defer mu.Unlock()
 			read.Cost += page.Cost
 			if page.How != knowledgeHowLayer {
-				read.Pictures[key] = knowledgePicture{Reader: now.ID(), Text: strings.TrimSpace(text)}
+				read.Pictures[key] = knowledgePicture{Reader: page.Reader, Text: strings.TrimSpace(text)}
 			}
 		}()
 	})

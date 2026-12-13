@@ -2,7 +2,8 @@
 
 Status: Draft (2026-12-12). The owner's decisions are in
 [Decisions](#decisions); release 1 (the reader skill) is built in
-v2.6.450. Open questions at the end.
+v2.6.450, release 2's first part (endpoints, the Pages part on them,
+failover) in v2.6.452. Open questions at the end.
 
 Dependencies: [hi_knowledge.md](../approved/hi_knowledge.md) (the page
 reader, the Pages part, Read again), [hi_serve.md](../approved/hi_serve.md)
@@ -203,8 +204,10 @@ OpenRouter model:
   admin page says so on the endpoint; it doesn't quietly go to OpenRouter.
 - After a failure, the endpoint is marked down for 2 minutes: calls go
   straight to OpenRouter, then hi tries the endpoint again. The
-  Endpoints card shows when it was last down, and the app's ops channel
-  hears once when it goes down and when it is back.
+  Endpoints card shows when it was last down, and the server's ops
+  channel hears once when it goes down and when it is back. (Built so:
+  the endpoint is the machine's, for every app, and each app's ops
+  channel hearing it would be a dozen messages for one outage.)
 - A page read on OpenRouter during an outage is the same model's page:
   `read.json` keeps where it ran, and Read again doesn't offer it.
 
@@ -265,12 +268,15 @@ On 2026-12-13:
 1. **The reader for agents** (v2.6.450). The `hi-dev-read` skill, a line in
    the dev box's instructions and in the lead's.
 2. **Endpoints an admin adds; the Pages part and the apps' calls on
-   them.** The Endpoints card (name, URL, shared key, at most at once,
-   the OpenRouter model each model is, Test), Runs on for the Pages part,
-   the proxy's queue with the reader first, failover, the reader's
-   identity by model, the estimate, the apps' calls through the proxy and
-   the models list with limits, the dev box skill's lines. The DGX farm
-   is the first.
+   them.** In two parts:
+   - v2.6.452: the Endpoints card (name, URL, shared key, at most at
+     once, the OpenRouter model each model is, Test) and `hi server
+     endpoint` for the same on the machine, Runs on for the Pages part,
+     the proxy's queue for every app on the machine with pages first,
+     failover, the reader's identity by model, an empty answer read
+     again, the estimate. The DGX farm is the first.
+   - Next: the apps' and agents' own calls through the proxy (the dev
+     box's too), the models list with limits, the dev box skill's lines.
 3. **Models the org serves.** `local/<name>` from `hi serve llm --on local
    --org`, and a server started by hand on a machine (`hi serve llm --url
    http://127.0.0.1:<port>/v1 --org` runs only hi's front for it: its key,

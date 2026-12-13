@@ -9098,3 +9098,42 @@ which a busy build machine didn't make.
 - [x] The estimate for a channel's history counts the new model's
   output: about 1,100 tokens a chunk, not 2,900 (it writes 37% of
   Gemini's output for the same input).
+
+### v2.6.452 — Endpoints: the Pages part on the org's own model server
+
+([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md), release 2, first part)
+
+- [x] Server → Models has an Endpoints card: a model server the org
+  runs (a DGX farm's gateway, vLLM, llama.cpp), with its URL, a shared
+  key from the vault (never shown), and how many calls this machine
+  sends it at once (8 unless set). hi reads its models; Test sends each
+  a test page and says which read pictures, and in how many seconds.
+  Each model names the OpenRouter model it is. `hi server endpoint`
+  does the same on the machine.
+- [x] The Pages part can run on an endpoint's model that reads
+  pictures. Its OpenRouter model stays as the fallback.
+- [x] The app's models proxy sends a call for `<endpoint>/<model>` to
+  the endpoint, as OpenAI's chat API: its key, its own name for the
+  model, thinking as `reasoning.effort` (a LiteLLM gateway refuses
+  `reasoning_effort`), and for none `chat_template_kwargs`. A call
+  costs nothing and is in the app's spend log as `via` the endpoint.
+- [x] One queue for every app on the machine keeps to the limit; a page
+  takes a free slot before an app's call.
+- [x] When the endpoint is down (refused, no answer in 10 minutes, or a
+  5xx three times), the call goes to OpenRouter: for a page, the Pages
+  part's model and provider. hi tries the endpoint again after 2
+  minutes. The server's ops channel hears once when it goes down and
+  when it is back. A 401 isn't down: the card says the key was refused.
+- [x] The reader's identity names the model, not where it ran: a page
+  read on the endpoint, or on OpenRouter while it was down, is the same
+  model's, and pages read before (`…@deepinfra`) aren't offered for
+  reading again. `read.json` keeps where each page ran.
+- [x] An empty answer from a model that wrote tokens is read again (the
+  DGX farm gave 3 of 620 pages so), then on the fallback; empty every
+  time is a blank page.
+- [x] The estimate on an endpoint says "at no cost, in about N
+  minutes", from the seconds a page took there.
+- [x] Saving Server → Models keeps a part on hi's default as no choice,
+  so a later hi's default reaches it. It used to write the defaults of
+  the day into `models.json`.
+

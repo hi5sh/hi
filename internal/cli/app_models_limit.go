@@ -79,9 +79,14 @@ func appAddPreviewSpend(team string, cost float64) {
 // appModelsRefuse answers a model call hi doesn't pass on, in the shape
 // OpenRouter's errors have, so the app's client shows the message.
 func appModelsRefuse(w http.ResponseWriter, message string) {
+	appModelsRefuseStatus(w, http.StatusTooManyRequests, message)
+}
+
+// appModelsRefuseStatus is appModelsRefuse with another status.
+func appModelsRefuseStatus(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusTooManyRequests)
-	json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": http.StatusTooManyRequests, "message": message}})
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": status, "message": message}})
 }
 
 // appCostPattern finds usage.cost in an answer, and not a "cost" in the

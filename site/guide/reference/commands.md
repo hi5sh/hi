@@ -585,6 +585,11 @@ One S3-compatible bucket for every app's snapshots, set once on the server. Each
 | `hi server firecrawl` | The apps' web reads: the keys and what Firecrawl says is left, the warnings, each app's month, and the web box |
 | `hi server firecrawl [--country <code>\|off] [--monthly-credits <n>\|off] [--app-warn <percent>] [--warn-credits <n>\|off] [--warn-left <n>\|off]` | A country and a month's credits for every app; when an app's ops channel hears (a percent of its credits), and when the server's does (all apps past a number, a key with few credits left) |
 | `hi server firecrawl [--local on\|off] [--local-countries <code>,...]` | Firecrawl Local in a web box on this machine reads first, at no credits, as a visitor from these countries |
+| `hi server endpoint` | The org's own model servers (a DGX farm's gateway, vLLM, llama.cpp): their models, which read pictures, the OpenRouter model each is, how many calls this machine sends at once, and where the Pages part reads |
+| `hi server endpoint add <name> --url <url> --key shared/<name> [--at-once N]` | Add an endpoint, or change one; its key is a shared key in the vault |
+| `hi server endpoint test\|remove <name>` | Read its models again and send each a test page; or send it nothing more |
+| `hi server endpoint is <name>/<model> <openrouter model>` | The OpenRouter model it is: where its calls go when the endpoint is down |
+| `hi server endpoint pages <name>/<model>\|openrouter` | Where the Pages part reads, at no cost on an endpoint |
 | `hi server devcost` | The hourly cost of the people who build the apps, the rules that count their time on the dev pages, and each app's hours and cost this month, in the last 12 months, and in all |
 | `hi server devcost [--rate <amount>] [--currency <code>] [--pause <minutes>] [--minimum <minutes>] [--round <minutes>] [--shortest <minutes>] [--daily <hours>\|off]` | Set the hourly cost and its currency (a three-letter code), and the rules: a pause that still counts, the least a session counts, what it rounds up to, the shortest visit that counts, and the most a person counts in a day (`off` turns a rule off). A change applies to all the history |
 | `hi server devcost --defaults` | Back to hi's: 50 USD an hour, a pause of 30 min, at least 30 min rounded up to 15 min, visits from 1 min, at most 8 h a day |

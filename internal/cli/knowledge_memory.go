@@ -310,8 +310,12 @@ type appKnowledgeAgainEstimate struct {
 	StorePages int     `json:"store_pages"` // their pages
 	MemoryUSD  float64 `json:"memory_usd"`  // at most; -1: no price known
 	Reader     string  `json:"reader"`
-	Memory     string  `json:"memory"` // the memory's model
-	Words      string  `json:"words"`
+	// On is the endpoint the page model reads on, at no cost, and
+	// Minutes about how long the pages take there.
+	On      string `json:"on,omitempty"`
+	Minutes int    `json:"minutes,omitempty"`
+	Memory  string `json:"memory"` // the memory's model
+	Words   string `json:"words"`
 	// Again is reading again, when it runs or ran.
 	Again *appKnowledgeAgain `json:"again,omitempty"`
 }
@@ -361,7 +365,10 @@ func appKnowledgeAgainFor(team string, config appConfig, count bool) (appKnowled
 		estimate.Words = fmt.Sprintf("%d files were read by an older reader, or stored whole before the reader.", estimate.Files)
 		return estimate, nil
 	}
-	if in, out, ok := appSlackModelPrice(reader.Model); ok {
+	if endpoint, minutes, free := knowledgeOnEndpoint(reader, estimate.Pages); free {
+		estimate.On, estimate.Minutes, estimate.ReadUSD = endpoint, minutes, 0
+		estimate.Reader = strings.TrimPrefix(reader.On, endpoint+"/")
+	} else if in, out, ok := appSlackModelPrice(reader.Model); ok {
 		estimate.ReadUSD = float64(estimate.Pages) * (knowledgePageIn*in + knowledgePageOut*out)
 	}
 	if in, out, ok := appSlackModelPrice(estimate.Memory); ok {
@@ -382,7 +389,9 @@ func appKnowledgeAgainWords(e appKnowledgeAgainEstimate) string {
 	}
 	if e.Pages > 0 {
 		text += fmt.Sprintf(" The page model (%s) reads %s pages", e.Reader, appGroupThousands(e.Pages))
-		if e.ReadUSD >= 0 {
+		if e.On != "" {
+			text += fmt.Sprintf(" on %s, at no cost, in %s", e.On, endpointMinutesWords(e.Minutes))
+		} else if e.ReadUSD >= 0 {
 			text += " for " + appAboutUSD(e.ReadUSD)
 		}
 		text += "."

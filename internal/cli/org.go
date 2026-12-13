@@ -62,6 +62,7 @@ func orgCommands() []subcommand {
 		{names: []string{"vault"}, run: func(c commandCall) error { return vaultCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"backups"}, run: func(c commandCall) error { return serverBackupsCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"firecrawl"}, run: func(c commandCall) error { return serverFirecrawlCommand(c.rest, c.stdout) }},
+		{names: []string{"endpoint", "endpoints"}, run: func(c commandCall) error { return serverEndpointCommand(c.rest, c.stdout) }},
 		{names: []string{"devcost"}, run: func(c commandCall) error { return serverDevCostCommand(c.rest, c.stdout) }},
 		{names: []string{"restore"}, run: func(c commandCall) error { return serverRestoreCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"__page"}, hidden: true, run: func(c commandCall) error { return adminServe(c.stderr) }},
@@ -163,6 +164,10 @@ On the server box:
                                        Firecrawl Local on this machine reads first, for visitors from these countries
   hi server firecrawl --local update   Build the newest Firecrawl Local from crates.io, with Chromium's newest, and
                                        move the web box to it; the apps read through the old one until it starts
+  hi server endpoint [add <name> --url <url> --key shared/<name> [--at-once N] | test|remove <name>]
+                                       The org's own model servers, as a DGX farm: their models, which read pictures,
+                                       how many calls this machine sends at once; pages <name>/<model> | openrouter
+                                       says where the Pages part reads, and is <name>/<model> <model> its fallback
   hi server devcost [--rate <amount>] [--currency <code>] [--pause|--minimum|--round|--shortest <minutes>] [--daily <hours>]
                                        The hourly cost of the people who build the apps, and how hi counts their
                                        time on the dev pages; --defaults puts hi's rules back

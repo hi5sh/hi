@@ -394,7 +394,8 @@ func (b *appBroker) serveModels(ctx context.Context) error {
 }
 
 // newAppModelsProxy passes OpenRouter API calls on to upstream with the
-// team's key in place of whatever key the app sent. The preview's calls
+// team's key in place of whatever key the app sent, and a call for one of
+// the server's endpoints' models to that endpoint. The preview's calls
 // stop for the day once they cost the team's limit.
 func newAppModelsProxy(team, upstream, slot string) http.Handler {
 	target, _ := url.Parse(upstream)
@@ -418,11 +419,9 @@ func newAppModelsProxy(team, upstream, slot string) http.Handler {
 			seed: modelCall{Who: slot, Via: "openrouter", Key: appKeyLabel(key), KFP: callKeyFingerprint(key)}}
 		return nil
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/v1/") {
-			http.Error(w, "only OpenRouter's API is here: "+fmt.Sprintf("http://127.0.0.1:%d/api/v1/...", appBoxModelsPort), http.StatusNotFound)
-			return
-		}
+	// A call that goes to OpenRouter: the app's budget, and the preview's
+	// limit for the day, first.
+	openRouter := func(w http.ResponseWriter, r *http.Request) {
 		if appPaidCall(r) {
 			if message := appBudgetStop(appBudgetPath(team), time.Now()); message != "" {
 				appBudgetRefuse(w, r, "hi: "+message)
@@ -438,6 +437,18 @@ func newAppModelsProxy(team, upstream, slot string) http.Handler {
 			}
 		}
 		proxy.ServeHTTP(w, r)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			http.Error(w, "only OpenRouter's API is here: "+fmt.Sprintf("http://127.0.0.1:%d/api/v1/...", appBoxModelsPort), http.StatusNotFound)
+			return
+		}
+		// A model of one of the server's endpoints goes there, at no cost
+		// (endpoint_calls.go).
+		if endpointServe(w, r, team, slot, openRouter) {
+			return
+		}
+		openRouter(w, r)
 	})
 }
 

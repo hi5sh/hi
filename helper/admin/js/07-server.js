@@ -527,7 +527,7 @@ function orgModels(s) {
 const hiModelDraft = {};
 function thinkingWords(t) { return t ? t : "the model's own"; }
 function hiModelRow(key, current, thinkings, can, save) {
-  const draft = hiModelDraft[key] || (hiModelDraft[key] = { model: current.model, thinking: current.thinking || "", provider: current.provider || "" });
+  const draft = hiModelDraft[key] || (hiModelDraft[key] = { model: current.model, thinking: current.thinking || "", provider: current.provider || "", on: current.on || "" });
   const model = input({ value: draft.model, placeholder: "provider/model", "aria-label": "Model", disabled: !can });
   model.addEventListener("input", () => { draft.model = model.value; });
   model.addEventListener("change", () => { draft.model = model.value; });
@@ -537,13 +537,87 @@ function hiModelRow(key, current, thinkings, can, save) {
   // A pinned part (the page reader) goes to one provider only.
   const provider = current.pinned ? input({ value: draft.provider, placeholder: "Any provider", "aria-label": "Provider", disabled: !can, class: "hi-model-provider" }) : null;
   if (provider) provider.addEventListener("input", () => { draft.provider = provider.value; });
+  // A part that can run on an endpoint (the Pages part): where it runs.
+  // On an endpoint, the model above is where its calls go when it is down.
+  let runsOn = null;
+  if (current.ons && (current.ons.length || current.on)) {
+    runsOn = el("select", { "aria-label": "Runs on", disabled: !can, class: "hi-model-on" });
+    runsOn.append(el("option", { value: "", selected: !draft.on }, "Runs on OpenRouter"));
+    for (const o of current.ons) runsOn.append(el("option", { value: o, selected: draft.on === o }, "Runs on " + o));
+    runsOn.addEventListener("change", () => { draft.on = runsOn.value; });
+  }
   const button = el("button", { type: "button", class: "small", disabled: !can, onclick: async () => {
     button.disabled = true;
-    const a = await save(model.value.trim(), thinking.value, provider ? provider.value.trim() : "");
+    const a = await save(model.value.trim(), thinking.value, provider ? provider.value.trim() : "", runsOn ? runsOn.value : "");
     button.disabled = false;
     if (a) { delete hiModelDraft[key]; toast(a.text || "Saved.", true); }
   } }, "Save");
-  return el("div", { class: "hi-model-row" }, modelSearch(model, "", () => "openrouter"), thinking, provider, button);
+  return el("div", { class: "hi-model-row" }, runsOn, modelSearch(model, "", () => "openrouter"), thinking, provider, button);
+}
+
+// The org's own model servers (server_endpoints.go): each with its URL,
+// its shared key's name (never the key), how many calls this machine
+// sends it at once, its models and which read pictures, and how it is
+// doing here.
+function endpointsSection(hm, can) {
+  const list = hm.endpoints || [];
+  const shared = hm.shared || [];
+  const keys = el("datalist", { id: "endpoint-shared-keys" }, ...shared.map((k) => el("option", { value: k })));
+  const addForm = inlineForm([
+    { name: "name", placeholder: "Name, for example dgx", required: true, max: "31", pattern: "[a-z][a-z0-9\\-]{1,30}" },
+    { name: "url", placeholder: "URL, for example http://inference.corp.example:4000/v1", required: true },
+    { name: "shared", placeholder: "Shared key in the vault, for example local-inference", required: true, list: "endpoint-shared-keys" },
+    { name: "at_once", type: "number", placeholder: "At most at once (8)" },
+  ], (v) => orgDo({ what: "hi_models", action: "endpoint", name: v.name, url: v.url, shared: v.shared, at_once: parseInt(v.at_once || "0", 10) || 0 }).then((r) => { if (r) toast(r.text || "Saved.", true); return r; }), "Add");
+  const parts = [heading("Endpoints", can ? plus("Add an endpoint", addForm) : null), keys, addForm,
+    el("p", { class: "purpose" }, "Model servers your organization runs, for example a DGX farm. The Pages part can run on one.")];
+  if (!list.length) parts.push(el("p", { class: "muted small" }, "None. The parts run on OpenRouter."));
+  for (const e of list) {
+    const state = e.down ? el("span", { class: "warn" }, "Down" + (e.error ? ": " + e.error : "") + ". hi sends its calls to OpenRouter, and tries it again every 2 minutes.")
+      : el("span", {}, "Up" + (e.last_down ? ", last down " + ago(e.last_down) : ""));
+    const block = el("div", { class: "machine-block hi-model" },
+      el("strong", {}, e.name), " ", el("span", { class: "muted small" }, shown(e.url)),
+      el("p", { class: "small" }, state),
+      e.key_refused ? el("p", { class: "warn small" }, "It refused the key. Calls fail until the key in shared/" + e.shared + " is right.") : null,
+      e.no_key ? el("p", { class: "warn small" }, "The vault has no shared key " + e.shared + ". Add it in Vault, then Shared keys.") : null,
+      el("p", { class: "muted small" }, "Key: shared/" + e.shared + " · At most " + e.at_once + " at once from this machine · " + e.in_use + " in use now" +
+        (e.pages ? " · A page took " + e.page_seconds.toFixed(1) + " s on average, over " + e.pages + " pages" : "")));
+    const models = el("ul", { class: "list" });
+    for (const m of e.models || []) {
+      const isForm = inlineForm([{ name: "is", placeholder: "OpenRouter model, for example qwen/qwen4-35b-a3b", value: m.is || "" }],
+        (v) => orgDo({ what: "hi_models", action: "endpoint-model", name: e.name, id: m.id, model: v.is }).then((r) => { if (r) toast(r.text || "Saved.", true); return r; }), "Save");
+      const tested = !m.tested ? "Not tested" : m.pictures ? "Reads pictures (test page in " + m.seconds.toFixed(1) + " s)" : (m.problem || "Didn't read the test page");
+      models.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, e.name + "/" + m.id),
+        el("span", { class: "muted small block" }, (m.is ? "Is " + m.is + " on OpenRouter" : "No OpenRouter model: its calls fail when " + e.name + " is down") + " · " + tested)),
+        can ? el("span", { class: "actions" }, el("button", { class: "small", onclick: () => { isForm.hidden = !isForm.hidden; } }, "Change…")) : null));
+      models.append(el("li", { class: "plain" }, isForm));
+    }
+    block.append(models);
+    if (can) {
+      const changeForm = inlineForm([
+        { name: "url", placeholder: "URL", required: true, value: e.url },
+        { name: "shared", placeholder: "Shared key in the vault", required: true, value: e.shared, list: "endpoint-shared-keys" },
+        { name: "at_once", type: "number", placeholder: "At most at once (8)", value: String(e.at_once) },
+      ], (v) => orgDo({ what: "hi_models", action: "endpoint", name: e.name, url: v.url, shared: v.shared, at_once: parseInt(v.at_once || "0", 10) || 0 }).then((r) => { if (r) toast(r.text || "Saved.", true); return r; }), "Save");
+      const test = el("button", { class: "small", onclick: async () => {
+        test.disabled = true; test.textContent = "Testing…";
+        const r = await orgDo({ what: "hi_models", action: "endpoint-test", name: e.name });
+        test.disabled = false; test.textContent = "Test";
+        if (r) toast(r.text || "Tested.", true);
+      } }, "Test");
+      block.append(el("div", { class: "data-actions" }, test,
+        el("button", { class: "small", onclick: () => { changeForm.hidden = !changeForm.hidden; } }, "Change…"),
+        el("button", { class: "small danger", onclick: async () => { if (await ask({ title: "Remove " + e.name + "?", text: "hi sends it no calls after this. A part that runs on it must move to OpenRouter first.", ok: "Remove" })) orgDo({ what: "hi_models", action: "endpoint-remove", name: e.name }, "Removed " + e.name + "."); } }, "Remove")), changeForm);
+    }
+    parts.push(block);
+  }
+  parts.push(el("ul", { class: "muted small how-list" },
+    el("li", {}, "A page read on an endpoint costs nothing. The document goes only to that endpoint, unless it is down."),
+    el("li", {}, "When the endpoint is down, hi uses the OpenRouter model of the part. It tries the endpoint again after 2 minutes, and the ops channel hears when it is down and back."),
+    el("li", {}, "hi sends an endpoint at most the calls it allows at once, for all apps on this machine. Pages go first."),
+    el("li", {}, "The key is a shared key in the vault. hi never shows it."),
+    el("li", {}, "Test sends each model a test page, to see which read pictures. The Pages part can run only on one that does.")));
+  return parts;
 }
 function hiModelsSection(hm) {
   if (!hm) return [];
@@ -572,9 +646,10 @@ function hiModelsSection(hm) {
     const onProvider = (pr) => pr ? ", on " + pr : "";
     parts.push(el("div", { class: "machine-block hi-model" },
       el("strong", {}, p.name), el("p", { class: "muted small" }, p.what),
-      hiModelRow("part:" + p.id, p, hm.thinkings, can, (model, thinking, provider) => orgDo({ what: "hi_models", action: "part", name: p.id, model, thinking, provider })),
+      p.on ? el("p", { class: "small" }, "Runs on " + p.on + ", at no cost. The model below is for when it is down.") : null,
+      hiModelRow("part:" + p.id, p, hm.thinkings, can, (model, thinking, provider, on) => orgDo({ what: "hi_models", action: "part", name: p.id, model, thinking, provider, on })),
       el("p", { class: "muted small" }, isDefault ? "hi's default." : "hi's default is " + p.default + ", thinking " + thinkingWords(p.default_thinking) + onProvider(p.default_provider) + ".",
-        !isDefault && can ? " " : null, !isDefault && can ? el("button", { type: "button", class: "link-button small", onclick: () => { delete hiModelDraft["part:" + p.id]; orgDo({ what: "hi_models", action: "part", name: p.id, model: p.default, thinking: p.default_thinking, provider: p.default_provider || "" }); } }, " Use hi's default") : null)));
+        !isDefault && can ? " " : null, !isDefault && can ? el("button", { type: "button", class: "link-button small", onclick: () => { delete hiModelDraft["part:" + p.id]; orgDo({ what: "hi_models", action: "part", name: p.id, model: p.default, thinking: p.default_thinking, provider: p.default_provider || "", on: p.on || "" }); } }, " Use hi's default") : null)));
   }
   if (hm.apps.length) {
     const t = el("table", { class: "people-matrix hi-model-apps" });
@@ -601,7 +676,7 @@ function hiModelsSection(hm) {
     el("li", {}, "The lead and the roles of each app: the app's Agents card."),
     el("li", {}, "hi q's default model: hi server ai set --model on the machine."),
     el("li", {}, "The cost of each part is in each app's Spend."))));
-  return [...dev, ...parts];
+  return [...dev, ...parts, ...endpointsSection(hm, can)];
 }
 
 // The server's Slack app, set up here as hi server slack setup does on the

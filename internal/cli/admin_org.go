@@ -297,8 +297,15 @@ type adminOrgChange struct {
 	Thinking string   `json:"thinking"`
 	Models   []string `json:"models"`
 	// Provider pins the page reader to one OpenRouter provider
-	// (what "hi_models", the part "pages"); "" is any.
+	// (what "hi_models", the part "pages"); "" is any. On is the
+	// endpoint's model the Pages part runs on; "" is OpenRouter.
 	Provider string `json:"provider"`
+	On       string `json:"on"`
+	// Shared is an endpoint's shared key in the vault, and AtOnce how
+	// many calls this machine sends it at a time (what "hi_models",
+	// action "endpoint").
+	Shared string `json:"shared"`
+	AtOnce int    `json:"at_once"`
 	// Agent and Kind say whose picker, and its "models" or "efforts", for
 	// action "dev".
 	Agent string `json:"agent"`

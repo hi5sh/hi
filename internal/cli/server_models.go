@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const serverModelsFile = "models.json"
@@ -55,6 +56,10 @@ type serverModelChoice struct {
 	Model    string `json:"model,omitempty"`
 	Thinking string `json:"thinking,omitempty"`
 	Provider string `json:"provider,omitempty"`
+	// On is the endpoint's model the part runs on, as dgx/qwen4-35b-a3b
+	// (server_endpoints.go): only the Pages part does. Model and Provider
+	// are then where its calls go when the endpoint is down.
+	On string `json:"on,omitempty"`
 }
 
 // serverProviderName is an OpenRouter provider's slug, as deepinfra or
@@ -66,6 +71,8 @@ type serverModels struct {
 	Memory     serverModelChoice `json:"memory"`
 	Pages      serverModelChoice `json:"pages"`
 	SlackFiles serverModelChoice `json:"slack_files"`
+	// Endpoints are the org's own model servers an admin added.
+	Endpoints []serverEndpoint `json:"endpoints,omitempty"`
 	// DevModels are the Claude models apps' developers may use in the dev
 	// box; nil is defaultDevModels (app_devmodels.go).
 	DevModels []string `json:"dev_models,omitzero"`
@@ -99,15 +106,33 @@ func loadServerModels() serverModels {
 		models.SlackFiles = serverModelChoice{Model: defaultSlackFilesModel, Thinking: firstNonEmpty(models.SlackFiles.Thinking, defaultSlackFilesThinking)}
 	}
 	if models.Pages.Model == "" {
-		models.Pages = serverModelChoice{Model: defaultPagesModel, Thinking: defaultPagesThinking, Provider: defaultPagesProvider}
+		models.Pages = serverModelChoice{Model: defaultPagesModel, Thinking: defaultPagesThinking, Provider: defaultPagesProvider, On: models.Pages.On}
+	}
+	if models.Pages.On != "" {
+		if _, _, ok := serverEndpointModelRef(models, models.Pages.On); !ok {
+			models.Pages.On = "" // its endpoint or model is gone: OpenRouter
+		}
 	}
 	return models
 }
 
+// saveServerModels keeps the server's choices. A part on hi's default is
+// kept as no choice, so it follows a later hi's default: the defaults
+// loadServerModels fills in were written back whenever anything changed,
+// and kept every such server on the model of that day.
 func saveServerModels(models serverModels) error {
 	path := serverModelsPath()
 	if path == "" {
 		return fmt.Errorf("this machine has no server")
+	}
+	if models.Memory == (serverModelChoice{Model: defaultMemoryModel, Thinking: defaultMemoryThinking}) {
+		models.Memory = serverModelChoice{}
+	}
+	if models.SlackFiles == (serverModelChoice{Model: defaultSlackFilesModel, Thinking: defaultSlackFilesThinking}) {
+		models.SlackFiles = serverModelChoice{}
+	}
+	if models.Pages == (serverModelChoice{Model: defaultPagesModel, Thinking: defaultPagesThinking, Provider: defaultPagesProvider, On: models.Pages.On}) {
+		models.Pages = serverModelChoice{On: models.Pages.On}
 	}
 	return writeJSONFile(path, models, 0o600)
 }
@@ -144,6 +169,14 @@ func serverProviderWords(choice serverModelChoice) string {
 	return ", on " + choice.Provider
 }
 
+// serverOnWords is ", on <endpoint>/<model>" for a part on an endpoint.
+func serverOnWords(choice serverModelChoice) string {
+	if choice.On == "" {
+		return ""
+	}
+	return ", on " + choice.On
+}
+
 // serverThinkingWords is a thinking level for people.
 func serverThinkingWords(thinking string) string {
 	if thinking == "" {
@@ -154,9 +187,13 @@ func serverThinkingWords(thinking string) string {
 
 // adminHiModels is Server → Models' part about the models hi uses.
 type adminHiModels struct {
-	Parts     []adminHiModelPart `json:"parts"`
-	Apps      []adminHiModelApp  `json:"apps"`
-	Thinkings []string           `json:"thinkings"`
+	Parts []adminHiModelPart `json:"parts"`
+	// Endpoints are the org's model servers (server_endpoints.go), and
+	// Shared the vault's shared keys one can send.
+	Endpoints []adminEndpoint   `json:"endpoints"`
+	Shared    []string          `json:"shared"`
+	Apps      []adminHiModelApp `json:"apps"`
+	Thinkings []string          `json:"thinkings"`
 	// Pickers are what the dev page chat's picker shows for each agent
 	// (app_devmodels.go).
 	Pickers []adminDevPicker `json:"pickers"`
@@ -215,6 +252,10 @@ type adminHiModelPart struct {
 	Pinned          bool   `json:"pinned,omitempty"`
 	Provider        string `json:"provider,omitempty"`
 	DefaultProvider string `json:"default_provider,omitempty"`
+	// On is the endpoint's model the part runs on; Ons the ones it can
+	// (the models that read pictures, for the Pages part).
+	On  string   `json:"on,omitempty"`
+	Ons []string `json:"ons,omitempty"`
 }
 
 // adminHiModelApp is an app's memory: the server's model, or its own.
@@ -233,10 +274,16 @@ func adminHiModelsView() adminHiModels {
 			Model: models.Memory.Model, Thinking: models.Memory.Thinking, Default: defaultMemoryModel, DefaultThinking: defaultMemoryThinking},
 		{ID: serverModelPages, Name: "Pages", What: "Writes out every page of a PDF and every picture in each app's knowledge. It must read images. Pinned to one provider, with every setting required, so each page reads the same way.",
 			Model: models.Pages.Model, Thinking: models.Pages.Thinking, Default: defaultPagesModel, DefaultThinking: defaultPagesThinking,
-			Pinned: true, Provider: models.Pages.Provider, DefaultProvider: defaultPagesProvider},
+			Pinned: true, Provider: models.Pages.Provider, DefaultProvider: defaultPagesProvider, On: models.Pages.On, Ons: serverEndpointChoices(models)},
 		{ID: serverModelSlackFiles, Name: "Media", What: "Writes out the sound and video shared in the Slack channels apps record. It must read audio and video.",
 			Model: models.SlackFiles.Model, Thinking: models.SlackFiles.Thinking, Default: defaultSlackFilesModel, DefaultThinking: defaultSlackFilesThinking},
 	}}
+	view.Endpoints = adminEndpointsView(models, time.Now())
+	view.Shared = []string{}
+	for name := range loadVaultShared() {
+		view.Shared = append(view.Shared, name)
+	}
+	slices.Sort(view.Shared)
 	for _, name := range adminAppNames() {
 		config, err := loadApp(name)
 		if err != nil {
@@ -254,8 +301,11 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 	choice := serverModelChoice{Model: strings.TrimSpace(change.Model), Thinking: strings.TrimSpace(change.Thinking)}
 	if change.Action == "part" && change.Name == serverModelPages {
 		choice.Provider = strings.ToLower(strings.TrimSpace(change.Provider))
+		choice.On = strings.TrimSpace(change.On)
 	}
 	switch change.Action {
+	case "endpoint", "endpoint-remove", "endpoint-model", "endpoint-test":
+		return adminSetEndpoint(change, by)
 	case "dev":
 		return adminSetDevPicks(change.Agent, change.Kind, change.Models, by)
 	case "part":
@@ -263,6 +313,15 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 			return "", err
 		}
 		models := loadServerModels()
+		if choice.On != "" {
+			e, m, ok := serverEndpointModelRef(models, choice.On)
+			if !ok {
+				return "", fmt.Errorf("no endpoint's model %q: add the endpoint first", choice.On)
+			}
+			if !m.Pictures {
+				return "", fmt.Errorf("%s hasn't read the test page: Test %s first; the Pages part's model must read pictures", choice.On, e.Name)
+			}
+		}
 		switch change.Name {
 		case serverModelMemory:
 			models.Memory = choice
@@ -276,7 +335,11 @@ func adminSetHiModel(change adminOrgChange, by string) (string, error) {
 		if err := saveServerModels(models); err != nil {
 			return "", err
 		}
-		adminRecord(by, "", fmt.Sprintf("set the %s model to %s, thinking %s%s", change.Name, choice.Model, serverThinkingWords(choice.Thinking), serverProviderWords(choice)))
+		adminRecord(by, "", fmt.Sprintf("set the %s model to %s, thinking %s%s%s", change.Name, choice.Model, serverThinkingWords(choice.Thinking), serverProviderWords(choice), serverOnWords(choice)))
+		if change.Name == serverModelPages && choice.On != "" {
+			return fmt.Sprintf("Pages are read on %s, thinking %s, from the next page, at no cost. When it is down, on %s%s. Pages the same model read on OpenRouter aren't read again.",
+				choice.On, serverThinkingWords(choice.Thinking), choice.Model, serverProviderWords(choice)), nil
+		}
 		if change.Name == serverModelPages {
 			return fmt.Sprintf("Pages are read with %s, thinking %s%s, from the next file. Pages an older reader read stay as they are: each app's owners read them again from the Knowledge view.",
 				choice.Model, serverThinkingWords(choice.Thinking), serverProviderWords(choice)), nil

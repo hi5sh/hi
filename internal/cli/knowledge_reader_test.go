@@ -116,7 +116,7 @@ func TestKnowledgeReaderPDF(t *testing.T) {
 		t.Fatalf("drawn %q, asked %q", draws, asks)
 	}
 	now := knowledgeReaderNow()
-	if now.ID() != "qwen/qwen4-35b-a3b@deepinfra thinking:high prompt:"+knowledgePromptVersion || read.Kind != "pdf" || len(read.Pages) != 3 {
+	if now.ID() != "qwen/qwen4-35b-a3b thinking:high prompt:"+knowledgePromptVersion || read.Kind != "pdf" || len(read.Pages) != 3 {
 		t.Fatalf("read %+v by %s", read, now.ID())
 	}
 	pages := knowledgePagesDir(path)
@@ -536,7 +536,7 @@ func TestKnowledgeReadOneFile(t *testing.T) {
 	}
 	text := out.String()
 	if !strings.Contains(text, "── Page 2 of 5 (read)\nRead: page 2") || !strings.Contains(text, "── Page 3 of 5") || strings.Contains(text, "Page 1 of") ||
-		!strings.Contains(text, "drawing.pdf: pdf, 5 pages, read with qwen/qwen4-35b-a3b@deepinfra") || !strings.Contains(text, "Nothing was stored.") {
+		!strings.Contains(text, "drawing.pdf: pdf, 5 pages, read with qwen/qwen4-35b-a3b thinking:high") || !strings.Contains(text, "Nothing was stored.") {
 		t.Fatalf("out %q", text)
 	}
 	for _, call := range fake.take() {
