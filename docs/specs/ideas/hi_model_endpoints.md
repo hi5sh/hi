@@ -349,6 +349,55 @@ Hindsight's own leaderboards (on Hindsight 1.2.0; hi runs 0.10.3) rank
 `qwen4-35b-a3b` 3rd of 17 for storing, 4th of 25 for summing up and 7th
 of 25 for answering; Gemini 4 Hydrogen isn't on them.
 
+### Memory on GLM 5.3 Flash (2026-12-13)
+
+The same test, two more boxes: `z-ai/glm-5.3-flash` on OpenRouter, which
+45 providers serve. Its thinking can't be turned off ("reasoning is
+mandatory"), so one box had hi's medium and one the lowest, `minimal`.
+Both thought little: about 95 thinking tokens a summing-up call either
+way, so the two boxes are one model run twice.
+
+| | Gemini 4 Hydrogen | Qwen4 off (DGX) | GLM 5.3 Flash, medium | GLM 5.3 Flash, minimal |
+|---|---|---|---|---|
+| Stored and summed up | 18.5 min | 21 min | 6.0 min | 5.3 min |
+| Failed calls | 0 | 0 | 0 of 220 | 0 of 225 |
+| Cost, storing | $4.56 | $0 | $0.15 | $0.15 |
+| Cost, test with answers | $5.92 | $0 | $0.23 | $0.23 |
+| Facts / observations | 271 / 223 | 358 / 223 | 326 / 235 | 332 / 240 |
+| Numbers found on the page | 99.3% | 97.5% | 98.7% | 98.5% |
+| Page numbers kept | 95.7% | 91.7% | 94.6% | 95.6% |
+| Search: first 5, English reports | 13 of 19 | 18 of 19 | 17 of 19 | 18 of 19 |
+| Search: first 5, Swedish report | 3 of 7 | 6 of 7 | 6 of 7 | 1 of 7 |
+| Search: first 5, Slack | 7 of 14 | 10 of 14 | 9 of 14 | 9 of 14 |
+| Search: anywhere | 38 of 40 | 38 of 40 | 36 of 40 | 39 of 40 |
+| Answers right | 17 of 17, 19 s | 17 of 17, 21 s | 17 of 17, 11 s | 17 of 17, 11.5 s |
+| "Not in the data" questions | clean | one guess | clean | clean |
+| Slack facts kept in Swedish | 67 of 78 | 49 of 100 | 68 of 92 | 67 of 91 |
+
+What it shows:
+
+- **GLM 5.3 Flash does the work as well as both**, at a 25th of
+  Gemini's cost, three times as fast, and with no load on the DGX.
+- **It keeps the source's language** almost as Gemini does, and it
+  didn't guess on the "not in the data" questions.
+- **The Swedish report's 6 against 1 is the search model, not GLM.** In
+  the minimal box the facts that held the answers were in Swedish; the
+  English questions ranked them 6th to 39th. In the medium box the same
+  facts were in English, at 1st or 2nd. Which language a fact takes
+  varies from run to run. Every model's search on Swedish text depends
+  on open question 5.
+- **Summing up stayed small**: 67 calls, median 3.8 s, about 11,000
+  tokens in. The leaderboard has GLM alone last for summing up (13.8
+  calls a case); that didn't show here, on 0.10.3.
+- **OpenRouter spread the calls** over CoreWeave, Wafer, Particle AI,
+  Fireworks, Cohere and others, at fp4 to fp8. Quality held across
+  them; no call failed.
+
+The leaderboards rank `glm-5.3-flash` 4th of 17 for storing, 1st of 25
+for answering, last of 25 for summing up alone and 2nd with Hindsight's
+decision model, `hs-decide-1-flash`. For all operations it is 16th
+alone and 1st with the decision model.
+
 ## Open questions
 
 1. **Files never read.** About 960 Slack files on one machine came in
@@ -361,10 +410,16 @@ of 25 for answering; Gemini 4 Hydrogen isn't on them.
 3. **The limit by default.** 8 a machine, with the farm's numbers today.
    If the crawler goes to 48, two machines at 8 bring the farm to 64,
    its top. Lower to 6?
-4. **The Memory part on the DGX, thinking off** (decision 4 kept it on
-   OpenRouter). The test above says it works as well and costs nothing;
-   it would also store the files never read (question 1) for free. Its
-   load is the memory's: summing up is the largest part.
+4. **The Memory part's model.** Two ways, both tested above:
+   - Qwen4 on the DGX, thinking off: free, but it needs this spec's
+     release 2 (the gateway refuses `reasoning_effort`), it shares the
+     farm with the Pages part, and it turns half the Swedish facts into
+     English.
+   - `z-ai/glm-5.3-flash` on OpenRouter (decision 4 keeps the Memory
+     part there): only a model choice in Server → Models, no release;
+     a 25th of Gemini's cost, three times as fast, and 45 providers.
+   Either way the files never read (question 1) cost about $1.50, not
+   about $41.
 5. **Search for Swedish.** Every memory box searches with an English-only
    model. A multilingual one (`bge-m3`, `multilingual-e5`) may find
    Swedish facts much better, whatever model stores them. Test it.
