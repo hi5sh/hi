@@ -25,12 +25,12 @@ func setupServerModelsTest(t *testing.T) string {
 func TestServerModelsDefaultsAndChoices(t *testing.T) {
 	setupServerModelsTest(t)
 	models := loadServerModels()
-	if models.Memory != (serverModelChoice{Model: "google/gemini-4-hydrogen", Thinking: "medium"}) || models.SlackFiles.Model != "google/gemini-3.8-flash" {
+	if models.Memory != (serverModelChoice{Model: "z-ai/glm-5.3-flash", Thinking: "medium"}) || models.SlackFiles.Model != "google/gemini-3.8-flash" {
 		t.Fatalf("defaults %+v", models)
 	}
 	config := testAppConfig()
 	writeAppForAdmin(t, config)
-	if label := appMemoryLabel(config); label != "google/gemini-4-hydrogen medium" {
+	if label := appMemoryLabel(config); label != "z-ai/glm-5.3-flash medium" {
 		t.Fatalf("label %q", label)
 	}
 	// The server's choice, from the admin page.
@@ -86,7 +86,7 @@ func TestStartAppMemoryThinking(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := strings.Join(ran, "\n")
-	for _, want := range []string{"HINDSIGHT_API_LLM_MODEL=google/gemini-4-hydrogen", "HINDSIGHT_API_LLM_REASONING_EFFORT=medium", "hi.memory-model=google/gemini-4-hydrogen medium"} {
+	for _, want := range []string{"HINDSIGHT_API_LLM_MODEL=z-ai/glm-5.3-flash", "HINDSIGHT_API_LLM_REASONING_EFFORT=medium", "hi.memory-model=z-ai/glm-5.3-flash medium"} {
 		if !strings.Contains(run, want) {
 			t.Errorf("no %s in %s", want, run)
 		}

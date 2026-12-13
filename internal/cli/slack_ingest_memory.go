@@ -46,9 +46,9 @@ const (
 	appSlackMemoryMaxConvert = 20 << 20
 	// appSlackMemoryMaxText is the largest text or data file the memory
 	// reads (code, CSV, JSON, plain text): Hindsight reads text in chunks
-	// of about 2,500 characters, each a model call, so a megabyte of text
-	// costs about $9 with a model like gemini-4-hydrogen. A file that big
-	// is data or a dump, not something people wrote.
+	// of about 2,500 characters, each a model call: 400 calls a megabyte
+	// (about $0.40 with glm-5.3-flash, $9 with gemini-4-hydrogen). A file
+	// that big is data or a dump, not something people wrote.
 	appSlackMemoryMaxText   = 512 << 10
 	appSlackMemoryStateFile = "slack-memory.json"
 	// appSlackMemoryVersion goes up when hi reads files differently: 2

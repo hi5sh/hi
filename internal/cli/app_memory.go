@@ -209,7 +209,7 @@ func appPrepareMemory(engine boxEngine, config appConfig, runtime hermesRuntime,
 // appMemoryModel is the model Hindsight keeps the app's memory with, by
 // chat completions on OpenRouter: the app's memory_model, else the
 // server's (Server → Models on the admin page, server_models.go), whose
-// default is google/gemini-4-hydrogen at medium thinking. Never the lead's
+// default is z-ai/glm-5.3-flash at medium thinking. Never the lead's
 // model by default: on team orbit, 2026-10-23, saving and condensing
 // memories on openai/gpt-6.1-sol cost about $2 in five hours.
 func appMemoryModel(config appConfig) string {

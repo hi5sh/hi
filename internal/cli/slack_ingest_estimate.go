@@ -28,10 +28,12 @@ const (
 	// prompt, and builds summaries from the facts it found. Each chunk
 	// took about 7,800 tokens in and 2,900 out (its thinking counts as
 	// output), summaries included. A short thread is one chunk; a
-	// megabyte of text is 400.
+	// megabyte of text is 400. z-ai/glm-5.3-flash, hi's memory model
+	// since 2.6.451, wrote 37% of Gemini's output for the same input
+	// (2026-12-13, the same 64 documents): about 1,100 a chunk.
 	appSlackChunkChars = 2500
 	appSlackChunkIn    = 7800
-	appSlackChunkOut   = 2900
+	appSlackChunkOut   = 1100
 	// A picture, recording or video: a model writes it out first (about
 	// 1,300 tokens in and 1,100 out), into about one chunk of text.
 	appSlackMediaIn    = 1300

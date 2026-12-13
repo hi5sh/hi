@@ -679,10 +679,10 @@ func TestSlackIngestEstimateBySize(t *testing.T) {
 	if estimate.Files != 3 || estimate.Skipped != 1 || estimate.Chunks != 1+126+1 || len(estimate.Costly) != 1 || estimate.Costly[0].Name != "IEC report.pdf" {
 		t.Fatalf("%+v", estimate)
 	}
-	if estimate.USD < 4 || estimate.USD > 5 {
+	if estimate.USD < 2 || estimate.USD > 3 {
 		t.Errorf("usd %v", estimate.USD)
 	}
-	for _, want := range []string{"leaves out 1 of the files", "such as CAD models", "IEC report.pdf (about $4.", "in about 153 model calls"} {
+	for _, want := range []string{"leaves out 1 of the files", "such as CAD models", "IEC report.pdf (about $2.5", "in about 153 model calls"} {
 		if !strings.Contains(estimate.Words, want) {
 			t.Errorf("no %q in %q", want, estimate.Words)
 		}

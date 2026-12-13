@@ -9082,3 +9082,19 @@ which a busy build machine didn't make.
   to read once and when to keep a document in the knowledge.
 - [x] The dev box's instructions and the lead's say the same in a line;
   the lead reads a shared file with `hi app knowledge read <file>`.
+
+### v2.6.451 — The memory on GLM 5.3 Flash
+
+- [x] hi's default model for the memory (Hindsight) is
+  `z-ai/glm-5.3-flash` at medium thinking, in place of
+  `google/gemini-4-hydrogen`. On the same 64 report pages and Slack
+  conversations ([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md),
+  Tested) it answered all 17 questions right, kept Swedish facts in
+  Swedish, said so when the data had no answer, and stored them in a
+  third of the time for about a 30th of the cost ($0.15 against $4.56).
+  Each app's memory box starts again with it within a minute; what it
+  stored stays. A server or an app that picked a model of its own in
+  Server → Models keeps it.
+- [x] The estimate for a channel's history counts the new model's
+  output: about 1,100 tokens a chunk, not 2,900 (it writes 37% of
+  Gemini's output for the same input).

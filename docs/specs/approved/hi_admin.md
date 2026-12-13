@@ -319,9 +319,9 @@ and one Activity for both.
   thinking (`reasoning_effort`: none, minimal, low, medium, high, or the
   model's own), kept in the server's `models.json`:
   - **Memory**, Hindsight for each app's lead and the Slack channels it
-    records: hi's default is `google/gemini-4-hydrogen` at medium (on
-    2026-12-01 it thought about a third of what it does with nothing
-    said). A change starts each app's memory box again within a minute,
+    records: hi's default is `z-ai/glm-5.3-flash` at medium (since
+    v2.6.451; tested against Gemini 4 Hydrogen on 2026-12-13 in
+    hi_model_endpoints.md). A change starts each app's memory box again within a minute,
     by its label `hi.memory-model`; what it stored stays.
   - **Slack files**, written out from pictures, sound and video:
     `google/gemini-3.8-flash`, its own thinking.

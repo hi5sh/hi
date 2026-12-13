@@ -250,6 +250,16 @@ The owner's, on 2026-12-12:
 9. `hi read`, for computers outside apps, is its own idea spec:
    [hi_read.md](hi_read.md).
 
+On 2026-12-13:
+
+10. **The Memory part on `z-ai/glm-5.3-flash`** on OpenRouter, medium
+    thinking: hi's default from v2.6.451 (open question 4).
+11. **The Pages part stays on Qwen4-35B-A3B**, on the DGX farm from
+    release 2. On the 620-page benchmark GLM 5.3 Flash read worse: table
+    cells 0.872 against 0.897, numbers 0.976 against 0.986, 7 signs
+    flipped against none, and 781 tables found where there are 674.
+12. **Build release 2.**
+
 ## Releases
 
 1. **The reader for agents** (v2.6.450). The `hi-dev-read` skill, a line in
@@ -410,16 +420,8 @@ alone and 1st with the decision model.
 3. **The limit by default.** 8 a machine, with the farm's numbers today.
    If the crawler goes to 48, two machines at 8 bring the farm to 64,
    its top. Lower to 6?
-4. **The Memory part's model.** Two ways, both tested above:
-   - Qwen4 on the DGX, thinking off: free, but it needs this spec's
-     release 2 (the gateway refuses `reasoning_effort`), it shares the
-     farm with the Pages part, and it turns half the Swedish facts into
-     English.
-   - `z-ai/glm-5.3-flash` on OpenRouter (decision 4 keeps the Memory
-     part there): only a model choice in Server → Models, no release;
-     a 25th of Gemini's cost, three times as fast, and 45 providers.
-   Either way the files never read (question 1) cost about $1.50, not
-   about $41.
+4. ~~**The Memory part's model.**~~ Decided (decision 10): GLM 5.3 Flash
+   on OpenRouter, v2.6.451.
 5. **Search for Swedish.** Every memory box searches with an English-only
    model. A multilingual one (`bge-m3`, `multilingual-e5`) may find
    Swedish facts much better, whatever model stores them. Test it.

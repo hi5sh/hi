@@ -21,16 +21,17 @@ import (
 
 const serverModelsFile = "models.json"
 
-// The parts and hi's defaults. Gemini 4 Hydrogen at medium thinks about a
-// third of what it does with nothing said (measured 2026-12-01: 365
-// thinking tokens against 1,177 on a short extraction), for about what
-// Gemini 3.8 Flash cost with its own default.
+// The parts and hi's defaults. The memory: GLM 5.3 Flash kept the same
+// 64 pages and conversations as Gemini 4 Hydrogen (2026-12-13,
+// hi_model_endpoints.md): every answer right, the source's language kept,
+// a third of the time, about a 30th of the cost. Its thinking can't be
+// turned off; at medium it thinks about 95 tokens a call.
 const (
 	serverModelMemory     = "memory"
 	serverModelPages      = "pages"
 	serverModelSlackFiles = "slack-files"
 
-	defaultMemoryModel        = "google/gemini-4-hydrogen"
+	defaultMemoryModel        = "z-ai/glm-5.3-flash"
 	defaultMemoryThinking     = "medium"
 	defaultSlackFilesModel    = "google/gemini-3.8-flash"
 	defaultSlackFilesThinking = ""
