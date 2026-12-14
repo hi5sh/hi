@@ -934,8 +934,11 @@ hi net entrance                                  # the machine's entrances, and 
   gets in. On an entrance it doesn't, so by default people always sign
   in (`--gate signin`). An app with no sign-in of its own
   (`hi app users`) then lets in the members of the Slack workspace, not
-  its guests. `--gate app` uses the app's own setting instead, and needs
-  `--allow` with the networks that may connect.
+  its guests. The dev page's Sign-in panel and `hi app users` say so.
+  `--gate app` uses the app's own setting instead, and needs `--allow`
+  with the networks that may connect: no other network reaches any app
+  through that entrance. To change an entrance, add it again with the
+  same name; the apps on it stay on it.
 - **TLS.** By default the entrance uses the machine's domain and its
   certificate (`hi net domain`). Behind a proxy that ends TLS, use
   `--tls none --https`, and `--trust-proxy <address>` so the entrance

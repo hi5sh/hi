@@ -80,16 +80,28 @@ func appUsersRuleIn(config appConfig, slot string) *appUsersRule {
 	if rule := appUsersRuleFor(config, slot); rule != nil {
 		return rule
 	}
+	if len(appSignInEntrances(config)) > 0 {
+		return &appUsersRule{Who: appUsersWorkspace}
+	}
+	return nil
+}
+
+// appSignInEntrances are the app's entrances whose gate asks for a
+// sign-in whatever the app's own rule, sorted: the owners see them on the
+// dev page, where "no sign-in" isn't so through them.
+func appSignInEntrances(config appConfig) []string {
 	if len(config.Entrances) == 0 {
 		return nil
 	}
+	var names []string
 	entrances := netEntrancesNow()
 	for name := range config.Entrances {
 		if entrance, ok := netEntranceNamed(entrances, name); ok && entrance.gate() == netEntranceGateSignIn {
-			return &appUsersRule{Who: appUsersWorkspace}
+			names = append(names, name)
 		}
 	}
-	return nil
+	slices.Sort(names)
+	return names
 }
 
 // listenEntrance opens the socket the entrances pass requests to: the

@@ -165,7 +165,7 @@ func (b *appBroker) devWeb(ctx context.Context) (appDevWebView, error) {
 		return appDevWebView{}, err
 	}
 	view := appDevWebView{Reached: appDevReached(config), Frames: []string{}}
-	if config.Users != nil {
+	if config.Users != nil || len(appSignInEntrances(config)) > 0 {
 		view.SignIn = appUsersText(config)
 	}
 	if slot, ok := loadAppSlot(b.team, appSlotProduction); ok && slot.URL != "" {

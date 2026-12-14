@@ -553,7 +553,21 @@ func appUsersRuleText(rule *appUsersRule) string {
 
 // appUsersText says what each address does, for people.
 func appUsersText(config appConfig) string {
-	return "Stage: " + appUsersRuleText(appUsersRuleFor(config, appSlotPreview)) + ". Production: " + appUsersRuleText(appUsersRuleFor(config, appSlotProduction)) + "."
+	text := "Stage: " + appUsersRuleText(appUsersRuleFor(config, appSlotPreview)) + ". Production: " + appUsersRuleText(appUsersRuleFor(config, appSlotProduction)) + "."
+	if entrances := appSignInEntrances(config); len(entrances) > 0 {
+		text += " " + appEntrancesSignInText(entrances)
+	}
+	return text
+}
+
+// appEntrancesSignInText says what entrances with the sign-in gate do to
+// the app's rule.
+func appEntrancesSignInText(entrances []string) string {
+	which := "entrance " + entrances[0]
+	if len(entrances) > 1 {
+		which = "entrances " + strings.Join(entrances, ", ")
+	}
+	return fmt.Sprintf("Through %s, people sign in anyway: where there is no sign-in, anyone in the app's Slack workspace gets in (an admin can let the app's setting decide there, with hi net entrance add <name> --listen <address:port> --gate app --allow <networks>).", which)
 }
 
 // appUsersSlot reads an address as people give it: stage (or preview),
@@ -806,6 +820,10 @@ type appUsersView struct {
 	// doesn't sign in yet.
 	Public  bool   `json:"public,omitempty"`
 	Command string `json:"command"`
+	// Entrances are the app's entrances that ask for a sign-in whatever
+	// the rule here (--gate signin): an address with no sign-in lets in
+	// the Slack workspace's members through them.
+	Entrances []string `json:"entrances,omitempty"`
 }
 
 // appUsersPick is an address's rule as the page shows it: who is off,
@@ -825,6 +843,7 @@ func (b *appBroker) usersView(config appConfig) appUsersView {
 	view := appUsersView{Preview: appUsersPickOf(appUsersRuleFor(config, appSlotPreview)), Production: appUsersPickOf(appUsersRuleFor(config, appSlotProduction)),
 		Command: appSlashCommand(b.team)}
 	view.Public = config.Public != nil && (config.Public.Production || config.Public.Preview)
+	view.Entrances = appSignInEntrances(config)
 	return view
 }
 

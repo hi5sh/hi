@@ -9233,3 +9233,17 @@ which a busy build machine didn't make.
   stayed off until it started again. One app installs it now, under a
   lock, and the others find it there.
 
+
+### v2.6.459 — The Sign-in panel says when an entrance asks anyway
+
+([hi_net_entrances.md](specs/approved/hi_net_entrances.md))
+
+- [x] An app with "No sign-in" asked people to sign in on the office
+  network: its entrance had the default gate, `signin`, which asks
+  whatever the app's own setting, and the dev page didn't say so. The
+  Sign-in panel, `hi app users` and `hi dev web` now name the entrances
+  that ask anyway, who gets in there (anyone in the app's Slack
+  workspace), and what an admin runs to let the app's setting decide
+  there (`--gate app` with `--allow`).
+- [x] `hi net entrance add` with the name of an entrance there already
+  changes it and says its apps stay on it, not "No app is on it".

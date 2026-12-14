@@ -351,6 +351,10 @@ func netEntranceAdd(args []string, stdout io.Writer) error {
 	if err := netEntranceApplyUnit(stdout); err != nil {
 		return err
 	}
+	if had {
+		fmt.Fprintf(stdout, "The apps on it stay on it; hi net entrance lists them.\n")
+		return nil
+	}
 	fmt.Fprintf(stdout, "No app is on it until you say so: hi app entrances <app> %s on\n", entrance.Name)
 	return nil
 }

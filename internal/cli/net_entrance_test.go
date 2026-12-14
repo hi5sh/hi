@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,7 +103,8 @@ func TestNetEntranceAddAndRemove(t *testing.T) {
 		t.Fatal("two on one port:", err)
 	}
 	// Again with the same name changes it.
-	if out, err := entranceCommand(t, "add", "lan", "--listen", "10.0.0.10:443"); err != nil || !strings.Contains(out, "Entrance lan now is at 10.0.0.10:443") {
+	if out, err := entranceCommand(t, "add", "lan", "--listen", "10.0.0.10:443"); err != nil || !strings.Contains(out, "Entrance lan now is at 10.0.0.10:443") ||
+		!strings.Contains(out, "The apps on it stay on it") || strings.Contains(out, "No app is on it") {
 		t.Fatal(err, out)
 	}
 	entrances := loadAppsSettings().Entrances
@@ -455,6 +457,21 @@ func TestAppUsersRuleThroughAnEntrance(t *testing.T) {
 	if rule := appUsersRuleIn(config, appSlotProduction); rule == nil || rule.Who != appUsersWorkspace {
 		t.Fatal(rule)
 	}
+	// The owners and hi app users hear that "no sign-in" isn't so there.
+	if names := appSignInEntrances(config); !slices.Equal(names, []string{"lan"}) {
+		t.Fatal(names)
+	}
+	if text := appUsersText(config); !strings.Contains(text, "Production: no sign-in") || !strings.Contains(text, "Through entrance lan, people sign in anyway") {
+		t.Fatal(text)
+	}
+	if view := (&appBroker{team: "payments"}).usersView(config); !slices.Equal(view.Entrances, []string{"lan"}) {
+		t.Fatalf("%+v", view)
+	}
+	config.Entrances = map[string]appEntranceUse{"office": {}}
+	if view := (&appBroker{team: "payments"}).usersView(config); view.Entrances != nil || strings.Contains(appUsersText(config), "Through") {
+		t.Fatalf("an entrance with the app's own sign-in: %+v", view)
+	}
+	config.Entrances["lan"] = appEntranceUse{}
 	appSetUsersRule(&config, appSlotProduction, &appUsersRule{Who: appUsersChannel})
 	if rule := appUsersRuleIn(config, appSlotProduction); rule.Who != appUsersChannel {
 		t.Fatal(rule)

@@ -2112,7 +2112,18 @@
     [["preview", "Stage"], ["production", "Production"]].forEach(function (address) {
       box.appendChild(signInAddress(view, address[0], address[1]));
     });
-    $("signin-note").textContent = view.public ? "The app also has a public address. It does not sign in yet: people with its link get in without signing in." : "";
+    var notes = [];
+    if (view.entrances && view.entrances.length) notes.push(signInEntrancesNote(view.entrances));
+    if (view.public) notes.push("The app also has a public address. It does not sign in yet: people with its link get in without signing in.");
+    $("signin-note").textContent = notes.join(" ");
+  }
+  // An entrance with the sign-in gate asks for a sign-in whatever the
+  // choice here (hi net entrance).
+  function signInEntrancesNote(names) {
+    var which = names.length === 1 ? "the entrance " + names[0] : "the entrances " + names.join(", ");
+    return "Through " + which + " (the machine's own address, such as the office network), people must sign in, whatever you choose here. " +
+      "With no sign-in here, anyone in the app's Slack workspace gets in there. " +
+      "To let your choice decide there too, ask your IT team: an admin runs hi net entrance add with --gate app.";
   }
   function signInAddress(view, slot, label) {
     var was = view[slot].who;
