@@ -9258,3 +9258,11 @@ which a busy build machine didn't make.
   now show the email button only when the machine sends email, and
   Slack's only with a Slack app. `GET api/email` says which, for the
   pages.
+
+### v2.6.461 — NetBird connects without sudo after hi install
+
+- [x] NetBird 0.85 and later give each profile an owner and refuse
+  `netbird up` as a user until someone claims it, so after `hi install`
+  NetBird asked for `sudo netbird profile claim default` first. The
+  installer claims the default profile for the user who installs it,
+  right after installing NetBird.

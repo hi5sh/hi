@@ -412,6 +412,22 @@ fi
 if installing netbird; then
   log "Installing NetBird"
   curl -fsSL https://pkgs.netbird.io/install.sh | sh
+  # NetBird 0.85 and later give each profile an owner, and refuse
+  # `netbird up` as a user until someone claims it. Claim the default
+  # profile for this user now; older NetBird has no `profile claim`. The
+  # service may take a moment to answer after the install.
+  if netbird profile claim --help >/dev/null 2>&1; then
+    log "Claiming NetBird's default profile for $(id -un)"
+    tries=0
+    until sudo netbird profile claim default --owner "uid:$(id -u)"; do
+      tries=$((tries + 1))
+      if [ "$tries" -ge 10 ]; then
+        log "Could not claim it. Run: sudo netbird profile claim default"
+        break
+      fi
+      sleep 1
+    done
+  fi
 fi
 if installing omp; then
   log "Installing omp"
