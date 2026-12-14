@@ -469,8 +469,8 @@ weak candidates, some of which outrank the right one.
    cost, in about four hours: the Slack files that came in before the
    reader, on one machine. 402 pictures (screenshots, mostly), 51 PDFs,
    33 HTML files, 5 slide decks, 3 sheets, 1 Word file and 1 text file.
-   The old Media part had written the pictures out as text (the
-   `<picture>.txt` files beside them); that text stays.
+   The old Media part's write-outs of the pictures (the `<picture>.txt`
+   files beside them) stay on disk.
 2. ~~**The Media part's pictures.**~~ Settled: pictures in Slack messages
    are read by the page reader, so they go to the Pages part on the DGX,
    with OpenRouter as failover (v2.6.444, v2.6.452). Nothing to build.
