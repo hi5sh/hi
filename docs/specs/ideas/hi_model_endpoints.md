@@ -465,10 +465,12 @@ weak candidates, some of which outrank the right one.
 
 ## Open questions
 
-1. **Files never read.** About 960 Slack files on one machine came in
-   before the reader and were never read (about 400 pictures and 230 PDF
-   pages). This isn't reading again: read them once on the DGX, at no
-   cost, about an hour? An owner starts it per app, as Read again.
+1. ~~**Files never read.**~~ Done on 2026-12-13, once, on the DGX at no
+   cost, in about four hours: the Slack files that came in before the
+   reader, on one machine. 402 pictures (screenshots, mostly), 51 PDFs,
+   33 HTML files, 5 slide decks, 3 sheets, 1 Word file and 1 text file.
+   The old Media part had written the pictures out as text (the
+   `<picture>.txt` files beside them); that text stays.
 2. ~~**The Media part's pictures.**~~ Settled: pictures in Slack messages
    are read by the page reader, so they go to the Pages part on the DGX,
    with OpenRouter as failover (v2.6.444, v2.6.452). Nothing to build.
