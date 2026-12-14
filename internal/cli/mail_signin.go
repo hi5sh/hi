@@ -611,14 +611,23 @@ func (b *appBroker) slotMailFlow(slot string) mailSigninFlow {
 	}
 }
 
+// ways is GET api/email: how the page may send a link, so it shows only
+// the buttons that work: by email when the machine sends email (its
+// admins set that up), by Slack when the page has a Slack app.
+func (f mailSigninFlow) ways(w http.ResponseWriter, r *http.Request) {
+	_, email := loadMailSettings()
+	mailReply(w, http.StatusOK, map[string]bool{"email": email, "slack": f.slack != nil})
+}
+
 // mailRoutes puts a flow's routes on a page's mux: api/email and
 // api/email/code under prefix, and the email's link at prefix + email.
 func mailRoutes(mux *http.ServeMux, prefix string, flow mailSigninFlow) []string {
-	routes := []string{"POST " + prefix + "api/email", "POST " + prefix + "api/email/code", "GET " + prefix + "email", "POST " + prefix + "email"}
+	routes := []string{"POST " + prefix + "api/email", "POST " + prefix + "api/email/code", "GET " + prefix + "email", "POST " + prefix + "email", "GET " + prefix + "api/email"}
 	mux.HandleFunc(routes[0], flow.start)
 	mux.HandleFunc(routes[1], flow.code)
 	mux.HandleFunc(routes[2], flow.confirm)
 	mux.HandleFunc(routes[3], flow.confirm)
+	mux.HandleFunc(routes[4], flow.ways)
 	return routes
 }
 

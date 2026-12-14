@@ -866,13 +866,23 @@ textarea::placeholder { color: var(--dim); }
       open.type = "button";
       open.className = "link-button center";
       open.textContent = "A contributor or developer here? Sign in with your email";
-      open.addEventListener("click", () => { state.email = { step: "address", said: "" }; render(); body.querySelector(".email-signin input")?.focus(); });
+      open.addEventListener("click", async () => {
+        // The ways that work (GET api/email): by email only when the
+        // machine sends email. An older hi doesn't say: both.
+        let ways = { email: true, slack: true };
+        try { ways = await (await call("email")).json(); } catch (e) { /* both */ }
+        state.email = { step: "address", said: "", ways };
+        render();
+        body.querySelector(".email-signin input")?.focus();
+      });
       box.appendChild(open);
       body.appendChild(box);
       return;
     }
     const form = document.createElement("form");
     form.noValidate = true;
+    const ways = state.email.ways || { email: true, slack: true };
+    const byEmail = ways.email !== false;
     const field = document.createElement("input");
     const go = document.createElement("button");
     go.type = "submit";
@@ -882,7 +892,7 @@ textarea::placeholder { color: var(--dim); }
       field.placeholder = "Your email";
       field.setAttribute("aria-label", "Your email");
       field.value = state.email.address || "";
-      go.textContent = "Email me a link";
+      go.textContent = byEmail ? "Email me a link" : "Send it to my Slack";
     } else {
       field.inputMode = "numeric";
       field.autocomplete = "one-time-code";
@@ -900,7 +910,7 @@ textarea::placeholder { color: var(--dim); }
     if (state.email.focused) setTimeout(() => field.focus({ preventScroll: true }), 0);
     form.append(field, go);
     let slack = null, bySlack = false;
-    if (state.email.step === "address") {
+    if (state.email.step === "address" && byEmail && ways.slack !== false) {
       slack = document.createElement("button");
       slack.type = "button";
       slack.className = "link-button";
@@ -913,7 +923,7 @@ textarea::placeholder { color: var(--dim); }
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const value = field.value.trim();
-      const via = bySlack ? "slack" : "email";
+      const via = bySlack || !byEmail ? "slack" : "email";
       bySlack = false;
       go.disabled = true;
       if (slack) slack.disabled = true;

@@ -77,7 +77,8 @@ Slack's links (`/hi <app>`, `/hi <app> dev`) keep working. When the
 machine also sends email, people sign in without Slack: owners and
 developers on the dev page, anyone with a level in the
 [helper](/guide/app/helper/)'s Feedback tab, and admins on the admin
-page.
+page. Until an admin sets up email (admin page, **Keys**), the pages
+offer only the link in Slack: no email button.
 
 1. The page asks for your email. Its answer is the same whether or not
    that email may sign in there.

@@ -458,6 +458,28 @@ func TestAppUsersSignInPage(t *testing.T) {
 	if !strings.Contains(body, `if (name !== "hi_user")`) {
 		t.Fatal("a next with a key would replace the new one:", body)
 	}
+	// "Send it by email" only once the machine's admins set up email; the
+	// page says how a link may go (GET api/email).
+	ways := func(flow mailSigninFlow) string {
+		recorder := httptest.NewRecorder()
+		flow.ways(recorder, httptest.NewRequest(http.MethodGet, "/__hi/api/email", nil))
+		return strings.TrimSpace(recorder.Body.String())
+	}
+	if strings.Contains(body, "Send it by email") || !strings.Contains(body, "Send a link to my Slack") {
+		t.Fatal("no email set up, and offered:", body)
+	}
+	if got := ways(b.slotMailFlow(appSlotProduction)); got != `{"email":false,"slack":false}` {
+		t.Fatal(got)
+	}
+	if err := saveMailSettings(mailSettings{Host: "smtp.corp.example", Port: 587, Security: mailSecuritySTARTTLS, From: "hi@corp.example"}); err != nil {
+		t.Fatal(err)
+	}
+	if body := get("/__hi/sign-in").Body.String(); !strings.Contains(body, `<button type="submit" data-via="email">Send it by email`) || strings.Contains(body, "Send a link to my Slack") {
+		t.Fatal("email set up and no Slack: the email's button alone, as the first:", body)
+	}
+	if got := ways(mailSigninFlow{}); got != `{"email":true,"slack":false}` {
+		t.Fatal(got)
+	}
 	os.MkdirAll(filepath.Dir(appDevPageStatePath("payments")), 0o700)
 	writeTestFile(t, appDevPageStatePath("payments"), `{"url":"https://payments-dev.example.net/?hi_key=K"}`, 0o600)
 	if policy := get("/__hi/sign-in").Header().Get("Content-Security-Policy"); !strings.Contains(policy, "frame-ancestors 'self' ") || !strings.Contains(policy, " https://payments-dev.example.net") {

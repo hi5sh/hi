@@ -76,6 +76,31 @@
   function lock(why) {
     $("locked-why").textContent = why;
     $("locked").hidden = false;
+    emailWays();
+  }
+
+  // The sign-in's buttons that work (GET api/email): by email only when
+  // the machine sends email, by Slack only with the app's Slack.
+  var emailWaysAsked = false;
+  function emailWays() {
+    if (emailWaysAsked) return;
+    emailWaysAsked = true;
+    fetch("api/email", { credentials: "same-origin", cache: "no-store" })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (ways) { if (ways) showEmailWays(ways); })
+      .catch(function () {});
+  }
+  function showEmailWays(ways) {
+    var form = $("email-form");
+    var byEmail = form.querySelector('button[value="email"]'), bySlack = form.querySelector('button[value="slack"]');
+    var alt = form.querySelector(".email-alt");
+    if (!ways.email && !ways.slack) { form.hidden = true; return; }
+    if (!ways.email) {
+      bySlack.classList.add("primary");
+      byEmail.replaceWith(bySlack);
+      alt.remove();
+      form.querySelector("label").textContent = "Or get a sign-in link in your Slack: type your email";
+    } else if (!ways.slack) alt.remove();
   }
 
   // Signing in by email, on the locked page (hi_people.md): the email's

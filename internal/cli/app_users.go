@@ -674,7 +674,12 @@ func (b *appBroker) usersSignInPage(slot string) http.HandlerFunc {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; connect-src 'self'; form-action 'self'; frame-ancestors "+strings.Join(ancestors, " ")+"; base-uri 'none'")
+		// "Send it by email" only when the machine sends email, and Slack's
+		// button with the app's Slack: one of them always.
+		_, email := loadMailSettings()
 		appUsersSignInTemplate.Execute(w, map[string]any{
+			"Email":   email,
+			"Slack":   b.mailSlack() != nil || !email,
 			"What":    appBotName(b.team) + " (" + appAddressLabel(slot) + ")",
 			"App":     appBotName(b.team),
 			"Command": appSlashCommand(b.team),
@@ -757,7 +762,7 @@ ul { margin: 1.25rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: 
 <form id="ask">
 <label for="email">Your work email</label>
 <input id="email" type="email" autocomplete="email" required>
-<div class="row"><button type="submit" data-via="slack">Send a link to my Slack</button><button type="submit" class="second" data-via="email">Send it by email</button></div>
+<div class="row">{{if .Slack}}<button type="submit" data-via="slack">Send a link to my Slack</button>{{end}}{{if .Email}}<button type="submit"{{if .Slack}} class="second"{{end}} data-via="email">Send it by email</button>{{end}}</div>
 </form>
 <form id="code" hidden>
 <label for="digits">Code from the message</label>

@@ -335,6 +335,7 @@ func (s *adminServer) routes() http.Handler {
 	// Signing in by email (hi_people.md): the page asks, the email's
 	// link comes back to /email, or its code to the page.
 	mailFlow := s.mailFlow()
+	mux.HandleFunc("GET /api/email", mailFlow.ways)
 	mux.HandleFunc("POST /api/email", func(w http.ResponseWriter, r *http.Request) {
 		if change(w, r) {
 			mailFlow.start(w, r)

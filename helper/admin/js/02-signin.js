@@ -11,6 +11,31 @@ function showSignin() {
     history.replaceState(null, "", "/");
   }
   document.title = "Admin page: sign in";
+  emailWays();
+}
+
+// The sign-in's buttons that work (GET /api/email): by email only when
+// the machine sends email, by Slack only with the server's Slack.
+let emailWaysAsked = false;
+async function emailWays() {
+  if (emailWaysAsked) return;
+  emailWaysAsked = true;
+  let ways = null;
+  try {
+    const response = await fetch("/api/email", { credentials: "same-origin", cache: "no-store" });
+    if (response.ok) ways = await response.json();
+  } catch (e) { return; }
+  if (!ways) return;
+  const form = $("email-form");
+  const byEmail = form.querySelector('button[value="email"]'), bySlack = form.querySelector('button[value="slack"]');
+  const alt = form.querySelector(".email-alt");
+  if (!ways.email && !ways.slack) { form.hidden = true; return; }
+  if (!ways.email) {
+    bySlack.classList.add("primary");
+    byEmail.replaceWith(bySlack);
+    alt.remove();
+    form.querySelector("label").textContent = "Get a sign-in link in your Slack: type your email";
+  } else if (!ways.slack) alt.remove();
 }
 
 // Signing in by email (hi_people.md): an admin whose email the machine

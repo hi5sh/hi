@@ -9247,3 +9247,14 @@ which a busy build machine didn't make.
   there (`--gate app` with `--allow`).
 - [x] `hi net entrance add` with the name of an entrance there already
   changes it and says its apps stay on it, not "No app is on it".
+
+### v2.6.460 — No email button where the machine sends no email
+
+([hi_people.md](specs/approved/hi_people.md))
+
+- [x] The sign-in pages offered "Send it by email" on a machine whose
+  admins hadn't set up email, and it failed only once pressed. The
+  app's sign-in page, the dev page's, the admin page's and the helper's
+  now show the email button only when the machine sends email, and
+  Slack's only with a Slack app. `GET api/email` says which, for the
+  pages.
