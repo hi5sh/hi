@@ -465,6 +465,9 @@ var startAppDev = func(config appConfig, hi string, stdout, stderr io.Writer) er
 	if err := copyAppDevHi(name, hi); err != nil {
 		return err
 	}
+	if err := writeAppDevCodex(name); err != nil {
+		fmt.Fprintf(stderr, "hi: codex in the dev box: %v\n", err)
+	}
 	if engine.state(appDevContainer(name)) == "running" {
 		// A new hi brings its skills without a new box.
 		if err := installAppDevKit(config, filepath.Join(appDevDir(name), "home")); err != nil {
@@ -1219,6 +1222,44 @@ func copyAppDevHi(team, hi string) error {
 	// hi-env, on the box's PATH, is hi too (app_settings_live.go).
 	os.Remove(filepath.Join(dir, "hi-env"))
 	return os.Symlink("hi", filepath.Join(dir, "hi-env"))
+}
+
+// appDevCodexWrapper is codex in the dev box, before the machine's Codex
+// on its PATH. Codex 0.177 and later stop before a session to ask, in
+// the terminal, to trust each new or changed hook, and nothing answers
+// that on the dev page: the Chat waited for a session that never came.
+// herdr's state hook is the box's one, and the box is the limit of what
+// Codex does anyway (no approvals, full access in it), so codex here
+// trusts hooks: where the Codex there has the flag, and for the commands
+// that take it.
+const appDevCodexWrapper = `#!/bin/sh
+# Written by hi on each start of the dev box (appDevCodexWrapper).
+real=/opt/codex/bin/codex
+flag=--dangerously-bypass-hook-trust
+if ! "$real" --help 2>/dev/null | grep -q -- "$flag"; then
+	exec "$real" "$@"
+fi
+case "$1" in
+resume | fork | exec | e)
+	command=$1
+	shift
+	exec "$real" "$command" "$flag" "$@"
+	;;
+agents | review | login | logout | mcp | plugin | app-server | remote-control | completion | update | doctor | sandbox | debug | queue | archive | delete | migrate-* | unarchive | exec-server | features | help)
+	exec "$real" "$@"
+	;;
+esac
+exec "$real" "$flag" "$@"
+`
+
+// writeAppDevCodex puts appDevCodexWrapper in dev/bin, where a running
+// box sees it at once.
+func writeAppDevCodex(team string) error {
+	path := filepath.Join(appDevDir(team), "bin", "codex")
+	if old, err := os.ReadFile(path); err == nil && string(old) == appDevCodexWrapper {
+		return nil
+	}
+	return writeFileAtomic(path, []byte(appDevCodexWrapper), 0o755)
 }
 
 // installAppDevKit writes the skills, herdr's own, and the instructions

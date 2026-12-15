@@ -9299,3 +9299,15 @@ which a busy build machine didn't make.
   of whoever started the workspace, and `hi dev advisories`. The lead
   and the dev box file a task for an incident with `--incident i-3`,
   and the lead closes a repeat with `hi app incidents same`.
+
+### v2.6.463 — Codex starts in the dev box again
+
+- [x] Codex 0.177 and later stop before a session to ask, in the
+  terminal, to trust each new or changed hook, so Start work with Codex
+  waited on the dev page's Chat ("No Codex session here yet") for a
+  question only the Terminal showed: herdr's hook that tells the page
+  what the agent is doing. `codex` in the dev box is now hi's, before
+  the machine's on its PATH: it passes `--dangerously-bypass-hook-trust`
+  where the Codex there has it, to a new session, `resume`, `fork` and
+  `exec`, and everything else on as it was. The box is already the
+  limit of what Codex may do there.

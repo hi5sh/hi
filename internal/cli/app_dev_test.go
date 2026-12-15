@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -180,6 +181,9 @@ func TestAppDevStart(t *testing.T) {
 	}
 	if target, err := os.Readlink(filepath.Join(appDevDir("payments"), "bin", "hi-env")); err != nil || target != "hi" {
 		t.Errorf("hi-env isn't hi in the dev box: %q %v", target, err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(appDevDir("payments"), "bin", "codex")); string(data) != appDevCodexWrapper {
+		t.Errorf("the dev box's codex isn't hi's: %q", data)
 	}
 	proxy := find("create --name hi-box-app-payments-dev-proxy ")
 	if !strings.Contains(proxy, "--sysctl net.ipv4.ip_unprivileged_port_start=53") || !strings.Contains(proxy, boxSelfEnv+"="+state.ProxyIP) || !strings.Contains(proxy, boxTLSPortsEnv+"=27017") {
@@ -374,5 +378,48 @@ func TestAppDevEnvHasTheKnowledge(t *testing.T) {
 		if env[key] == "" || env[key] != slot[key] {
 			t.Errorf("%s: dev %q, production %q", key, env[key], slot[key])
 		}
+	}
+}
+
+// codex in the dev box trusts hooks where the Codex there asks about
+// them, and passes everything else on as it was.
+func TestAppDevCodexWrapper(t *testing.T) {
+	dir := t.TempDir()
+	run := func(help string, args ...string) string {
+		t.Helper()
+		real := filepath.Join(dir, "real")
+		os.WriteFile(real, []byte("#!/bin/sh\nif [ \"$1\" = --help ]; then echo '"+help+"'; exit 0; fi\necho \"$@\"\n"), 0o755)
+		wrapper := filepath.Join(dir, "codex")
+		os.WriteFile(wrapper, []byte(strings.Replace(appDevCodexWrapper, "/opt/codex/bin/codex", real, 1)), 0o755)
+		out, err := exec.Command(wrapper, args...).CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out), err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	const has = "--dangerously-bypass-hook-trust  Run enabled hooks"
+	for args, want := range map[string]string{
+		"":                             "--dangerously-bypass-hook-trust",
+		"Work on task #9":              "--dangerously-bypass-hook-trust Work on task #9",
+		"-m o3 Fix it":                 "--dangerously-bypass-hook-trust -m o3 Fix it",
+		"resume 019a-b":                "resume --dangerously-bypass-hook-trust 019a-b",
+		"exec --skip-git-repo-check -": "exec --dangerously-bypass-hook-trust --skip-git-repo-check -",
+		"review --base main":           "review --base main",
+		"login status":                 "login status",
+	} {
+		var argv []string
+		if args != "" {
+			argv = strings.Fields(args)
+		}
+		if args == "Work on task #9" {
+			argv = []string{args}
+		}
+		if got := run(has, argv...); got != want {
+			t.Errorf("codex %s ran %q, want %q", args, got, want)
+		}
+	}
+	// An older Codex, without the flag, gets the command as it was.
+	if got := run("Usage: codex", "resume", "019a-b"); got != "resume 019a-b" {
+		t.Errorf("an older Codex got %q", got)
 	}
 }
