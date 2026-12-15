@@ -32,6 +32,9 @@ type appDevAsk struct {
 	// Arrows says the options are picked with the arrows and Enter, not
 	// their numbers: Claude Code's, with a preview beside them.
 	Arrows bool `json:"-"`
+	// Async is Codex's question asked while it works, from its session:
+	// shift+← opens it first (app_devcodexask.go).
+	Async bool `json:"-"`
 }
 
 type appDevAskTab struct {
@@ -486,6 +489,8 @@ func appDevAskKeys(ask *appDevAsk, agent string, index int, text string) (keys [
 	switch {
 	case option.Typed && strings.TrimSpace(text) == "":
 		return nil, false, errors.New("say what, for " + option.Label)
+	case ask.Async:
+		return []string{"shift+left", option.Key}, option.Typed, nil
 	case agent == "agy":
 		// agy picks with the arrows and Enter (its footer says so), not a
 		// number; its Write-in takes the words after.
@@ -507,7 +512,7 @@ var appDevAskPause = 400 * time.Millisecond
 
 // answerDevAsk answers the question on an agent's screen with an option,
 // when it's still the one the page shows.
-func (b *appBroker) answerDevAsk(agent appDevChatAgent, text []string, index int, label, typed string) error {
+func (b *appBroker) answerDevAsk(agent appDevChatAgent, session string, text []string, index int, label, typed string) error {
 	// herdr says agy is idle while it asks (its transcript says it asks):
 	// its screen is read as Claude Code's is.
 	if !agent.Running || agent.Status != "blocked" && agent.Agent != "claude" && agent.Agent != "agy" {
@@ -518,7 +523,12 @@ func (b *appBroker) answerDevAsk(agent appDevChatAgent, text []string, index int
 		return err
 	}
 	ask := appDevParseAsk(screen)
-	if agent.Status != "blocked" && !appDevAskTabbed(ask) && !appDevAskDialog(screen, ask) && (agent.Agent != "agy" || ask == nil) {
+	if agent.Agent == "codex" {
+		if async := b.devCodexAsyncAsk(screen, session); async != nil {
+			ask = async
+		}
+	}
+	if agent.Status != "blocked" && !appDevAskTabbed(ask) && !appDevAskDialog(screen, ask) && (agent.Agent != "agy" || ask == nil) && (ask == nil || !ask.Async) {
 		return errors.New("the agent isn't asking anything now")
 	}
 	if ask == nil || strings.Join(ask.Text, "\n") != strings.Join(text, "\n") || index < 0 || index >= len(ask.Options) || ask.Options[index].Label != label {

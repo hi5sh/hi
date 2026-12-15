@@ -9320,3 +9320,16 @@ which a busy build machine didn't make.
   moment, while Codex worked on it. A goal set now shows in the Chat as
   a note ("Goal: …"), and one complete as "Goal complete: …", as other
   slash commands come back.
+
+### v2.6.465 — Codex's questions on the dev page, with its sessions list open
+
+- [x] Codex 0.177 draws its Command Center, a list of its sessions, on
+  the left of its terminal when ← opens it, and the dev page read the
+  screen as one column: a question Codex asked took in the sessions'
+  lines. The page now reads only the conversation, right of the
+  sidebar's divider.
+- [x] Codex's `request_user_input_async`, a question it asks while it
+  goes on working, shows on its screen only as "? 1 question,
+  shift+← to answer". The Chat now asks it with its own words and
+  options, from Codex's session, and "Other" for the person's words;
+  an answer opens it with shift+← and picks by number.

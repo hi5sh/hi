@@ -740,7 +740,13 @@ func (b *appBroker) devChat(workspace, known, turns string, offset int64) (appDe
 					appDevAskWithQuestions(ask, appDevAskPending(appDevHome(b.team), host))
 				}
 			}
-			if agent.Status != "blocked" && (appDevAskTabbed(ask) || appDevAskDialog(text, ask)) {
+			if agent.Agent == "codex" {
+				// A question Codex asked while it works: from its session.
+				if async := b.devCodexAsyncAsk(text, view.Session); async != nil {
+					ask = async
+				}
+			}
+			if agent.Status != "blocked" && (appDevAskTabbed(ask) || appDevAskDialog(text, ask) || ask != nil && ask.Async) {
 				view.Agent.Status = "blocked"
 			}
 			if view.Agent.Status == "blocked" {
@@ -1007,7 +1013,53 @@ func (b *appBroker) devChatChoose(agent appDevChatAgent, session, model, effort 
 func devChatScreen(team, pane string) (text, ansi string, err error) {
 	ansi, err = appDevBoxExec(team, "herdr", "pane", "read", pane, "--source", "visible", "--lines", "40", "--format", "ansi")
 	text = appDevANSI.ReplaceAllString(strings.ReplaceAll(ansi, "\r", ""), "")
-	return strings.TrimRight(text, "\n "), ansi, err
+	return strings.TrimRight(appDevScreenMain(text), "\n "), ansi, err
+}
+
+// appDevScreenMain is a screen without Codex's Command Center, the list of
+// its sessions it draws on the left, behind a │, when ← opens it: read
+// with it, a question took in the sessions' lines. Its name is left of
+// the │ at its top and in its footer ("^x a focus Command Center"); the
+// top may have scrolled away.
+func appDevScreenMain(text string) string {
+	lines := strings.Split(text, "\n")
+	named := false
+	for _, line := range lines {
+		left, _, ok := strings.Cut(line, "│")
+		named = named || ok && strings.Contains(left, "Command Center")
+	}
+	if !named {
+		return text
+	}
+	// The divider: the column a │ is at on most lines.
+	at := map[int]int{}
+	for _, line := range lines {
+		if i := strings.Index(line, "│"); i >= 0 {
+			at[utf8.RuneCountInString(line[:i])]++
+		}
+	}
+	column, most := -1, 0
+	for c, n := range at {
+		if n > most || n == most && c < column {
+			column, most = c, n
+		}
+	}
+	if column < 0 || most*2 < len(lines) {
+		return text
+	}
+	for i, line := range lines {
+		runes := []rune(line)
+		switch {
+		case len(runes) > column && runes[column] == '│':
+			lines[i] = string(runes[column+1:])
+		case len(runes) > column:
+			lines[i] = string(runes[column:])
+		default:
+			lines[i] = ""
+		}
+		lines[i] = strings.TrimPrefix(lines[i], " ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // appDevANSI is a terminal's escape sequence: a color, a cursor's move.
@@ -1278,7 +1330,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 		})
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/chat/answer", func(w http.ResponseWriter, r *http.Request) {
-		act(w, r, func(agent appDevChatAgent, _ string, body map[string]any) error {
+		act(w, r, func(agent appDevChatAgent, session string, body map[string]any) error {
 			var text []string
 			list, _ := body["text"].([]any)
 			for _, item := range list {
@@ -1288,7 +1340,7 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 			index, _ := body["option"].(float64)
 			label, _ := body["label"].(string)
 			typed, _ := body["typed"].(string)
-			return b.answerDevAsk(agent, text, int(index), label, typed)
+			return b.answerDevAsk(agent, session, text, int(index), label, typed)
 		})
 	})
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/chat/points", func(w http.ResponseWriter, r *http.Request) {

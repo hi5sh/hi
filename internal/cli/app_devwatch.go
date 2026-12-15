@@ -265,7 +265,7 @@ func (b *appBroker) devWatchAnswer(workspace string, request appDevWatchRequest)
 	if ask == nil || request.Answer > len(ask.Options) || ask.Options[request.Answer-1].Label != request.Label {
 		return "", errors.New("the agent doesn't ask that any more")
 	}
-	if err := b.answerDevAsk(view.Agent, ask.Text, request.Answer-1, request.Label, ""); err != nil {
+	if err := b.answerDevAsk(view.Agent, view.Session, ask.Text, request.Answer-1, request.Label, ""); err != nil {
 		return "", err
 	}
 	return "Answered: " + request.Label + ".", nil
