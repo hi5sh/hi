@@ -155,7 +155,16 @@ func (l *liveAppChannel) opsOf(channel string) (ops, feed bool) {
 		return false, false
 	}
 	config, err := loadApp(l.app)
-	if err != nil || config.OpsChannel == "" || config.OpsChannel == config.Channel || channel != config.OpsChannel {
+	if err != nil {
+		return false, false
+	}
+	// The server's ops feed, where an incident for the machine goes even
+	// when the app has an ops channel of its own: a line that names the
+	// app, its thread the app's.
+	if feed := appServerOpsFeed(); feed != "" && channel == feed && channel != config.Channel && appUsesServerSlack(config) {
+		return true, true
+	}
+	if config.OpsChannel == "" || config.OpsChannel == config.Channel || channel != config.OpsChannel {
 		return false, false
 	}
 	return true, appOnOpsFeed(config)

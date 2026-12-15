@@ -1,6 +1,6 @@
 ---
 name: hi-dev-incidents
-description: Look into the hi app's incidents from its dev box - what hi recorded when an app job or the app failed, or hi's watcher or the lead raised an alert. Use when the user asks why something broke, about errors, failures, outages, or an incident number, or when hi dev status shows open incidents. Covers hi dev incidents.
+description: Look into the hi app's incidents and advisories from its dev box - what hi recorded when an app job or the app failed, or hi's watcher or the lead raised an alert - then note, fix, and close them. Use when the user asks why something broke, about errors, failures, outages, security advisories, or an incident number, asks to close an incident, or when hi dev status shows open incidents. Covers hi dev incidents and hi dev advisories.
 ---
 
 # Incidents
@@ -8,6 +8,11 @@ description: Look into the hi app's incidents from its dev box - what hi recorde
 ```bash
 hi dev incidents          # the open ones, then the last month's
 hi dev incidents i-3      # one, with what hi knew and its timeline
+hi dev incidents note i-3 "what you found or did"
+hi dev incidents close i-3 --because "what you checked in production"
+hi dev incidents same i-7 --as i-3   # i-7 was raised again for i-3
+hi dev advisories         # advisories that match production's packages
+hi dev task add "<title>" "<what you found>" --incident i-3
 ```
 
 hi opens an incident when one of the app's jobs fails or stops reporting,
@@ -24,5 +29,19 @@ To look into one:
 3. Fix it on a branch, with a test, and ship it the usual way; tell the
    user it needs a release to reach production.
 
-The incident closes when hi sees the job or the app well again. Tell the
-user what you found; post in the channel (hi dev say) only when they ask.
+The incident closes when hi sees the job or the app well again, or the
+advisory gone after a release. An alert the lead raised has no such check:
+close it yourself once you checked production, when the user asks you to.
+A close and a note go in the incident's record and Slack thread, in the
+name of the person whose workspace you work in.
+
+A task started from an incident (Incidents on the dev page, or
+`--incident` on hi dev task add) is linked to it: hi says in the incident
+when the task's work is in production.
+
+An incident marked for the machine (its kernel, hi's images, its backups)
+is for the machine's admins. Don't work on it; tell the user an admin
+fixes it ("ask your IT team").
+
+Tell the user what you found; post in the channel (hi dev say) only when
+they ask.

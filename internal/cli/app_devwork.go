@@ -531,7 +531,7 @@ func (b *appBroker) devHandler() http.Handler {
 			return
 		}
 		request.Author = "the dev box"
-		result, err := appTicketDo(b.team, request)
+		result, err := b.ticketDo(request)
 		reply(w, result, err)
 	})
 	mux.HandleFunc("POST /allow", func(w http.ResponseWriter, r *http.Request) {
@@ -571,6 +571,7 @@ func (b *appBroker) devHandler() http.Handler {
 	})
 	b.devKitRoutes(mux, reply, decode)
 	b.devViewRoutes(mux, reply, decode)
+	b.devBoxIncidentRoutes(mux, reply, decode)
 	return mux
 }
 
@@ -613,7 +614,7 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev allow [<site>]             what the owners allowed, asks waiting, and refusals; or one site
   hi dev task list [--closed]       the app's tasks (GitHub, GitLab, or hi's own)
   hi dev task show <n>
-  hi dev task add <title> [<body|->] [--attach <file>]...
+  hi dev task add <title> [<body|->] [--attach <file>]... [--incident <id>]
   hi dev task comment <n> <text|-> [--attach <file>]...
   hi dev task files <n>             the files attached to a task
   hi dev task edit <n> [--title <title>] <body|->   the task's whole new text
@@ -633,6 +634,11 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev settings [KEY=VALUE | KEY | --unset KEY]
                                     the app's settings' names; the preview's own values
   hi dev incidents [<id>]           what hi recorded about incidents: open ones, and the last month's
+  hi dev incidents note <id> "<text>"   a note in the incident's record and thread
+  hi dev incidents close <id> --because "<what you checked>"
+                                    close one that is fixed, for the person you work for
+  hi dev incidents same <id> --as <id>  close an incident raised again into the open one
+  hi dev advisories                 the advisories that match production's packages
   hi dev logs [stage|production] [--lines N] [--since 30m] [--grep text]
                                     the app's own output (production by default), its settings masked
   hi dev jobs [stage|production]    the app's jobs and workers: state, progress, last error

@@ -204,10 +204,11 @@ func (b *appBroker) tellLocal(state *appWatchState, events []watchEvent) {
 			text += "\n" + incident.Detail
 		}
 		prompt := appIncidentPrompt
-		if incident.Rule == "key" {
+		acts := appIncidentActs(incident.Rule, incident.Tell)
+		if incident.Rule == "key" || acts == appActsMachine {
 			prompt = nil
 		}
-		local, err := b.openIncident(appIncident{Kind: "watch", Type: appWatchRuleType(incident.Rule), Slot: appSlotProduction, Title: incident.Title, Detail: incident.Detail, Opened: time.Now().UTC()}, text, "", prompt)
+		local, err := b.openIncident(appIncident{Kind: "watch", Type: appWatchRuleType(incident.Rule), Slot: appSlotProduction, Title: incident.Title, Detail: incident.Detail, Opened: time.Now().UTC(), Acts: acts}, text, "", prompt)
 		if err != nil {
 			continue
 		}
@@ -217,6 +218,19 @@ func (b *appBroker) tellLocal(state *appWatchState, events []watchEvent) {
 			b.channel.postIn(local.channelIn(config), local.Thread, appPeople(config.Owners)+", this one needs you.")
 		}
 	}
+}
+
+// appIncidentActs is who fixes what a watcher's rule found: the machine's
+// admins for an advisory the app can't act on (the kernel, hi's images,
+// the agents, hi), the machine's backups, and the key used outside hi;
+// the app for the rest.
+func appIncidentActs(rule string, tell bool) string {
+	switch {
+	case strings.HasPrefix(rule, "advisory:") && !tell,
+		rule == "snapshot", rule == "offsite", rule == "key":
+		return appActsMachine
+	}
+	return ""
 }
 
 // appWatchCommand is hi app watch <name> [--auto-freeze on|off]: the

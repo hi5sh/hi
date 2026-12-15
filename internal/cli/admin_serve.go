@@ -949,6 +949,8 @@ type adminIncident struct {
 	Where  string    `json:"where"`
 	Opened time.Time `json:"opened"`
 	Last   string    `json:"last,omitempty"` // what was done last
+	// Acts is machine for one only an admin of the machine can fix.
+	Acts string `json:"acts,omitempty"`
 }
 
 // adminIncidents are every app's, and the org's (app ":org"): the open
@@ -958,7 +960,7 @@ func adminIncidents() []adminIncident {
 	list := []adminIncident{}
 	for _, app := range adminApps() {
 		for _, incident := range appIncidentsReport(app.Name, now) {
-			view := adminIncident{App: app.Name, ID: incident.ID, Status: incident.Status, Title: incident.Title, Where: appIncidentWhere(incident), Opened: incident.Opened}
+			view := adminIncident{App: app.Name, ID: incident.ID, Status: incident.Status, Title: incident.Title, Where: appIncidentWhere(incident), Opened: incident.Opened, Acts: incident.Acts}
 			if n := len(incident.Events); n > 0 {
 				event := incident.Events[n-1]
 				view.Last = appIncidentWho(event.Who) + ": " + firstNonEmpty(event.Result, event.Because, appIncidentActionText(event))

@@ -21,7 +21,7 @@
   <section id="tab-terminal" class="code-page">
     <div class="code-main">
     <div class="code-bar">
-      <button id="left-toggle" class="icon side-toggle" aria-pressed="true" title="Tasks, workspaces, files, search, checks, decisions, users, and keys" aria-label="The left panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+      <button id="left-toggle" class="icon side-toggle" aria-pressed="true" title="Tasks, incidents, workspaces, files, search, checks, decisions, users, and keys" aria-label="The left panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
       <strong id="team" class="team">hi app</strong>
       <div id="code-view" class="chips" role="group" aria-label="How to show the session">
         <button data-view="chat" aria-pressed="true">Chat</button>
@@ -43,7 +43,7 @@
       <div class="theme-wrap mode-wrap"><button id="mode-btn" type="button" class="icon" aria-haspopup="menu" aria-expanded="false" aria-controls="mode-menu" title="Vibe mode or Pro mode: how much of the page you see" aria-label="Vibe mode or Pro mode"></button><div id="mode-menu" class="theme-menu mode-menu" role="menu" aria-label="How much of the page you see" hidden></div></div>
       <div class="theme-wrap"><button id="theme-btn" type="button" class="icon" title="Theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button></div>
       <div class="inbox-wrap">
-        <button id="inbox-btn" type="button" class="icon inbox-btn" aria-expanded="false" aria-controls="inbox" title="Needs you: agents that wait for a person, and work that finished since you last looked" aria-label="Needs you"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="inbox-count" class="side-badge" hidden></span></button>
+        <button id="inbox-btn" type="button" class="icon inbox-btn" aria-expanded="false" aria-controls="inbox" title="Needs you: agents and incidents that wait for a person, and work that finished since you last looked" aria-label="Needs you"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="inbox-count" class="side-badge" hidden></span></button>
         <div id="inbox" class="inbox-panel" role="dialog" aria-label="Needs you" hidden>
           <div class="inbox-head"><strong>Needs you</strong><button type="button" id="inbox-notify" class="small link" hidden></button></div>
           <p id="inbox-help" class="small muted inbox-help" hidden></p>
@@ -57,6 +57,7 @@
           <div id="left-resize" class="side-resize" title="Drag to make it wider or narrower" aria-hidden="true"></div>
           <nav class="side-tabs" role="tablist" aria-label="Views">
             <button data-side="tasks" role="tab" aria-selected="false" title="Tasks: the tasks of this workspace and of the app" aria-label="Tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 2 2 4-4"/><path d="m3 13 2 2 4-4"/><path d="M13 6h8"/><path d="M13 13h8"/><path d="M13 20h8"/><path d="M4 20h5"/></svg><span id="stasks-count" class="side-badge" hidden></span></button>
+            <button data-side="incidents" role="tab" aria-selected="false" title="Incidents: what went wrong in production, and the advisories in its packages. Start work on them here." aria-label="Incidents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span id="incidents-count" class="side-badge" hidden></span></button>
             <button data-side="spaces" role="tab" aria-selected="false" title="Workspaces: the work in progress. Each has its own branch." aria-label="Workspaces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="spaces-count" class="side-badge" hidden></span></button>
             <button data-side="files" role="tab" aria-selected="false" title="Files: the files of the workspace. Open them or upload files." aria-label="Files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H9a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5"/><path d="M3 7v13a2 2 0 0 0 2 2h10"/></svg></button>
             <button data-side="search" role="tab" aria-selected="false" title="Search: find a word or a pattern in the files of the workspace" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
@@ -103,6 +104,54 @@
                 <p id="stask-error" class="error small"></p>
                 <div class="buttons"><label for="stask-files" class="link small stask-attach">Attach files</label><span class="grow"></span><button id="stask-note-go" class="primary">Add the note</button></div>
               </form>
+            </div>
+          </section>
+          <section id="side-incidents" class="side-view incidents-view" role="tabpanel" aria-label="Incidents" hidden>
+            <div class="logs-tools">
+              <div id="inc-show" class="chips small-chips" role="group" aria-label="What to show">
+                <button data-inc="incidents" aria-pressed="true">Incidents</button>
+                <button data-inc="advisories" aria-pressed="false">Advisories<span id="adv-count" class="chip-count"></span></button>
+              </div>
+              <span class="grow"></span>
+              <button id="inc-refresh" class="side-icon" title="Load again" aria-label="Load again">↻</button>
+            </div>
+            <p id="inc-error" class="error small"></p>
+            <div id="inc-incidents" class="inc-part">
+              <ul id="inc-open" class="inc-list"></ul>
+              <details id="inc-machine-box" class="inc-fold" hidden>
+                <summary>For the machine's admins (<span id="inc-machine-count"></span>)</summary>
+                <p class="muted small">Only an admin of the machine can fix these. hi tells them in the server's ops channel. The lead is not woken for them.</p>
+                <ul id="inc-machine" class="inc-list"></ul>
+              </details>
+              <details id="inc-closed-box" class="inc-fold" hidden>
+                <summary>Closed in the last month (<span id="inc-closed-count"></span>)</summary>
+                <ul id="inc-closed" class="inc-list"></ul>
+              </details>
+              <div class="how muted small">
+                <ul>
+                  <li>hi opens an incident when something goes wrong in production.</li>
+                  <li>Start work makes a task for it and starts an agent on the task.</li>
+                  <li>hi says in the incident when the work is in production.</li>
+                  <li>Most incidents close when hi sees that the cause is gone. Close the others with what fixed them.</li>
+                </ul>
+              </div>
+            </div>
+            <div id="inc-advisories" class="inc-part" hidden>
+              <p id="adv-checked" class="muted small"></p>
+              <ul id="adv-list" class="inc-list"></ul>
+              <details id="adv-ignored-box" class="inc-fold" hidden>
+                <summary>Ignored (<span id="adv-ignored-count"></span>)</summary>
+                <ul id="adv-ignored" class="inc-list"></ul>
+              </details>
+              <p id="adv-machine" class="muted small"></p>
+              <div class="how muted small">
+                <ul>
+                  <li>These are known security problems in the packages that production uses.</li>
+                  <li>Start work makes a task to update the package.</li>
+                  <li>An advisory goes away when a release without it is checked.</li>
+                  <li>Owners can ignore an advisory that does not apply. They say why.</li>
+                </ul>
+              </div>
             </div>
           </section>
           <section id="side-spaces" class="side-view page-view spaces-view" role="tabpanel" aria-label="Workspaces" hidden>
@@ -543,7 +592,7 @@
             <button data-side="spend" role="tab" aria-selected="false" title="Cost: what the app's model calls cost, by part and by month" aria-label="Cost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
             <button data-side="devcost" role="tab" aria-selected="false" title="Developer cost: the time people spend building the app, at an hourly cost" aria-label="Developer cost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h4"/><path d="M18.5 12v10"/><path d="M21.5 13.5h-4a1.75 1.75 0 0 0 0 3.5h2a1.75 1.75 0 0 1 0 3.5h-4.5"/></svg></button>
             <button data-side="usage" role="tab" aria-selected="false" title="Usage: how much people use the app, and which of its parts" aria-label="Usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></button>
-            <button data-side="system" role="tab" aria-selected="false" title="System: what runs where, incidents, the helper, and the rules for jobs" aria-label="System"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/><path d="m7 11 2-2 2 3 2-4 2 3h2"/></svg></button>
+            <button data-side="system" role="tab" aria-selected="false" title="System: what runs where, the helper, and the rules for jobs" aria-label="System"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/><path d="m7 11 2-2 2 3 2-4 2 3h2"/></svg></button>
             <span class="grow"></span>
             <button id="side-close" class="side-icon" title="Hide the panel" aria-label="Hide the panel">✕</button>
           </nav>
@@ -705,10 +754,6 @@
               <div class="system-col">
                 <h2>System</h2>
                 <dl id="system" class="facts"></dl>
-                <section id="incidents-box" hidden>
-                  <h2>Incidents</h2>
-                  <ul id="incidents" class="list"></ul>
-                </section>
               </div>
               <div class="system-col">
                 <h2>The helper</h2>
@@ -771,7 +816,7 @@
 </dialog>
 <dialog id="start-dialog">
   <form method="dialog" id="start-form">
-    <h2>Start task</h2>
+    <h2 id="start-title">Start task</h2>
     <p id="start-task" class="start-task"></p>
     <fieldset class="agents">
       <legend class="muted small">Agent</legend>

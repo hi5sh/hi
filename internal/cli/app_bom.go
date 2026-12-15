@@ -874,35 +874,8 @@ func appAdvisoryCommand(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s is raised again if it matches production.\n", id)
 		return nil
 	}
-	if strings.TrimSpace(because) == "" {
-		return errors.New(`say why it doesn't apply: --because "<why>"; it is kept with the app, and the server shows it`)
-	}
-	var matches []apiAdvisory
-	for _, advisory := range loadAppWatchState(team).Advisories {
-		if advisory.ID == id && (pkg == "" || advisory.Package == pkg) {
-			matches = append(matches, advisory)
-		}
-	}
-	switch len(matches) {
-	case 0:
-		return fmt.Errorf("%s doesn't match production now; hi app advisories %s lists what does", id, team)
-	case 1:
-	default:
-		var names []string
-		for _, match := range matches {
-			names = append(names, match.Package)
-		}
-		return fmt.Errorf("%s matches %s: name one with --package", id, strings.Join(names, ", "))
-	}
-	match := matches[0]
-	var kept []appAdvisoryIgnore
-	for _, ignore := range ignored {
-		if ignore.ID != match.ID || ignore.Package != match.Package {
-			kept = append(kept, ignore)
-		}
-	}
-	kept = append(kept, appAdvisoryIgnore{ID: match.ID, Package: match.Package, Because: strings.TrimSpace(because), By: currentUserName(), At: time.Now().UTC(), Modified: match.Modified})
-	if err := saveAppAdvisoriesIgnored(team, kept); err != nil {
+	match, err := appIgnoreAdvisory(team, id, pkg, because, currentUserName())
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s no longer counts for %s, as long as the advisory stays as it is; the server hears of it with the next heartbeat, within a minute.\n", match.ID, match.Package)

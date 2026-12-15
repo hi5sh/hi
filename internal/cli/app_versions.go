@@ -327,6 +327,8 @@ func (b *appBroker) release(request appReleaseRequest) (appReleaseResult, error)
 			b.announceInThread(config, headline, announcement)
 		}
 	}
+	// The incidents whose tasks' work it holds hear so.
+	b.incidentsAfterRelease(result.Release)
 	// The preview runs production's code now, and gets its data too.
 	if preview, done, err := b.previewAfterRelease(); err != nil {
 		result.Warning = strings.TrimSpace(result.Warning + "\nThe preview didn't get a new fork of production's data: " + err.Error())

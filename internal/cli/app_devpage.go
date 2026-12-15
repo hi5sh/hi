@@ -956,6 +956,7 @@ func appDevStartIn(config appConfig, number int, agent, by string) (string, stri
 	appDevSpacesForget()
 	workspace, _, _ := strings.Cut(created.Pane.ID, ":")
 	prompt := fmt.Sprintf("Work on task #%d: %s. Read it first with hi dev task show %d, and ask me what isn't clear before you start.", number, result.Ticket.Title, number)
+	prompt += appTaskBrief(config.Name, number)
 	if len(result.Ticket.Files) > 0 {
 		prompt += fmt.Sprintf(" It has files (%s): hi dev task files %d puts them in ~/hi/tasks/%d/.", strings.Join(result.Ticket.Files, ", "), number, number)
 	}
@@ -1257,6 +1258,7 @@ func init() {
 		"GET api/files/roots", "GET api/files/list", "GET api/files/raw", "GET api/files/stat", "POST api/files/upload", "POST api/files/folder", "POST api/files/save",
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/knowledge/again", "GET api/knowledge/documents", "GET api/knowledge/pages", "POST api/knowledge/try", "POST api/knowledge/documents/delete", "GET api/spend", "GET api/devcost", "GET api/usage", "GET api/decisions", "POST api/decision", "GET api/presence",
+		"GET api/incidents", "POST api/incident/act", "POST api/advisory/start",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] = true
@@ -1399,6 +1401,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 	b.devStartRoutes(mux, builder, reply, failure, decode)
 	b.devShipRoutes(mux, builder, reply, failure, decode)
 	b.devOpsRoutes(mux, builder, reply, failure, decode)
+	b.devIncidentRoutes(mux, builder, reply, failure, decode)
 	// One gate for every route but the page's files: an owner or a
 	// developer, and for a developer, only the routes that are theirs.
 	allowed := func(r *http.Request) (int, error) {

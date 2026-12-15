@@ -9266,3 +9266,36 @@ which a busy build machine didn't make.
   NetBird asked for `sudo netbird profile claim default` first. The
   installer claims the default profile for the user who installs it,
   right after installing NetBird.
+
+### v2.6.462 — Incidents and advisories on the dev page
+
+([hi_app_incidents_dev.md](specs/approved/hi_app_incidents_dev.md))
+
+- [x] The dev page has an Incidents pane, after Tasks, in Vibe mode
+  too, with a count of the app's open incidents. It lists the open
+  incidents, those for the machine's admins apart, and the last month's
+  closed ones, each with what hi recorded and its timeline. Advisories
+  lists the advisories in production's own packages. System no longer
+  lists incidents, and points there.
+- [x] On an incident: Start work makes a task for it and starts an agent
+  on the task; Make a task files one for later; Note and Close (with
+  what fixed it) go in its record and Slack thread, for developers too;
+  "Same as" closes an incident raised again into the open one, which
+  keeps its events. On an advisory: Start work, and Ignore with why
+  (owners).
+- [x] A task for an incident is linked to it. When a release holds the
+  task's work, hi says so in the incident; for an alert, which nothing
+  checks, hi wakes the lead once to check production and close it. On
+  GitHub or GitLab, such a task says only the kind of incident and its
+  number: the detail stays on the machine.
+- [x] Incidents only an admin of the machine can fix (its kernel, hi's
+  images, its backups) are marked so, go to the server's ops channel
+  with one line in the app's, and no longer wake the lead, which could
+  only ask the owners to ask someone else. The admin page marks them
+  too.
+- [x] Incidents that wait for the people, where the lead asked them, are
+  in Needs you.
+- [x] In the dev box: `hi dev incidents note|close|same`, in the name
+  of whoever started the workspace, and `hi dev advisories`. The lead
+  and the dev box file a task for an incident with `--incident i-3`,
+  and the lead closes a repeat with `hi app incidents same`.

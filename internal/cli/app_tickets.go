@@ -79,6 +79,9 @@ type appTicketRequest struct {
 	// the file (delete-file).
 	Comment string `json:"comment,omitempty"`
 	Name    string `json:"name,omitempty"`
+	// Incident is the incident an add is for (--incident i-3): hi links
+	// the two and follows the task's work into production.
+	Incident string `json:"incident,omitempty"`
 }
 
 // appTicketOwnerActions are the dev page's, for the owners only: neither
@@ -765,7 +768,7 @@ func appLocalTickets(team string, request appTicketRequest, result *appTicketRes
 // ---------------------------------------------------------------------------
 // the commands
 
-const appTicketUsage = "usage: task list [--closed] | show <n> | add <title> [<body|->] [--attach <file>]... | comment <n> <text|-> [--attach <file>]... | edit <n> [--title <title>] <body|-> | close <n> [<comment>] | files <n> | start <n> (the lead, when an owner asks)"
+const appTicketUsage = "usage: task list [--closed] | show <n> | add <title> [<body|->] [--attach <file>]... [--incident <id>] | comment <n> <text|-> [--attach <file>]... | edit <n> [--title <title>] <body|-> | close <n> [<comment>] | files <n> | start <n> (the lead, when an owner asks)"
 
 func parseAppTicketArgs(args []string, stdin io.Reader) (appTicketRequest, error) {
 	usage := usageError{appTicketUsage}
@@ -776,6 +779,14 @@ func parseAppTicketArgs(args []string, stdin io.Reader) (appTicketRequest, error
 	// --attach <file>, repeated, with an add or a comment.
 	var kept []string
 	for i := 0; i < len(args); i++ {
+		if args[i] == "--incident" {
+			if i+1 >= len(args) || request.Action != "add" {
+				return request, usage
+			}
+			request.Incident = strings.TrimSpace(args[i+1])
+			i++
+			continue
+		}
 		if args[i] != "--attach" {
 			kept = append(kept, args[i])
 			continue
@@ -926,6 +937,9 @@ func printAppTicketResult(request appTicketRequest, result appTicketResult, w io
 			if len(ticket.Files) > 0 {
 				fmt.Fprintf(w, "With %s.\n", strings.Join(ticket.Files, ", "))
 			}
+			if request.Incident != "" {
+				fmt.Fprintf(w, "It is linked to incident %s; hi says there when its work is in production.\n", request.Incident)
+			}
 		}
 	case "comment":
 		fmt.Fprintf(w, "Commented on #%d.\n", request.Number)
@@ -942,7 +956,7 @@ func printAppTicketResult(request appTicketRequest, result appTicketResult, w io
 // appTicketCommand is hi app task <team> ..., on the machine.
 func appTicketCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
-		return usageError{"usage: hi app task <name> [list [--closed] | show <n> | add <title> [<body|->] [--attach <file>]... | comment <n> <text|-> [--attach <file>]... | edit <n> [--title <title>] <body|-> | close <n> [<comment>] | files <n>]"}
+		return usageError{"usage: hi app task <name> [list [--closed] | show <n> | add <title> [<body|->] [--attach <file>]... [--incident <id>] | comment <n> <text|-> [--attach <file>]... | edit <n> [--title <title>] <body|-> | close <n> [<comment>] | files <n>]"}
 	}
 	if _, err := loadApp(args[0]); err != nil {
 		return err
@@ -952,9 +966,23 @@ func appTicketCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	request.Author = firstNonEmpty(os.Getenv("USER"), "the machine's admin")
+	if request.Incident != "" {
+		if err := appTicketForIncident(args[0], &request); err != nil {
+			return err
+		}
+	}
 	result, err := appTicketDo(args[0], request)
 	if err != nil {
 		return err
+	}
+	if request.Incident != "" && result.Ticket != nil {
+		// On the machine, the team's folder directly: the broker posts
+		// nothing for it, and its next look reads it.
+		if incident, err := loadAppIncident(args[0], request.Incident); err == nil {
+			incident.Tasks = append(incident.Tasks, appIncidentTask{Number: result.Ticket.Number, By: request.Author, At: time.Now().UTC()})
+			incident.Events = append(incident.Events, appIncidentEvent{At: time.Now().UTC(), Who: request.Author, Action: "task", Result: fmt.Sprintf("filed task #%d for it", result.Ticket.Number)})
+			saveAppIncident(args[0], incident)
+		}
 	}
 	if request.Action == "files" {
 		// On the machine they're in the team's folder already.
@@ -1079,4 +1107,22 @@ func appCommentTimes(comments []appTicketComment) []time.Time {
 		times = append(times, comment.At, comment.Edited)
 	}
 	return times
+}
+
+// appTicketForIncident checks the incident a new task is for, and names
+// it in the task's text.
+func appTicketForIncident(team string, request *appTicketRequest) error {
+	incident, err := loadAppIncident(team, request.Incident)
+	if err != nil {
+		return err
+	}
+	switch {
+	case incident.Status == "closed":
+		return fmt.Errorf("incident %s is closed", incident.ID)
+	case incident.forMachine():
+		return fmt.Errorf("incident %s is for the machine's admins, not a task of the app", incident.ID)
+	}
+	request.Incident = incident.ID
+	request.Body = strings.TrimSpace(strings.TrimSpace(request.Body) + "\n\nFor incident " + incident.ID + ".")
+	return nil
 }

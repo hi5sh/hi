@@ -397,7 +397,7 @@ func (b *appBroker) handler() http.Handler {
 		if request.Action == "add" || request.Action == "comment" {
 			request.Files = append(request.Files, b.threadFiles(request)...)
 		}
-		result, err := appTicketDo(b.team, request)
+		result, err := b.ticketDo(request)
 		reply(w, result, err)
 	})
 	// The app's knowledge: the Slack channels it records, and their memory

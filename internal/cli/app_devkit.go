@@ -461,8 +461,11 @@ func appDevKitClient(command string, args []string, stdin io.Reader, stdout io.W
 		fmt.Fprintf(stdout, "%s is proposed to the adopted project, as a draft pull request: %s\n", work.ID, work.Proposed)
 		return true, nil
 	case "incidents", "incident":
+		if len(args) > 0 && (args[0] == "note" || args[0] == "close" || args[0] == "same") {
+			return true, appDevIncidentAction(args, stdout, call)
+		}
 		if len(args) > 1 {
-			return true, usageError{"usage: hi dev incidents [<id>]"}
+			return true, usageError{appDevIncidentsUsage}
 		}
 		path := "/incidents"
 		if len(args) == 1 {
@@ -478,8 +481,71 @@ func appDevKitClient(command string, args []string, stdin io.Reader, stdout io.W
 			printAppIncidents(incidents, stdout)
 		}
 		return true, nil
+	case "advisories", "advisory":
+		if len(args) > 0 {
+			return true, usageError{"usage: hi dev advisories"}
+		}
+		var view appAdvisoriesView
+		if err := call("GET", "/advisories", nil, &view); err != nil {
+			return true, err
+		}
+		printAppAdvisories(view, stdout)
+		return true, nil
 	}
 	return false, nil
+}
+
+const appDevIncidentsUsage = `usage: hi dev incidents [<id>]
+       hi dev incidents note <id> "<what you found or did>"
+       hi dev incidents close <id> --because "<what you checked>"
+       hi dev incidents same <id> --as <the open incident it repeats>`
+
+// appDevIncidentAction is hi dev incidents note, close, or same: in the
+// incident's record and thread, for the person whose workspace it is.
+func appDevIncidentAction(args []string, stdout io.Writer, call appDevCall) error {
+	action := args[0]
+	request := appIncidentRequest{Workspace: os.Getenv("HERDR_WORKSPACE_ID")}
+	request.Cwd, _ = os.Getwd()
+	var words []string
+	for i := 1; i < len(args); i++ {
+		switch args[i] {
+		case "--because", "--as":
+			if i+1 >= len(args) {
+				return usageError{appDevIncidentsUsage}
+			}
+			if args[i] == "--because" {
+				request.Because = args[i+1]
+			} else {
+				request.As = args[i+1]
+			}
+			i++
+		default:
+			words = append(words, args[i])
+		}
+	}
+	if len(words) == 0 {
+		return usageError{appDevIncidentsUsage}
+	}
+	request.ID, request.Text = words[0], strings.TrimSpace(strings.Join(words[1:], " "))
+	switch {
+	case action == "note" && request.Text == "",
+		action == "close" && (len(words) != 1 || strings.TrimSpace(request.Because) == ""),
+		action == "same" && (len(words) != 1 || request.As == ""):
+		return usageError{appDevIncidentsUsage}
+	}
+	var incident appIncident
+	if err := call("POST", "/incidents/"+action, request, &incident); err != nil {
+		return err
+	}
+	switch action {
+	case "note":
+		fmt.Fprintf(stdout, "Noted in %s, and in its Slack thread.\n", incident.ID)
+	case "close":
+		fmt.Fprintf(stdout, "Closed %s; hi said so in its thread.\n", incident.ID)
+	case "same":
+		fmt.Fprintf(stdout, "Closed %s as the same as %s, which holds its events now.\n", request.ID, incident.ID)
+	}
+	return nil
 }
 
 // appDevPostSetting posts a setting and prints what hi said.

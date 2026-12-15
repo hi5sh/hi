@@ -219,7 +219,8 @@ async function refreshIncidents() {
       const cls = incident.status === "closed" ? "done" : incident.status === "waiting" ? "blocked" : "bad";
       box.append(el("li", { class: "incident" },
         el("div", { class: "incident-head" }, el("span", { class: "dot " + cls, "aria-hidden": "true" }),
-          whose ? null : el("button", { class: "link-button", onclick: () => (incident.app === ":org" ? openOrg("") : openView(incident.app)) }, incident.app === ":org" ? "the server" : incident.app), el("span", { class: "muted small" }, (incident.app === ":org" ? "" : incident.id + " · ") + incident.status + " · " + ago(incident.opened))),
+          whose ? null : el("button", { class: "link-button", onclick: () => (incident.app === ":org" ? openOrg("") : openView(incident.app)) }, incident.app === ":org" ? "the server" : incident.app), el("span", { class: "muted small" }, (incident.app === ":org" ? "" : incident.id + " · ") + incident.status + " · " + ago(incident.opened)),
+          incident.acts === "machine" ? el("span", { class: "muted small", title: "Only an admin of the machine can fix it. The lead is not woken for it." }, " · for the machine's admins") : null),
         el("div", { class: "clamp3", title: incident.title }, incident.title),
         el("div", { class: "muted small clamp2", title: incident.last || "" }, incident.where + (incident.last ? " · " + incident.last : ""))));
     }

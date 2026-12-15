@@ -69,7 +69,23 @@ type appIncident struct {
 	Reminded time.Time          `json:"reminded,omitzero"`
 	Closed   time.Time          `json:"closed,omitzero"`
 	Events   []appIncidentEvent `json:"events"`
+	// Acts is who can fix it: empty for the app's people and its lead;
+	// machine for an admin of the machine (its kernel, hi's images, its
+	// backups), for whom the lead isn't woken (appIncidentActs).
+	Acts string `json:"acts,omitempty"`
+	// Tasks are the tasks started or filed for it, which hi follows into
+	// production (app_incident_work.go).
+	Tasks []appIncidentTask `json:"tasks,omitempty"`
+	// SameAs is the incident this one was raised again for, which holds
+	// its events now.
+	SameAs string `json:"same_as,omitempty"`
 }
+
+// appActsMachine marks an incident only an admin of the machine can fix.
+const appActsMachine = "machine"
+
+// forMachine says only an admin of the machine can fix it.
+func (i appIncident) forMachine() bool { return i.Acts == appActsMachine }
 
 // channelIn is the channel the incident's thread is in.
 func (i appIncident) channelIn(config appConfig) string {
@@ -82,7 +98,7 @@ type appIncidentEvent struct {
 	// Who is hi, lead, or a person's name.
 	Who string `json:"who"`
 	// Action is opened, changed, restart, task, note, ask, rule, close,
-	// recovered, reminder, or forget.
+	// recovered, reminder, released, or forget.
 	Action   string       `json:"action"`
 	Command  string       `json:"command,omitempty"`
 	Because  string       `json:"because,omitempty"`
@@ -208,6 +224,14 @@ func (b *appBroker) openIncident(incident appIncident, alert, thread string, pro
 	// lead's wait says it.
 	// In a work's thread, in the main channel where that thread is; on its
 	// own, in the ops channel: the app's App Ops, or the server's.
+	// One for the machine goes where its admins are, the server's ops
+	// channel, with a line in the app's own: they act, not the app.
+	feed := ""
+	if incident.forMachine() && thread == "" {
+		if server := appServerOpsFeed(); server != "" && server != config.opsChannel() && server != config.Channel {
+			feed = server
+		}
+	}
 	if b.channel != nil && (thread != "" || incident.Kind != "task") {
 		channel := config.Channel
 		// An incident nobody hears of is none: a refusal or a blip, likely
@@ -219,7 +243,7 @@ func (b *appBroker) openIncident(incident appIncident, alert, thread string, pro
 			if thread != "" {
 				_, err = b.channel.postIn(channel, thread, text)
 			} else {
-				channel = config.opsChannel()
+				channel = firstNonEmpty(feed, config.opsChannel())
 				var ts string
 				ts, err = b.channel.post(channel, text)
 				if err == nil {
@@ -239,9 +263,15 @@ func (b *appBroker) openIncident(incident appIncident, alert, thread string, pro
 			}
 			b.updateIncident(incident.ID, func(i *appIncident) { i.Thread, i.Channel = thread, channel })
 			incident.Thread, incident.Channel = thread, channel
+			if feed != "" {
+				b.channel.post(config.opsChannel(), fmt.Sprintf(":information_source: Incident %s is for the machine's admins, who are told in the server's ops channel: %s. Nothing for the app to do; the app may stop for a few minutes while they fix it.",
+					incident.ID, appSlackEscape(clipRunes(incident.Title, 200))))
+			}
 		}
 	}
-	if prompt != nil && b.wakeLead != nil && incident.Thread != "" {
+	// The lead can't fix the machine: it would only ask the owners to
+	// ask someone else.
+	if prompt != nil && b.wakeLead != nil && incident.Thread != "" && !incident.forMachine() {
 		if err := b.wakeLead("hi-incident-"+incident.ID, prompt(config, incident), "slack:"+incident.channelIn(config)+":"+incident.Thread); err != nil {
 			b.addIncidentEvent(incident.ID, appIncidentEvent{Who: "hi", Action: "note", Result: "couldn't wake the lead: " + err.Error()})
 		}
@@ -266,6 +296,8 @@ func appIncidentWhere(incident appIncident) string {
 		return "task " + incident.Task
 	case "workers":
 		return appSlotName(incident.Slot) + "'s workers"
+	case "watch":
+		return "hi's watcher"
 	}
 	return "alert"
 }
@@ -650,8 +682,15 @@ type appIncidentRequest struct {
 	Because string `json:"because,omitempty"`
 	Job     string `json:"job,omitempty"`
 	Who     string `json:"who,omitempty"`
-	// owner is an owner on the dev page, whose click is the yes; no
-	// socket sets it.
+	// As is the open incident a duplicate is the same as (same).
+	As string `json:"as,omitempty"`
+	// Workspace and Cwd are where in the dev box a command ran, which
+	// says whose work it is.
+	Workspace string `json:"workspace,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+	// owner is an owner on the dev page, whose click is the yes, or a
+	// person on the page or in the dev box, for the record; no socket sets
+	// it.
 	owner string
 }
 
@@ -662,6 +701,12 @@ func (b *appBroker) incidentAction(action string, request appIncidentRequest) (a
 		incident, err := b.leadIncident(request.ID, request.Text)
 		if err != nil {
 			return incident, err
+		}
+		if request.owner != "" {
+			// A person's note, on the dev page or from the dev box: in
+			// the record and the thread, as the lead's actions are.
+			b.logIncidentAction(incident, appIncidentEvent{Who: request.owner, Action: "note", Result: appClipText(strings.TrimSpace(request.Text), 2000)})
+			break
 		}
 		// A note is the lead's own account, kept as such; not posted.
 		b.addIncidentEvent(incident.ID, appIncidentEvent{Who: "lead", Action: "note", Result: "(the lead's own note) " + appClipText(request.Text, 2000)})
@@ -683,6 +728,8 @@ func (b *appBroker) incidentAction(action string, request appIncidentRequest) (a
 		now := time.Now().UTC()
 		b.updateIncident(incident.ID, func(i *appIncident) { i.Status, i.Closed = "closed", now })
 		b.logIncidentAction(incident, appIncidentEvent{At: now, Who: firstNonEmpty(request.owner, "lead"), Action: "close", Result: "closed " + incident.ID, Because: request.Because})
+	case "same":
+		return b.sameIncident(request)
 	default:
 		return appIncident{}, fmt.Errorf("no incident action %q", action)
 	}
@@ -762,7 +809,7 @@ On your own, when it can be undone and changes no result nobody has ruled on:
 - Restart the app's box once per incident: hi app jobs restart [--preview] --incident <id> --because "<why>". After that, the owners restart it on the dev page.
 - Apply a rule the owners gave (listed below, and in hi app incidents --rules).
 
-Ask the owners when no rule covers a choice that changes results, when a step can't be undone (deleting or rewriting data, a rollback), when the fix is a change to the code, when your own attempts ran out, or when you aren't sure what happened. Never skip, drop, or invent an item a job couldn't process unless a rule says so: in some jobs every later value depends on the one before, and a silent gap makes them all wrong. Say what you found, what depends on it, and the choices, each with what it would do to the results, and which you'd take. Then run hi app incidents ask <id> "<your question in a line>", so hi reminds the owners if nobody answers in a day. They keep their decision as the job's rule on the dev page. When it needs a change to the code, file a task with what you found (hi app task add), and say its number here.
+Ask the owners when no rule covers a choice that changes results, when a step can't be undone (deleting or rewriting data, a rollback), when the fix is a change to the code, when your own attempts ran out, or when you aren't sure what happened. Never skip, drop, or invent an item a job couldn't process unless a rule says so: in some jobs every later value depends on the one before, and a silent gap makes them all wrong. Say what you found, what depends on it, and the choices, each with what it would do to the results, and which you'd take. Then run hi app incidents ask <id> "<your question in a line>", so hi reminds the owners if nobody answers in a day. They keep their decision as the job's rule on the dev page. When it needs a change to the code, file a task with what you found, linked to this incident (hi app task add "<title>" "<what you found>" --incident <id>): hi says here when its work is in production, and for an alert, which nothing else checks, wakes you then to check it. If this incident repeats one that is open, close it into that one: hi app incidents same <id> --as <the open one>.
 
 Waiting is a choice too. When what you'd do leaves production's work stopped beyond the incident's own cause, say how much is left and what waiting costs at the work's usual rate, give the choices (resuming it through the app's own controls now is one, and isn't a restart), and ask.
 
@@ -818,19 +865,42 @@ func printAppIncidents(incidents []appIncident, w io.Writer) {
 		return
 	}
 	for _, incident := range incidents {
-		fmt.Fprintf(w, "%s · %s · %s · %s\n  %s\n", incident.ID, incident.Status, incident.Opened.Local().Format("Jan 2 15:04"), appIncidentWhere(incident), incident.Title)
+		fmt.Fprintf(w, "%s · %s · %s · %s%s\n  %s\n", incident.ID, incident.Status, incident.Opened.Local().Format("Jan 2 15:04"), appIncidentWhere(incident), appIncidentAbout(incident), incident.Title)
 	}
 }
 
+// appIncidentAbout is what a line about an incident adds: who fixes it
+// when it isn't the app, the one it repeats, its tasks.
+func appIncidentAbout(incident appIncident) string {
+	var about []string
+	if incident.forMachine() {
+		about = append(about, "for the machine's admins")
+	}
+	if incident.SameAs != "" {
+		about = append(about, "the same as "+incident.SameAs)
+	}
+	for _, task := range incident.Tasks {
+		line := fmt.Sprintf("task #%d", task.Number)
+		if task.Released > 0 {
+			line += fmt.Sprintf(", in production v%d", task.Released)
+		}
+		about = append(about, line)
+	}
+	if len(about) == 0 {
+		return ""
+	}
+	return " · " + strings.Join(about, " · ")
+}
+
 func printAppIncident(incident appIncident, w io.Writer) {
-	fmt.Fprintf(w, "%s · %s · %s\n%s\n", incident.ID, incident.Status, appIncidentWhere(incident), incident.Title)
+	fmt.Fprintf(w, "%s · %s · %s%s\n%s\n", incident.ID, incident.Status, appIncidentWhere(incident), appIncidentAbout(incident), incident.Title)
 	if incident.Detail != "" {
 		fmt.Fprintf(w, "\n%s\n", incident.Detail)
 	}
 	fmt.Fprintln(w, "\nTimeline:")
 	for _, event := range incident.Events {
 		line := appIncidentActionText(event)
-		if event.Action == "opened" || event.Action == "note" || event.Action == "ask" || event.Action == "reminder" || event.Action == "recovered" || event.Action == "changed" {
+		if event.Action == "opened" || event.Action == "note" || event.Action == "ask" || event.Action == "reminder" || event.Action == "recovered" || event.Action == "changed" || event.Action == "released" || event.Action == "task" {
 			line = event.Action + ": " + firstNonEmpty(event.Result, event.Because)
 		}
 		fmt.Fprintf(w, "  %s  %s  %s\n", event.At.Local().Format("Jan 2 15:04"), appIncidentWho(event.Who), line)
@@ -992,7 +1062,7 @@ func runAppIncidentLeadCommand(command string, args []string, stdout io.Writer, 
 		switch arg := args[i]; arg {
 		case "--preview", "--json", "--rules":
 			bools[arg] = true
-		case "--incident", "--because", "--type":
+		case "--incident", "--because", "--type", "--as":
 			if i+1 >= len(args) {
 				return usageError{arg + " needs a value"}
 			}
@@ -1063,14 +1133,15 @@ func runAppIncidentLeadCommand(command string, args []string, stdout io.Writer, 
 		usage := usageError{`usage: hi app incidents [<id>] [--rules] [--json]
        hi app incidents ask <id> "<your question, in a line>"
        hi app incidents note <id> "<what you found or did>"
-       hi app incidents close <id> --because "<what resolved it>"`}
+       hi app incidents close <id> --because "<what resolved it>"
+       hi app incidents same <id> --as <the open incident it repeats>`}
 		if len(words) > 0 {
 			switch action := words[0]; action {
-			case "ask", "note", "close":
-				if len(words) < 2 {
+			case "ask", "note", "close", "same":
+				if len(words) < 2 || action == "same" && flags["--as"] == "" {
 					return usage
 				}
-				request := appIncidentRequest{ID: words[1], Text: strings.Join(words[2:], " "), Because: flags["--because"]}
+				request := appIncidentRequest{ID: words[1], Text: strings.Join(words[2:], " "), Because: flags["--because"], As: flags["--as"]}
 				var incident appIncident
 				if err := call("POST", "/incidents/"+action, request, &incident); err != nil {
 					return err
@@ -1082,6 +1153,8 @@ func runAppIncidentLeadCommand(command string, args []string, stdout io.Writer, 
 					fmt.Fprintf(stdout, "Noted in %s, as your own note.\n", incident.ID)
 				case "close":
 					fmt.Fprintf(stdout, "Closed %s; hi said so in its thread.\n", incident.ID)
+				case "same":
+					fmt.Fprintf(stdout, "Closed %s as the same as %s, which holds its events now.\n", words[1], incident.ID)
 				}
 				return nil
 			}
