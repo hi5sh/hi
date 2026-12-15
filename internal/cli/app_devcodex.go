@@ -49,9 +49,32 @@ func appDevCodexEntries(line []byte) []appDevChatEntry {
 		Payload   struct {
 			Type string         `json:"type"`
 			Item map[string]any `json:"item"`
+			Goal *struct {
+				Objective string `json:"objective"`
+				Status    string `json:"status"`
+				Created   int64  `json:"createdAt"`
+				Updated   int64  `json:"updatedAt"`
+			} `json:"goal"`
 		} `json:"payload"`
 	}
-	if json.Unmarshal(line, &record) != nil || record.Type != "event_msg" || record.Payload.Type != "item_completed" || record.Payload.Item == nil {
+	if json.Unmarshal(line, &record) != nil || record.Type != "event_msg" {
+		return nil
+	}
+	// /goal is no message of the person's in Codex's session: the goal
+	// comes as an event, set (created when updated) and, at the end,
+	// complete. It is a note in the chat, as other slash commands are, so
+	// the page doesn't take the /goal sent as lost. A pause and its resume
+	// come and go within seconds, and aren't.
+	if goal := record.Payload.Goal; record.Payload.Type == "thread_goal_updated" && goal != nil && goal.Objective != "" {
+		switch {
+		case goal.Status == "active" && goal.Created == goal.Updated:
+			return []appDevChatEntry{{T: "note", Text: "Goal: " + goal.Objective, At: record.Timestamp}}
+		case strings.HasPrefix(goal.Status, "complete"):
+			return []appDevChatEntry{{T: "note", Text: "Goal complete: " + goal.Objective, At: record.Timestamp}}
+		}
+		return nil
+	}
+	if record.Payload.Type != "item_completed" || record.Payload.Item == nil {
 		return nil
 	}
 	at, item := record.Timestamp, record.Payload.Item

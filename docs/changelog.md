@@ -9311,3 +9311,12 @@ which a busy build machine didn't make.
   where the Codex there has it, to a new session, `resume`, `fork` and
   `exec`, and everything else on as it was. The box is already the
   limit of what Codex may do there.
+
+### v2.6.464 — A Codex /goal isn't marked lost in the chat
+
+- [x] Codex records `/goal` as an event, not as the person's message,
+  so the dev page's Chat kept a `/goal` sent to Codex as not taken, and
+  marked it "Codex did not get this message" when the goal paused for a
+  moment, while Codex worked on it. A goal set now shows in the Chat as
+  a note ("Goal: …"), and one complete as "Goal complete: …", as other
+  slash commands come back.

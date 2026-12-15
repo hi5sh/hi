@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -256,5 +257,31 @@ func TestAppDevShipped(t *testing.T) {
 	tasks = append(tasks, appTask{Kind: "task", Branch: ref, Status: "discarded", Merged: "abc"})
 	if appDevShipped(tasks, "1-chart") {
 		t.Fatal("taken out since")
+	}
+}
+
+// /goal comes back as a note when Codex sets the goal, and its pauses
+// don't show.
+func TestAppDevCodexGoal(t *testing.T) {
+	goal := func(status string, created, updated int) []byte {
+		return []byte(`{"timestamp":"2026-12-15T18:02:14.887Z","type":"event_msg","payload":{"type":"thread_goal_updated","threadId":"t1","goal":{"threadId":"t1","objective":"implement the recommendations","status":"` +
+			status + `","createdAt":` + strconv.Itoa(created) + `,"updatedAt":` + strconv.Itoa(updated) + `}}}`)
+	}
+	if entries := appDevCodexEntries(goal("active", 100, 100)); len(entries) != 1 || entries[0].T != "note" || entries[0].Text != "Goal: implement the recommendations" {
+		t.Fatalf("%+v", entries)
+	}
+	for _, status := range []string{"paused", "active"} {
+		if entries := appDevCodexEntries(goal(status, 100, 207)); len(entries) != 0 {
+			t.Errorf("%s: %+v", status, entries)
+		}
+	}
+	if entries := appDevCodexEntries(goal("complete", 100, 900)); len(entries) != 1 || entries[0].Text != "Goal complete: implement the recommendations" {
+		t.Fatalf("%+v", entries)
+	}
+	// The context Codex gives the model about the goal is no message of
+	// the person's.
+	context := []byte(`{"timestamp":"2026-12-15T18:02:14.883Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<codex_internal_context source=\"user_goal\">"}]}}`)
+	if entries := appDevCodexEntries(context); len(entries) != 0 {
+		t.Fatalf("%+v", entries)
 	}
 }
