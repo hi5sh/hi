@@ -176,6 +176,11 @@ type slackBridge struct {
 	// sharedWarned is when the ops channel last heard that another
 	// program holds the same Slack app (noteConnections).
 	sharedWarned time.Time
+	// sharedSeen is how many connections in a row Slack's hello counted
+	// more than one program for; reconnect ends the connection, for
+	// another look.
+	sharedSeen int
+	reconnect  context.CancelFunc
 }
 
 func newSlackBridge(server *orgServer, config slackConfig, api slackAPI) *slackBridge {
@@ -333,6 +338,9 @@ func (b *slackBridge) run(ctx context.Context) {
 		// Events, so a reader ranging over it would stay for good, one more
 		// on every reconnect.
 		round, cancel := context.WithCancel(ctx)
+		b.mu.Lock()
+		b.reconnect = cancel
+		b.mu.Unlock()
 		go func() {
 			for {
 				var event socketmode.Event
@@ -348,6 +356,11 @@ func (b *slackBridge) run(ctx context.Context) {
 		cancel()
 		// RunContext always ends with an error: the connection's, or the
 		// context's when the server stops.
+		if ctx.Err() == nil && errors.Is(err, context.Canceled) {
+			// Ended on purpose, to count the programs again (noteConnections).
+			fmt.Fprintln(b.server.log, "slack: connecting again")
+			continue
+		}
 		if ctx.Err() == nil {
 			fmt.Fprintf(b.server.log, "slack: %v; reconnecting in 10s\n", err)
 			select {
@@ -362,18 +375,40 @@ func (b *slackBridge) run(ctx context.Context) {
 // program holds the server's Slack app.
 const slackSharedWarnEvery = 24 * time.Hour
 
+// slackSharedRecheck is how long after a hello that counts more than one
+// program the server connects again, to count once more.
+var slackSharedRecheck = time.Minute
+
 // noteConnections reads Slack's hello: how many programs hold a Socket
 // Mode connection for this Slack app, this one too. Slack gives each event
 // to one of them only, so with two hi servers on one Slack app each gets
 // about half: a reply in a thread without @hi is one event and may go to
 // the other server, which drops it (an @-mention is two events, so it
 // mostly gets through).
+//
+// Slack ends a connection every few hours, and the hello of the next may
+// still count the one that ended, this server's own: once, then never
+// again. Another program holding the app is counted on every connection.
+// So the warning waits for a second connection that counts more than one,
+// made a minute later for that.
 func (b *slackBridge) noteConnections(n int, now time.Time) {
+	b.mu.Lock()
 	if n <= 1 {
+		b.sharedSeen = 0
+		b.mu.Unlock()
+		return
+	}
+	b.sharedSeen++
+	if b.sharedSeen == 1 {
+		reconnect := b.reconnect
+		b.mu.Unlock()
+		fmt.Fprintf(b.server.log, "slack: Slack says %d programs are connected with this server's Slack app, which may count this server's last connection; connecting again in %s to count again\n", n, slackSharedRecheck)
+		if reconnect != nil {
+			time.AfterFunc(slackSharedRecheck, reconnect)
+		}
 		return
 	}
 	fmt.Fprintf(b.server.log, "slack: Slack says %d programs are connected with this server's Slack app; each gets only some of the events\n", n)
-	b.mu.Lock()
 	if !b.sharedWarned.IsZero() && now.Sub(b.sharedWarned) < slackSharedWarnEvery {
 		b.mu.Unlock()
 		return

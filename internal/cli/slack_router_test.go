@@ -191,6 +191,28 @@ func TestSlackHelloWarnsOfASharedApp(t *testing.T) {
 	if got := posts(); got != "" {
 		t.Fatalf("one connection is no warning: %q", got)
 	}
+	// One hello that counts two may count this server's last connection:
+	// it connects again a minute later, and one is no warning.
+	reconnected := make(chan bool, 1)
+	ts.server.bridge().mu.Lock()
+	ts.server.bridge().reconnect = func() { reconnected <- true }
+	ts.server.bridge().mu.Unlock()
+	saved := slackSharedRecheck
+	slackSharedRecheck = time.Millisecond
+	t.Cleanup(func() { slackSharedRecheck = saved })
+	hello(2)
+	select {
+	case <-reconnected:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it didn't connect again to count again")
+	}
+	hello(1)
+	hello(2)
+	<-reconnected
+	if got := posts(); got != "" {
+		t.Fatalf("a hello now and then that counts two is no warning: %q", got)
+	}
+	// Two in a row are another program.
 	hello(2)
 	hello(2)
 	got := posts()

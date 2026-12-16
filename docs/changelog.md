@@ -9333,3 +9333,14 @@ which a busy build machine didn't make.
   shift+← to answer". The Chat now asks it with its own words and
   options, from Codex's session, and "Other" for the person's words;
   an answer opens it with shift+← and picks by number.
+
+### v2.6.466 — No false warning that two programs share the Slack app
+
+- [x] Slack ends a server's Socket Mode connection every few hours, and
+  the hello of the next one may still count the one that ended: the
+  server's own. hi then warned in the ops channel that 2 programs share
+  the server's Slack app, with one server on it. A hello that counts
+  more than one is now only logged, and the server connects again a
+  minute later to count once more; the warning comes when two
+  connections in a row count more than one, as another program holding
+  the app does.
