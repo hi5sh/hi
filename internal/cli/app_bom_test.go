@@ -267,6 +267,8 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	exec.Command("git", "-C", b.repo, "add", "-A").Run()
 	exec.Command("git", "-C", b.repo, "commit", "-q", "-m", "lockfile").Run()
 	saveAppVersions("payments", appVersions{Production: 2, Releases: []appRelease{{Version: 2, Commit: boxGit(b.repo, "rev-parse", "HEAD")}}})
+	// Ask first: the freeze doesn't wait for a patch (app_patch_test.go).
+	appSetPatchSetting("payments", appPatchesAsk)
 
 	// The first check hands the watcher production's bill, and it is
 	// matched apart; every advisory loud enough is an incident here, in
@@ -293,7 +295,7 @@ func TestWatchMatchesProductionsBill(t *testing.T) {
 	}
 	incidents := loadAppIncidents("payments")
 	sort.Slice(incidents, func(i, j int) bool { return strings.Contains(incidents[i].Title, "react") })
-	if len(incidents) != 2 || !strings.Contains(incidents[0].Title, "react 19.3.0, which has GHSA-r3ac-t000-0001, known to be exploited") || !strings.Contains(incidents[0].Detail, "The lead proposes the upgrade") {
+	if len(incidents) != 2 || !strings.Contains(incidents[0].Title, "react 19.3.0, which has GHSA-r3ac-t000-0001, known to be exploited") || !strings.Contains(incidents[0].Detail, "Once an admin unfreezes the app, hi makes a security patch: react 19.3.0 → 19.3.1") || strings.Contains(incidents[0].Detail, "The lead proposes") {
 		t.Fatalf("%+v", incidents)
 	}
 	if !strings.Contains(strings.Join(channel.calls, "\n"), "<@U07OWNER1>, this one needs you.") {

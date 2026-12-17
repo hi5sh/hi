@@ -133,20 +133,66 @@ func appFindPatch(team string, match func(appPatch) bool) (appPatch, bool) {
 // the setting
 
 const (
+	// appPatchesOn, the default: a patch for an exploited advisory is
+	// released when it passes hi's checks, and the freeze waits for it.
+	appPatchesOn  = "on"
 	appPatchesAsk = "ask" // a patch is made and checked; an owner releases it
 	appPatchesOff = "off" // no patch: a task for people, as before
 )
 
-// appPatchSetting is the app's Security patches setting, in the watcher's
-// config.json beside auto-freeze: ask, the default, or off.
-func appPatchSetting(team string) string {
+// appPatchFirstDefault is how long the freeze for an exploited advisory
+// waits for its patch, with security patches on their own.
+const appPatchFirstDefault = 60 * time.Minute
+
+// patching is the app's Security patches setting: on, ask, or off.
+func (c watchConfig) patching() string {
+	switch c.Patches {
+	case appPatchesAsk, appPatchesOff:
+		return c.Patches
+	}
+	return appPatchesOn
+}
+
+// patchFirst is how long the freeze waits for a patch; 0 is not at all.
+func (c watchConfig) patchFirst() time.Duration {
+	switch c.PatchFirst {
+	case "":
+		return appPatchFirstDefault
+	case "off":
+		return 0
+	}
+	window, err := time.ParseDuration(c.PatchFirst)
+	if err != nil || window <= 0 {
+		return appPatchFirstDefault
+	}
+	return window
+}
+
+// appParsePatchFirst checks hi app watch --patch-first's value: off, or
+// a duration from 5 minutes to 4 hours.
+func appParsePatchFirst(value string) (string, error) {
+	if value == "off" {
+		return value, nil
+	}
+	window, err := time.ParseDuration(value)
+	if err != nil || window < 5*time.Minute || window > 4*time.Hour {
+		return "", fmt.Errorf("--patch-first is off, or a time from 5m to 4h, such as 60m; not %q", value)
+	}
+	if window == appPatchFirstDefault {
+		return "", nil
+	}
+	return value, nil
+}
+
+func appWatchConfigOf(team string) watchConfig {
 	var config watchConfig
 	readJSONFile(filepath.Join(appDir(team), "watch", "config.json"), &config)
-	if config.Patches == appPatchesOff {
-		return appPatchesOff
-	}
-	return appPatchesAsk
+	return config
 }
+
+// appPatchSetting is the app's Security patches setting, in the watcher's
+// config.json beside auto-freeze: on (the default), ask, or off.
+func appPatchSetting(team string) string { return appWatchConfigOf(team).patching() }
 
 // ---------------------------------------------------------------------------
 // versions
@@ -321,6 +367,11 @@ var appPatchStartSpace = appDevStartPatchSpace
 func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 	plans := appPatchPlans(advisories)
 	if len(plans) == 0 || appPatchSetting(b.team) == appPatchesOff {
+		return
+	}
+	// A frozen app's dev box reaches nothing, the package registry too:
+	// the patch starts once an admin unfreezes it.
+	if loadAppWatchStop(b.team).Frozen {
 		return
 	}
 	if _, busy := appPatchBusy.LoadOrStore(b.team, true); busy {
@@ -581,8 +632,8 @@ func appPatchUndone(repo, team, head string) error {
 
 // appSetPatchSetting sets the app's Security patches setting: ask or off.
 func appSetPatchSetting(team, mode string) error {
-	if mode != appPatchesAsk && mode != appPatchesOff {
-		return fmt.Errorf("security patches are ask or off, not %q", mode)
+	if mode != appPatchesOn && mode != appPatchesAsk && mode != appPatchesOff {
+		return fmt.Errorf("security patches are on, ask, or off, not %q", mode)
 	}
 	dir := filepath.Join(appDir(team), "watch")
 	var config watchConfig

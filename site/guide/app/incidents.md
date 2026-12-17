@@ -114,16 +114,33 @@ itself. Nobody has to press anything:
    only that package's version, a fixed version in the same major
    version, the advisory gone with nothing new exploited, critical, or
    with an install script, `make test`, and the app on Stage.
-3. An owner clicks **Release patch** in Incidents on the dev page.
-   Production becomes the version it was plus the update, as a release
-   of its own.
+3. hi releases it: production becomes the version it was plus the
+   update, as a release of its own.
 4. The agent makes the same update on dev, and ships it. Until dev has
    it, a release of dev that would take the old version back is refused.
 
+While hi patches, the app keeps running: the freeze waits 60 minutes,
+and the incident says until when. If the patch is in production by then,
+there is no freeze. If a check fails, or the time is up, the app
+freezes. If hi froze the app for the advisory, it ends that freeze
+itself once production no longer has it, unless another incident opened
+since; the ops channels say so. Every other freeze waits for an admin.
+
 If a check fails, the patch stops, the incident says which check, and a
-task is filed for people. Its workspace stays to look at. An owner turns
-security patches off on the dev page, an admin on the admin page or with
-`hi app watch payments --patches off`.
+task is filed for people. Its workspace stays to look at.
+
+The setting is **Security patches**, on the dev page for owners, on the
+admin page, and on the machine:
+
+```sh
+hi app watch payments --patches on     # the default: hi releases the patch
+hi app watch payments --patches ask    # an owner clicks Release patch on the dev page; the app freezes at once
+hi app watch payments --patches off    # a task for people; the app freezes at once
+hi app watch payments --patch-first 30m   # how long the freeze waits, or off
+```
+
+A frozen app's dev box reaches no package registry: with Ask first, the
+patch starts once an admin unfreezes the app.
 
 The watcher also reads the app's network logs, and the names the app
 looks up: bursts of refused sites, raw addresses, paste and tunnel sites

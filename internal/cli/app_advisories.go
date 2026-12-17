@@ -638,6 +638,10 @@ func advisoryMerge(advisories []apiAdvisory) []apiAdvisory {
 // advisoryAction is what fixes an advisory in a part, for the incident
 // and the admin page; machine is the name of the machine the app runs on,
 // or "".
+// appLeadProposesUpgrade is the fix of an advisory in the app's own
+// packages that hi doesn't patch itself.
+const appLeadProposesUpgrade = "The lead proposes the upgrade and waits for a yes, as for any work, then asks for the release."
+
 func advisoryAction(team, machine string, advisory apiAdvisory) string {
 	fixed := "no fixed version yet"
 	if len(advisory.Fixed) > 0 {
@@ -647,9 +651,9 @@ func advisoryAction(team, machine string, advisory apiAdvisory) string {
 	case advisory.Part == "app" && advisory.Malicious:
 		return fmt.Sprintf("The app's %s package %s %s is malware. Its code ran when it was installed: in the build, the preview, and the dev box. hi froze the app until an admin looks. Remove the package, or go back to a version without it, and change the secrets those boxes could read.", advisory.Ecosystem, advisory.Package, advisory.Version)
 	case advisory.Part == "app" && advisory.Use == "build" && !advisory.Malicious:
-		return fmt.Sprintf("The app's %s package %s %s (%s). Only the app's build uses it: it is in devDependencies, and no process in production's box runs from it, so production's pages don't expose it and hi didn't freeze the app. The lead proposes the upgrade and waits for a yes, as for any work, then asks for the release.", advisory.Ecosystem, advisory.Package, advisory.Version, fixed)
+		return fmt.Sprintf("The app's %s package %s %s (%s). Only the app's build uses it: it is in devDependencies, and no process in production's box runs from it, so production's pages don't expose it and hi didn't freeze the app. "+appLeadProposesUpgrade, advisory.Ecosystem, advisory.Package, advisory.Version, fixed)
 	case advisory.Part == "app":
-		return fmt.Sprintf("The app's %s package %s %s (%s). The lead proposes the upgrade and waits for a yes, as for any work, then asks for the release.", advisory.Ecosystem, advisory.Package, advisory.Version, fixed)
+		return fmt.Sprintf("The app's %s package %s %s (%s). "+appLeadProposesUpgrade, advisory.Ecosystem, advisory.Package, advisory.Version, fixed)
 	case advisory.Part == "machine":
 		return advisoryMachineAction(machine, advisory, fixed)
 	case strings.HasPrefix(advisory.Part, "image:base"):
@@ -843,9 +847,23 @@ func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchE
 		// One only the build uses can't be exploited through production's
 		// pages: no push, and no freeze (malware ran when it was installed).
 		live := advisory.Use != "build" || advisory.Malicious
+		freezes := tier == "kev" && advisory.Part == "app" && w.config.AutoFreeze != "off" && live
+		// With security patches on their own, the freeze waits for the
+		// patch: the incident says until when.
+		var until time.Time
+		if freezes && !wasOpen && w.patchFirstLocked(team, advisory) {
+			until = now.Add(w.config.patchFirst())
+		}
 		opened := w.ruleLocked(team, rule, true, now, func() watchIncident {
+			action := advisoryAction(team.Team, team.Hostname, advisory)
+			line := w.patchLine(advisory, until, freezes && until.IsZero())
+			if line != "" {
+				// hi makes the update: the lead doesn't propose one too.
+				action = strings.Replace(action, " "+appLeadProposesUpgrade, "", 1) + "\n" + line
+			}
+			detail := advisory.Summary + "\n" + action
 			return watchIncident{Title: advisoryTitle(team.Team, advisory, advisoryWhy(advisory)),
-				Detail: strings.TrimSpace(advisory.Summary + "\n" + advisoryAction(team.Team, team.Hostname, advisory) + "\nhttps://osv.dev/vulnerability/" + advisory.ID),
+				Detail: strings.TrimSpace(detail + "\nhttps://osv.dev/vulnerability/" + advisory.ID),
 				Tell:   advisory.Part == "app", Push: tier == "kev" && live}
 		}, "")
 		events = append(events, opened...)
@@ -853,18 +871,41 @@ func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchE
 		// team freezes until an admin looks (an image's, the agents', and
 		// hi's wait for one: the app may never touch that package). So
 		// it does once a package only the build used is live.
-		if tier != "kev" || advisory.Part != "app" || w.config.AutoFreeze == "off" || !live {
+		if !freezes {
+			delete(team.PatchFirst, rule)
 			continue
 		}
+		reason := ""
 		switch {
 		case len(opened) > 0:
-			w.wantLocked(team, "freeze", "watch", fmt.Sprintf("production runs %s %s, which has %s, %s", advisory.Package, advisory.Version, advisory.ID, advisoryWhy(advisory)), now)
+			reason = fmt.Sprintf("production runs %s %s, which has %s, %s", advisory.Package, advisory.Version, advisory.ID, advisoryWhy(advisory))
 		case wasOpen && turned[rule]:
 			why := fmt.Sprintf("production now runs %s %s", advisory.Package, advisory.Version)
 			if team.Beat.Processes.fresh(now) && slices.Contains(team.Beat.Processes.Packages, advisory.Package) {
 				why = fmt.Sprintf("a process in production's box now runs from %s %s", advisory.Package, advisory.Version)
 			}
-			w.wantLocked(team, "freeze", "watch", fmt.Sprintf("%s, which has %s, %s; until now only the app's build used it", why, advisory.ID, advisoryWhy(advisory)), now)
+			reason = fmt.Sprintf("%s, which has %s, %s; until now only the app's build used it", why, advisory.ID, advisoryWhy(advisory))
+			if w.patchFirstLocked(team, advisory) {
+				until = now.Add(w.config.patchFirst())
+			}
+		}
+		if !until.IsZero() {
+			// Patch first: the freeze comes later, if at all.
+			if team.PatchFirst == nil {
+				team.PatchFirst = map[string]time.Time{}
+			}
+			team.PatchFirst[rule] = until
+			continue
+		}
+		if reason != "" {
+			w.freezeForAdvisoryLocked(team, rule, reason, now)
+			continue
+		}
+		if waits, ok := team.PatchFirst[rule]; ok {
+			if why := w.patchFirstDueLocked(team, advisory, waits, now); why != "" {
+				delete(team.PatchFirst, rule)
+				w.freezeForAdvisoryLocked(team, rule, fmt.Sprintf("production runs %s %s, which has %s, %s, and %s", advisory.Package, advisory.Version, advisory.ID, advisoryWhy(advisory), why), now)
+			}
 		}
 	}
 	for _, part := range groupOrder {
@@ -877,7 +918,10 @@ func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchE
 	}
 	for rule := range team.Open {
 		if strings.HasPrefix(rule, "advisory:") && !current[rule] {
-			events = append(events, w.ruleLocked(team, rule, false, now, nil, advisoryCleared(team, rule, groups))...)
+			delete(team.PatchFirst, rule)
+			cleared := advisoryCleared(team, rule, groups)
+			cleared += w.unfreezeForFixLocked(team, rule, now)
+			events = append(events, w.ruleLocked(team, rule, false, now, nil, cleared)...)
 		}
 	}
 	return events

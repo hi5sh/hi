@@ -142,6 +142,13 @@ func (b *appBroker) carryOut(do apiWatchDo) error {
 	if b.channel != nil {
 		if config, err := loadApp(b.team); err == nil {
 			b.channel.post(config.opsChannel(), text)
+			// hi ending its own freeze: the server's admins hear too, and
+			// can freeze the app again.
+			if do.Action == "unfreeze" && do.By == "watch" {
+				if feed := appServerOpsFeed(); feed != "" && feed != config.opsChannel() && feed != config.Channel {
+					b.channel.post(feed, fmt.Sprintf("App %s: %s", b.team, text))
+				}
+			}
 		}
 	}
 	return nil
@@ -215,6 +222,9 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 			state.Frozen, state.Allow, state.Apps = false, nil, nil
 		}
 		text = ":sunny: *The server unfroze the app*"
+		if do.By == "watch" {
+			text = ":sunny: *hi ended its own freeze of the app*"
+		}
 	case "pause":
 		if !state.Paused {
 			running := appContainers(b.team, appRunningContainers("hi-box-app-"+b.team, "hi-box-"+b.team+"-t-"), false)
@@ -256,6 +266,8 @@ func (b *appBroker) carryOutLocked(do apiWatchDo) (string, error) {
 		text += " Nothing runs: not the lead, not the app. Someone at the machine undoes it: hi app unpause " + b.team + "."
 	case state.Frozen:
 		text += " The boxes reach nothing but this channel, the app's pages are paused, and no work or version starts. Someone at the machine undoes it, after a look: hi app unfreeze " + b.team + "."
+	case do.Action == "unfreeze" && do.By == "watch":
+		text += " Everything runs as before. An admin who wants it frozen again: hi app freeze " + b.team + " --why \"…\"."
 	default:
 		text += " Everything runs as before."
 	}

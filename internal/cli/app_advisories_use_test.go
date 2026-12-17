@@ -26,6 +26,8 @@ func testUseWatcher(t *testing.T, advisories []apiAdvisory, running []string) (*
 func TestAdvisoryBuildOnlyDoesNotFreeze(t *testing.T) {
 	vite := apiAdvisory{ID: "GHSA-v1te-0000-0001", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"8.3.7"}, Lock: "build"}
 	w, team := testUseWatcher(t, []apiAdvisory{vite}, nil)
+	// Ask first: the freeze doesn't wait for a patch (app_patch_test.go).
+	w.config.Patches = appPatchesAsk
 	events := w.advisoryRulesLocked(team, time.Now())
 	if len(events) != 1 || events[0].closed {
 		t.Fatalf("%+v", events)

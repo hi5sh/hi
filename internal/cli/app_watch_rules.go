@@ -129,10 +129,13 @@ type apiWatchIncident struct {
 type watchConfig struct {
 	// AutoFreeze is "off" to have every freeze wait for an owner.
 	AutoFreeze string `json:"auto_freeze,omitempty"`
-	// Patches is the app's Security patches setting: "" or "ask" to have
-	// hi make and check a patch that an owner releases, "off" for none
-	// (app_patch.go).
-	Patches string `json:"patches,omitempty"`
+	// Patches is the app's Security patches setting (app_patch.go): "" or
+	// "on" to have hi make, check, and release a patch for an exploited
+	// advisory; "ask" for an owner's yes first; "off" for none.
+	// PatchFirst is how long the freeze for such an advisory waits for its
+	// patch with "on": "" is 60 minutes, "off" freezes at once.
+	Patches    string `json:"patches,omitempty"`
+	PatchFirst string `json:"patch_first,omitempty"`
 }
 
 type watchState struct {
@@ -179,6 +182,12 @@ type watchApp struct {
 	NetReported   time.Time            `json:"net_reported,omitzero"`
 	Want          *apiWatchDo          `json:"want,omitempty"`
 	WantDone      bool                 `json:"want_done,omitempty"`
+	// PatchFirst are the exploited advisories whose freeze waits for their
+	// security patch, by rule: when the app freezes if it isn't out. And
+	// AdvisoryFreeze is the freeze the watcher asked for an advisory,
+	// which hi ends itself once production has the fix (app_patch_watch.go).
+	PatchFirst     map[string]time.Time `json:"patch_first,omitempty"`
+	AdvisoryFreeze *watchAdvisoryFreeze `json:"advisory_freeze,omitempty"`
 }
 
 type watchSample struct {

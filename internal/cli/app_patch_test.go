@@ -372,10 +372,70 @@ func TestAppPatchSetting(t *testing.T) {
 	if err := appWatchCommand([]string{"payments", "--auto-freeze", "off", "--patches", "ask"}, &out); err != nil || appPatchSetting("payments") != appPatchesAsk || adminAutoFreeze("payments") {
 		t.Fatal(err)
 	}
-	if err := appWatchCommand([]string{"payments", "--patches", "on"}, &out); err == nil {
-		t.Fatal("took on")
+	if err := appWatchCommand([]string{"payments", "--patches", "always"}, &out); err == nil {
+		t.Fatal("took always")
 	}
 	if appDevDeveloperRoutes["POST "+appDevPagePrefix+"api/patch/release"] || appDevDeveloperRoutes["POST "+appDevPagePrefix+"api/patch/setting"] {
 		t.Fatal("a developer releases a patch")
+	}
+}
+
+// On their own, the default: an exploited advisory's patch that passes is
+// released by hi, with the setting as its yes. Ask first waits.
+func TestAppPatchReleasesOnItsOwn(t *testing.T) {
+	for _, mode := range []string{appPatchesOn, appPatchesAsk} {
+		t.Run(mode, func(t *testing.T) {
+			setupAppTest(t)
+			b := newAppTestBroker(t)
+			appTestRunnable(b)
+			_, _, _, started := appTestPatchSeams(t)
+			files := appTestPackages("8.3.4", "^8.3.4", nil)
+			files["Makefile"] = "run:\n\t./serve\ntest:\n\ttrue\n"
+			appTestShip(t, b, "Build with vite", files)
+			if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "First"}); err != nil {
+				t.Fatal(err)
+			}
+			if mode == appPatchesAsk {
+				appSetPatchSetting("payments", appPatchesAsk)
+			}
+			vite := apiAdvisory{ID: "GHSA-1", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"8.3.7"}}
+			b.startPatches([]apiAdvisory{vite}, time.Now())
+			if len(*started) != 1 {
+				t.Fatal("no patch")
+			}
+			patch := (*started)[0]
+			head := appTestPatchBranch(t, b, patch.Branch, patch.Base, appTestPackages("8.3.7", "^8.3.7", nil))
+			patch, _ = updateAppPatch("payments", patch.ID, func(p *appPatch) { p.Head, p.Status = head, appPatchChecking })
+			b.checkPatch(patch)
+			patch, _ = appFindPatch("payments", func(p appPatch) bool { return p.ID == patch.ID })
+			production := boxGit(b.repo, "rev-parse", appProductionBranch)
+			if mode == appPatchesAsk {
+				if patch.Status != appPatchReady || production == head {
+					t.Fatalf("released without a yes: %+v", patch)
+				}
+				return
+			}
+			if patch.Status != appPatchReleased || patch.ReleasedBy != appPatchByHi || patch.Release != 2 || production != head {
+				t.Fatalf("%+v", patch)
+			}
+			versions, _ := loadAppVersions("payments")
+			if release, _ := versions.release(2); release.Approval == nil || release.Approval.Name != appPatchByHi {
+				t.Fatalf("%+v", release)
+			}
+		})
+	}
+	// A frozen app starts no patch: its dev box reaches no registry.
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	_, _, _, started := appTestPatchSeams(t)
+	appTestShip(t, b, "Build with vite", appTestPackages("8.3.4", "^8.3.4", nil))
+	appTestRunnable(b)
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	saveAppWatchStop("payments", appWatchStopState{Frozen: true})
+	b.startPatches([]apiAdvisory{{ID: "GHSA-1", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"8.3.7"}}}, time.Now())
+	if len(*started) != 0 {
+		t.Fatal("started while frozen")
 	}
 }

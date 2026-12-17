@@ -70,9 +70,12 @@ type adminAppSettings struct {
 	Env        []adminEnvName  `json:"env"`
 	Helper     map[string]bool `json:"helper"`
 	AutoFreeze bool            `json:"auto_freeze"`
-	// Patches is the app's Security patches setting: ask or off.
-	Patches string `json:"patches"`
-	Models  bool   `json:"models"` // developers pick the chat's model and effort
+	// Patches is the app's Security patches setting: on, ask, or off; and
+	// PatchFirst how long the freeze waits for a patch, as hi app watch
+	// --patch-first says it ("" for 60m).
+	Patches    string `json:"patches"`
+	PatchFirst string `json:"patch_first,omitempty"`
+	Models     bool   `json:"models"` // developers pick the chat's model and effort
 	// Pickers are what the dev page chat's picker shows for each agent,
 	// and StartModel and StartEffort what each new Claude workspace starts
 	// with (app_devmodels.go).
@@ -187,7 +190,7 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 	view := adminAppSettings{Name: name, People: []adminAppPerson{}, Members: []adminMemberSetting{}, Env: []adminEnvName{},
 		Channel: config.Channel, OpsChannel: config.OpsChannel, OpsOwn: config.OpsOwn, Handle: appBotHandle(config), Slash: appSlashCommand(name),
 		OnServerSlack: appUsesServerSlack(config),
-		Remote:        config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Patches: appPatchSetting(name), Models: !config.LockModels,
+		Remote:        config.Remote, Forge: appTicketForge(name).Kind, AutoFreeze: adminAutoFreeze(name), Patches: appPatchSetting(name), PatchFirst: appWatchConfigOf(name).PatchFirst, Models: !config.LockModels,
 		Heartbeat: appHeartbeatURL(config) != "", Every: config.HeartbeatEvery,
 		Helper: map[string]bool{appSlotPreview: appHelperOn(config, appSlotPreview), appSlotProduction: appHelperOn(config, appSlotProduction)}}
 	for _, agent := range appDevAgents {
@@ -615,11 +618,11 @@ func (s *adminServer) adminChangeSetting(admin adminPerson, change adminSettingC
 		args = []string{"app", "watch", app, "--auto-freeze", on}
 		said = "turned the watcher's automatic freeze " + on
 	case "patches":
-		if change.Value != appPatchesAsk && change.Value != appPatchesOff {
-			return nil, fmt.Errorf("security patches are ask or off, not %q", change.Value)
+		said = map[string]string{appPatchesOn: "had hi make and release security patches on their own", appPatchesAsk: "had hi make security patches, released with an owner's yes", appPatchesOff: "turned security patches off"}[change.Value]
+		if said == "" {
+			return nil, fmt.Errorf("security patches are on, ask, or off, not %q", change.Value)
 		}
 		args = []string{"app", "watch", app, "--patches", change.Value}
-		said = map[string]string{appPatchesAsk: "had hi make security patches, released with an owner's yes", appPatchesOff: "turned security patches off"}[change.Value]
 	case "heartbeat":
 		args = []string{"app", "heartbeat", app}
 		if change.Remove {

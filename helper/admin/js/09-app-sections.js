@@ -562,8 +562,8 @@ function sectionSettings(s) {
   const freeze = el("input", { type: "checkbox" });
   freeze.checked = s.auto_freeze;
   freeze.addEventListener("change", () => change("watch", { on: freeze.checked }));
-  const patches = el("select", { "aria-label": "Security patches" }, el("option", { value: "ask" }, "Ask first"), el("option", { value: "off" }, "Off"));
-  patches.value = s.patches || "ask";
+  const patches = el("select", { "aria-label": "Security patches" }, el("option", { value: "on" }, "On their own"), el("option", { value: "ask" }, "Ask first"), el("option", { value: "off" }, "Off"));
+  patches.value = s.patches || "on";
   patches.addEventListener("change", () => change("patches", { value: patches.value }));
   const beat = el("input", { placeholder: s.heartbeat ? "Set. A new URL replaces it." : "https://hc-ping.com/…", "aria-label": "Heartbeat URL" });
   const every = el("input", { value: s.every || "", placeholder: "1m", class: "small-input", "aria-label": "Every" });
@@ -581,9 +581,10 @@ function sectionSettings(s) {
     el("h2", {}, "Watcher"), el("label", { class: "check" }, freeze, " Freeze the app automatically if an advisory for its packages is exploited, or if it sends a burst of traffic to a watched host. When this is off, an owner decides."),
     el("label", { class: "check" }, "Security patches ", patches),
     el("ul", { class: "muted small" },
-      el("li", {}, "Ask first: for an exploited advisory with a fixed version, hi updates the package from production's code, in the dev box."),
-      el("li", {}, "hi checks the update and puts it on Stage. An owner releases it on the dev page."),
-      el("li", {}, "Off: a task for people.")),
+      el("li", {}, "For an exploited advisory with a fixed version, hi updates the package from production's code, in the dev box. hi checks the update and puts it on Stage."),
+      el("li", {}, "On their own: hi releases the update when the checks pass. The freeze waits " + (s.patch_first || "60m") + " for it."),
+      el("li", {}, "Ask first: an owner releases it on the dev page. The app freezes at once."),
+      el("li", {}, "Off: a task for people. The app freezes at once.")),
     el("h2", {}, "Heartbeat"), el("p", { class: "muted small" }, s.heartbeat ? "The app sends a heartbeat" + (s.every ? " every " + s.every : " every minute") + "." : "No heartbeat. Nobody gets an alert if the app stops."),
     el("div", { class: "data-actions" }, beat, every, el("button", { class: "small", onclick: () => change("heartbeat", { url: beat.value.trim(), every: every.value.trim() }) }, "Save"), s.heartbeat ? el("button", { class: "small", onclick: () => change("heartbeat", { remove: true }) }, "Off") : ""),
   ];

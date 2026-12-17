@@ -357,7 +357,9 @@ app's packages, or for a burst of sends to a host on `watch-hosts.txt`.
 Nothing else. A package only the app's build uses (devDependencies, and
 no process in production's box runs from it) doesn't freeze the app
 since v2.6.467, and an exploited one gets a security patch, made from
-production's commit and checked by hi, that an owner releases (v2.6.468):
+production's commit and checked by hi (v2.6.468). Since v2.6.469 hi
+releases it, the freeze waits 60 minutes for it, and hi ends its own
+freeze for the advisory once production has the fix:
 [hi_app_security_patch.md](hi_app_security_patch.md). Pause,
 revoke, and cut off need an admin, from the server's watch channel
 (buttons on the incident), `/hi app freeze|pause|revoke|cutoff <team>`,

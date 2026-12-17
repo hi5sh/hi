@@ -147,6 +147,7 @@
               <div id="patch-box" class="patch-box">
                 <h3 class="patch-head">Security patches
                   <select id="patch-setting" class="owners-only" aria-label="Security patches">
+                    <option value="on">On their own</option>
                     <option value="ask">Ask first</option>
                     <option value="off">Off</option>
                   </select>
@@ -159,7 +160,9 @@
                   <li>A known exploit freezes the app. A package that only builds the app does not.</li>
                   <li>Start work makes a task to update the package.</li>
                   <li>For a known exploit with a fixed version, hi updates the package from production's code, not dev's. An agent does it in the dev box.</li>
-                  <li>hi checks the update and puts it on Stage. An owner clicks Release patch.</li>
+                  <li>hi checks the update and puts it on Stage.</li>
+                  <li>On their own: hi releases the update when the checks pass. The app does not freeze if the update is out within 60 minutes.</li>
+                  <li>Ask first: an owner clicks Release patch. The app freezes at once.</li>
                   <li>An advisory goes away when a release without it is checked.</li>
                   <li>Owners can ignore an advisory that does not apply. They say why.</li>
                 </ul>

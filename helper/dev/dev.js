@@ -542,9 +542,18 @@
     button.addEventListener("click", function () { showIncidentsPart(button.dataset.inc); });
   });
   $("inc-refresh").addEventListener("click", function () { working("incidents", loadIncidents(true)); });
+  // An incident's link to a security patch that waits for an owner
+  // (#patches): Incidents, at the advisories and their patches.
+  window.addEventListener("load", function () {
+    if (location.hash !== "#patches") return;
+    history.replaceState(null, "", location.pathname + location.search);
+    showIncidentsPart("advisories");
+    revealSide("incidents");
+    loadIncidents(true);
+  });
   $("patch-setting").addEventListener("change", function () {
     var mode = $("patch-setting").value;
-    incAct("patch/setting", { mode: mode }, mode === "off" ? "Security patches are off." : "hi makes security patches. An owner releases each one.", "patch-setting");
+    incAct("patch/setting", { mode: mode }, mode === "off" ? "Security patches are off." : mode === "ask" ? "hi makes security patches. An owner releases each one." : "hi makes security patches, and releases those for known exploits.", "patch-setting");
   });
   // revealIncident opens the pane on one incident.
   function revealIncident(id) {
@@ -714,7 +723,7 @@
   function renderPatches(view) {
     var list = $("patch-list"), patches = view.patches || [];
     list.textContent = "";
-    $("patch-setting").value = view.patching || "ask";
+    $("patch-setting").value = view.patching || "on";
     if (!patches.length) list.appendChild(el("li", { class: "muted small inc-empty", text: view.patching === "off" ? "Off. A known exploit is a task for people." : "None yet." }));
     patches.forEach(function (patch) { list.appendChild(patchRow(patch)); });
   }

@@ -9390,3 +9390,21 @@ which a busy build machine didn't make.
 - [x] The Security patches setting (Ask first or Off) is on the dev page
   for owners, on the admin page, and in `hi app watch <app> --patches`.
   Spec: docs/specs/approved/hi_app_security_patch.md (release 2).
+
+### v2.6.469 — Security patches out on their own, before the freeze
+
+- [x] A security patch for an exploited advisory waited for an owner's
+  yes while the app stayed frozen. hi now releases it itself when its
+  checks pass ("On their own", the new default; Ask first and Off stay).
+- [x] The freeze for an exploited advisory that hi can patch waits 60
+  minutes, and the incident says until when. If the patch is in
+  production by then, the app never freezes; if a check fails or the
+  time is up, it freezes as before. `hi app watch <app> --patch-first
+  30m|off` changes the wait.
+- [x] When hi froze an app for an advisory, it now ends that freeze
+  itself once production no longer has it, unless another incident
+  opened since. The app's ops channel and the server's say so, with the
+  command to freeze it again. Every other freeze still waits for an
+  admin.
+- [x] With Ask first, the incident links to the patch on the dev page.
+  Spec: docs/specs/approved/hi_app_security_patch.md (release 3).

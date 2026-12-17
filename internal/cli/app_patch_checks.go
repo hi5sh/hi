@@ -77,10 +77,28 @@ func (b *appBroker) checkPatch(patch appPatch) {
 		b.patchFailed(patch)
 		return
 	}
-	b.patchNote(patch, fmt.Sprintf("The security patch %s %s → %s passed hi's checks, and is on Stage. "+
-		"An owner releases it as production v%d plus this update: Release patch, in Incidents on the dev page. Dev's unreleased work stays in dev.",
-		patch.Package, patch.From, patch.To, patch.BaseVersion))
+	passed := fmt.Sprintf("The security patch %s %s → %s passed hi's checks.", patch.Package, patch.From, patch.To)
+	// On their own: an exploited advisory's patch goes out now.
+	why := ""
+	if patch.KEV && appPatchSetting(b.team) == appPatchesOn {
+		result, err := b.release(appReleaseRequest{patch: patch.ID, host: appPatchByHi})
+		if err == nil {
+			b.patchNote(patch, fmt.Sprintf("%s hi released it as production v%d: v%d plus %s %s, by the app's security patch setting. Dev's unreleased work stays in dev. "+
+				"The watcher's next check closes this when production no longer has %s %s.",
+				passed, result.Release.Version, patch.BaseVersion, patch.Package, patch.To, patch.Package, patch.From))
+			return
+		}
+		why = " hi couldn't release it on its own: " + err.Error() + "."
+	}
+	text := fmt.Sprintf("%s It is on Stage.%s An owner releases it as production v%d plus this update: Release patch, in Incidents on the dev page", passed, why, patch.BaseVersion)
+	if link := appDevPageAt(b.team, "patches"); link != "" {
+		text += fmt.Sprintf(" (<%s|open it>)", link)
+	}
+	b.patchNote(patch, text+". Dev's unreleased work stays in dev.")
 }
+
+// appPatchByHi is the yes of a patch released on its own.
+const appPatchByHi = "hi, by the app's security patch setting"
 
 // patchChecks runs the checks in order, until one fails, and returns them
 // with what failed ("check: why").

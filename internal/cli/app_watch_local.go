@@ -83,11 +83,11 @@ func saveAppAdvisoriesCheck(team string, check appAdvisoriesCheck) error {
 func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) (apiHeartbeatReply, []watchEvent) {
 	w := appLocalWatcher(b.team)
 	w.mu.Lock()
-	// The owners' choice of automatic freezes, from the file, which
-	// hi app watch writes.
+	// The owners' choice of automatic freezes and security patches,
+	// from the file, which hi app watch writes.
 	var config watchConfig
 	readJSONFile(filepath.Join(w.dir, "config.json"), &config)
-	w.config.AutoFreeze = config.AutoFreeze
+	w.config = config
 	team := w.state.Teams[b.team]
 	hostname, _ := os.Hostname()
 	if team == nil {
@@ -234,15 +234,17 @@ func appIncidentActs(rule string, tell bool) string {
 }
 
 // appWatchCommand is hi app watch <name> [--auto-freeze on|off]
-// [--patches ask|off]: the watcher's open incidents, whether it freezes on
-// its own, and whether hi makes security patches (app_patch.go).
+// [--patches on|ask|off] [--patch-first <time>|off]: the watcher's open
+// incidents, whether it freezes on its own, and how hi makes security
+// patches (app_patch.go).
 func appWatchCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app watch <name> [--auto-freeze on|off] [--patches ask|off]"}
+	usage := usageError{"usage: hi app watch <name> [--auto-freeze on|off] [--patches on|ask|off] [--patch-first 60m|off]"}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
 	name := args[0]
-	freeze, patches := "", ""
+	freeze, patches, window := "", "", ""
+	windowSet := false
 	for rest := args[1:]; len(rest) > 0; rest = rest[2:] {
 		if len(rest) < 2 {
 			return usage
@@ -250,8 +252,14 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 		switch {
 		case rest[0] == "--auto-freeze" && (rest[1] == "on" || rest[1] == "off"):
 			freeze = rest[1]
-		case rest[0] == "--patches" && (rest[1] == appPatchesAsk || rest[1] == appPatchesOff):
+		case rest[0] == "--patches" && (rest[1] == appPatchesOn || rest[1] == appPatchesAsk || rest[1] == appPatchesOff):
 			patches = rest[1]
+		case rest[0] == "--patch-first":
+			var err error
+			if window, err = appParsePatchFirst(rest[1]); err != nil {
+				return err
+			}
+			windowSet = true
 		default:
 			return usage
 		}
@@ -262,12 +270,15 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 	dir := filepath.Join(appDir(name), "watch")
 	var config watchConfig
 	readJSONFile(filepath.Join(dir, "config.json"), &config)
-	if freeze != "" || patches != "" {
+	if freeze != "" || patches != "" || windowSet {
+		if windowSet {
+			config.PatchFirst = window
+		}
 		if freeze != "" {
 			config.AutoFreeze = map[string]string{"on": "", "off": "off"}[freeze]
 		}
 		if patches != "" {
-			config.Patches = patches
+			config.Patches = map[string]string{appPatchesOn: "", appPatchesAsk: appPatchesAsk, appPatchesOff: appPatchesOff}[patches]
 		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
@@ -281,10 +292,17 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 	} else {
 		fmt.Fprintf(stdout, "App %s's watcher freezes it on its own for an exploited advisory in a package production runs (not one only its build uses), malware in its packages, or a burst to a watched host (hi app watch %s --auto-freeze off to wait for an owner).\n", name, name)
 	}
-	if appPatchSetting(name) == appPatchesOff {
-		fmt.Fprintf(stdout, "Security patches are off: an exploited advisory is a task for people (hi app watch %s --patches ask to have hi make them).\n", name)
-	} else {
-		fmt.Fprintf(stdout, "Security patches: for an exploited advisory with a fixed version, hi makes the update from production's commit in the dev box, checks it, and an owner releases it (hi app watch %s --patches off for none).\n", name)
+	switch config.patching() {
+	case appPatchesOff:
+		fmt.Fprintf(stdout, "Security patches are off: an exploited advisory is a task for people (hi app watch %s --patches on to have hi make them).\n", name)
+	case appPatchesAsk:
+		fmt.Fprintf(stdout, "Security patches ask first: for an exploited advisory with a fixed version, hi makes the update from production's commit in the dev box, checks it, and an owner releases it (hi app watch %s --patches on to release them on their own).\n", name)
+	default:
+		wait := "the freeze for it waits " + formatDuration(config.patchFirst()) + " for the patch"
+		if config.patchFirst() == 0 {
+			wait = "the freeze doesn't wait for the patch"
+		}
+		fmt.Fprintf(stdout, "Security patches on their own: for an exploited advisory with a fixed version, hi makes the update from production's commit in the dev box, checks it, and releases it; %s (hi app watch %s --patches ask for an owner's yes, --patch-first 60m|off).\n", wait, name)
 	}
 	fmt.Fprintln(stdout, appWatchLine(name))
 	var open []string

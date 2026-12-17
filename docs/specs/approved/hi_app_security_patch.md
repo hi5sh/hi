@@ -1,8 +1,8 @@
 # Security patches: no freeze for what production doesn't run, and a fix out within the hour
 
 Status: Approved (2026-12-17), with the owner's three decisions (at the
-end). Release 1 built in v2.6.467, release 2 in v2.6.468: see "As
-built".
+end). Release 1 built in v2.6.467, release 2 in v2.6.468, release 3 in
+v2.6.469: see "As built".
 
 Dependencies: [hi_watch.md](hi_watch.md) (advisories, freeze, who is
 told), [hi_app_incidents_dev.md](hi_app_incidents_dev.md) (incidents,
@@ -363,4 +363,48 @@ freeze is "Not in this".
   says to release on the dev page. hi's buttons are on the server's
   Slack app only, and an app's own needs its owners' Slack IDs checked;
   with release 3.
+
+## As built (v2.6.469): release 3
+
+- **On their own** is the default: `patches` "" or `on` in the
+  watcher's `config.json`; `ask` and `off` as before. A KEV patch that
+  passes hi's checks is released at once (`checkPatch`), its yes
+  "hi, by the app's security patch setting". If that release fails, the
+  patch waits for an owner as with Ask first. With Ask first, the
+  incident's note links to the dev page's patches (`#patches`).
+- **Patch first** (`app_patch_watch.go`). When the incident for a live KEV
+  advisory opens (or a build-only one turns live), with On their own, a
+  window, a fixed version in the major version, no patch that stopped,
+  and an app not frozen already, the watcher keeps the time the freeze
+  comes (`patch_first` in its state) instead of freezing. The incident
+  says "hi makes a security patch … The app freezes at 14:32 UTC unless
+  the patch is in production by then", and still calls the owners. At
+  each heartbeat the freeze comes when the time is up, when the patch
+  stopped (failed, or no fixed version), or when the setting changed.
+  A released patch holds it off 30 minutes more, for the match that
+  closes the incident. When the incident closes, the time is dropped.
+- **The window** is per app, not per server: `hi app watch <app>
+  --patch-first 5m…4h|off` (`patch_first` in `config.json`; 60 minutes
+  when empty). The spec's `hi server watch` is gone since apps watch
+  themselves. The watcher now rereads the whole `config.json` at each
+  heartbeat, not only auto-freeze.
+- **The fix text.** When hi patches the advisory, the incident no
+  longer says the lead proposes the upgrade. With Ask first or Off, or
+  no window, it says the patch starts once an admin unfreezes the app:
+  a frozen dev box reaches no registry, and hi starts no patch while the
+  app is frozen.
+- **hi ends its own freeze.** The watcher keeps the freeze it asked for
+  an advisory (`advisory_freeze`: the rule and the request's ID). When
+  that advisory's incident closes, it asks to unfreeze if the app is
+  still frozen by that request (the app's last request done is its ID),
+  the advisory is gone from production's match (an owner's ignore isn't
+  a fix), no other watch incident opened for the app since the freeze,
+  and no other exploited advisory in production's packages is open.
+  Otherwise the incident's close says why the app stays frozen. The
+  unfreeze is posted in the app's ops channel as "hi ended its own
+  freeze of the app (watch: …)", with the command to freeze it again,
+  and in the server's ops channel when that is another channel.
+- **Not yet.** A "Release patch" button in Slack, for Ask first: the
+  note's link to the dev page stands in. Patches for advisories that
+  aren't KEV are release 4.
 
