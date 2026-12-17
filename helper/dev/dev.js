@@ -670,11 +670,12 @@
   // advisoryTier is how loud an advisory is, as hi's watcher says it.
   function advisoryTier(advisory) {
     if (advisory.ignored) return "";
-    if (advisory.kev) return "kev";
+    if (advisory.kev || advisory.malicious) return "kev";
     if ((advisory.fixed || []).length && (advisory.epss >= 0.1 || advisory.severity === "critical")) return "incident";
     return "report";
   }
   function advisoryWhy(advisory) {
+    if (advisory.malicious) return "Malware";
     if (advisory.kev) return "Known to be exploited";
     if (advisory.severity === "critical") return "Critical";
     if (advisory.epss >= 0.1) return "Likely to be exploited (EPSS " + advisory.epss.toFixed(2) + ")";
@@ -727,6 +728,7 @@
         el("a", { href: "https://osv.dev/vulnerability/" + encodeURIComponent(advisory.id), target: "_blank", rel: "noopener noreferrer", text: advisory.id }),
         document.createTextNode(" · " + advisoryWhy(advisory) + " · " + fixed),
       ]),
+      advisory.use === "build" && !advisory.malicious ? el("div", { class: "muted small", text: "Only the build uses it. Production does not run it, so hi does not freeze the app for it." }) : null,
       advisory.summary ? el("div", { class: "muted small inc-title", text: advisory.summary }) : null,
       advisory.ignored ? el("div", { class: "muted small", text: "Ignored: " + advisory.ignored }) : null,
       actions,

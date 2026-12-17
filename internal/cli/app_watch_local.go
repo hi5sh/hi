@@ -257,9 +257,9 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 		}
 	}
 	if config.AutoFreeze == "off" {
-		fmt.Fprintf(stdout, "App %s's watcher doesn't freeze it on its own; an exploited advisory in the app or a burst to a watched host is an incident that waits for an owner.\n", name)
+		fmt.Fprintf(stdout, "App %s's watcher doesn't freeze it on its own; an exploited advisory or malware in the app's packages, or a burst to a watched host, is an incident that waits for an owner.\n", name)
 	} else {
-		fmt.Fprintf(stdout, "App %s's watcher freezes it on its own for an exploited advisory in the app's own packages, or a burst to a watched host (hi app watch %s --auto-freeze off to wait for an owner).\n", name, name)
+		fmt.Fprintf(stdout, "App %s's watcher freezes it on its own for an exploited advisory in a package production runs (not one only its build uses), malware in its packages, or a burst to a watched host (hi app watch %s --auto-freeze off to wait for an owner).\n", name, name)
 	}
 	fmt.Fprintln(stdout, appWatchLine(name))
 	var open []string

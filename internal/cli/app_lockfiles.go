@@ -112,6 +112,9 @@ func appManifestEcosystem(file, data string) string {
 // package.json, and no lockfile hi reads …").
 func appLockCoverage(repo, commit string) (components []cdxComponent, read, uncovered []string) {
 	seen := map[string]bool{}
+	// uses is each npm package's use (app_lockuse.go), by its ref: "" when
+	// a lockfile can't tell, which outranks build.
+	uses := map[string]string{}
 	pinned := map[string]int{}
 	manifests := map[string][]string{}
 	var loose []string
@@ -126,8 +129,19 @@ func appLockCoverage(repo, commit string) (components []cdxComponent, read, unco
 				continue
 			}
 			packages, unpinned := reader.read(data)
+			var lockUses map[[2]string]string
+			if reader.ecosystem == "npm" {
+				lockUses = appLockUse(file, data, files, func(name string) (string, bool) { return appGitShow(repo, commit, name) })
+			}
 			for _, pkg := range packages {
 				component := appBomPackage("app", reader.ecosystem, reader.kind, pkg[0], pkg[1])
+				if reader.ecosystem == "npm" {
+					use := lockUses[pkg]
+					if old, ok := uses[component.Ref]; ok {
+						use = appLockUseMerge(old, use)
+					}
+					uses[component.Ref] = use
+				}
 				if !seen[component.Ref] {
 					seen[component.Ref] = true
 					components = append(components, component)
@@ -148,6 +162,11 @@ func appLockCoverage(repo, commit string) (components []cdxComponent, read, unco
 			if ecosystem := appManifestEcosystem(file, data); ecosystem != "" {
 				manifests[ecosystem] = append(manifests[ecosystem], file)
 			}
+		}
+	}
+	for i := range components {
+		if use := uses[components[i].Ref]; use != "" {
+			components[i].Properties = append(components[i].Properties, cdxProperty{bomUse, use})
 		}
 	}
 	for _, ecosystem := range sortedKeys(manifests) {

@@ -68,6 +68,10 @@ type appWatchState struct {
 	Undeclared *apiUndeclared `json:"undeclared,omitempty"`
 	// LogsKept is how far the server has each log besides the lead's.
 	LogsKept map[string]int64 `json:"logs_kept,omitempty"`
+	// Processes is the last list of what production's box runs from,
+	// and ProcessesTried when hi last looked (app_lockuse.go).
+	Processes      *apiWatchProcesses `json:"processes,omitempty"`
+	ProcessesTried time.Time          `json:"processes_tried,omitzero"`
 }
 
 var appWatchStateMu sync.Mutex
@@ -254,6 +258,8 @@ type appWatchProbe struct {
 	graph    func() string
 	oom      func(team string) map[string]int
 	keyUsage func(team string) (float64, bool)
+	// processes lists a box's processes; nil where hi can't.
+	processes func(container string) ([]appBoxProcess, error)
 }
 
 var appWatchMachine = appWatchProbe{
@@ -269,8 +275,9 @@ var appWatchMachine = appWatchProbe{
 		out, _ := (&appBroker{}).engineOutput("info", "--format", "{{.Store.GraphRoot}}")
 		return strings.TrimSpace(out)
 	},
-	oom:      appOOMCounts,
-	keyUsage: appKeyUsage,
+	oom:       appOOMCounts,
+	keyUsage:  appKeyUsage,
+	processes: appBoxProcesses,
 }
 
 func appStatfs(path string) (float64, float64, error) {
@@ -386,6 +393,9 @@ func (b *appBroker) heartbeat(state *appWatchState, probe appWatchProbe, now tim
 			}
 		}
 		beat.Parts["production"] = production
+		if production.State == "up" {
+			beat.Processes = appProductionProcesses(state, probe, slot, now)
+		}
 	}
 	// Only the starts nobody asked for: updates and hi app up restart on
 	// purpose.

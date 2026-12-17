@@ -9344,3 +9344,25 @@ which a busy build machine didn't make.
   minute later to count once more; the warning comes when two
   connections in a row count more than one, as another program holding
   the app does.
+
+### v2.6.467 — No freeze for a package only the build uses
+
+- [x] An advisory known to be exploited in one of the app's packages
+  froze the app, even when production never ran the package: on one
+  machine, two apps were down for about an hour and a half for a vite
+  advisory about its development server, while both only built their
+  pages with vite. hi now reads the lockfile (npm's, Bun's, Yarn's, and
+  pnpm's) from the app's package.json files: a package only
+  devDependencies reach is "build". It also looks every few minutes at
+  what production's box runs. An exploited advisory in a package only
+  the build uses opens its incident, which says so, with no push and no
+  freeze. If a process in production's box runs from the package later,
+  the app freezes then. A package hi can't place counts as live, as
+  before.
+- [x] Malware in the app's packages (OSV's `MAL-` advisories) was only
+  in the weekly report. It is now an incident that freezes the app, as
+  an exploited advisory does, with its own fix: remove the package and
+  change the secrets the boxes could read.
+- [x] The dev page's and the admin page's Advisories, and
+  `hi app advisories`, say "only the build uses it" and "malware".
+  Spec: docs/specs/approved/hi_app_security_patch.md (release 1).

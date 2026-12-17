@@ -1,13 +1,13 @@
 # Security patches: no freeze for what production doesn't run, and a fix out within the hour
 
-Status: Idea (2026-12-17), drafted with the owner's three decisions (at
-the end). For approval.
+Status: Approved (2026-12-17), with the owner's three decisions (at the
+end). Release 1 built in v2.6.467: see "As built".
 
-Dependencies: [hi_watch.md](../approved/hi_watch.md) (advisories,
-freeze, who is told), [hi_app_incidents_dev.md](../approved/hi_app_incidents_dev.md)
-(incidents, Start work, a task's link to its incident),
-[hi_app_dev.md](../approved/hi_app_dev.md) (the dev box, ship),
-[hi_app_jobs.md](../approved/hi_app_jobs.md) (the lead and incidents).
+Dependencies: [hi_watch.md](hi_watch.md) (advisories, freeze, who is
+told), [hi_app_incidents_dev.md](hi_app_incidents_dev.md) (incidents,
+Start work, a task's link to its incident), [hi_app_dev.md](hi_app_dev.md)
+(the dev box, ship), [hi_app_jobs.md](hi_app_jobs.md) (the lead and
+incidents).
 
 ## Goal
 
@@ -74,9 +74,11 @@ What changes:
 - **No freeze for build.** The incident opens as today, says "only when
   the app is built, not in production's pages", and the patch (part 2)
   follows as for a live one, without the hurry.
-- **Malicious packages still freeze**, build or live. An OSV `MAL-`
+- **Malicious packages freeze**, build or live. An OSV `MAL-`
   advisory is code that runs when it is installed, which is during the
-  build.
+  build. (Before v2.6.467 they didn't freeze at all: with no CVE they
+  were never KEV, and with no fixed version they were only in the
+  weekly report.)
 - The dev page's Advisories and `hi app incidents` say which, so a
   person sees why there was no freeze.
 
@@ -251,3 +253,46 @@ freeze is "Not in this".
 - **Whether the app calls the vulnerable code.** hi decides live or
   build by package and process, not by reading the app's code.
 - **Python's and Rust's lockfiles** for `use` and patches, after npm's.
+
+## As built (v2.6.467): release 1
+
+- **The bill says which packages only build the app.** Each of the app's
+  npm packages in production's bill has `hi:use` `live` or `build`
+  (`app_lockuse.go`; bills are revision 3, made again at the first
+  heartbeat). package-lock.json says it itself (`dev: true`), and so do
+  pnpm's lockfiles before version 9. bun.lock, yarn.lock (Yarn 1, and 2
+  and later, which list a workspace's dependencies and devDependencies
+  as one, so hi reads each workspace's package.json), and pnpm 9's are
+  followed from the project's package.json files: reached from
+  dependencies (and optional and peer ones) is live, reached only from
+  devDependencies is build. A package hi can't place has no `hi:use`;
+  a dependency production needs that the lockfile doesn't have leaves
+  the whole lockfile without one. Yarn's patched packages (its builtin
+  fixes for typescript, resolve, fsevents) are reached with their base.
+- **What production's box runs.** Every 5 minutes, and at once in a new
+  box, the broker lists production's processes (`podman top … etime
+  args`) and sends the npm packages a process that has run 10 minutes or
+  more runs from (a path in node_modules; a `.bin` link followed in the
+  app's folder) in the heartbeat, `processes`. A younger process is the
+  build. Where hi can't list them (Docker), the heartbeat has none.
+- **Use.** Each advisory has `lock` (the bill's `hi:use`) and `use`:
+  `live` when a process runs from the package (a list under 15 minutes
+  old), else `lock`. Without a recent list, a package already known as
+  build stays so, and any other is unknown. Unknown counts as live. `use`
+  is kept in advisories.json, and carried over when the advisories are
+  matched again.
+- **The freeze.** A KEV advisory (or malware) in the app's own packages
+  freezes the app when its incident opens, unless `use` is build and it
+  isn't malware. An open incident whose package turns from build to live
+  freezes it then, once ("a process in production's box now runs from
+  vite 8.3.4, …; until now only the app's build used it").
+- **The incident** for a build-only package is titled "<app>'s build
+  uses vite 8.3.4, which has …; production doesn't run it", says why hi
+  didn't freeze, isn't pushed to the owners, and the lead is still told.
+  Malware is "known to be malicious (malware)", tier kev, with its own
+  fix text: remove the package and change the secrets the boxes could
+  read.
+- **Pages.** The dev page's Advisories says "Only the build uses it…"
+  under such a package, and "Malware"; one more line in its notes. The
+  admin page's Advisories and `hi app advisories` say "only the build
+  uses it" and "malware" (`MALWARE`).

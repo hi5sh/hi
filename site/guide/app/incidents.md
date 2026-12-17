@@ -85,8 +85,8 @@ which closes when it clears. `hi app watch payments` shows the watcher
 and what it has open.
 
 It also matches what production runs against known advisories once a
-day. One that is known to be exploited, or likely to be, is an incident
-like any other, and an exploited one calls the owners by name: the lead
+day. One that is known to be exploited, or likely to be, or malware, is
+an incident like any other, and an exploited one calls the owners by name: the lead
 files a task for the upgrade, which the owners make in the dev box. An
 advisory in hi's base image is fixed with `hi app rebuild`. The rest
 come once a week in one message.
@@ -104,10 +104,12 @@ looks up: bursts of refused sites, raw addresses, paste and tunnel sites
 (`watch/watch-hosts.txt` in the app's folder), large uploads, and a site
 added to a box's list. It can stop the app: a **freeze** cuts every box
 off from the internet, the dev box too (the lead keeps Slack), and pauses the app; a
-**pause** stops every box. A burst of sends to a paste site, or an
-exploited advisory in the app's own packages, freezes it on its own
-(`hi app watch payments --auto-freeze off` makes both wait for an
-owner). Owners do it from the machine, and undo it there:
+**pause** stops every box. A burst of sends to a paste site, an
+exploited advisory in a package production runs, or malware in the app's
+packages freezes it on its own (`hi app watch payments --auto-freeze off`
+makes them wait for an owner). A package only the build uses, one in
+devDependencies that no process in production runs from, doesn't: its
+incident says so, and the app keeps running. Owners do it from the machine, and undo it there:
 
 ```sh
 hi app freeze payments --why "looking into the paste site"

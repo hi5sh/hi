@@ -338,8 +338,8 @@ function renderAdvisories() {
   for (const a of all) {
     const cls = a.tier === "kev" ? "bad" : a.tier === "incident" ? "blocked" : a.tier === "" ? "done" : "";
     list.append(el("li", { class: "incident" },
-      el("div", { class: "incident-head" }, el("span", { class: "dot " + cls, "aria-hidden": "true" }), openApp ? null : el("button", { class: "link-button", onclick: () => openView(a.app) }, a.app), el("strong", {}, a.id), el("span", { class: "muted small" }, words[a.tier])),
-      el("div", { class: "small" }, a.package + " " + a.version + " (" + (a.part === "machine" ? "Linux kernel of the machine" + (a.kernel ? ", " + a.kernel : "") : a.part) + ")" + ((a.fixed || []).length ? ", fixed in " + a.fixed.join(", ") : "") + (a.epss >= 0.01 ? ", EPSS " + a.epss.toFixed(2) : "")),
+      el("div", { class: "incident-head" }, el("span", { class: "dot " + cls, "aria-hidden": "true" }), openApp ? null : el("button", { class: "link-button", onclick: () => openView(a.app) }, a.app), el("strong", {}, a.id), el("span", { class: "muted small" }, a.malicious && a.tier ? "malware" : words[a.tier])),
+      el("div", { class: "small" }, a.package + " " + a.version + " (" + (a.part === "machine" ? "Linux kernel of the machine" + (a.kernel ? ", " + a.kernel : "") : a.part + (a.use === "build" ? ", only the build uses it" : "")) + ")" + ((a.fixed || []).length ? ", fixed in " + a.fixed.join(", ") : "") + (a.epss >= 0.01 ? ", EPSS " + a.epss.toFixed(2) : "")),
       a.summary ? el("div", { class: "muted small clamp2", title: a.summary }, a.summary) : null,
       a.action ? el("div", { class: "small advisory-action" }, el("strong", {}, a.part === "machine" ? "The machine needs an update. " : "Fix: "), a.action) : null,
       a.ignored ? el("div", { class: "muted small" }, "Ignored: " + a.ignored) : null,

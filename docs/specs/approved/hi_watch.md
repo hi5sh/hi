@@ -352,8 +352,11 @@ point when production runs something being exploited, and it is why a
 freeze always pushes the owners at once.
 
 **What happens on its own.** Freeze, for a KEV advisory that matches
-production, or for a burst of sends to a host on `watch-hosts.txt`.
-Nothing else. Pause,
+a package production runs, for malware (an OSV `MAL-` advisory) in the
+app's packages, or for a burst of sends to a host on `watch-hosts.txt`.
+Nothing else. A package only the app's build uses (devDependencies, and
+no process in production's box runs from it) doesn't freeze the app
+since v2.6.467: [hi_app_security_patch.md](hi_app_security_patch.md). Pause,
 revoke, and cut off need an admin, from the server's watch channel
 (buttons on the incident), `/hi app freeze|pause|revoke|cutoff <team>`,
 or `hi server team … ` on the server box when Slack is down. Every step

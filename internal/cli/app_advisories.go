@@ -400,6 +400,43 @@ type apiAdvisory struct {
 	// Also are other advisories about the same CVEs in the same package,
 	// such as Ubuntu's notice (USN) beside its record of the CVE.
 	Also []string `json:"also,omitempty"`
+	// Lock is what production's lockfile says of one of the app's npm
+	// packages: "live" when its dependencies reach it, "build" when only
+	// its devDependencies do, "" when hi can't tell (app_lockuse.go).
+	// Use is what the watcher makes of that with what production's box
+	// runs: "build" while no process there runs from the package, else
+	// "live", or "" when hi can't tell, which counts as live.
+	Lock string `json:"lock,omitempty"`
+	Use  string `json:"use,omitempty"`
+	// Malicious is a package that is malware (an OSV MAL- advisory): its
+	// code ran as it was installed, so it matters at build time too.
+	Malicious bool `json:"malicious,omitempty"`
+}
+
+// advisoryMalicious says an advisory, or one it merged, is OSV's record of
+// malware.
+func advisoryMalicious(id string, also []string) bool {
+	return strings.HasPrefix(id, "MAL-") || slices.ContainsFunc(also, func(alias string) bool { return strings.HasPrefix(alias, "MAL-") })
+}
+
+// advisoryUse is what an advisory's package is to production now: Lock,
+// unless a process in production's box runs from the package, which
+// makes it live. When hi doesn't know what the box runs, a package it
+// knew only builds the app (prev) stays so, and any other is unknown.
+func advisoryUse(advisory apiAdvisory, prev string, processes *apiWatchProcesses, now time.Time) string {
+	if advisory.Part != "app" || advisory.Ecosystem != "npm" {
+		return ""
+	}
+	if processes.fresh(now) {
+		if slices.Contains(processes.Packages, advisory.Package) {
+			return "live"
+		}
+		return advisory.Lock
+	}
+	if advisory.Lock == "build" && prev != "build" {
+		return ""
+	}
+	return advisory.Lock
 }
 
 // apiAdvisoryCount sums up an image's or the machine's kernel's
@@ -457,7 +494,7 @@ func (a apiAdvisory) tier() string {
 	switch {
 	case a.Ignored != "":
 		return ""
-	case a.KEV:
+	case a.KEV || a.Malicious:
 		return "kev"
 	case len(a.Fixed) > 0 && (a.EPSS >= advisoryEPSSIncident || a.Severity == "critical"):
 		return "incident"
@@ -467,11 +504,11 @@ func (a apiAdvisory) tier() string {
 
 // advisoryMatch finds the advisories that name the bill's packages.
 func advisoryMatch(bom cdxBom, cacheDir string, feeds *advisoryFeeds, now time.Time) ([]apiAdvisory, error) {
-	type target struct{ ecosystem, name, version, part, kernel string }
+	type target struct{ ecosystem, name, version, part, kernel, lock string }
 	var targets []target
 	seen := map[target]bool{}
 	for _, component := range bom.Components {
-		t := target{component.property(bomOSVSystem), component.property(bomOSVName), component.property(bomOSVVersion), component.property(bomPart), component.property("hi:kernel:release")}
+		t := target{component.property(bomOSVSystem), component.property(bomOSVName), component.property(bomOSVVersion), component.property(bomPart), component.property("hi:kernel:release"), component.property(bomUse)}
 		if t.ecosystem == "" || t.name == "" || t.version == "" || seen[t] {
 			continue
 		}
@@ -502,7 +539,7 @@ func advisoryMatch(bom cdxBom, cacheDir string, feeds *advisoryFeeds, now time.T
 			record := records[ref.ID]
 			advisory := apiAdvisory{ID: record.ID, Package: t.name, Version: t.version, Ecosystem: t.ecosystem, Part: t.part, Kernel: t.kernel,
 				Summary: firstNonEmpty(record.Summary, qFirstLine(record.Details, "")), CVEs: record.cves(), Fixed: record.fixed(t.ecosystem, t.name),
-				Severity: record.severity(), Modified: record.Modified}
+				Severity: record.severity(), Modified: record.Modified, Lock: t.lock, Malicious: advisoryMalicious(record.ID, record.Aliases)}
 			if runes := []rune(advisory.Summary); len(runes) > 200 {
 				advisory.Summary = string(runes[:200]) + "…"
 			}
@@ -579,6 +616,7 @@ func advisoryMerge(advisories []apiAdvisory) []apiAdvisory {
 				}
 			}
 			kept.KEV = kept.KEV || a.KEV
+			kept.Malicious = kept.Malicious || a.Malicious
 			kept.Severity = firstNonEmpty(kept.Severity, a.Severity)
 			continue
 		}
@@ -606,6 +644,10 @@ func advisoryAction(team, machine string, advisory apiAdvisory) string {
 		fixed = "fixed in " + strings.Join(advisory.Fixed, ", ")
 	}
 	switch {
+	case advisory.Part == "app" && advisory.Malicious:
+		return fmt.Sprintf("The app's %s package %s %s is malware. Its code ran when it was installed: in the build, the preview, and the dev box. hi froze the app until an admin looks. Remove the package, or go back to a version without it, and change the secrets those boxes could read.", advisory.Ecosystem, advisory.Package, advisory.Version)
+	case advisory.Part == "app" && advisory.Use == "build" && !advisory.Malicious:
+		return fmt.Sprintf("The app's %s package %s %s (%s). Only the app's build uses it: it is in devDependencies, and no process in production's box runs from it, so production's pages don't expose it and hi didn't freeze the app. The lead proposes the upgrade and waits for a yes, as for any work, then asks for the release.", advisory.Ecosystem, advisory.Package, advisory.Version, fixed)
 	case advisory.Part == "app":
 		return fmt.Sprintf("The app's %s package %s %s (%s). The lead proposes the upgrade and waits for a yes, as for any work, then asks for the release.", advisory.Ecosystem, advisory.Package, advisory.Version, fixed)
 	case advisory.Part == "machine":
@@ -704,15 +746,32 @@ func (w *appWatcher) matchApp(name string, now time.Time) ([]watchEvent, string,
 			}
 		}
 	}
+	// What each package was to production carries over, so one that only
+	// built the app and is live now freezes it (advisoryRulesLocked).
+	used := map[string]string{}
+	for _, advisory := range team.Advisories {
+		used[advisory.Part+" "+advisory.Package+"@"+advisory.Version] = advisory.Use
+	}
+	for i := range advisories {
+		advisories[i].Use = used[advisories[i].Part+" "+advisories[i].Package+"@"+advisories[i].Version]
+	}
 	team.Advisories, team.Matched = advisories, now
-	data, _ = json.Marshal(advisories)
-	os.MkdirAll(filepath.Dir(w.advisoriesPath(name)), 0o700)
-	writeFileAtomic(w.advisoriesPath(name), data, 0o600)
+	w.saveAdvisoriesLocked(team)
 	events := w.advisoryRulesLocked(team, now)
 	report := w.reportLocked(team, now)
 	w.saveLocked()
 	w.mu.Unlock()
 	return events, report, nil
+}
+
+// saveAdvisoriesLocked keeps a team's advisories in advisories.json.
+func (w *appWatcher) saveAdvisoriesLocked(team *watchApp) {
+	if w.dir == "" {
+		return // a watcher kept only in memory
+	}
+	data, _ := json.Marshal(team.Advisories)
+	os.MkdirAll(filepath.Dir(w.advisoriesPath(team.Team)), 0o700)
+	writeFileAtomic(w.advisoriesPath(team.Team), data, 0o600)
 }
 
 // advisoryGrouped says whether a part's advisories share one fix and so
@@ -731,6 +790,8 @@ func advisoryGroupRule(part string) string { return "advisory:part:" + part }
 // advisoryWhy says why an advisory is loud enough for an incident.
 func advisoryWhy(advisory apiAdvisory) string {
 	switch {
+	case advisory.Malicious:
+		return "known to be malicious (malware)"
 	case advisory.tier() == "kev":
 		return "known to be exploited (CISA KEV)"
 	case advisory.Severity == "critical":
@@ -744,6 +805,23 @@ func advisoryWhy(advisory apiAdvisory) string {
 // now ignored.
 func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchEvent {
 	var events []watchEvent
+	// What each of the app's packages is to production now, and those
+	// that only built it until now (turned): an open incident for one
+	// freezes the app now, as it would have when it opened.
+	turned := map[string]bool{}
+	changed := false
+	for i := range team.Advisories {
+		advisory := &team.Advisories[i]
+		use := advisoryUse(*advisory, advisory.Use, team.Beat.Processes, now)
+		if advisory.Use == "build" && use != "build" {
+			turned[advisoryRule(advisory.ID, *advisory)] = true
+		}
+		changed = changed || use != advisory.Use
+		advisory.Use = use
+	}
+	if changed {
+		w.saveAdvisoriesLocked(team)
+	}
 	current := map[string]bool{}
 	groups := map[string][]apiAdvisory{}
 	var groupOrder []string
@@ -761,17 +839,32 @@ func (w *appWatcher) advisoryRulesLocked(team *watchApp, now time.Time) []watchE
 		}
 		rule := advisoryRule(advisory.ID, advisory)
 		current[rule] = true
+		_, wasOpen := team.Open[rule]
+		// One only the build uses can't be exploited through production's
+		// pages: no push, and no freeze (malware ran when it was installed).
+		live := advisory.Use != "build" || advisory.Malicious
 		opened := w.ruleLocked(team, rule, true, now, func() watchIncident {
 			return watchIncident{Title: advisoryTitle(team.Team, advisory, advisoryWhy(advisory)),
 				Detail: strings.TrimSpace(advisory.Summary + "\n" + advisoryAction(team.Team, team.Hostname, advisory) + "\nhttps://osv.dev/vulnerability/" + advisory.ID),
-				Tell:   advisory.Part == "app", Push: tier == "kev"}
+				Tell:   advisory.Part == "app", Push: tier == "kev" && live}
 		}, "")
 		events = append(events, opened...)
-		// Production's own code exploited in the wild: the team freezes
-		// until an admin looks (an image's, the agents', and hi's wait
-		// for one: the app may never touch that package).
-		if len(opened) > 0 && tier == "kev" && advisory.Part == "app" && w.config.AutoFreeze != "off" {
-			w.wantLocked(team, "freeze", "watch", fmt.Sprintf("production runs %s %s, which has %s, known to be exploited", advisory.Package, advisory.Version, advisory.ID), now)
+		// Production's own code exploited in the wild, or malware: the
+		// team freezes until an admin looks (an image's, the agents', and
+		// hi's wait for one: the app may never touch that package). So
+		// it does once a package only the build used is live.
+		if tier != "kev" || advisory.Part != "app" || w.config.AutoFreeze == "off" || !live {
+			continue
+		}
+		switch {
+		case len(opened) > 0:
+			w.wantLocked(team, "freeze", "watch", fmt.Sprintf("production runs %s %s, which has %s, %s", advisory.Package, advisory.Version, advisory.ID, advisoryWhy(advisory)), now)
+		case wasOpen && turned[rule]:
+			why := fmt.Sprintf("production now runs %s %s", advisory.Package, advisory.Version)
+			if team.Beat.Processes.fresh(now) && slices.Contains(team.Beat.Processes.Packages, advisory.Package) {
+				why = fmt.Sprintf("a process in production's box now runs from %s %s", advisory.Package, advisory.Version)
+			}
+			w.wantLocked(team, "freeze", "watch", fmt.Sprintf("%s, which has %s, %s; until now only the app's build used it", why, advisory.ID, advisoryWhy(advisory)), now)
 		}
 	}
 	for _, part := range groupOrder {
@@ -911,6 +1004,8 @@ func advisoryTitle(team string, advisory apiAdvisory, why string) string {
 		has += " (also " + strings.Join(advisory.Also, ", ") + ")"
 	}
 	switch {
+	case advisory.Part == "app" && advisory.Use == "build" && !advisory.Malicious:
+		return fmt.Sprintf("%s's build uses %s %s, which has %s, %s; production doesn't run it", team, advisory.Package, advisory.Version, has, why)
 	case advisory.Part == "app":
 		return fmt.Sprintf("%s's production runs %s %s, which has %s, %s", team, advisory.Package, advisory.Version, has, why)
 	case advisory.Part == "image:base":

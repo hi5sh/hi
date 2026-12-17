@@ -40,11 +40,16 @@ const (
 	// makes bills: a bill from an older revision is made again.
 	bomUncovered = "hi:uncovered"
 	bomRevision  = "hi:bom:revision"
+	// bomUse is "live" for an npm package production's dependencies
+	// reach, "build" for one only devDependencies do; none when the
+	// lockfile can't tell (app_lockuse.go).
+	bomUse = "hi:use"
 )
 
 // appBomRevision moves when hi lists more in a bill than it did: 2 reads
-// yarn.lock, pnpm-lock.yaml, and Python's and Rust's lockfiles.
-const appBomRevision = "2"
+// yarn.lock, pnpm-lock.yaml, and Python's and Rust's lockfiles; 3 says
+// which npm packages only build the app (bomUse).
+const appBomRevision = "3"
 
 type cdxBom struct {
 	Format          string             `json:"bomFormat"`
@@ -796,9 +801,15 @@ func printAppAdvisories(view appAdvisoriesView, w io.Writer) {
 	fmt.Fprintf(w, "Production %s: %d advisories to act on, %d for the weekly report, %d ignored (as of %s ago).\n", view.Bom, loud, report, ignored, appAgo(time.Since(view.At)))
 	for _, advisory := range view.Advisories {
 		mark := map[string]string{"kev": "EXPLOITED", "incident": "act", "report": "report", "": "ignored"}[advisory.tier()]
+		if advisory.Malicious && advisory.Ignored == "" {
+			mark = "MALWARE"
+		}
 		part := advisory.Part
-		if part == "machine" {
+		switch {
+		case part == "machine":
 			part = "the machine's kernel, " + firstNonEmpty(advisory.Kernel, "running")
+		case advisory.Use == "build":
+			part += ", only the build uses it"
 		}
 		line := fmt.Sprintf("  %-9s %s %s %s (%s)", mark, advisory.ID, advisory.Package, advisory.Version, part)
 		if len(advisory.Fixed) > 0 {

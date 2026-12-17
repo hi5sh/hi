@@ -66,6 +66,10 @@ type apiHeartbeat struct {
 	Bom        string              `json:"bom,omitempty"`
 	BomVersion string              `json:"bom_version,omitempty"`
 	Ignored    []appAdvisoryIgnore `json:"ignored,omitempty"`
+	// Processes are the npm packages processes in production's box run
+	// from: an advisory in a package only the build needs freezes the app
+	// once one does (app_lockuse.go).
+	Processes *apiWatchProcesses `json:"processes,omitempty"`
 }
 
 type apiWatchPart struct {
