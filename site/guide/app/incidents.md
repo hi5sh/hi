@@ -86,7 +86,8 @@ and what it has open.
 
 It also matches what production runs against known advisories once a
 day. One that is known to be exploited, or likely to be, or malware, is
-an incident like any other, and an exploited one calls the owners by name: the lead
+an incident like any other, and an exploited one calls the owners by name. hi
+makes a security patch for an exploited one (below); otherwise the lead
 files a task for the upgrade, which the owners make in the dev box. An
 advisory in hi's base image is fixed with `hi app rebuild`. The rest
 come once a week in one message.
@@ -98,6 +99,31 @@ hi app advisory payments ignore GHSA-xxxx-xxxx-xxxx --because "we never parse un
 ```
 
 An ignored advisory stays quiet until the advisory itself changes.
+
+### Security patches
+
+For an advisory known to be exploited in one of the app's npm packages,
+with a fixed version in the same major version, hi makes the update
+itself. Nobody has to press anything:
+
+1. hi starts a workspace in the dev box, "Security patch: vite 8.3.4 →
+   8.3.7", on a branch `patch/vite-8.3.7` from production's commit. Dev's
+   unreleased work isn't in it. The app's coder updates the one package
+   and runs `hi dev patch ship`.
+2. hi checks the patch: only `package.json` and the lockfile changed,
+   only that package's version, a fixed version in the same major
+   version, the advisory gone with nothing new exploited, critical, or
+   with an install script, `make test`, and the app on Stage.
+3. An owner clicks **Release patch** in Incidents on the dev page.
+   Production becomes the version it was plus the update, as a release
+   of its own.
+4. The agent makes the same update on dev, and ships it. Until dev has
+   it, a release of dev that would take the old version back is refused.
+
+If a check fails, the patch stops, the incident says which check, and a
+task is filed for people. Its workspace stays to look at. An owner turns
+security patches off on the dev page, an admin on the admin page or with
+`hi app watch payments --patches off`.
 
 The watcher also reads the app's network logs, and the names the app
 looks up: bursts of refused sites, raw addresses, paste and tunnel sites

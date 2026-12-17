@@ -1,7 +1,8 @@
 # Security patches: no freeze for what production doesn't run, and a fix out within the hour
 
 Status: Approved (2026-12-17), with the owner's three decisions (at the
-end). Release 1 built in v2.6.467: see "As built".
+end). Release 1 built in v2.6.467, release 2 in v2.6.468: see "As
+built".
 
 Dependencies: [hi_watch.md](hi_watch.md) (advisories, freeze, who is
 told), [hi_app_incidents_dev.md](hi_app_incidents_dev.md) (incidents,
@@ -296,3 +297,70 @@ freeze is "Not in this".
   under such a package, and "Malware"; one more line in its notes. The
   admin page's Advisories and `hi app advisories` say "only the build
   uses it" and "malware" (`MALWARE`).
+
+## As built (v2.6.468): release 2
+
+- **What starts a patch.** After each heartbeat, the broker looks at
+  production's advisories (`app_patch.go`): a KEV advisory in the app's
+  own npm packages, not malware and not ignored, whatever its `use`.
+  The target is the lowest fixed version after production's, in the same
+  major version (for 0.x, the same minor), and for several advisories of
+  one package and version, the version that fixes them all. One patch
+  per package, version, target, and production commit, in
+  `patches.json` in the app's folder; a second advisory the same version
+  fixes joins it. One patch runs at a time for an app; the others start
+  at a later heartbeat. With no fixed version in the major version, hi
+  says so once in the incident, and starts nothing.
+- **The workspace.** herdr makes `patch/<package>-<version>` from
+  production's commit (`--base <commit>`), labelled "Security patch: vite
+  8.3.4 → 8.3.7", not focused, with the app's coder agent (its `coder`
+  member's, else Claude). Its brief: the one update (an override for a
+  package that comes in through another), no other file, the build and
+  `make test`, `hi dev patch ship`; then the same update on a branch from
+  dev, and `hi dev ship`. If the workspace doesn't start, the patch fails
+  as below.
+- **`hi dev patch ship`** takes the branch from the dev box, records the
+  commit, and runs the six checks in the background; `hi dev patch`
+  lists the patches and their checks. The checks, in order, stop at the
+  first that fails:
+  1. the diff from production's commit has only `package.json` files and
+     lockfiles (not under node_modules), and starts there;
+  2. each `package.json` compares equal once the package's own entries
+     (in dependencies, devDependencies, optional and peer ones, and an
+     override of it in `overrides`, `resolutions`, `pnpm.overrides`) are
+     taken out;
+  3. each new version of the package in a lockfile is in production's
+     major version and the target or later;
+  4. no lockfile still has the old version; no new trustedDependencies;
+     OSV has no advisory the patch was for, none KEV and none critical,
+     for what it brings; no package it adds runs an install script (the
+     npm registry's `scripts` and `hasInstallScript`; hi can't ask: it
+     fails);
+  5. `make test` in the workspace, as the box's user, when the Makefile
+     has a test target (15 minutes at most), with the worktree on the
+     checked commit;
+  6. the branch on Stage (`previewDevBranch`, with a fresh fork of
+     production's data) until it answers, and the branch unchanged.
+- **A failed check** stops the patch: the incident says which check and
+  why, a task is filed for people and linked to it (on GitHub or GitLab
+  without the advisory's name), and the workspace stays.
+- **The release.** A patch that passed waits for an owner: **Release
+  patch** in Incidents, Advisories, on the dev page (owners only). The
+  release is production's commit plus the update, the next version,
+  with notes "Security update: vite 8.3.4 → 8.3.7 (GHSA-…)", the owner's
+  name as its yes, and posted in the channel as any release. If
+  production moved since the patch was made, the patch is stale and
+  nothing is released. hi says so in the incident; the watcher's next
+  check closes it as before.
+- **Dev keeps the fix.** A release of dev is refused while dev's
+  lockfiles still have a version a released patch replaced, with what to
+  do.
+- **The setting.** Security patches: Ask first (the default) or Off, in
+  the watcher's `config.json` beside auto-freeze: `hi app watch <app>
+  --patches ask|off`, the admin page's Watcher, and the dev page for
+  owners. "On their own" comes with release 3.
+- **Not yet.** A "Release patch" button in Slack: the incident's thread
+  says to release on the dev page. hi's buttons are on the server's
+  Slack app only, and an app's own needs its owners' Slack IDs checked;
+  with release 3.
+

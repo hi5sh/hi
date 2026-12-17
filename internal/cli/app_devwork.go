@@ -572,6 +572,7 @@ func (b *appBroker) devHandler() http.Handler {
 	b.devKitRoutes(mux, reply, decode)
 	b.devViewRoutes(mux, reply, decode)
 	b.devBoxIncidentRoutes(mux, reply, decode)
+	b.devBoxPatchRoutes(mux, reply, decode)
 	return mux
 }
 
@@ -639,6 +640,9 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
                                     close one that is fixed, for the person you work for
   hi dev incidents same <id> --as <id>  close an incident raised again into the open one
   hi dev advisories                 the advisories that match production's packages
+  hi dev patch                      hi's security patches, and how their checks went
+  hi dev patch ship [<branch>]      hand a security patch's branch to hi, which checks it and
+                                    puts it on Stage; an owner releases it
   hi dev logs [stage|production] [--lines N] [--since 30m] [--grep text]
                                     the app's own output (production by default), its settings masked
   hi dev jobs [stage|production]    the app's jobs and workers: state, progress, last error
@@ -817,6 +821,8 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		fmt.Fprintln(stdout, "Done with this branch? Done ✓ beside its workspace on the dev page (in Workspaces) removes its worktree, workspace, and branch, and closes its task.")
 		return nil
+	case "patch", "patches":
+		return appDevPatchClient(rest, stdout, call, currentBranch)
 	case "slack", "knowledge":
 		return appSlackClient("hi dev "+command, rest, stdout, call)
 	case "say":

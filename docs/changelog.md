@@ -9366,3 +9366,27 @@ which a busy build machine didn't make.
 - [x] The dev page's and the admin page's Advisories, and
   `hi app advisories`, say "only the build uses it" and "malware".
   Spec: docs/specs/approved/hi_app_security_patch.md (release 1).
+
+### v2.6.468 — Security patches made from production, released with an owner's yes
+
+- [x] An advisory known to be exploited in one of the app's packages
+  waited for someone to start work on the upgrade, from dev, with dev's
+  unreleased work in the same release. hi now starts a security patch
+  itself when the advisory has a fixed version in the same major
+  version: a workspace in the dev box, "Security patch: vite 8.3.4 →
+  8.3.7", from production's commit, where the app's coder updates that
+  one package and runs `hi dev patch ship`.
+- [x] hi checks the patch on its own: only package.json and the lockfile
+  changed, only that package's version, a fixed version in the same
+  major version, the advisory gone with nothing new that is exploited,
+  critical, or runs an install script, `make test`, and the app on
+  Stage. A failed check stops it, says why in the incident, and files a
+  task for people.
+- [x] An owner releases a patch that passed with Release patch, in
+  Incidents on the dev page: production as it was plus the update, as a
+  release of its own. Dev's work stays in dev. A release of dev that
+  would take the old version back is refused until dev has the update
+  too, which the same agent ships.
+- [x] The Security patches setting (Ask first or Off) is on the dev page
+  for owners, on the admin page, and in `hi app watch <app> --patches`.
+  Spec: docs/specs/approved/hi_app_security_patch.md (release 2).

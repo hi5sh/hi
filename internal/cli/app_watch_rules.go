@@ -129,6 +129,10 @@ type apiWatchIncident struct {
 type watchConfig struct {
 	// AutoFreeze is "off" to have every freeze wait for an owner.
 	AutoFreeze string `json:"auto_freeze,omitempty"`
+	// Patches is the app's Security patches setting: "" or "ask" to have
+	// hi make and check a patch that an owner releases, "off" for none
+	// (app_patch.go).
+	Patches string `json:"patches,omitempty"`
 }
 
 type watchState struct {

@@ -49,6 +49,7 @@ func TestAdminAppSettingsRunTheCommands(t *testing.T) {
 		{map[string]any{"what": "env", "name": "MARKET_KEY", "from": "shared/market", "scope": "all"}, "app env payments MARKET_KEY --from shared/market", ""},
 		{map[string]any{"what": "helper", "slot": "preview", "on": false}, "app helper payments preview off", ""},
 		{map[string]any{"what": "watch", "on": true}, "app watch payments --auto-freeze on", ""},
+		{map[string]any{"what": "patches", "value": "off"}, "app watch payments --patches off", ""},
 		{map[string]any{"what": "models", "on": false}, "app models payments off", ""},
 		{map[string]any{"what": "dev_models", "agent": "claude", "kind": "models", "models": []string{"opus", "fable"}}, "app models payments show claude models opus,fable", ""},
 		{map[string]any{"what": "dev_models", "agent": "codex", "kind": "efforts", "models": []string{}}, "app models payments show codex efforts none", ""},

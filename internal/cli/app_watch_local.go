@@ -233,22 +233,42 @@ func appIncidentActs(rule string, tell bool) string {
 	return ""
 }
 
-// appWatchCommand is hi app watch <name> [--auto-freeze on|off]: the
-// watcher's open incidents, and whether it freezes on its own.
+// appWatchCommand is hi app watch <name> [--auto-freeze on|off]
+// [--patches ask|off]: the watcher's open incidents, whether it freezes on
+// its own, and whether hi makes security patches (app_patch.go).
 func appWatchCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app watch <name> [--auto-freeze on|off]"}
-	if len(args) != 1 && !(len(args) == 3 && args[1] == "--auto-freeze" && (args[2] == "on" || args[2] == "off")) {
+	usage := usageError{"usage: hi app watch <name> [--auto-freeze on|off] [--patches ask|off]"}
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
 	name := args[0]
+	freeze, patches := "", ""
+	for rest := args[1:]; len(rest) > 0; rest = rest[2:] {
+		if len(rest) < 2 {
+			return usage
+		}
+		switch {
+		case rest[0] == "--auto-freeze" && (rest[1] == "on" || rest[1] == "off"):
+			freeze = rest[1]
+		case rest[0] == "--patches" && (rest[1] == appPatchesAsk || rest[1] == appPatchesOff):
+			patches = rest[1]
+		default:
+			return usage
+		}
+	}
 	if _, err := loadApp(name); err != nil {
 		return err
 	}
 	dir := filepath.Join(appDir(name), "watch")
 	var config watchConfig
 	readJSONFile(filepath.Join(dir, "config.json"), &config)
-	if len(args) == 3 {
-		config.AutoFreeze = map[string]string{"on": "", "off": "off"}[args[2]]
+	if freeze != "" || patches != "" {
+		if freeze != "" {
+			config.AutoFreeze = map[string]string{"on": "", "off": "off"}[freeze]
+		}
+		if patches != "" {
+			config.Patches = patches
+		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
@@ -260,6 +280,11 @@ func appWatchCommand(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "App %s's watcher doesn't freeze it on its own; an exploited advisory or malware in the app's packages, or a burst to a watched host, is an incident that waits for an owner.\n", name)
 	} else {
 		fmt.Fprintf(stdout, "App %s's watcher freezes it on its own for an exploited advisory in a package production runs (not one only its build uses), malware in its packages, or a burst to a watched host (hi app watch %s --auto-freeze off to wait for an owner).\n", name, name)
+	}
+	if appPatchSetting(name) == appPatchesOff {
+		fmt.Fprintf(stdout, "Security patches are off: an exploited advisory is a task for people (hi app watch %s --patches ask to have hi make them).\n", name)
+	} else {
+		fmt.Fprintf(stdout, "Security patches: for an exploited advisory with a fixed version, hi makes the update from production's commit in the dev box, checks it, and an owner releases it (hi app watch %s --patches off for none).\n", name)
 	}
 	fmt.Fprintln(stdout, appWatchLine(name))
 	var open []string

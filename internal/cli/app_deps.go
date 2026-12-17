@@ -354,6 +354,8 @@ type appDependencyAdvisory struct {
 	Summary string   `json:"summary,omitempty"`
 	Fixed   []string `json:"fixed,omitempty"`
 	KEV     bool     `json:"kev,omitempty"`
+	// Severity is OSV's, such as critical, when the advisory has one.
+	Severity string `json:"severity,omitempty"`
 }
 
 var (
@@ -425,7 +427,7 @@ func appLookupDependencyAdvisories(projects []appDependencyProject) ([]appDepend
 		for _, ref := range refs {
 			record := records[ref.ID]
 			advisory := appDependencyAdvisory{Package: targets[i].name, Version: targets[i].version, ID: record.ID,
-				Summary: record.Summary, Fixed: record.fixed("npm", targets[i].name)}
+				Summary: record.Summary, Fixed: record.fixed("npm", targets[i].name), Severity: record.severity()}
 			for _, cve := range record.cves() {
 				advisory.KEV = advisory.KEV || kev[cve]
 			}

@@ -562,6 +562,9 @@ function sectionSettings(s) {
   const freeze = el("input", { type: "checkbox" });
   freeze.checked = s.auto_freeze;
   freeze.addEventListener("change", () => change("watch", { on: freeze.checked }));
+  const patches = el("select", { "aria-label": "Security patches" }, el("option", { value: "ask" }, "Ask first"), el("option", { value: "off" }, "Off"));
+  patches.value = s.patches || "ask";
+  patches.addEventListener("change", () => change("patches", { value: patches.value }));
   const beat = el("input", { placeholder: s.heartbeat ? "Set. A new URL replaces it." : "https://hc-ping.com/…", "aria-label": "Heartbeat URL" });
   const every = el("input", { value: s.every || "", placeholder: "1m", class: "small-input", "aria-label": "Every" });
   const parts = [
@@ -576,6 +579,11 @@ function sectionSettings(s) {
       el("li", {}, "To set a file, for example a certificate, run hi app env " + s.name + " --file KEY=<path> on the machine."))),
     el("h2", {}, "Helper"), el("p", { class: "muted small" }, "Help and feedback on the pages of the app. A change applies at the next page load."), el("div", { class: "radios" }, helper("preview", "On stage"), helper("production", "On production")),
     el("h2", {}, "Watcher"), el("label", { class: "check" }, freeze, " Freeze the app automatically if an advisory for its packages is exploited, or if it sends a burst of traffic to a watched host. When this is off, an owner decides."),
+    el("label", { class: "check" }, "Security patches ", patches),
+    el("ul", { class: "muted small" },
+      el("li", {}, "Ask first: for an exploited advisory with a fixed version, hi updates the package from production's code, in the dev box."),
+      el("li", {}, "hi checks the update and puts it on Stage. An owner releases it on the dev page."),
+      el("li", {}, "Off: a task for people.")),
     el("h2", {}, "Heartbeat"), el("p", { class: "muted small" }, s.heartbeat ? "The app sends a heartbeat" + (s.every ? " every " + s.every : " every minute") + "." : "No heartbeat. Nobody gets an alert if the app stops."),
     el("div", { class: "data-actions" }, beat, every, el("button", { class: "small", onclick: () => change("heartbeat", { url: beat.value.trim(), every: every.value.trim() }) }, "Save"), s.heartbeat ? el("button", { class: "small", onclick: () => change("heartbeat", { remove: true }) }, "Off") : ""),
   ];

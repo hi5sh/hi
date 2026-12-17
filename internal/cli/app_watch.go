@@ -619,6 +619,9 @@ func (b *appBroker) sendHeartbeat() (bool, error) {
 		state.Reported = reply.Report.ID
 	}
 	saveAppWatchState(b.team, state)
+	// A patch for what production's advisories call for, made in the dev
+	// box while this goes on (app_patch.go).
+	go b.startPatches(reply.Advisories, now)
 	if reply.Do != nil {
 		// Confirmed in the next heartbeat.
 		if err := b.carryOut(*reply.Do); err != nil {

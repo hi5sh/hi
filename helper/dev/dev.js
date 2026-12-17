@@ -542,6 +542,10 @@
     button.addEventListener("click", function () { showIncidentsPart(button.dataset.inc); });
   });
   $("inc-refresh").addEventListener("click", function () { working("incidents", loadIncidents(true)); });
+  $("patch-setting").addEventListener("change", function () {
+    var mode = $("patch-setting").value;
+    incAct("patch/setting", { mode: mode }, mode === "off" ? "Security patches are off." : "hi makes security patches. An owner releases each one.", "patch-setting");
+  });
   // revealIncident opens the pane on one incident.
   function revealIncident(id) {
     incs.focus = id;
@@ -702,6 +706,43 @@
     var more = 0;
     (view.machine || []).forEach(function (count) { more += count.total || 0; });
     $("adv-machine").textContent = more ? "hi's images and the machine have " + more + " more advisories. The machine's admins handle them." : "";
+    renderPatches(view);
+  }
+  // ---- Security patches: hi's updates from production's code, checked,
+  // released by an owner (app_patch.go)
+  var patchWords = { started: "The agent updates it", checking: "hi checks it", failed: "Stopped", ready: "On Stage. Waits for an owner", released: "Released", stale: "Production moved before its release", none: "No fixed version in its major version" };
+  function renderPatches(view) {
+    var list = $("patch-list"), patches = view.patches || [];
+    list.textContent = "";
+    $("patch-setting").value = view.patching || "ask";
+    if (!patches.length) list.appendChild(el("li", { class: "muted small inc-empty", text: view.patching === "off" ? "Off. A known exploit is a task for people." : "None yet." }));
+    patches.forEach(function (patch) { list.appendChild(patchRow(patch)); });
+  }
+  function patchRow(patch) {
+    var status = patchWords[patch.status] || patch.status;
+    if (patch.status === "released" && patch.release) status += " as v" + patch.release + (patch.released_by ? ", by " + patch.released_by : "");
+    var dot = patch.status === "released" ? "done" : patch.status === "failed" || patch.status === "none" ? "bad" : patch.status === "stale" ? "blocked" : "busy";
+    var checks = (patch.checks || []).map(function (check) {
+      return el("li", { class: check.ok ? "" : "bad", text: (check.ok ? "✓ " : "✗ ") + check.name + (check.detail ? ": " + check.detail : "") });
+    });
+    var busy = "patch:" + patch.id;
+    return el("li", { class: "inc patch" + (patch.status === "released" || patch.status === "stale" ? " closed" : "") }, [
+      el("div", { class: "inc-head" }, [
+        el("span", { class: "dot " + dot }),
+        el("strong", { text: patch.package + " " + patch.from + (patch.to ? " → " + patch.to : "") }),
+      ]),
+      el("div", { class: "small", text: status + " · from production v" + patch.base_version + " · " + (patch.advisories || []).join(", ") + (patch.incident ? " · " + patch.incident : "") }),
+      patch.branch ? el("div", { class: "muted small", text: "Branch " + patch.branch + (patch.ticket ? " · task #" + patch.ticket : "") }) : null,
+      patch.failed && !checks.length ? el("div", { class: "muted small", text: patch.failed }) : null,
+      checks.length ? el("ul", { class: "patch-checks small" }, checks) : null,
+      patch.status === "ready" ? el("div", { class: "actions" }, [
+        el("button", { class: "primary small owners-only", text: "Release patch", busy: busy, title: "Release production v" + patch.base_version + " plus this update. Dev's work stays in dev.", onclick: function () {
+          ask("Release " + patch.package + " " + patch.to + "? Production becomes v" + patch.base_version + " plus this update. Dev's unreleased work stays in dev.").then(function (yes) {
+            if (yes !== null) incAct("patch/release", { id: patch.id }, function (result) { return "Production is on v" + result.release.version + "."; }, busy);
+          });
+        } }),
+      ]) : null,
+    ]);
   }
   function advisoryRow(advisory) {
     var tier = advisoryTier(advisory), busy = "adv:" + advisory.id + ":" + advisory.package;

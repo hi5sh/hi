@@ -1,0 +1,381 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAppPatchTarget(t *testing.T) {
+	for _, c := range []struct {
+		from  string
+		fixed []string
+		want  string
+	}{
+		{"8.3.4", []string{"7.3.8", "8.3.7", "9.0.1"}, "8.3.7"},
+		{"8.3.4", []string{"8.4.0", "8.3.9", "8.3.7"}, "8.3.7"},
+		{"8.3.4", []string{"9.0.1"}, ""},
+		{"8.3.4", []string{"8.3.4", "8.3.2"}, ""},
+		{"8.3.4", []string{"8.3.7-beta.1", "8.3.8"}, "8.3.8"},
+		{"0.5.1", []string{"0.6.0", "0.5.3"}, "0.5.3"},
+		{"0.5.1", []string{"0.6.0"}, ""},
+		{"not-a-version", []string{"1.0.0"}, ""},
+	} {
+		if got := appPatchTarget(c.from, c.fixed); got != c.want {
+			t.Errorf("%s %v: %q, want %q", c.from, c.fixed, got, c.want)
+		}
+	}
+	if appSemverCompare("8.3.7", "8.3.10") >= 0 || appSemverCompare("8.3.7-beta", "8.3.7") >= 0 || appSemverCompare("v1.2.3", "1.2.3") != 0 {
+		t.Fatal("compare")
+	}
+}
+
+func TestAppPatchPlans(t *testing.T) {
+	vite := apiAdvisory{ID: "GHSA-1", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"8.3.6"}}
+	second := vite
+	second.ID, second.Fixed = "GHSA-2", []string{"8.3.7"}
+	critical := apiAdvisory{ID: "GHSA-3", Package: "react", Version: "19.0.0", Ecosystem: "npm", Part: "app", Severity: "critical", Fixed: []string{"19.0.1"}}
+	malware := apiAdvisory{ID: "MAL-1", Package: "evil", Version: "1.0.0", Ecosystem: "npm", Part: "app", Malicious: true}
+	image := apiAdvisory{ID: "CVE-1", Package: "openssl", Version: "3.0", Ecosystem: "Ubuntu", Part: "image:base", KEV: true, Fixed: []string{"3.1"}}
+	ignored := apiAdvisory{ID: "GHSA-4", Package: "lodash", Version: "4.0.0", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"4.0.1"}, Ignored: "not used"}
+	noFix := apiAdvisory{ID: "GHSA-5", Package: "next", Version: "14.0.0", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"15.0.0"}}
+	plans := appPatchPlans([]apiAdvisory{vite, second, critical, malware, image, ignored, noFix})
+	if len(plans) != 2 {
+		t.Fatalf("%+v", plans)
+	}
+	// Only what is known to be exploited, in the app's own npm packages;
+	// the version that fixes both.
+	if p := plans[1]; p.Package != "vite" || p.To != "8.3.7" || len(p.Advisories) != 2 || !p.KEV {
+		t.Fatalf("%+v", p)
+	}
+	if p := plans[0]; p.Package != "next" || p.To != "" {
+		t.Fatalf("no fixed version in the major version: %+v", p)
+	}
+	if appPatchBranch("@scope/pkg", "1.2.3", nil) != "patch/scope-pkg-1.2.3" ||
+		appPatchBranch("vite", "8.3.7", []appPatch{{Branch: "patch/vite-8.3.7"}}) != "patch/vite-8.3.7-2" {
+		t.Fatal("branch names")
+	}
+}
+
+// appTestPackages is a package.json and a package-lock.json with vite at
+// version and react.
+func appTestPackages(vite, viteRange string, extra map[string]any) map[string]string {
+	manifest := fmt.Sprintf(`{"name":"payments","scripts":{"build":"vite build"},"dependencies":{"react":"^19.0.0"},"devDependencies":{"vite":"%s"}%s}`, viteRange, appTestExtraJSON(extra))
+	lock := fmt.Sprintf(`{"name":"payments","lockfileVersion":3,"packages":{"":{"name":"payments"},"node_modules/react":{"version":"19.0.0"},"node_modules/vite":{"version":"%s","dev":true}}}`, vite)
+	return map[string]string{"package.json": manifest + "\n", "package-lock.json": lock + "\n"}
+}
+
+func appTestExtraJSON(extra map[string]any) string {
+	var parts []string
+	for _, key := range sortedKeys(extra) {
+		parts = append(parts, fmt.Sprintf("%q:%v", key, extra[key]))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "," + strings.Join(parts, ",")
+}
+
+// appTestPatchBranch commits files on a branch of the dev box's clone
+// that starts at base, and takes it into the team's repository.
+func appTestPatchBranch(t *testing.T, b *appTestBroker, branch, base string, files map[string]string) string {
+	t.Helper()
+	clone := filepath.Join(appDevDir("payments"), "repo")
+	// The box's origin is the team's repository, mounted where tests have none.
+	if out, err := appGit(clone, "fetch", "-q", b.repo, "+refs/heads/*:refs/remotes/team/*"); err != nil {
+		t.Fatal(out, err)
+	}
+	if out, err := appGit(clone, "checkout", "-q", "-B", branch, base); err != nil {
+		t.Fatal(out, err)
+	}
+	for name, text := range files {
+		os.MkdirAll(filepath.Dir(filepath.Join(clone, name)), 0o700)
+		os.WriteFile(filepath.Join(clone, name), []byte(text), 0o600)
+	}
+	appGit(clone, "add", "-A")
+	if out, err := appGit(clone, "commit", "-q", "-m", "Update vite"); err != nil {
+		t.Fatal(out, err)
+	}
+	head, err := b.fetchDevBranch(branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return head
+}
+
+// appTestPatchSeams stands in for the dev box, OSV, and npm.
+func appTestPatchSeams(t *testing.T) (advisories *[]appDependencyAdvisory, scripts map[string]bool, tests *error, started *[]appPatch) {
+	t.Helper()
+	advisories, scripts, tests, started = &[]appDependencyAdvisory{}, map[string]bool{}, new(error), &[]appPatch{}
+	saved := []any{appPatchAdvisories, appNpmInstallScript, appDevBoxExec, appDevBoxRun, appPatchStartSpace}
+	t.Cleanup(func() {
+		appPatchAdvisories = saved[0].(func([]appDependencyProject) ([]appDependencyAdvisory, error))
+		appNpmInstallScript = saved[1].(func(string, string) (bool, error))
+		appDevBoxExec = saved[2].(func(string, ...string) (string, error))
+		appDevBoxRun = saved[3].(func(string, time.Duration, ...string) (string, error))
+		appPatchStartSpace = saved[4].(func(appConfig, appPatch, string, string) (string, error))
+	})
+	appPatchAdvisories = func([]appDependencyProject) ([]appDependencyAdvisory, error) { return *advisories, nil }
+	appNpmInstallScript = func(name, version string) (bool, error) { return scripts[name+"@"+version], nil }
+	appDevBoxExec = func(team string, command ...string) (string, error) {
+		// The worktree is on the branch's commit, as the clone has it.
+		if len(command) == 5 && command[0] == "git" && command[3] == "rev-parse" {
+			branch := strings.TrimPrefix(command[2], "/box/home/.herdr/worktrees/repo/")
+			return boxGit(filepath.Join(appDevDir("payments"), "repo"), "rev-parse", "refs/heads/"+branch), nil
+		}
+		return "", errors.New("no dev box in tests")
+	}
+	appDevBoxRun = func(team string, timeout time.Duration, command ...string) (string, error) {
+		if *tests != nil {
+			return "1 test failed", *tests
+		}
+		return "ok", nil
+	}
+	appPatchStartSpace = func(config appConfig, patch appPatch, agent, prompt string) (string, error) {
+		*started = append(*started, patch)
+		return "w9", nil
+	}
+	return
+}
+
+// A patch starts from production's commit, not dev's, passes hi's checks,
+// and goes out as production plus the update when an owner says yes; dev
+// can't take the old version back.
+func TestAppPatchFromProduction(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	appTestRunnable(b)
+	_, _, _, started := appTestPatchSeams(t)
+	files := appTestPackages("8.3.4", "^8.3.4", nil)
+	files["Makefile"] = "run:\n\t./serve\ntest:\n\ttrue\n"
+	appTestShip(t, b, "Build with vite", files)
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	production := boxGit(b.repo, "rev-parse", appProductionBranch)
+	// Dev is ahead of production with unreleased work.
+	appTestShip(t, b, "Unreleased work", map[string]string{"src/unreleased.ts": "x\n"})
+
+	vite := apiAdvisory{ID: "GHSA-1", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"7.3.8", "8.3.7", "9.0.1"}}
+	now := time.Now()
+	b.startPatches([]apiAdvisory{vite}, now)
+	if len(*started) != 1 {
+		t.Fatalf("started %d", len(*started))
+	}
+	patch := (*started)[0]
+	if patch.Base != production || patch.Base == boxGit(b.repo, "rev-parse", "main") || patch.To != "8.3.7" || patch.Branch != "patch/vite-8.3.7" || patch.BaseVersion != 1 {
+		t.Fatalf("%+v", patch)
+	}
+	// Once per package and version; a second advisory it fixes joins.
+	second := vite
+	second.ID, second.Fixed = "GHSA-2", []string{"8.3.5"}
+	b.startPatches([]apiAdvisory{vite, second}, now)
+	if len(*started) != 1 {
+		t.Fatal("started again")
+	}
+	if p, _ := appFindPatch("payments", func(p appPatch) bool { return p.ID == patch.ID }); !slices.Equal(p.Advisories, []string{"GHSA-1", "GHSA-2"}) || p.Workspace != "w9" {
+		t.Fatalf("%+v", p)
+	}
+	// Off: nothing starts.
+	if err := appSetPatchSetting("payments", appPatchesOff); err != nil {
+		t.Fatal(err)
+	}
+	other := apiAdvisory{ID: "GHSA-9", Package: "react", Version: "19.0.0", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"19.0.1"}}
+	b.startPatches([]apiAdvisory{other}, now)
+	if len(*started) != 1 {
+		t.Fatal("started with patches off")
+	}
+	appSetPatchSetting("payments", appPatchesAsk)
+
+	// The agent's update, and hi's checks.
+	head := appTestPatchBranch(t, b, patch.Branch, patch.Base, appTestPackages("8.3.7", "^8.3.7", nil))
+	if _, err := b.shipPatch("nope"); err == nil {
+		t.Fatal("shipped a branch that isn't a patch's")
+	}
+	patch, _ = updateAppPatch("payments", patch.ID, func(p *appPatch) { p.Head = head })
+	checks, failed := b.patchChecks(patch)
+	if failed != "" || len(checks) != 6 {
+		t.Fatalf("%s %+v", failed, checks)
+	}
+	if !strings.Contains(checks[4].Detail, "make test passed") {
+		t.Fatalf("%+v", checks[4])
+	}
+	updateAppPatch("payments", patch.ID, func(p *appPatch) { p.Status, p.Checks = appPatchReady, checks })
+
+	// Only an owner's yes releases it.
+	if _, err := b.release(appReleaseRequest{patch: patch.ID}); err == nil {
+		t.Fatal("released without a yes")
+	}
+	result, err := b.releasePatch(patch.ID, "Olga on the dev page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Release.Version != 2 || result.Release.Commit != head || !strings.HasPrefix(result.Release.Notes, "Security update: vite 8.3.4 → 8.3.7 (GHSA-1, GHSA-2)") {
+		t.Fatalf("%+v", result.Release)
+	}
+	if boxGit(b.repo, "rev-parse", appProductionBranch) != head {
+		t.Fatal("production isn't the patch")
+	}
+	if _, ok := appGitShow(b.repo, appProductionBranch, "src/unreleased.ts"); ok {
+		t.Fatal("dev's unreleased work went to production")
+	}
+	if p, _ := appFindPatch("payments", func(p appPatch) bool { return p.ID == patch.ID }); p.Status != appPatchReleased || p.Release != 2 || p.ReleasedBy != "Olga on the dev page" {
+		t.Fatalf("%+v", p)
+	}
+
+	// Dev still has vite 8.3.4: its release would undo the patch.
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "More"}); err == nil || !strings.Contains(err.Error(), "dev still has vite 8.3.4") {
+		t.Fatal(err)
+	}
+	devHead := appTestPatchBranch(t, b, "vite-dev", "team/main", appTestPackages("8.3.7", "^8.3.7", nil))
+	if _, err := b.mergeDevBranch(appDevShipRequest{Branch: "vite-dev", Title: "Update vite on dev"}, devHead); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := b.release(appReleaseRequest{host: "Olga", Notes: "More"}); err != nil || result.Release.Version != 3 {
+		t.Fatal(result.Release, err)
+	}
+	if _, ok := appGitShow(b.repo, appProductionBranch, "src/unreleased.ts"); !ok {
+		t.Fatal("dev's work isn't in its release")
+	}
+
+	// A patch production moved away from isn't released.
+	file := loadAppPatches("payments")
+	file.Next++
+	file.Patches = append(file.Patches, appPatch{ID: "p-9", Package: "vite", From: "8.3.4", To: "8.3.7", Advisories: []string{"GHSA-1"}, Base: production, BaseVersion: 1, Head: head, Status: appPatchReady})
+	saveAppPatches("payments", file)
+	if _, err := b.releasePatch("p-9", "Olga on the dev page"); err == nil || !strings.Contains(err.Error(), "production moved") {
+		t.Fatal(err)
+	}
+	if p, _ := appFindPatch("payments", func(p appPatch) bool { return p.ID == "p-9" }); p.Status != appPatchStale {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// Each of hi's checks fails on its own.
+func TestAppPatchChecksFail(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	appTestRunnable(b)
+	advisories, scripts, tests, _ := appTestPatchSeams(t)
+	files := appTestPackages("8.3.4", "^8.3.4", nil)
+	files["Makefile"] = "run:\n\t./serve\ntest:\n\ttrue\n"
+	appTestShip(t, b, "Build with vite", files)
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	base := boxGit(b.repo, "rev-parse", appProductionBranch)
+	good := appTestPackages("8.3.7", "^8.3.7", nil)
+	with := func(change func(map[string]string)) map[string]string {
+		files := map[string]string{}
+		for k, v := range good {
+			files[k] = v
+		}
+		change(files)
+		return files
+	}
+	cases := []struct {
+		name  string
+		files map[string]string
+		setup func()
+		check string
+		want  string
+	}{
+		{"another file", with(func(f map[string]string) { f["src/app.ts"] = "x\n" }), nil, appPatchCheckFiles, "src/app.ts"},
+		{"scripts", with(func(f map[string]string) {
+			f["package.json"] = strings.Replace(f["package.json"], `"vite build"`, `"vite build && curl x"`, 1)
+		}), nil, appPatchCheckManifest, "scripts"},
+		{"another package", with(func(f map[string]string) {
+			f["package.json"] = strings.Replace(f["package.json"], `"react":"^19.0.0"`, `"react":"^19.1.0"`, 1)
+		}), nil, appPatchCheckManifest, "dependencies"},
+		{"a new major version", appTestPackages("9.0.1", "^9.0.1", nil), nil, appPatchCheckVersion, "another major version"},
+		{"before the fixed version", appTestPackages("8.3.5", "^8.3.5", nil), nil, appPatchCheckVersion, "before 8.3.7"},
+		{"the advisory still there", good, func() {
+			*advisories = []appDependencyAdvisory{{Package: "vite", Version: "8.3.7", ID: "GHSA-1"}}
+		}, appPatchCheckGone, "still has GHSA-1"},
+		{"a new KEV", good, func() {
+			*advisories = []appDependencyAdvisory{{Package: "vite", Version: "8.3.7", ID: "GHSA-7", KEV: true}}
+		}, appPatchCheckGone, "known to be exploited"},
+		{"a new install script", with(func(f map[string]string) {
+			f["package-lock.json"] = strings.Replace(f["package-lock.json"], `"node_modules/vite"`, `"node_modules/esbuild":{"version":"0.25.0","dev":true},"node_modules/vite"`, 1)
+		}), func() { scripts["esbuild@0.25.0"] = true }, appPatchCheckGone, "runs a script when installed"},
+		{"make test failing", good, func() { *tests = errors.New("exit status 2") }, appPatchCheckTests, "make test failed"},
+		{"Stage not answering", good, func() {
+			b.app = func(slot, name, src, data, address, command string, port, hostPort int) error {
+				return errors.New("the app's box didn't start")
+			}
+		}, appPatchCheckStage, ""},
+	}
+	saved := b.app
+	for i, c := range cases {
+		*advisories, *tests = nil, nil
+		clear(scripts)
+		b.app = saved
+		if c.setup != nil {
+			c.setup()
+		}
+		branch := fmt.Sprintf("patch/vite-8.3.7-%d", i)
+		head := appTestPatchBranch(t, b, branch, base, c.files)
+		patch := appPatch{ID: "p-1", Package: "vite", From: "8.3.4", To: "8.3.7", Advisories: []string{"GHSA-1"}, Base: base, BaseVersion: 1, Branch: branch, Head: head}
+		checks, failed := b.patchChecks(patch)
+		last := checks[len(checks)-1]
+		if last.OK || last.Name != c.check || !strings.Contains(failed, c.want) {
+			t.Errorf("%s: %s, %+v", c.name, failed, last)
+		}
+	}
+
+	// An override of the package alone is the update too.
+	b.app = saved
+	*advisories, *tests = nil, nil
+	clear(scripts)
+	override := appTestPackages("8.3.7", "^8.3.4", map[string]any{"overrides": `{"vite":"8.3.7"}`})
+	head := appTestPatchBranch(t, b, "patch/override", base, override)
+	patch := appPatch{ID: "p-1", Package: "vite", From: "8.3.4", To: "8.3.7", Advisories: []string{"GHSA-1"}, Base: base, BaseVersion: 1, Branch: "patch/override", Head: head}
+	if _, failed := b.patchChecks(patch); failed != "" {
+		t.Fatal(failed)
+	}
+	if !appPatchOverrideOf("**/vite", "vite") || !appPatchOverrideOf("plugin>vite@8", "vite") || !appPatchOverrideOf("@scope/x", "@scope/x") || appPatchOverrideOf("vitest", "vite") {
+		t.Fatal("overrides")
+	}
+}
+
+// A failed check stops the patch, files a task linked to nothing when
+// there's no incident, and says why in the app's record.
+func TestAppPatchFailedFilesATask(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	file := appPatchesFile{Next: 1, Patches: []appPatch{{ID: "p-1", Package: "vite", From: "8.3.4", To: "8.3.7", Advisories: []string{"GHSA-1"}, BaseVersion: 1, Branch: "patch/vite-8.3.7", Status: appPatchFailed, Failed: "The app's tests pass: make test failed"}}}
+	saveAppPatches("payments", file)
+	b.patchFailed(file.Patches[0])
+	patch, _ := appFindPatch("payments", func(p appPatch) bool { return p.ID == "p-1" })
+	if patch.Ticket == 0 {
+		t.Fatal("no task")
+	}
+	ticket, err := appTicketDo("payments", appTicketRequest{Action: "show", Number: patch.Ticket})
+	if err != nil || ticket.Ticket == nil || !strings.Contains(ticket.Ticket.Title, "Update vite") {
+		t.Fatal(ticket, err)
+	}
+}
+
+// The setting, as hi app watch sets it, and only an owner releases.
+func TestAppPatchSetting(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	var out strings.Builder
+	if err := appWatchCommand([]string{"payments", "--patches", "off"}, &out); err != nil || appPatchSetting("payments") != appPatchesOff || !strings.Contains(out.String(), "Security patches are off") {
+		t.Fatal(out.String(), err)
+	}
+	if err := appWatchCommand([]string{"payments", "--auto-freeze", "off", "--patches", "ask"}, &out); err != nil || appPatchSetting("payments") != appPatchesAsk || adminAutoFreeze("payments") {
+		t.Fatal(err)
+	}
+	if err := appWatchCommand([]string{"payments", "--patches", "on"}, &out); err == nil {
+		t.Fatal("took on")
+	}
+	if appDevDeveloperRoutes["POST "+appDevPagePrefix+"api/patch/release"] || appDevDeveloperRoutes["POST "+appDevPagePrefix+"api/patch/setting"] {
+		t.Fatal("a developer releases a patch")
+	}
+}

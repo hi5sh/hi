@@ -262,6 +262,9 @@ type appReleaseRequest struct {
 	// host is an owner on the machine, through the host's socket, who
 	// needs no yes in the channel. The lead's socket never sets it.
 	host string
+	// patch releases a security patch that passed hi's checks, production
+	// plus its update, rather than dev (app_patch.go); an owner's yes.
+	patch string
 }
 
 // appReleaseResult is what a release did.
@@ -408,6 +411,17 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 		return appReleaseResult{}, err
 	}
 	notes := strings.TrimSpace(request.Notes)
+	var patch appPatch
+	if request.patch != "" {
+		var ok bool
+		if patch, ok = appFindPatch(b.team, func(p appPatch) bool { return p.ID == request.patch }); !ok {
+			return appReleaseResult{}, fmt.Errorf("there is no security patch %s", request.patch)
+		}
+		if patch.Status != appPatchReady || request.Version != 0 || request.DataFrom != "" {
+			return appReleaseResult{}, fmt.Errorf("security patch %s is %s, not ready to release", patch.ID, patch.Status)
+		}
+		notes = strings.TrimSpace(patch.title() + "\n" + notes)
+	}
 	if request.Version == 0 && notes == "" {
 		if request.Data {
 			return appReleaseResult{}, errors.New("name the version to roll back to: hi app rollback <name> v2")
@@ -488,24 +502,41 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 		versions.Production = release.Version
 		push = []string{appProductionBranch}
 	} else {
-		if err := b.commitSpecsLocked(config); err != nil {
-			return result, fmt.Errorf("committing the specs: %w", err)
-		}
-		head := boxGit(b.repo, "rev-parse", config.Branch)
-		if head == "" {
-			return result, fmt.Errorf("the project has no %s branch", config.Branch)
-		}
 		production := boxGit(b.repo, "rev-parse", "--verify", "-q", appProductionBranch)
-		if production != "" && appSameCode(b.repo, production, head) {
-			return result, fmt.Errorf("dev has nothing new since production v%d", versions.Production)
-		}
+		var head string
 		var changes []string
-		all := loadAppTasks(b.team)
-		tasks := appDevChanges(b.repo, all)
-		for _, task := range tasks {
-			changes = append(changes, task.ID+" "+task.Title)
+		if patch.ID != "" {
+			// Production plus the one update: dev's work stays in dev.
+			if production != patch.Base {
+				updateAppPatch(b.team, patch.ID, func(p *appPatch) { p.Status = appPatchStale })
+				return result, fmt.Errorf("production moved since security patch %s was made from v%d; hi makes a new one from production if it still needs it", patch.ID, patch.BaseVersion)
+			}
+			head = patch.Head
+			if boxGit(b.repo, "rev-parse", "--verify", "-q", head+"^{commit}") == "" {
+				return result, fmt.Errorf("the repository has no commit %s, security patch %s's", head, patch.ID)
+			}
+		} else {
+			if err := b.commitSpecsLocked(config); err != nil {
+				return result, fmt.Errorf("committing the specs: %w", err)
+			}
+			head = boxGit(b.repo, "rev-parse", config.Branch)
+			if head == "" {
+				return result, fmt.Errorf("the project has no %s branch", config.Branch)
+			}
+			if production != "" && appSameCode(b.repo, production, head) {
+				return result, fmt.Errorf("dev has nothing new since production v%d", versions.Production)
+			}
+			// A security patch released before isn't undone by dev.
+			if err := appPatchUndone(b.repo, b.team, head); err != nil {
+				return result, err
+			}
+			all := loadAppTasks(b.team)
+			tasks := appDevChanges(b.repo, all)
+			for _, task := range tasks {
+				changes = append(changes, task.ID+" "+task.Title)
+			}
+			result.AskedBy = appAskedBy(appDevWork(all, tasks))
 		}
-		result.AskedBy = appAskedBy(appDevWork(all, tasks))
 		version := 1
 		for _, release := range versions.Releases {
 			version = max(version, release.Version+1)
@@ -544,9 +575,17 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 		push = []string{appProductionBranch, "refs/tags/" + appReleaseTag(version)}
 	}
 	event.Snapshot = result.Snapshot
+	if patch.ID != "" {
+		event.What += ", security patch " + patch.ID
+	}
 	versions.History = append(versions.History, event)
 	if err := saveAppVersions(b.team, versions); err != nil {
 		return result, err
+	}
+	if patch.ID != "" {
+		updateAppPatch(b.team, patch.ID, func(p *appPatch) {
+			p.Status, p.Release, p.ReleasedBy, p.Released = appPatchReleased, result.Release.Version, approval.Name, event.At
+		})
 	}
 	if config.Remote != "" {
 		// Production is the broker's alone, so moving it back may rewrite it.

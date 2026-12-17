@@ -1,0 +1,609 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// A security patch: the update of one of the app's npm packages to a
+// fixed version, made from production's commit in a workspace of the dev
+// box, checked by hi, and released as production plus the update when an
+// owner says yes (docs/specs/approved/hi_app_security_patch.md, parts 2
+// to 4).
+
+const (
+	appPatchStarted  = "started"  // the agent works on it
+	appPatchChecking = "checking" // hi dev patch ship: hi's checks run
+	appPatchFailed   = "failed"   // a check failed; a task is filed
+	appPatchReady    = "ready"    // the checks passed: on Stage, waiting for a yes
+	appPatchReleased = "released"
+	// appPatchStale is one production moved away from before its release.
+	appPatchStale = "stale"
+	// appPatchNone is an advisory with no fixed version in the package's
+	// major version: no patch, said once in the incident.
+	appPatchNone = "none"
+)
+
+// appPatch is one security patch, in patches.json in the app's folder.
+type appPatch struct {
+	ID      string `json:"id"` // p-1, p-2, ...
+	Package string `json:"package"`
+	From    string `json:"from"`         // the version production runs
+	To      string `json:"to,omitempty"` // the version the patch brings
+	// Advisories are the advisories the version fixes; a second one fixed
+	// by the same version joins the patch.
+	Advisories []string `json:"advisories"`
+	KEV        bool     `json:"kev,omitempty"`
+	// Incident is the app's incident for the first advisory, if open.
+	Incident string `json:"incident,omitempty"`
+	// Base is production's commit the patch starts from, and BaseVersion
+	// the release it was.
+	Base        string `json:"base"`
+	BaseVersion int    `json:"base_version"`
+	Branch      string `json:"branch,omitempty"`
+	Workspace   string `json:"workspace,omitempty"`
+	Agent       string `json:"agent,omitempty"`
+	Status      string `json:"status"`
+	// Head is the commit hi checked, the one a release puts in production.
+	Head   string          `json:"head,omitempty"`
+	Checks []appPatchCheck `json:"checks,omitempty"`
+	// Failed says why the patch stopped, and Ticket is the task filed then.
+	Failed     string    `json:"failed,omitempty"`
+	Ticket     int       `json:"ticket,omitempty"`
+	Started    time.Time `json:"started"`
+	Shipped    time.Time `json:"shipped,omitzero"`
+	Checked    time.Time `json:"checked,omitzero"`
+	Release    int       `json:"release,omitempty"`
+	ReleasedBy string    `json:"released_by,omitempty"`
+	Released   time.Time `json:"released,omitzero"`
+}
+
+// appPatchCheck is one of hi's checks of a patch.
+type appPatchCheck struct {
+	Name   string `json:"name"`
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// title is the patch as the release lists it: "Security update: vite
+// 8.3.4 → 8.3.7 (GHSA-…)".
+func (p appPatch) title() string {
+	return fmt.Sprintf("Security update: %s %s → %s (%s)", p.Package, p.From, p.To, strings.Join(p.Advisories, ", "))
+}
+
+// active says the patch still works its way: its agent, or hi's checks.
+func (p appPatch) active() bool {
+	return p.Status == appPatchStarted || p.Status == appPatchChecking
+}
+
+type appPatchesFile struct {
+	Next    int        `json:"next"`
+	Patches []appPatch `json:"patches"`
+}
+
+var appPatchesMu sync.Mutex
+
+func appPatchesPath(team string) string { return filepath.Join(appDir(team), "patches.json") }
+
+func loadAppPatches(team string) appPatchesFile {
+	var file appPatchesFile
+	readJSONFile(appPatchesPath(team), &file)
+	return file
+}
+
+func saveAppPatches(team string, file appPatchesFile) error {
+	return writeJSONFile(appPatchesPath(team), file, 0o600)
+}
+
+// updateAppPatch changes one patch under the lock, and returns it.
+func updateAppPatch(team, id string, change func(*appPatch)) (appPatch, bool) {
+	appPatchesMu.Lock()
+	defer appPatchesMu.Unlock()
+	file := loadAppPatches(team)
+	for i := range file.Patches {
+		if file.Patches[i].ID == id {
+			change(&file.Patches[i])
+			saveAppPatches(team, file)
+			return file.Patches[i], true
+		}
+	}
+	return appPatch{}, false
+}
+
+func appFindPatch(team string, match func(appPatch) bool) (appPatch, bool) {
+	file := loadAppPatches(team)
+	for i := len(file.Patches) - 1; i >= 0; i-- {
+		if match(file.Patches[i]) {
+			return file.Patches[i], true
+		}
+	}
+	return appPatch{}, false
+}
+
+// ---------------------------------------------------------------------------
+// the setting
+
+const (
+	appPatchesAsk = "ask" // a patch is made and checked; an owner releases it
+	appPatchesOff = "off" // no patch: a task for people, as before
+)
+
+// appPatchSetting is the app's Security patches setting, in the watcher's
+// config.json beside auto-freeze: ask, the default, or off.
+func appPatchSetting(team string) string {
+	var config watchConfig
+	readJSONFile(filepath.Join(appDir(team), "watch", "config.json"), &config)
+	if config.Patches == appPatchesOff {
+		return appPatchesOff
+	}
+	return appPatchesAsk
+}
+
+// ---------------------------------------------------------------------------
+// versions
+
+var appSemverPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$`)
+
+type appSemver struct {
+	n   [3]int
+	pre string
+}
+
+func appParseSemver(v string) (appSemver, bool) {
+	m := appSemverPattern.FindStringSubmatch(strings.TrimSpace(v))
+	if m == nil {
+		return appSemver{}, false
+	}
+	var s appSemver
+	for i := range 3 {
+		s.n[i], _ = strconv.Atoi(m[i+1])
+	}
+	s.pre = m[4]
+	return s, true
+}
+
+// appSemverCompare orders two versions; a prerelease comes before its
+// release. Versions hi can't read are equal.
+func appSemverCompare(a, b string) int {
+	x, okA := appParseSemver(a)
+	y, okB := appParseSemver(b)
+	if !okA || !okB {
+		return 0
+	}
+	for i := range 3 {
+		if x.n[i] != y.n[i] {
+			if x.n[i] < y.n[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	switch {
+	case x.pre == y.pre:
+		return 0
+	case x.pre == "":
+		return 1
+	case y.pre == "":
+		return -1
+	case x.pre < y.pre:
+		return -1
+	}
+	return 1
+}
+
+// appSameLine says two versions are in the same line of compatible
+// versions: the same major version, and for 0.x the same minor too,
+// whose minor versions break as major ones do.
+func appSameLine(a, b string) bool {
+	x, okA := appParseSemver(a)
+	y, okB := appParseSemver(b)
+	if !okA || !okB || x.n[0] != y.n[0] {
+		return false
+	}
+	return x.n[0] != 0 || x.n[1] == y.n[1]
+}
+
+// appPatchTarget is the lowest fixed version in from's line, later than
+// from, or "" when there is none. A prerelease is only taken from one.
+func appPatchTarget(from string, fixed []string) string {
+	current, ok := appParseSemver(from)
+	if !ok {
+		return ""
+	}
+	best := ""
+	for _, version := range fixed {
+		parsed, ok := appParseSemver(version)
+		if !ok || !appSameLine(from, version) || appSemverCompare(version, from) <= 0 || (parsed.pre != "" && current.pre == "") {
+			continue
+		}
+		if best == "" || appSemverCompare(version, best) < 0 {
+			best = version
+		}
+	}
+	return best
+}
+
+// ---------------------------------------------------------------------------
+// what to patch
+
+// appPatchPlan is a patch the advisories call for: one per package and
+// version production runs.
+type appPatchPlan struct {
+	Package, From, To string
+	Advisories        []apiAdvisory
+	KEV               bool
+}
+
+// appPatchPlans are the patches production's advisories call for: those
+// known to be exploited (CISA KEV) in the app's own npm packages, not
+// malware (no version of it is fixed) and not one an owner said doesn't
+// apply. To is the version that fixes them all, "" when one has no fixed
+// version in the package's line.
+func appPatchPlans(advisories []apiAdvisory) []appPatchPlan {
+	plans := map[string]*appPatchPlan{}
+	for _, advisory := range advisories {
+		if advisory.Part != "app" || advisory.Ecosystem != "npm" || advisory.Ignored != "" || !advisory.KEV || advisory.Malicious {
+			continue
+		}
+		key := advisory.Package + "@" + advisory.Version
+		plan := plans[key]
+		if plan == nil {
+			plan = &appPatchPlan{Package: advisory.Package, From: advisory.Version}
+			plans[key] = plan
+		}
+		if slices.ContainsFunc(plan.Advisories, func(a apiAdvisory) bool { return a.ID == advisory.ID }) {
+			continue
+		}
+		plan.Advisories = append(plan.Advisories, advisory)
+		plan.KEV = plan.KEV || advisory.KEV
+	}
+	var result []appPatchPlan
+	for _, key := range sortedKeys(plans) {
+		plan := plans[key]
+		for i, advisory := range plan.Advisories {
+			target := appPatchTarget(plan.From, advisory.Fixed)
+			if target == "" {
+				plan.To = ""
+				break
+			}
+			if i == 0 || appSemverCompare(target, plan.To) > 0 {
+				plan.To = target
+			}
+		}
+		result = append(result, *plan)
+	}
+	return result
+}
+
+func appPatchIDs(advisories []apiAdvisory) []string {
+	ids := make([]string, 0, len(advisories))
+	for _, advisory := range advisories {
+		ids = append(ids, advisory.ID)
+	}
+	return ids
+}
+
+var appPatchBranchPart = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// appPatchBranch is a patch's branch: patch/<package>-<version>, with a
+// number after it when an earlier patch had that name.
+func appPatchBranch(pkg, to string, taken []appPatch) string {
+	name := strings.Trim(appPatchBranchPart.ReplaceAllString(strings.TrimPrefix(pkg, "@"), "-"), "-.")
+	branch := "patch/" + name + "-" + to
+	for n := 2; slices.ContainsFunc(taken, func(p appPatch) bool { return p.Branch == branch }); n++ {
+		branch = fmt.Sprintf("patch/%s-%s-%d", name, to, n)
+	}
+	return branch
+}
+
+// ---------------------------------------------------------------------------
+// starting one
+
+// appPatchBusy keeps one start of patches at a time for each app.
+var appPatchBusy sync.Map
+
+// appPatchStartSpace makes the patch's workspace and starts its agent;
+// tests replace it.
+var appPatchStartSpace = appDevStartPatchSpace
+
+// startPatches starts what production's advisories call for, after a
+// heartbeat brought them: one patch at a time for each app, the others
+// at a later heartbeat. Nobody has to press anything.
+func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
+	plans := appPatchPlans(advisories)
+	if len(plans) == 0 || appPatchSetting(b.team) == appPatchesOff {
+		return
+	}
+	if _, busy := appPatchBusy.LoadOrStore(b.team, true); busy {
+		return
+	}
+	defer appPatchBusy.Delete(b.team)
+	versions, err := loadAppVersions(b.team)
+	if err != nil || versions.Production == 0 {
+		return
+	}
+	release, _ := versions.release(versions.Production)
+	base := boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/heads/"+appProductionBranch)
+	if base == "" {
+		return
+	}
+	var start *appPatch
+	var notes []appPatch
+	appPatchesMu.Lock()
+	file := loadAppPatches(b.team)
+	changed := false
+	for _, plan := range plans {
+		index := slices.IndexFunc(file.Patches, func(p appPatch) bool {
+			return p.Package == plan.Package && p.From == plan.From && p.To == plan.To && p.Base == base
+		})
+		if index >= 0 {
+			// A second advisory fixed by the same version joins it.
+			for _, id := range appPatchIDs(plan.Advisories) {
+				if !slices.Contains(file.Patches[index].Advisories, id) {
+					file.Patches[index].Advisories = append(file.Patches[index].Advisories, id)
+					changed = true
+				}
+			}
+			continue
+		}
+		if plan.To != "" && (start != nil || slices.ContainsFunc(file.Patches, appPatch.active)) {
+			continue // after the one that runs
+		}
+		file.Next++
+		patch := appPatch{ID: fmt.Sprintf("p-%d", file.Next), Package: plan.Package, From: plan.From, To: plan.To,
+			Advisories: appPatchIDs(plan.Advisories), KEV: plan.KEV, Base: base, BaseVersion: release.Version, Started: now.UTC()}
+		patch.Incident = b.advisoryIncident(plan.Advisories[0])
+		if plan.To == "" {
+			patch.Status = appPatchNone
+			notes = append(notes, patch)
+		} else {
+			patch.Status = appPatchStarted
+			patch.Branch = appPatchBranch(plan.Package, plan.To, file.Patches)
+			start = &patch
+		}
+		file.Patches = append(file.Patches, patch)
+		changed = true
+	}
+	if changed {
+		saveAppPatches(b.team, file)
+	}
+	appPatchesMu.Unlock()
+	for _, patch := range notes {
+		b.patchNote(patch, fmt.Sprintf("hi can't patch %s %s on its own: no version that fixes %s is in its major version. A person updates it, as a task.",
+			patch.Package, patch.From, strings.Join(patch.Advisories, ", ")))
+	}
+	if start != nil {
+		b.startPatch(*start)
+	}
+}
+
+// startPatch makes the patch's workspace from production's commit, with
+// the app's coder in it.
+func (b *appBroker) startPatch(patch appPatch) {
+	config, err := loadApp(b.team)
+	if err != nil {
+		return
+	}
+	agent := "claude"
+	if coder, ok := config.Members["coder"]; ok && appDevAgentOK(b.team, coder.Agent, false) == nil {
+		agent = coder.Agent
+	}
+	lockfile := appPatchLockfile(b.repo, patch.Base)
+	workspace, err := appPatchStartSpace(config, patch, agent, appPatchBrief(config, patch, lockfile))
+	if err != nil {
+		patch, _ = updateAppPatch(b.team, patch.ID, func(p *appPatch) {
+			p.Status, p.Failed, p.Agent, p.Workspace = appPatchFailed, "its workspace didn't start: "+err.Error(), agent, workspace
+		})
+		b.patchFailed(patch)
+		return
+	}
+	patch, _ = updateAppPatch(b.team, patch.ID, func(p *appPatch) { p.Agent, p.Workspace = agent, workspace })
+	b.patchNote(patch, fmt.Sprintf("hi started a security patch: %s %s → %s, from production v%d (not dev), on branch %s in the dev box, with %s. "+
+		"hi checks it when the agent is done, puts it on Stage, and an owner releases it: Release patch, in Incidents on the dev page.",
+		patch.Package, patch.From, patch.To, patch.BaseVersion, patch.Branch, firstNonEmpty(devWatchAgentNames[agent], agent)))
+}
+
+// appDevStartPatchSpace makes a workspace whose branch starts at the
+// patch's commit of production, and starts agent in it with prompt.
+func appDevStartPatchSpace(config appConfig, patch appPatch, agent, prompt string) (string, error) {
+	appDevBoxExec(config.Name, "git", "-C", "/box/repo", "fetch", "-q", "origin")
+	var created struct {
+		Pane struct {
+			ID string `json:"pane_id"`
+		} `json:"root_pane"`
+	}
+	if err := appDevHerdr(config.Name, &created, "worktree", "create", "--cwd", "/box/repo", "--branch", patch.Branch, "--base", patch.Base,
+		"--label", fmt.Sprintf("Security patch: %s %s → %s", patch.Package, patch.From, patch.To), "--no-focus"); err != nil {
+		return "", err
+	}
+	appDevStarted(config.Name, patch.Branch, "hi (security patch)")
+	appDevSpacesForget()
+	workspace, _, _ := strings.Cut(created.Pane.ID, ":")
+	return workspace, appDevStartAgent(config, patch.Branch, created.Pane.ID, agent, prompt)
+}
+
+// appPatchLockfile is the lockfile at the root of the project at commit,
+// the one that says its package manager.
+func appPatchLockfile(repo, commit string) string {
+	for _, name := range appNpmLockfiles {
+		if _, ok := appGitShow(repo, commit, name); ok {
+			return name
+		}
+	}
+	return ""
+}
+
+var appPatchManagers = map[string]string{"bun.lock": "bun", "package-lock.json": "npm", "yarn.lock": "yarn", "pnpm-lock.yaml": "pnpm"}
+
+// appPatchBrief is the coder's first message: the one update, nothing
+// else, then hi dev patch ship, then the same update on dev.
+func appPatchBrief(config appConfig, patch appPatch, lockfile string) string {
+	manager := "the project's package manager"
+	if name := appPatchManagers[lockfile]; name != "" {
+		manager = name + " (" + lockfile + ")"
+	}
+	exploited := ""
+	if patch.KEV {
+		exploited = ", known to be exploited (CISA KEV)"
+	}
+	incident := ""
+	if patch.Incident != "" {
+		incident = " " + patch.Incident
+	}
+	return fmt.Sprintf("Security patch for production. Production (v%d) runs %s %s, which has %s%s. "+
+		"This workspace's branch, %s, starts from production's commit, not dev's: dev's unreleased work isn't in it, and must not come in. "+
+		"1. Update only %s, to %s (the lowest fixed version in its major version), with %s. "+
+		"If %s only comes in through another package, add an override for %s alone (overrides; resolutions for yarn; pnpm.overrides for pnpm). "+
+		"Change no code, no scripts, no other package, and no file but package.json and the lockfile. "+
+		"2. Install, run the build, and make test. If they fail because of the update, stop, and say why with hi dev incidents note%s \"<why>\" (or hi dev say): people take it from there. "+
+		"3. Commit, then run hi dev patch ship. hi checks the patch itself (only package files changed, the version, the advisory gone, the tests, Stage) and an owner releases it; hi dev patch says how its checks went. "+
+		"4. Then dev, which needs the same update: git fetch origin && git switch -c %s-dev origin/%s. If dev already has %s %s or later in that major version, stop there. "+
+		"Otherwise make the same update, run make test, commit, and hi dev ship. Don't release anything yourself.",
+		patch.BaseVersion, patch.Package, patch.From, strings.Join(patch.Advisories, ", "), exploited,
+		patch.Branch, patch.Package, patch.To, manager, patch.Package, patch.Package, incident,
+		patch.Branch, config.Branch, patch.Package, patch.To)
+}
+
+// ---------------------------------------------------------------------------
+// the incident
+
+// advisoryIncident is the app's open incident for an advisory: the
+// watcher's incident for its rule, as told here.
+func (b *appBroker) advisoryIncident(advisory apiAdvisory) string {
+	var watch watchState
+	readJSONFile(filepath.Join(appDir(b.team), "watch", "state.json"), &watch)
+	team := watch.Teams[b.team]
+	if team == nil {
+		return ""
+	}
+	id := team.Open[advisoryRule(advisory.ID, advisory)]
+	if id == "" {
+		return ""
+	}
+	appWatchStateMu.Lock()
+	local := loadAppWatchState(b.team).Told[id]
+	appWatchStateMu.Unlock()
+	return local
+}
+
+// patchNote says something of a patch in its incident's record and
+// thread, or in the app's record when it has none.
+func (b *appBroker) patchNote(patch appPatch, text string) {
+	if patch.Incident != "" {
+		if incident, err := loadAppIncident(b.team, patch.Incident); err == nil && incident.Status != "closed" {
+			b.logIncidentAction(incident, appIncidentEvent{Who: "hi", Action: "note", Result: text})
+			return
+		}
+	}
+	appRecord(b.team, text)
+}
+
+// patchFailed files a task for people, linked to the incident, and says
+// which check failed. The workspace stays for a person to look at.
+func (b *appBroker) patchFailed(patch appPatch) {
+	title := fmt.Sprintf("Update %s for %s", patch.Package, strings.Join(patch.Advisories, ", "))
+	body := fmt.Sprintf("hi's security patch (%s %s → %s, from production v%d) stopped: %s.", patch.Package, patch.From, patch.To, patch.BaseVersion, patch.Failed)
+	if patch.Branch != "" {
+		body += fmt.Sprintf(" Its branch %s is in the dev box.", patch.Branch)
+	}
+	request := appTicketRequest{Action: "add", Title: title, Body: body, Author: "hi", Incident: patch.Incident}
+	if patch.Incident != "" {
+		if _, err := b.incidentForTask(patch.Incident); err != nil {
+			request.Incident = ""
+		}
+	}
+	if appTicketForge(b.team).Kind != "hi" {
+		// A task on GitHub or GitLab doesn't name an open hole.
+		request.Title, request.Body = "Security update of a package", "hi's security patch for an advisory in production's packages stopped. Incidents on the dev page says which, and why."
+	}
+	text := fmt.Sprintf("The security patch %s %s → %s stopped: %s.", patch.Package, patch.From, patch.To, patch.Failed)
+	if result, err := b.ticketDo(request); err == nil && result.Ticket != nil {
+		updateAppPatch(b.team, patch.ID, func(p *appPatch) { p.Ticket = result.Ticket.Number })
+		text += fmt.Sprintf(" Task #%d is filed for people.", result.Ticket.Number)
+	}
+	if patch.Branch != "" {
+		text += " Its workspace stays in the dev box, to look at."
+	}
+	b.patchNote(patch, text)
+}
+
+// appPatchFile is a file a patch may change: a package.json or a
+// lockfile, outside node_modules.
+func appPatchFile(file string) bool {
+	name := path.Base(file)
+	return !strings.Contains("/"+file, "/node_modules/") && (name == "package.json" || slices.Contains(appNpmLockfiles, name))
+}
+
+// appPatchesView is the patches the dev page lists, the latest first.
+func appPatchesView(team string) []appPatch {
+	file := loadAppPatches(team)
+	patches := slices.Clone(file.Patches)
+	sort.SliceStable(patches, func(i, j int) bool { return patches[i].Started.After(patches[j].Started) })
+	if len(patches) > 10 {
+		patches = patches[:10]
+	}
+	return patches
+}
+
+// appPatchUndone refuses a release of dev that would take a security
+// patch's vulnerable version back to production: dev still has it.
+func appPatchUndone(repo, team, head string) error {
+	var released []appPatch
+	for _, patch := range loadAppPatches(team).Patches {
+		if patch.Status == appPatchReleased {
+			released = append(released, patch)
+		}
+	}
+	if len(released) == 0 {
+		return nil
+	}
+	locks := appPatchLockfiles(repo, head)
+	for _, patch := range released {
+		for _, file := range sortedKeys(locks) {
+			if slices.Contains(locks[file][patch.Package], patch.From) {
+				return fmt.Errorf("dev still has %s %s in %s, which security patch %s (v%d) updated to %s for %s: releasing dev would take it back to production. "+
+					"Ship the same update into dev first (a workspace's agent: update %s to %s, then hi dev ship)",
+					patch.Package, patch.From, file, patch.ID, patch.Release, patch.To, strings.Join(patch.Advisories, ", "), patch.Package, patch.To)
+			}
+		}
+	}
+	return nil
+}
+
+// appSetPatchSetting sets the app's Security patches setting: ask or off.
+func appSetPatchSetting(team, mode string) error {
+	if mode != appPatchesAsk && mode != appPatchesOff {
+		return fmt.Errorf("security patches are ask or off, not %q", mode)
+	}
+	dir := filepath.Join(appDir(team), "watch")
+	var config watchConfig
+	readJSONFile(filepath.Join(dir, "config.json"), &config)
+	config.Patches = mode
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return writeJSONFile(filepath.Join(dir, "config.json"), config, 0o600)
+}
+
+// releasePatch is an owner's yes for a patch: production plus its update,
+// as a release of its own, said in the incident.
+func (b *appBroker) releasePatch(id, by string) (appReleaseResult, error) {
+	result, err := b.release(appReleaseRequest{patch: id, host: by})
+	if err != nil {
+		return result, err
+	}
+	if patch, ok := appFindPatch(b.team, func(p appPatch) bool { return p.ID == id }); ok {
+		b.patchNote(patch, fmt.Sprintf("%s released the security patch as production v%d: v%d plus %s %s. The watcher's next check closes this when production no longer has %s %s.",
+			by, result.Release.Version, patch.BaseVersion, patch.Package, patch.To, patch.Package, patch.From))
+	}
+	return result, nil
+}

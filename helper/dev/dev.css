@@ -1459,3 +1459,8 @@ body.layout-one .side-tabs { flex-wrap: wrap; }
 #inc-show .chip-count { margin-left: 5px; display: inline-block; }
 #inc-show .chip-count[hidden] { display: none; }
 #inc-error:empty { display: none; }
+.patch-box { margin-top: 14px; }
+.patch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; margin: 0 0 6px; }
+.patch-head select { font-size: 12px; }
+.patch-checks { list-style: none; margin: 4px 0 0; padding: 0; }
+.patch-checks li.bad { color: var(--bad, #c0392b); }

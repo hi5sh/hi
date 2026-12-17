@@ -452,10 +452,17 @@ type appDevIncidentsView struct {
 	// Machine is the machine's other advisories, counted: its admins see
 	// them on the admin page.
 	Machine []apiAdvisoryCount `json:"machine,omitempty"`
+	// Patches are hi's security patches, the latest first, and Patching
+	// the app's Security patches setting (app_patch.go).
+	Patches  []appPatch `json:"patches"`
+	Patching string     `json:"patching"`
 }
 
 func appDevIncidents(team string, now time.Time) appDevIncidentsView {
-	view := appDevIncidentsView{Incidents: []appIncident{}, Advisories: []apiAdvisory{}}
+	view := appDevIncidentsView{Incidents: []appIncident{}, Advisories: []apiAdvisory{}, Patches: appPatchesView(team), Patching: appPatchSetting(team)}
+	if view.Patches == nil {
+		view.Patches = []appPatch{}
+	}
 	for _, incident := range appIncidentsReport(team, now) {
 		incident.Detail = appClipText(incident.Detail, 4000)
 		incident.Type = appIncidentTypeText(incident)
@@ -546,6 +553,39 @@ func (b *appBroker) devIncidentRoutes(mux *http.ServeMux, builder func(http.Resp
 			work.Warning = err.Error()
 		}
 		reply(w, http.StatusOK, work)
+	})
+	// Release patch: an owner's yes for a security patch that passed hi's
+	// checks, production plus its update (app_patch.go). Owners only, as
+	// every route that isn't a developer's.
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/patch/release", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var request struct{ ID string }
+		if !decode(w, r, &request) {
+			return
+		}
+		result, err := b.releasePatch(request.ID, by(person))
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		reply(w, http.StatusOK, result)
+	})
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/patch/setting", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := builder(w, r); !ok {
+			return
+		}
+		var request struct{ Mode string }
+		if !decode(w, r, &request) {
+			return
+		}
+		if err := appSetPatchSetting(b.team, request.Mode); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]string{"patching": appPatchSetting(b.team)})
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/advisory/ignore", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := builder(w, r)
