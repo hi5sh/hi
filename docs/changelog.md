@@ -9417,3 +9417,10 @@ which a busy build machine didn't make.
   hi within 2 hours, or whose checks haven't ended within an hour, now
   stops as a failed check does: the incident says why, a task is filed,
   and the next patch may start.
+
+### v2.6.471 — The web template passes its audit again
+
+- [x] A project made from the web template failed its own make check on
+  day one: its lockfile had vite 8.3.4, which has GHSA-p4f5-76q4-ffq7,
+  known to be exploited since this morning. The template now has vite
+  ^8.3.7 (8.4.4 in its lockfile), and the Templates workflow passes.
