@@ -365,6 +365,7 @@ var appPatchStartSpace = appDevStartPatchSpace
 // heartbeat brought them: one patch at a time for each app, the others
 // at a later heartbeat. Nobody has to press anything.
 func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
+	b.expirePatches(now)
 	plans := appPatchPlans(advisories)
 	if len(plans) == 0 || appPatchSetting(b.team) == appPatchesOff {
 		return
@@ -434,6 +435,43 @@ func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 	}
 	if start != nil {
 		b.startPatch(*start)
+	}
+}
+
+// A patch's agent that doesn't ship it in appPatchShipWithin, or hi's
+// checks that don't end in appPatchCheckWithin (the app's service
+// restarted during them), stop the patch: people get a task, and the
+// app's next patch can start.
+const (
+	appPatchShipWithin  = 2 * time.Hour
+	appPatchCheckWithin = time.Hour
+)
+
+// expirePatches stops the patches that waited too long: an agent stuck,
+// or one that asked a question nobody in its workspace answered.
+func (b *appBroker) expirePatches(now time.Time) {
+	var stopped []appPatch
+	appPatchesMu.Lock()
+	file := loadAppPatches(b.team)
+	for i := range file.Patches {
+		patch := &file.Patches[i]
+		switch {
+		case patch.Status == appPatchStarted && now.Sub(patch.Started) > appPatchShipWithin:
+			patch.Failed = fmt.Sprintf("its agent didn't hand it to hi (hi dev patch ship) within %s: it may be stuck, or waiting for an answer in its workspace", formatDuration(appPatchShipWithin))
+		case patch.Status == appPatchChecking && now.Sub(patch.Shipped) > appPatchCheckWithin:
+			patch.Failed = fmt.Sprintf("hi's checks didn't end within %s: the app's service may have restarted during them", formatDuration(appPatchCheckWithin))
+		default:
+			continue
+		}
+		patch.Status = appPatchFailed
+		stopped = append(stopped, *patch)
+	}
+	if len(stopped) > 0 {
+		saveAppPatches(b.team, file)
+	}
+	appPatchesMu.Unlock()
+	for _, patch := range stopped {
+		b.patchFailed(patch)
 	}
 }
 

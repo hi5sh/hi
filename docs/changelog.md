@@ -9408,3 +9408,12 @@ which a busy build machine didn't make.
   admin.
 - [x] With Ask first, the incident links to the patch on the dev page.
   Spec: docs/specs/approved/hi_app_security_patch.md (release 3).
+
+### v2.6.470 — A stuck security patch stops, and people hear of it
+
+- [x] A security patch whose agent got stuck, or waited for an answer
+  in its workspace, stayed "started" for good: no task for people, and
+  the app's next patch never started. A patch the agent hasn't handed to
+  hi within 2 hours, or whose checks haven't ended within an hour, now
+  stops as a failed check does: the incident says why, a task is filed,
+  and the next patch may start.

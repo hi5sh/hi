@@ -127,7 +127,10 @@ itself once production no longer has it, unless another incident opened
 since; the ops channels say so. Every other freeze waits for an admin.
 
 If a check fails, the patch stops, the incident says which check, and a
-task is filed for people. Its workspace stays to look at.
+task is filed for people. Its workspace stays to look at. So it does if
+the agent hasn't handed the patch to hi within 2 hours (it may be stuck,
+or waiting for an answer in its workspace), or hi's checks haven't ended
+within an hour.
 
 The setting is **Security patches**, on the dev page for owners, on the
 admin page, and on the machine:

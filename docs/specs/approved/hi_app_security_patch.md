@@ -404,6 +404,12 @@ freeze is "Not in this".
   unfreeze is posted in the app's ops channel as "hi ended its own
   freeze of the app (watch: …)", with the command to freeze it again,
   and in the server's ops channel when that is another channel.
+- **Time limits (v2.6.470).** A patch whose agent hasn't run `hi dev
+  patch ship` within 2 hours, or whose checks haven't ended within an
+  hour of it (the service restarted during them), stops as a failed
+  check does: a task for people, the incident told, and the app's next
+  patch may start. The agent may still ship it later, which checks it
+  again.
 - **Not yet.** A "Release patch" button in Slack, for Ask first: the
   note's link to the dev page stands in. Patches for advisories that
   aren't KEV are release 4.

@@ -439,3 +439,27 @@ func TestAppPatchReleasesOnItsOwn(t *testing.T) {
 		t.Fatal("started while frozen")
 	}
 }
+
+// A patch whose agent never ships it, or whose checks never end, stops:
+// a task for people, and the next patch may start.
+func TestAppPatchExpires(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	now := time.Now()
+	saveAppPatches("payments", appPatchesFile{Next: 3, Patches: []appPatch{
+		{ID: "p-1", Package: "vite", From: "8.3.4", To: "8.3.7", Advisories: []string{"GHSA-1"}, Branch: "patch/vite-8.3.7", Status: appPatchStarted, Started: now.Add(-3 * time.Hour)},
+		{ID: "p-2", Package: "react", From: "19.0.0", To: "19.0.1", Advisories: []string{"GHSA-2"}, Branch: "patch/react-19.0.1", Status: appPatchChecking, Started: now.Add(-3 * time.Hour), Shipped: now.Add(-90 * time.Minute)},
+		{ID: "p-3", Package: "lodash", From: "4.0.0", To: "4.0.1", Advisories: []string{"GHSA-3"}, Branch: "patch/lodash-4.0.1", Status: appPatchStarted, Started: now.Add(-time.Hour)},
+	}})
+	b.startPatches(nil, now)
+	patches := loadAppPatches("payments").Patches
+	if p := patches[0]; p.Status != appPatchFailed || !strings.Contains(p.Failed, "didn't hand it to hi") || p.Ticket == 0 {
+		t.Fatalf("%+v", p)
+	}
+	if p := patches[1]; p.Status != appPatchFailed || !strings.Contains(p.Failed, "checks didn't end") || p.Ticket == 0 {
+		t.Fatalf("%+v", p)
+	}
+	if p := patches[2]; p.Status != appPatchStarted {
+		t.Fatalf("stopped a patch still in time: %+v", p)
+	}
+}
