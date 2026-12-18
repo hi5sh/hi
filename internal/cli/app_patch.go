@@ -694,6 +694,18 @@ func (b *appBroker) patchTell(patch appPatch, text string) {
 // patchFailed files a task for people, linked to the incident, and says
 // which check failed. The workspace stays for a person to look at.
 func (b *appBroker) patchFailed(patch appPatch) {
+	// Shipped again and stopped again: its task hears it, not a new task,
+	// and the channel isn't told the same thing twice.
+	if patch.Ticket > 0 {
+		body := fmt.Sprintf("hi's security patch stopped again: %s.", patch.Failed)
+		if appTicketForge(b.team).Kind != "hi" {
+			body = "hi's security patch stopped again. Incidents on the dev page says why."
+		}
+		if _, err := b.ticketDo(appTicketRequest{Action: "comment", Number: patch.Ticket, Body: body, Author: "hi"}); err == nil {
+			b.patchNote(patch, fmt.Sprintf("The security patch %s %s → %s stopped again: %s. Task #%d has it.", patch.Package, patch.From, patch.To, patch.Failed, patch.Ticket))
+			return
+		}
+	}
 	title := fmt.Sprintf("Update %s for %s", patch.Package, strings.Join(patch.Advisories, ", "))
 	body := fmt.Sprintf("hi's security patch (%s %s → %s, from production v%d) stopped: %s.", patch.Package, patch.From, patch.To, patch.BaseVersion, patch.Failed)
 	if patch.Branch != "" {

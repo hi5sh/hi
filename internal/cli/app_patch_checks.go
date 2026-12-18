@@ -119,7 +119,7 @@ func (b *appBroker) patchChecks(patch appPatch) ([]appPatchCheck, string) {
 		detail, err := step.run()
 		if err != nil {
 			checks = append(checks, appPatchCheck{Name: step.name, Detail: err.Error()})
-			return checks, step.name + ": " + err.Error()
+			return checks, fmt.Sprintf("hi's check %q failed: %s", step.name, err.Error())
 		}
 		checks = append(checks, appPatchCheck{Name: step.name, OK: true, Detail: detail})
 	}
@@ -417,12 +417,7 @@ func appPatchTestsCheck(team, repo string, patch appPatch) (string, error) {
 	if !ok || !appMakeTestTarget.MatchString(makefile) {
 		return "the Makefile has no test target", nil
 	}
-	dir := "/box/home/.herdr/worktrees/repo/" + patch.Branch
-	for _, space := range appDevSpacesNow(team) {
-		if space.Branch == patch.Branch && space.Path != "" {
-			dir = space.Path
-		}
-	}
+	dir := appDevWorktreeOf(team, patch.Branch)
 	// The worktree is the commit hi checked, as the agent left it.
 	if head, _ := appDevBoxExec(team, "git", "-C", dir, "rev-parse", "HEAD"); strings.TrimSpace(head) != patch.Head {
 		return "", errors.New("the workspace isn't on the commit hi checks; ship the patch again from its branch")

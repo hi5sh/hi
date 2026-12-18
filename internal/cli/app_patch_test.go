@@ -123,10 +123,24 @@ func appTestPatchSeams(t *testing.T) (advisories *[]appDependencyAdvisory, scrip
 	appPatchAdvisories = func([]appDependencyProject) ([]appDependencyAdvisory, error) { return *advisories, nil }
 	appNpmInstallScript = func(name, version string) (bool, error) { return scripts[name+"@"+version], nil }
 	appDevBoxExec = func(team string, command ...string) (string, error) {
+		clone := filepath.Join(appDevDir("payments"), "repo")
+		// Each patch branch in a folder herdr names, as the box has it.
+		if strings.Join(command, " ") == "git -C /box/repo worktree list --porcelain" {
+			out := "worktree /box/repo\nbranch refs/heads/main\n"
+			for _, branch := range strings.Fields(boxGit(clone, "for-each-ref", "--format=%(refname:short)", "refs/heads/patch/")) {
+				out += "\nworktree /box/home/.herdr/worktrees/repo/" + appHerdrFolder(branch) + "\nbranch refs/heads/" + branch + "\n"
+			}
+			return out, nil
+		}
 		// The worktree is on the branch's commit, as the clone has it.
 		if len(command) == 5 && command[0] == "git" && command[3] == "rev-parse" {
-			branch := strings.TrimPrefix(command[2], "/box/home/.herdr/worktrees/repo/")
-			return boxGit(filepath.Join(appDevDir("payments"), "repo"), "rev-parse", "refs/heads/"+branch), nil
+			folder := strings.TrimPrefix(command[2], "/box/home/.herdr/worktrees/repo/")
+			for _, branch := range strings.Fields(boxGit(clone, "for-each-ref", "--format=%(refname:short)", "refs/heads/patch/")) {
+				if appHerdrFolder(branch) == folder && !strings.Contains(folder, "/") {
+					return boxGit(clone, "rev-parse", "refs/heads/"+branch), nil
+				}
+			}
+			return "", errors.New("fatal: cannot change to " + command[2])
 		}
 		return "", errors.New("no dev box in tests")
 	}
@@ -539,5 +553,50 @@ func TestAppPatchDaily(t *testing.T) {
 	b.startPatches([]apiAdvisory{moderate, other, kev}, now.Add(26*time.Hour))
 	if len(*started) != 3 || !(*started)[2].KEV {
 		t.Fatalf("%+v", *started)
+	}
+}
+
+// herdr names the folder patch-vite-8-3-7, not after the branch: hi asks
+// git where the branch is checked out.
+func TestAppWorktreeOfBranch(t *testing.T) {
+	porcelain := "worktree /box/repo\nHEAD 9addb1c\nbranch refs/heads/main\n\n" +
+		"worktree /box/home/.herdr/worktrees/repo/patch-react-router-7-18-5\nHEAD 48e62ec\nbranch refs/heads/patch/react-router-7.18.5\n"
+	if got := appWorktreeOfBranch(porcelain, "patch/react-router-7.18.5"); got != "/box/home/.herdr/worktrees/repo/patch-react-router-7-18-5" {
+		t.Fatal(got)
+	}
+	if got := appWorktreeOfBranch(porcelain, "patch/vite-8.3.7"); got != "" {
+		t.Fatal(got)
+	}
+	if got := appHerdrFolder("patch/react-router-7.18.5"); got != "patch-react-router-7-18-5" {
+		t.Fatal(got)
+	}
+}
+
+// A patch shipped again that stops again adds to its task: no second
+// task, no second post.
+func TestAppPatchFailsAgain(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	channel := &fakeAppChannel{}
+	b.channel = channel
+	saveAppPatches("payments", appPatchesFile{Next: 1, Patches: []appPatch{
+		{ID: "p-1", Package: "vite", From: "8.3.4", To: "8.3.5", Advisories: []string{"GHSA-1"}, Branch: "patch/vite-8.3.5", Status: appPatchFailed,
+			Failed: `hi's check "The app's tests pass" failed: make test failed: 1 test failed`},
+	}})
+	patch := loadAppPatches("payments").Patches[0]
+	b.patchFailed(patch)
+	patch = loadAppPatches("payments").Patches[0]
+	posts := len(channel.calls)
+	if patch.Ticket == 0 || posts == 0 || !strings.Contains(strings.Join(channel.calls, "\n"), `stopped: hi's check "The app's tests pass" failed`) {
+		t.Fatalf("%+v %v", patch, channel.calls)
+	}
+	b.patchFailed(patch)
+	again := loadAppPatches("payments").Patches[0]
+	if again.Ticket != patch.Ticket || len(channel.calls) != posts {
+		t.Fatalf("a second task or post: #%d → #%d, %v", patch.Ticket, again.Ticket, channel.calls[posts:])
+	}
+	result, err := b.ticketDo(appTicketRequest{Action: "show", Number: patch.Ticket})
+	if err != nil || result.Ticket == nil || !strings.Contains(fmt.Sprint(result.Ticket), "stopped again") {
+		t.Fatalf("%v %+v", err, result.Ticket)
 	}
 }

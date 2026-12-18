@@ -963,6 +963,44 @@ func appDevStartIn(config appConfig, number int, agent, by string) (string, stri
 	return branch, workspace, appDevStartAgent(config, branch, created.Pane.ID, agent, prompt)
 }
 
+// appDevWorktreeOf is the folder in the dev box where branch is checked
+// out, as git says. herdr names a workspace's folder after its branch,
+// each "/" and "." a "-" (patch/vite-8.3.7 in patch-vite-8-3-7): that
+// name stands in when git doesn't answer.
+func appDevWorktreeOf(team, branch string) string {
+	if out, err := appDevBoxExec(team, "git", "-C", "/box/repo", "worktree", "list", "--porcelain"); err == nil {
+		if path := appWorktreeOfBranch(out, branch); path != "" {
+			return path
+		}
+	}
+	return "/box/home/.herdr/worktrees/repo/" + appHerdrFolder(branch)
+}
+
+// appWorktreeOfBranch reads git worktree list --porcelain for the folder
+// of branch.
+func appWorktreeOfBranch(porcelain, branch string) string {
+	path := ""
+	for line := range strings.SplitSeq(porcelain, "\n") {
+		line = strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(line, "worktree "); ok {
+			path = rest
+		} else if line == "branch refs/heads/"+branch {
+			return path
+		}
+	}
+	return ""
+}
+
+// appHerdrFolder is the folder name herdr gives a branch's worktree.
+func appHerdrFolder(branch string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '/' || r == '.' {
+			return '-'
+		}
+		return r
+	}, branch)
+}
+
 // appDevStartAgent starts an agent in a new workspace's pane, with its
 // first message.
 func appDevStartAgent(config appConfig, branch, pane, agent, prompt string) error {
@@ -971,12 +1009,7 @@ func appDevStartAgent(config appConfig, branch, pane, agent, prompt string) erro
 	}
 	// Each agent asks to trust a folder on its first start there, in the
 	// terminal, where Chat can't answer: trusted first.
-	path := "/box/home/.herdr/worktrees/repo/" + branch
-	for _, space := range appDevSpacesNow(config.Name) {
-		if space.Branch == branch && space.Path != "" {
-			path = space.Path
-		}
-	}
+	path := appDevWorktreeOf(config.Name, branch)
 	if err := appDevTrust(config.Name, agent, path); err != nil {
 		return fmt.Errorf("the workspace is there, but %s's settings: %w", agent, err)
 	}

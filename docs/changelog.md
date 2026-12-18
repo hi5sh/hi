@@ -9434,3 +9434,19 @@ which a busy build machine didn't make.
   first. Each waits for an owner's Release patch; the incident, or the
   app's ops channel, says when it is ready.
   Spec: docs/specs/approved/hi_app_security_patch.md (release 4).
+
+### v2.6.473 — A security patch's tests run in its own workspace
+
+- [x] hi looked for a patch's workspace in a folder named after its
+  branch (patch/react-router-7.18.5), but herdr names it
+  patch-react-router-7-18-5: the check "The app's tests pass" failed
+  every patch with "the workspace isn't on the commit hi checks". hi now
+  asks git in the dev box where the branch is checked out. An agent's
+  folder trust, given when it starts, used the same wrong folder for a
+  branch with "/" or "." in its name.
+- [x] A patch shipped again that stopped again filed another task and
+  posted the same message again in the ops channel: three each for one
+  patch on a real app. It now adds a comment to the patch's task, and
+  says it in the app's record or incident only.
+- [x] "stopped: The app's tests pass: …" read as if the check passed:
+  now "stopped: hi's check "The app's tests pass" failed: …".
