@@ -1372,6 +1372,8 @@
     // Inspect's: a checkout of a pushed branch, to read; the pushed branch
     // is what gets added, from Publish or by its agent.
     if ((space.branch || "").indexOf("inspect/") === 0) return { text: "Inspecting a pushed branch", tone: "muted" };
+    // A security patch's: it goes out with Release patch, in Incidents.
+    if (space.patch) return { text: "Security patch: " + (patchWords[space.patch_status] || space.patch_status || "") + ". Release patch is in Incidents.", tone: "muted" };
     var unsaved = space.dirty ? "Changes not committed. Ask the agent to commit them." : "";
     if (space.out && !space.ahead) {
       // Taken out of the preview: its workspace keeps it, to add again.
@@ -5698,7 +5700,7 @@
     if (space.path && space.branch && view.ahead > 0) {
       var shipping = Object.assign({}, space, { ahead: view.ahead, dirty: all > 0 });
       ship.appendChild(el("button", { text: "Preview only this", busy: "ship:" + space.id, title: "Show only this branch on the preview, without the rest of the next version", onclick: function () { previewOnly(shipping); } }));
-      ship.appendChild(addButton(shipping, agentBusy(shipping)));
+      if (!space.patch) ship.appendChild(addButton(shipping, agentBusy(shipping)));
     }
     var commit = $("git-commit");
     commit.textContent = view.staged.length ? "Commit" : "Commit all";

@@ -9466,3 +9466,14 @@ which a busy build machine didn't make.
   that only ran out of time on a busy machine stopped one.
 - [x] hi commented on a patch's task that people had closed: a closed
   task gets no comment; a new one is filed.
+
+### v2.6.475 — A finished security patch tidies up after itself
+
+- [x] Stage kept showing a security patch after its release, or after
+  production got the fix another way: it now goes back to dev.
+- [x] A patch's agent never heard how its patch ended, and its last word
+  in the chat said the patch was stuck. hi now tells it in its chat when
+  the patch passes, is released, isn't needed any more, or stops, and
+  not to ship again a patch that stopped.
+- [x] A patch's workspace still had Add to Preview in the workspaces
+  list and in Git: it says the patch's state, and where Release patch is.

@@ -578,6 +578,41 @@ func (b *appBroker) settleFixedPatches() {
 			b.ticketDo(appTicketRequest{Action: "close", Number: patch.Ticket, Body: text, Author: "hi"})
 		}
 		b.patchNote(patch, text)
+		b.patchEnded(patch, fmt.Sprintf("hi: production v%d already has %s %s, from another release: your security patch isn't needed any more. This workspace is done: an owner closes it with Discard. Nothing more to do here.",
+			patch.Release, patch.Package, patch.To))
+	}
+}
+
+// patchReleased tells the patch's workspace its patch is out.
+func (b *appBroker) patchReleased(patch appPatch, version int, by string) {
+	b.patchEnded(patch, fmt.Sprintf("hi: production v%d has your security patch (%s %s), released by %s. This workspace is done: an owner closes it with Discard. Nothing more to do here.",
+		version, patch.Package, patch.To, by))
+}
+
+// patchEnded is a patch released, or not needed any more: Stage, if it
+// still shows the patch from hi's check, goes back to dev, and the agent
+// that made it hears it is done.
+func (b *appBroker) patchEnded(patch appPatch, text string) {
+	if shown, ok := loadAppSlot(b.team, appSlotPreview); ok && patch.Branch != "" && shown.Source == appDevBranchRef(patch.Branch) {
+		if _, err := b.preview(appPreviewRequest{}); err != nil {
+			appRecord(b.team, "Stage still shows the security patch "+patch.Branch+": putting dev back on it failed: "+err.Error())
+		}
+	}
+	b.patchTellAgent(patch, text)
+}
+
+// patchTellAgent puts a word for the patch's agent in its chat's queue,
+// which it reads once it's idle: only while its workspace is still that
+// patch's (herdr numbers workspaces again when the box restarts).
+func (b *appBroker) patchTellAgent(patch appPatch, text string) {
+	if patch.Workspace == "" || patch.Branch == "" {
+		return
+	}
+	for _, space := range appDevSpacesNow(b.team) {
+		if space.ID == patch.Workspace && space.Branch == patch.Branch && space.Agent != "" {
+			b.devQueueAdd(space.ID, appDevQueued{Text: text, Shown: text, By: "hi"})
+			return
+		}
 	}
 }
 
@@ -763,6 +798,7 @@ func (b *appBroker) patchFailed(patch appPatch) {
 			body = "hi's security patch stopped again. Incidents on the dev page says why."
 		}
 		if _, err := b.ticketDo(appTicketRequest{Action: "comment", Number: patch.Ticket, Body: body, Author: "hi"}); err == nil {
+			b.patchTellAgent(patch, "hi: your security patch stopped again: "+patch.Failed+". Don't ship it again unless you changed what failed: task #"+strconv.Itoa(patch.Ticket)+" has it for people.")
 			b.patchNote(patch, fmt.Sprintf("The security patch %s %s → %s stopped again: %s. Task #%d has it.", patch.Package, patch.From, patch.To, patch.Failed, patch.Ticket))
 			return
 		}
@@ -791,6 +827,7 @@ func (b *appBroker) patchFailed(patch appPatch) {
 		text += " Its workspace stays in the dev box, to look at."
 	}
 	b.patchTell(patch, text)
+	b.patchTellAgent(patch, "hi: your security patch stopped: "+patch.Failed+". Don't ship it again unless you changed what failed: people have it now, in a task. Say what you know with hi dev note.")
 }
 
 // ticketOpen says the app's task number is there and open.
@@ -867,6 +904,7 @@ func (b *appBroker) releasePatch(id, by string) (appReleaseResult, error) {
 	if patch, ok := appFindPatch(b.team, func(p appPatch) bool { return p.ID == id }); ok {
 		b.patchNote(patch, fmt.Sprintf("%s released the security patch as production v%d: v%d plus %s %s. The watcher's next check closes this when production no longer has %s %s.",
 			by, result.Release.Version, patch.BaseVersion, patch.Package, patch.To, patch.Package, patch.From))
+		b.patchReleased(patch, result.Release.Version, by)
 	}
 	return result, nil
 }

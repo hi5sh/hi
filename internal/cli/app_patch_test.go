@@ -436,6 +436,10 @@ func TestAppPatchReleasesOnItsOwn(t *testing.T) {
 			if release, _ := versions.release(2); release.Approval == nil || release.Approval.Name != appPatchByHi {
 				t.Fatalf("%+v", release)
 			}
+			// Stage showed the patch for hi's check: dev is back on it.
+			if shown, _ := loadAppSlot("payments", appSlotPreview); shown.Source == appDevBranchRef(patch.Branch) {
+				t.Fatalf("Stage still shows the patch: %+v", shown)
+			}
 		})
 	}
 	// A frozen app starts no patch: its dev box reaches no registry.
@@ -681,5 +685,37 @@ func TestAppPatchFixedByDev(t *testing.T) {
 	}
 	if b.ticketOpen(ticket.Ticket.Number) {
 		t.Fatal("its task stays open")
+	}
+}
+
+// The agent hears how its patch ended, in its workspace's queue, only
+// while that workspace is still the patch's.
+func TestAppPatchTellsTheAgent(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	saved := appDevBoxExec
+	t.Cleanup(func() { appDevBoxExec = saved })
+	branch := "patch/vite-8.3.7"
+	appDevBoxExec = func(team string, command ...string) (string, error) {
+		switch command[0] {
+		case "herdr":
+			if command[1] == "workspace" {
+				return `{"result": {"workspaces": [{"workspace_id": "w5", "label": "Security patch", "worktree": {"checkout_path": "/box/home/.herdr/worktrees/repo/patch-vite-8-3-7"}}]}}`, nil
+			}
+			return `{"result": {"agents": [{"agent": "claude", "agent_status": "idle", "workspace_id": "w5"}]}}`, nil
+		case "sh":
+			return "/box/home/.herdr/worktrees/repo/patch-vite-8-3-7\t1\t0\tabc\t" + branch + "\n", nil
+		}
+		return "", errors.New("no dev box in tests")
+	}
+	b.patchTellAgent(appPatch{Branch: branch, Workspace: "w5"}, "hi: done")
+	if queued := b.devQueue("w5"); len(queued) != 1 || queued[0].Text != "hi: done" || queued[0].By != "hi" {
+		t.Fatalf("%+v", queued)
+	}
+	// Another workspace w5 now (the box restarted): not told.
+	branch = "4-other-work"
+	b.patchTellAgent(appPatch{Branch: "patch/vite-8.3.7", Workspace: "w5"}, "hi: again")
+	if queued := b.devQueue("w5"); len(queued) != 1 {
+		t.Fatalf("told another workspace: %+v", queued)
 	}
 }

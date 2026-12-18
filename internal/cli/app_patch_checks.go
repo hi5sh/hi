@@ -86,6 +86,7 @@ func (b *appBroker) checkPatch(patch appPatch) {
 			b.patchTell(patch, fmt.Sprintf("%s hi released it as production v%d: v%d plus %s %s, by the app's security patch setting. Dev's unreleased work stays in dev. "+
 				"The watcher's next check closes this when production no longer has %s %s.",
 				passed, result.Release.Version, patch.BaseVersion, patch.Package, patch.To, patch.Package, patch.From))
+			b.patchReleased(patch, result.Release.Version, appPatchByHi)
 			return
 		}
 		why = " hi couldn't release it on its own: " + err.Error() + "."
@@ -95,6 +96,7 @@ func (b *appBroker) checkPatch(patch appPatch) {
 		text += fmt.Sprintf(" (<%s|open it>)", link)
 	}
 	b.patchTell(patch, text+". Dev's unreleased work stays in dev.")
+	b.patchTellAgent(patch, "hi: your security patch passed hi's checks and is on Stage. It waits for an owner's Release patch; nothing more to do here. Do step 4, dev's own update, if you haven't.")
 }
 
 // appPatchByHi is the yes of a patch released on its own.

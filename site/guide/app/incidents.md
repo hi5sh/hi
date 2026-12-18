@@ -140,6 +140,11 @@ branch. Publish sends dev, with all of dev's unreleased work. When a
 release of dev brings the same update, the patch shows "Production has
 the fix", and its task closes.
 
+When a patch is released, or production has the fix another way, Stage
+goes back to dev if it still shows the patch, and the patch's agent
+hears it in its chat: its workspace is done, to close with Discard. A
+patch that stops tells its agent too, so it doesn't ship it again.
+
 The setting is **Security patches**, on the dev page for owners, on the
 admin page, and on the machine:
 
