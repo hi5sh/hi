@@ -584,7 +584,7 @@ function sectionSettings(s) {
       el("li", {}, "For an exploited advisory with a fixed version, hi updates the package from production's code, in the dev box. hi checks the update and puts it on Stage."),
       el("li", {}, "On their own: hi releases the update when the checks pass. The freeze waits " + (s.patch_first || "60m") + " for it."),
       el("li", {}, "Ask first: an owner releases it on the dev page. The app freezes at once."),
-      el("li", {}, "Other advisories with a fixed version: one patch a day, with On their own and Ask first. An owner releases it."),
+      el("li", {}, "Other advisories with a fixed version: listed on Monday in the app's ops channel, a week after their fix. Owners start the work."),
       el("li", {}, "Off: a task for people. The app freezes at once.")),
     el("h2", {}, "Heartbeat"), el("p", { class: "muted small" }, s.heartbeat ? "The app sends a heartbeat" + (s.every ? " every " + s.every : " every minute") + "." : "No heartbeat. Nobody gets an alert if the app stops."),
     el("div", { class: "data-actions" }, beat, every, el("button", { class: "small", onclick: () => change("heartbeat", { url: beat.value.trim(), every: every.value.trim() }) }, "Save"), s.heartbeat ? el("button", { class: "small", onclick: () => change("heartbeat", { remove: true }) }, "Off") : ""),

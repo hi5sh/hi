@@ -9477,3 +9477,16 @@ which a busy build machine didn't make.
   not to ship again a patch that stopped.
 - [x] A patch's workspace still had Add to Preview in the workspaces
   list and in Git: it says the patch's state, and where Release patch is.
+
+### v2.6.476 — Owners hear of a week's fixes on Monday, instead of a patch a day
+
+- [x] hi made one security patch a day for advisories not known to be
+  exploited, each waiting for an owner's yes. Its first real runs showed
+  the cost: agents at work daily, patches stuck on an app's own broken
+  tests, and a fix that may come from a just-hacked package. These get
+  no patch now. On Monday at 8, the app's ops channel lists the
+  advisories in its packages that have a fixed version, once a week
+  old, production's packages first and new ones marked; owners start
+  the ones they want with Start work. Patches for advisories known to be
+  exploited are as before.
+  Spec: docs/specs/approved/hi_app_security_patch.md (decision 4).

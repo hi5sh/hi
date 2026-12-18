@@ -543,9 +543,10 @@
   });
   $("inc-refresh").addEventListener("click", function () { working("incidents", loadIncidents(true)); });
   // An incident's link to a security patch that waits for an owner
-  // (#patches): Incidents, at the advisories and their patches.
+  // (#patches), or the owners' weekly notice (#advisories): Incidents,
+  // at the advisories and their patches.
   window.addEventListener("load", function () {
-    if (location.hash !== "#patches") return;
+    if (location.hash !== "#patches" && location.hash !== "#advisories") return;
     history.replaceState(null, "", location.pathname + location.search);
     showIncidentsPart("advisories");
     revealSide("incidents");
@@ -741,7 +742,7 @@
         el("span", { class: "dot " + dot }),
         el("strong", { text: patch.package + " " + patch.from + (patch.to ? " → " + patch.to : "") }),
       ]),
-      el("div", { class: "small", text: status + " · from production v" + patch.base_version + " · " + (patch.advisories || []).join(", ") + (patch.kev ? " · known exploit" : " · daily patch" + (patch.severity ? ", " + patch.severity : "")) + (patch.incident ? " · " + patch.incident : "") }),
+      el("div", { class: "small", text: status + " · from production v" + patch.base_version + " · " + (patch.advisories || []).join(", ") + (patch.kev ? " · known exploit" : patch.severity ? " · " + patch.severity : "") + (patch.incident ? " · " + patch.incident : "") }),
       patch.branch ? el("div", { class: "muted small", text: "Branch " + patch.branch + (patch.ticket ? " · task #" + patch.ticket : "") }) : null,
       patch.failed && !checks.length ? el("div", { class: "muted small", text: patch.failed }) : null,
       checks.length ? el("ul", { class: "patch-checks small" }, checks) : null,

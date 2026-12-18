@@ -60,13 +60,14 @@ type osvRef struct {
 
 // osvRecord is the part of an OSV advisory hi reads.
 type osvRecord struct {
-	ID       string   `json:"id"`
-	Summary  string   `json:"summary"`
-	Details  string   `json:"details"`
-	Aliases  []string `json:"aliases"`
-	Upstream []string `json:"upstream"`
-	Modified string   `json:"modified"`
-	Severity []struct {
+	ID        string   `json:"id"`
+	Summary   string   `json:"summary"`
+	Details   string   `json:"details"`
+	Aliases   []string `json:"aliases"`
+	Upstream  []string `json:"upstream"`
+	Modified  string   `json:"modified"`
+	Published string   `json:"published,omitempty"`
+	Severity  []struct {
 		Type  string `json:"type"`
 		Score string `json:"score"`
 	} `json:"severity"`
@@ -396,7 +397,10 @@ type apiAdvisory struct {
 	KEV      bool     `json:"kev,omitempty"`
 	EPSS     float64  `json:"epss,omitempty"`
 	Modified string   `json:"modified,omitempty"`
-	Ignored  string   `json:"ignored,omitempty"` // why an owner said it doesn't apply
+	// Published is when OSV first had it, for records fetched since
+	// v2.6.476; Modified stands in, later or the same, for older ones.
+	Published string `json:"published,omitempty"`
+	Ignored   string `json:"ignored,omitempty"` // why an owner said it doesn't apply
 	// Also are other advisories about the same CVEs in the same package,
 	// such as Ubuntu's notice (USN) beside its record of the CVE.
 	Also []string `json:"also,omitempty"`
@@ -539,7 +543,7 @@ func advisoryMatch(bom cdxBom, cacheDir string, feeds *advisoryFeeds, now time.T
 			record := records[ref.ID]
 			advisory := apiAdvisory{ID: record.ID, Package: t.name, Version: t.version, Ecosystem: t.ecosystem, Part: t.part, Kernel: t.kernel,
 				Summary: firstNonEmpty(record.Summary, qFirstLine(record.Details, "")), CVEs: record.cves(), Fixed: record.fixed(t.ecosystem, t.name),
-				Severity: record.severity(), Modified: record.Modified, Lock: t.lock, Malicious: advisoryMalicious(record.ID, record.Aliases)}
+				Severity: record.severity(), Modified: record.Modified, Published: record.Published, Lock: t.lock, Malicious: advisoryMalicious(record.ID, record.Aliases)}
 			if runes := []rune(advisory.Summary); len(runes) > 200 {
 				advisory.Summary = string(runes[:200]) + "…"
 			}

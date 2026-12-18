@@ -3,6 +3,8 @@
 Status: Approved (2026-12-17), with the owner's three decisions (at the
 end). Release 1 built in v2.6.467, release 2 in v2.6.468, release 3 in
 v2.6.469, release 4 in v2.6.472: see "As built". All four are built.
+Release 4's daily patches were replaced in v2.6.476 by the owners'
+weekly notice, the owner's decision 4 (2026-12-18).
 
 Dependencies: [hi_watch.md](hi_watch.md) (advisories, freeze, who is
 told), [hi_app_incidents_dev.md](hi_app_incidents_dev.md) (incidents,
@@ -140,8 +142,8 @@ and on the admin page:
 
 | Choice | An exploited advisory (KEV) | Other advisories |
 |---|---|---|
-| **On their own** (default) | released when the checks pass | one patch a day, waits for a yes |
-| **Ask first** | waits for a yes | one patch a day, waits for a yes |
+| **On their own** (default) | released when the checks pass | no patch: the owners' weekly notice (v2.6.476) |
+| **Ask first** | waits for a yes | no patch: the owners' weekly notice (v2.6.476) |
 | **Off** | as today: a task for people | nothing |
 
 - **A yes is one tap**: "Release patch" on the incident in Slack and on
@@ -210,7 +212,8 @@ freeze is "Not in this".
    yes (part 4, Ask first for everything), and dev's update.
 3. **On their own, patch first, hi's unfreeze** (part 4's default and
    part 5).
-4. **One patch a day** for advisories that aren't KEV.
+4. **One patch a day** for advisories that aren't KEV. Replaced in
+   v2.6.476 by the owners' weekly notice: see decision 4.
 
 ## Tests
 
@@ -238,10 +241,21 @@ freeze is "Not in this".
 ## Decisions (2026-12-17)
 
 1. **On their own** for KEV advisories, released when hi's checks pass;
-   **a yes** for the daily patches of other advisories.
+   **a yes** for the daily patches of other advisories (until v2.6.475;
+   see decision 4).
 2. **The patch-first window is 60 minutes.**
 3. **hi ends its own freeze** for an advisory, on the conditions in
    part 5. Every other freeze still waits for an admin.
+4. **No patch for the other advisories; a weekly notice to the owners**
+   (2026-12-18, after the first real daily patches). An automatic patch,
+   even one an owner releases, costs more than it saves for advisories
+   not known to be exploited: most are never exploited, many are in
+   packages only the build uses, hi's checks are only as good as the
+   app's tests (one app's suite already failed 30 tests), and a version
+   days old may be one a hacked maintainer published. So: on Monday at
+   8, the app's ops channel lists the advisories in its packages that
+   have a fix, once a week old, and owners start the ones they want with
+   Start work, through dev and Publish.
 
 ## Not in this
 
@@ -456,4 +470,28 @@ freeze is "Not in this".
   another time.
 - **Fixed.** A patch whose old version production no longer has, after
   a release since its own, is "fixed": its open task closes with why.
+
+## As built (v2.6.476): decision 4
+
+- **No daily patch.** `startPatches` makes patches for KEV advisories
+  only, as in release 3; release 4's planner is gone. Patches made from
+  v2.6.472 to v2.6.475 keep their records (`severity` shows on the dev
+  page).
+- **The owners' notice** (`appOwnerNotice`, `app_advisories_owners.go`),
+  from each app's own watcher at its heartbeat: due after Monday 8:00 in
+  the machine's time, once a week; the first time it only starts
+  counting, so it never comes on the day of the update.
+  - It lists the app's advisories of the report tier (not ignored, not
+    KEV, not an incident's) with a fixed version, grouped by package and
+    version, with the version in the package's line that fixes them all;
+    production's packages first, then by severity.
+  - **A week old**: an advisory whose OSV `published` date (records
+    fetched since v2.6.476), or else `modified` (no earlier), is less
+    than 7 days ago waits, and the notice says how many wait.
+  - `_(new)_` marks a package not in last week's notice
+    (`owners_listed`); no notice with nothing to list; at most 15 lines.
+  - It links to the dev page's `#advisories`, Incidents → Advisories,
+    where Start work files a task and starts an agent.
+  - In the ops channel (`watchEvent.ops`), and the app's record. The
+    admins' weekly report, in Activity, is unchanged.
 

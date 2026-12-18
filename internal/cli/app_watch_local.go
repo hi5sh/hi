@@ -117,6 +117,9 @@ func (b *appBroker) localBeat(beat apiHeartbeat, bomPath string, now time.Time) 
 		}
 	}
 	reply, events, confirmed, weekly := w.beatLocked(team, beat, now)
+	if notice := appOwnerNotice(team, b.team, appDevPageAt(b.team, "advisories"), now); notice != "" {
+		events = append(events, watchEvent{ops: notice})
+	}
 	check, asked := loadAppAdvisoriesCheck(b.team)
 	asked = asked && check.Started.IsZero() && check.Error == ""
 	if asked && team.Bom == "" {
@@ -184,6 +187,13 @@ func (b *appBroker) tellLocal(state *appWatchState, events []watchEvent) {
 	for _, event := range events {
 		if event.note != "" {
 			appRecord(b.team, event.note)
+			continue
+		}
+		if event.ops != "" {
+			appRecord(b.team, event.ops)
+			if b.channel != nil {
+				b.channel.post(config.opsChannel(), event.ops)
+			}
 			continue
 		}
 		incident := event.incident

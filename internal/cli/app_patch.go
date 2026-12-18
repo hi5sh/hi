@@ -46,8 +46,8 @@ type appPatch struct {
 	// by the same version joins the patch.
 	Advisories []string `json:"advisories"`
 	KEV        bool     `json:"kev,omitempty"`
-	// Severity is the worst of the advisories' for a daily patch, one
-	// not known to be exploited.
+	// Severity is the worst of the advisories', for a daily patch (made
+	// from v2.6.472 to v2.6.475, for advisories not known to be exploited).
 	Severity string `json:"severity,omitempty"`
 	// Incident is the app's incident for the first advisory, if open.
 	Incident string `json:"incident,omitempty"`
@@ -94,14 +94,7 @@ func (p appPatch) active() bool {
 type appPatchesFile struct {
 	Next    int        `json:"next"`
 	Patches []appPatch `json:"patches"`
-	// Daily is when the last daily patch, for an advisory that isn't
-	// known to be exploited, started.
-	Daily time.Time `json:"daily,omitzero"`
 }
-
-// appPatchDailyEvery is how often a patch for an advisory that isn't
-// known to be exploited starts: one a day, each waiting for a yes.
-const appPatchDailyEvery = 24 * time.Hour
 
 var appPatchesMu sync.Mutex
 
@@ -300,7 +293,6 @@ type appPatchPlan struct {
 	Package, From, To string
 	Advisories        []apiAdvisory
 	KEV               bool
-	Severity          string
 }
 
 // appPatchPlans are the patches production's advisories call for: those
@@ -308,15 +300,10 @@ type appPatchPlan struct {
 // malware (no version of it is fixed) and not one an owner said doesn't
 // apply. To is the version that fixes them all, "" when one has no fixed
 // version in the package's line.
-func appPatchPlans(advisories []apiAdvisory) []appPatchPlan { return appPatchGroups(advisories, true) }
-
-// appPatchGroups groups the app's own npm advisories, those known to be
-// exploited or the others, by package and version, with the version that
-// fixes them all.
-func appPatchGroups(advisories []apiAdvisory, kev bool) []appPatchPlan {
+func appPatchPlans(advisories []apiAdvisory) []appPatchPlan {
 	plans := map[string]*appPatchPlan{}
 	for _, advisory := range advisories {
-		if advisory.Part != "app" || advisory.Ecosystem != "npm" || advisory.Ignored != "" || advisory.KEV != kev || advisory.Malicious {
+		if advisory.Part != "app" || advisory.Ecosystem != "npm" || advisory.Ignored != "" || !advisory.KEV || advisory.Malicious {
 			continue
 		}
 		key := advisory.Package + "@" + advisory.Version
@@ -347,55 +334,6 @@ func appPatchGroups(advisories []apiAdvisory, kev bool) []appPatchPlan {
 		result = append(result, *plan)
 	}
 	return result
-}
-
-// appPatchDailyPlans are the patches the other advisories in the app's
-// own npm packages call for, those not known to be exploited, the first
-// to make first: an incident's before the weekly report's, a package
-// production runs before one only the build uses, then by severity and
-// the chance of an exploit. Only those with a fixed version in the
-// package's line.
-func appPatchDailyPlans(advisories []apiAdvisory) []appPatchPlan {
-	var plans []appPatchPlan
-	for _, plan := range appPatchGroups(advisories, false) {
-		if plan.To == "" {
-			continue
-		}
-		for i := range plan.Advisories {
-			if appSeverityRank(plan.Advisories[i].Severity) > appSeverityRank(plan.Severity) {
-				plan.Severity = plan.Advisories[i].Severity
-			}
-		}
-		plans = append(plans, plan)
-	}
-	score := func(plan appPatchPlan) (incident, live bool, severity int, epss float64) {
-		for _, advisory := range plan.Advisories {
-			incident = incident || advisory.tier() == "incident"
-			live = live || advisory.Use != "build"
-			severity = max(severity, appSeverityRank(advisory.Severity))
-			epss = max(epss, advisory.EPSS)
-		}
-		return
-	}
-	sort.SliceStable(plans, func(i, j int) bool {
-		ai, al, as, ae := score(plans[i])
-		bi, bl, bs, be := score(plans[j])
-		switch {
-		case ai != bi:
-			return ai
-		case al != bl:
-			return al
-		case as != bs:
-			return as > bs
-		}
-		return ae > be
-	})
-	return plans
-}
-
-// appSeverityRank orders OSV's severities, the worst highest.
-func appSeverityRank(severity string) int {
-	return map[string]int{"low": 1, "moderate": 2, "medium": 2, "high": 3, "critical": 4}[strings.ToLower(severity)]
 }
 
 func appPatchIDs(advisories []apiAdvisory) []string {
@@ -435,8 +373,8 @@ var appPatchStartSpace = appDevStartPatchSpace
 func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 	b.expirePatches(now)
 	b.settleFixedPatches()
-	plans, daily := appPatchPlans(advisories), appPatchDailyPlans(advisories)
-	if len(plans)+len(daily) == 0 || appPatchSetting(b.team) == appPatchesOff {
+	plans := appPatchPlans(advisories)
+	if len(plans) == 0 || appPatchSetting(b.team) == appPatchesOff {
 		return
 	}
 	// A frozen app's dev box reaches nothing, the package registry too:
@@ -493,24 +431,6 @@ func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 		}
 		file.Patches = append(file.Patches, patch)
 		changed = true
-	}
-	// Then one patch a day for another advisory, which waits for a yes.
-	if start == nil && !slices.ContainsFunc(file.Patches, appPatch.active) && now.Sub(file.Daily) >= appPatchDailyEvery {
-		for _, plan := range daily {
-			if slices.ContainsFunc(file.Patches, func(p appPatch) bool {
-				return p.Package == plan.Package && p.From == plan.From && p.To == plan.To && p.Base == base
-			}) {
-				continue // made already from this production
-			}
-			file.Next++
-			patch := appPatch{ID: fmt.Sprintf("p-%d", file.Next), Package: plan.Package, From: plan.From, To: plan.To,
-				Advisories: appPatchIDs(plan.Advisories), Severity: plan.Severity, Base: base, BaseVersion: release.Version, Started: now.UTC(), Status: appPatchStarted}
-			patch.Incident = b.advisoryIncident(plan.Advisories[0])
-			patch.Branch = appPatchBranch(plan.Package, plan.To, file.Patches)
-			file.Patches = append(file.Patches, patch)
-			file.Daily, start, changed = now.UTC(), &patch, true
-			break
-		}
 	}
 	if changed {
 		saveAppPatches(b.team, file)

@@ -168,6 +168,10 @@ type watchApp struct {
 	Advisories []apiAdvisory   `json:"-"` // in teams/<team>/advisories.json
 	Reported   time.Time       `json:"reported,omitzero"`
 	NoFixTold  map[string]bool `json:"no_fix_told,omitempty"`
+	// OwnersNoticed is the owners' last weekly notice in the app's ops
+	// channel, and OwnersListed the packages it listed.
+	OwnersNoticed time.Time `json:"owners_noticed,omitzero"`
+	OwnersListed  []string  `json:"owners_listed,omitempty"`
 	// ImageTotals are each image's advisories at the last report.
 	ImageTotals map[string]int  `json:"image_totals,omitempty"`
 	Report      *apiWatchReport `json:"report,omitempty"`
@@ -336,6 +340,7 @@ type watchEvent struct {
 	incident watchIncident
 	closed   bool
 	note     string
+	ops      string // for the app's ops channel, and its record
 }
 
 // watchSpendSource says who spent, how, and on which model: "production,
