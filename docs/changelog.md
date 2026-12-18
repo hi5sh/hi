@@ -9450,3 +9450,19 @@ which a busy build machine didn't make.
   says it in the app's record or incident only.
 - [x] "stopped: The app's tests pass: …" read as if the check passed:
   now "stopped: hi's check "The app's tests pass" failed: …".
+
+### v2.6.474 — A security patch stays out of the preview
+
+- [x] A security patch's workspace showed under "Not on the preview yet"
+  with Add to Preview, which failed ("no branch patch-source-map-js-1-2-2"):
+  the dev page took herdr's folder name for the branch. It now asks git
+  which branch each workspace is on, leaves a patch's workspace out of
+  the preview's list, and hi dev ship refuses a patch's branch: it goes
+  out with Release patch.
+- [x] A patch stayed "ready" after a release of dev brought the same
+  update. A patch production no longer needs is now "Production has the
+  fix", and its open task closes with why.
+- [x] A patch's make test runs again before it counts as failed: tests
+  that only ran out of time on a busy machine stopped one.
+- [x] hi commented on a patch's task that people had closed: a closed
+  task gets no comment; a new one is filed.

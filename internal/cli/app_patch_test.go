@@ -600,3 +600,86 @@ func TestAppPatchFailsAgain(t *testing.T) {
 		t.Fatalf("%v %+v", err, result.Ticket)
 	}
 }
+
+// A test that only ran out of time passes the second time; one that fails
+// twice stops the patch.
+func TestAppPatchTestsOnceMore(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	appTestRunnable(b)
+	appTestPatchSeams(t)
+	files := appTestPackages("8.3.4", "^8.3.4", nil)
+	files["Makefile"] = "run:\n\t./serve\ntest:\n\ttrue\n"
+	appTestShip(t, b, "Build with vite", files)
+	base := boxGit(b.repo, "rev-parse", "main")
+	head := appTestPatchBranch(t, b, "patch/vite-8.3.7", base, appTestPackages("8.3.7", "^8.3.7", nil))
+	patch := appPatch{Package: "vite", From: "8.3.4", To: "8.3.7", Branch: "patch/vite-8.3.7", Base: base, Head: head}
+	runs := 0
+	appDevBoxRun = func(team string, timeout time.Duration, command ...string) (string, error) {
+		runs++
+		if runs == 1 {
+			return "Test timed out in 5000ms", errors.New("exit status 2")
+		}
+		return "ok", nil
+	}
+	detail, err := appPatchTestsCheck("payments", b.repo, patch)
+	if err != nil || runs != 2 || !strings.Contains(detail, "second time") || !strings.Contains(detail, "timed out") {
+		t.Fatalf("%d %q %v", runs, detail, err)
+	}
+	appDevBoxRun = func(team string, timeout time.Duration, command ...string) (string, error) {
+		return "1 test failed", errors.New("exit status 2")
+	}
+	if _, err := appPatchTestsCheck("payments", b.repo, patch); err == nil || !strings.Contains(err.Error(), "failed twice") {
+		t.Fatal(err)
+	}
+}
+
+// Production that got the update from dev's release: the patch is done,
+// its task closed, and Add to Preview won't take its branch.
+func TestAppPatchFixedByDev(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	appTestRunnable(b)
+	appTestPatchSeams(t)
+	files := appTestPackages("8.3.4", "^8.3.4", nil)
+	files["Makefile"] = "run:\n\t./serve\ntest:\n\ttrue\n"
+	appTestShip(t, b, "Build with vite", files)
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	base := boxGit(b.repo, "rev-parse", appProductionBranch)
+	ticket, err := b.ticketDo(appTicketRequest{Action: "add", Title: "Update vite", Author: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveAppPatches("payments", appPatchesFile{Next: 2, Patches: []appPatch{
+		{ID: "p-1", Package: "vite", From: "8.3.4", To: "8.3.7", Branch: "patch/vite-8.3.7", Base: base, BaseVersion: 1, Status: appPatchFailed, Ticket: ticket.Ticket.Number},
+		{ID: "p-2", Package: "react", From: "19.0.0", To: "19.0.1", Branch: "patch/react-19.0.1", Base: base, BaseVersion: 1, Status: appPatchReady},
+	}})
+	if _, err := b.shipDevBranch(appDevShipRequest{Branch: "patch/vite-8.3.7"}); err == nil || !strings.Contains(err.Error(), "Release patch") {
+		t.Fatal(err)
+	}
+	// Not while production is the one they were made from.
+	b.settleFixedPatches()
+	if p := loadAppPatches("payments").Patches[0]; p.Status != appPatchFailed {
+		t.Fatalf("%+v", p)
+	}
+	devHead := appTestPatchBranch(t, b, "vite-dev", "team/main", appTestPackages("8.3.7", "^8.3.7", nil))
+	if _, err := b.mergeDevBranch(appDevShipRequest{Branch: "vite-dev", Title: "Update vite on dev"}, devHead); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "Update vite"}); err != nil {
+		t.Fatal(err)
+	}
+	b.settleFixedPatches()
+	patches := loadAppPatches("payments").Patches
+	if p := patches[0]; p.Status != appPatchFixed || p.Release != 2 {
+		t.Fatalf("%+v", p)
+	}
+	if p := patches[1]; p.Status != appPatchReady {
+		t.Fatalf("a patch production still needs: %+v", p)
+	}
+	if b.ticketOpen(ticket.Ticket.Number) {
+		t.Fatal("its task stays open")
+	}
+}

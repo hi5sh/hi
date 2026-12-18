@@ -188,6 +188,11 @@ type appDevShipResult struct {
 // work, so the versions and the release say what dev has, and puts dev on
 // the preview.
 func (b *appBroker) shipDevBranch(request appDevShipRequest) (appDevShipResult, error) {
+	// A security patch's branch starts from production, not dev: hi checks
+	// it and an owner releases it alone (hi dev patch ship).
+	if patch, ok := appFindPatch(b.team, func(p appPatch) bool { return p.Branch == request.Branch }); ok {
+		return appDevShipResult{}, fmt.Errorf("%s is the security patch %s %s → %s, made from production: it goes out with Release patch, in Incidents on the dev page, after hi's checks (hi dev patch ship). Dev gets the same update in a branch of its own", request.Branch, patch.Package, patch.From, patch.To)
+	}
 	head, err := b.fetchDevBranch(request.Branch)
 	if err != nil {
 		return appDevShipResult{}, err

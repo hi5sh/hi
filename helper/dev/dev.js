@@ -719,7 +719,7 @@
   }
   // ---- Security patches: hi's updates from production's code, checked,
   // released by an owner (app_patch.go)
-  var patchWords = { started: "The agent updates it", checking: "hi checks it", failed: "Stopped", ready: "On Stage. Waits for an owner", released: "Released", stale: "Production moved before its release", none: "No fixed version in its major version" };
+  var patchWords = { started: "The agent updates it", checking: "hi checks it", failed: "Stopped", ready: "On Stage. Waits for an owner", released: "Released", stale: "Production moved before its release", fixed: "Production has the fix", none: "No fixed version in its major version" };
   function renderPatches(view) {
     var list = $("patch-list"), patches = view.patches || [];
     list.textContent = "";
@@ -730,12 +730,13 @@
   function patchRow(patch) {
     var status = patchWords[patch.status] || patch.status;
     if (patch.status === "released" && patch.release) status += " as v" + patch.release + (patch.released_by ? ", by " + patch.released_by : "");
-    var dot = patch.status === "released" ? "done" : patch.status === "failed" || patch.status === "none" ? "bad" : patch.status === "stale" ? "blocked" : "busy";
+    if (patch.status === "fixed" && patch.release) status += " (v" + patch.release + ")";
+    var dot = patch.status === "released" || patch.status === "fixed" ? "done" : patch.status === "failed" || patch.status === "none" ? "bad" : patch.status === "stale" ? "blocked" : "busy";
     var checks = (patch.checks || []).map(function (check) {
       return el("li", { class: check.ok ? "" : "bad", text: (check.ok ? "✓ " : "✗ ") + check.name + (check.detail ? ": " + check.detail : "") });
     });
     var busy = "patch:" + patch.id;
-    return el("li", { class: "inc patch" + (patch.status === "released" || patch.status === "stale" ? " closed" : "") }, [
+    return el("li", { class: "inc patch" + (patch.status === "released" || patch.status === "stale" || patch.status === "fixed" ? " closed" : "") }, [
       el("div", { class: "inc-head" }, [
         el("span", { class: "dot " + dot }),
         el("strong", { text: patch.package + " " + patch.from + (patch.to ? " → " + patch.to : "") }),
@@ -1834,8 +1835,10 @@
       "If they can't both be kept, ask me which to keep. Then add it to the preview with hi dev ship, and tell me what you did.";
     return api("POST", "start-new", { text: text, agent: space.agent });
   }
+  // Not a security patch's: made from production, it goes out with
+  // Release patch, in Incidents, not through the preview.
   function waitingWork() {
-    return workSpaces().filter(function (space) { return workStage(space).add || (space.path && space.checked && space.dirty); });
+    return workSpaces().filter(function (space) { return !space.patch && (workStage(space).add || (space.path && space.checked && space.dirty)); });
   }
   // agentBusy says the work's agent is still on it: working, or waiting
   // for an answer. What it committed so far may be half of the work.

@@ -28,6 +28,9 @@ const (
 	appPatchReleased = "released"
 	// appPatchStale is one production moved away from before its release.
 	appPatchStale = "stale"
+	// appPatchFixed is one whose fix production got another way: a
+	// release of dev with the same update, say.
+	appPatchFixed = "fixed"
 	// appPatchNone is an advisory with no fixed version in the package's
 	// major version: no patch, said once in the incident.
 	appPatchNone = "none"
@@ -431,6 +434,7 @@ var appPatchStartSpace = appDevStartPatchSpace
 // at a later heartbeat. Nobody has to press anything.
 func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 	b.expirePatches(now)
+	b.settleFixedPatches()
 	plans, daily := appPatchPlans(advisories), appPatchDailyPlans(advisories)
 	if len(plans)+len(daily) == 0 || appPatchSetting(b.team) == appPatchesOff {
 		return
@@ -518,6 +522,62 @@ func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 	}
 	if start != nil {
 		b.startPatch(*start)
+	}
+}
+
+// settleFixedPatches marks done the patches production no longer needs:
+// a release since the one they were made from has none of the package's
+// old version (dev's own update, released with Publish). Their task, if
+// people still have it open, closes with a word on why.
+func (b *appBroker) settleFixedPatches() {
+	versions, err := loadAppVersions(b.team)
+	if err != nil || versions.Production == 0 {
+		return
+	}
+	production := boxGit(b.repo, "rev-parse", "--verify", "-q", "refs/heads/"+appProductionBranch)
+	if production == "" {
+		return
+	}
+	var lockfiles map[string]map[string][]string
+	var fixed []appPatch
+	appPatchesMu.Lock()
+	file := loadAppPatches(b.team)
+	for i := range file.Patches {
+		patch := &file.Patches[i]
+		switch patch.Status {
+		case appPatchStarted, appPatchFailed, appPatchReady:
+		default:
+			continue
+		}
+		if patch.Base == "" || patch.Base == production || patch.From == "" || patch.To == "" {
+			continue
+		}
+		if lockfiles == nil {
+			lockfiles = appPatchLockfiles(b.repo, production)
+		}
+		if len(lockfiles) == 0 {
+			break // no lockfile to tell by
+		}
+		still := false
+		for _, packages := range lockfiles {
+			still = still || slices.Contains(packages[patch.Package], patch.From)
+		}
+		if still {
+			continue
+		}
+		patch.Status, patch.Release = appPatchFixed, versions.Production
+		fixed = append(fixed, *patch)
+	}
+	if len(fixed) > 0 {
+		saveAppPatches(b.team, file)
+	}
+	appPatchesMu.Unlock()
+	for _, patch := range fixed {
+		text := fmt.Sprintf("Production v%d no longer has %s %s: the security patch to %s isn't needed any more.", patch.Release, patch.Package, patch.From, patch.To)
+		if patch.Ticket > 0 && b.ticketOpen(patch.Ticket) {
+			b.ticketDo(appTicketRequest{Action: "close", Number: patch.Ticket, Body: text, Author: "hi"})
+		}
+		b.patchNote(patch, text)
 	}
 }
 
@@ -695,8 +755,9 @@ func (b *appBroker) patchTell(patch appPatch, text string) {
 // which check failed. The workspace stays for a person to look at.
 func (b *appBroker) patchFailed(patch appPatch) {
 	// Shipped again and stopped again: its task hears it, not a new task,
-	// and the channel isn't told the same thing twice.
-	if patch.Ticket > 0 {
+	// and the channel isn't told the same thing twice. A task people
+	// closed is done with: a new one, then.
+	if patch.Ticket > 0 && b.ticketOpen(patch.Ticket) {
 		body := fmt.Sprintf("hi's security patch stopped again: %s.", patch.Failed)
 		if appTicketForge(b.team).Kind != "hi" {
 			body = "hi's security patch stopped again. Incidents on the dev page says why."
@@ -730,6 +791,12 @@ func (b *appBroker) patchFailed(patch appPatch) {
 		text += " Its workspace stays in the dev box, to look at."
 	}
 	b.patchTell(patch, text)
+}
+
+// ticketOpen says the app's task number is there and open.
+func (b *appBroker) ticketOpen(number int) bool {
+	result, err := b.ticketDo(appTicketRequest{Action: "show", Number: number})
+	return err == nil && result.Ticket != nil && result.Ticket.State != "closed"
 }
 
 // appPatchFile is a file a patch may change: a package.json or a

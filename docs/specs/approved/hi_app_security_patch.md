@@ -438,3 +438,22 @@ freeze is "Not in this".
 - **The brief** says to ship within 2 hours, and how the release goes;
   without an incident, the agent says why it stopped with `hi dev say`.
 
+## After the first real patches (v2.6.473-474)
+
+- **The workspace's folder.** herdr names it after the branch with each
+  "/" and "." a "-" (patch-react-router-7-18-5). hi took the folder for
+  the branch, so the tests check failed every patch (v2.6.473), and the
+  dev page listed the workspace under a branch that doesn't exist, whose
+  Add to Preview failed (v2.6.474). hi asks git for both.
+- **One task per patch.** Shipped again and stopped again, a patch
+  comments on its task while it is open (v2.6.473-474).
+- **make test twice.** A suite that ran the whole of a big app's tests
+  at once on a busy machine timed tests out; the second run decides.
+- **Not through the preview.** A patch's workspace isn't listed as work
+  for dev, and hi dev ship refuses its branch. An owner published dev,
+  which had the agent's copy of the update and nothing else, rather than
+  Release patch: the same result that time, all of dev's unreleased work
+  another time.
+- **Fixed.** A patch whose old version production no longer has, after
+  a release since its own, is "fixed": its open task closes with why.
+

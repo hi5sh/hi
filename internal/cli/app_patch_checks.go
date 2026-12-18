@@ -422,11 +422,21 @@ func appPatchTestsCheck(team, repo string, patch appPatch) (string, error) {
 	if head, _ := appDevBoxExec(team, "git", "-C", dir, "rev-parse", "HEAD"); strings.TrimSpace(head) != patch.Head {
 		return "", errors.New("the workspace isn't on the commit hi checks; ship the patch again from its branch")
 	}
-	out, err := appDevBoxRun(team, appPatchTestsTimeout, "sh", "-c", `cd "$1" && make test 2>&1`, "sh", dir)
-	if err != nil {
-		return "", fmt.Errorf("make test failed: %s", qFirstLine(appLastLine(out), err.Error()))
+	run := func() (string, error) {
+		return appDevBoxRun(team, appPatchTestsTimeout, "sh", "-c", `cd "$1" && make test 2>&1`, "sh", dir)
 	}
-	return "make test passed", nil
+	out, err := run()
+	if err == nil {
+		return "make test passed", nil
+	}
+	// Once more: a test that only ran out of time, with the whole suite
+	// at once on a busy machine, doesn't stop the patch. One the update
+	// breaks fails again.
+	first := qFirstLine(appLastLine(out), err.Error())
+	if out, err = run(); err != nil {
+		return "", fmt.Errorf("make test failed twice: %s", qFirstLine(appLastLine(out), err.Error()))
+	}
+	return "make test passed the second time (the first: " + first + ")", nil
 }
 
 // appLastLine is a command's last line of output.

@@ -434,7 +434,10 @@ type appDevSpace struct {
 	// Note is the agent's own line on where its work stands (hi dev note).
 	Note   string    `json:"note,omitempty"`
 	NoteAt time.Time `json:"note_at,omitzero"`
-	By     string    `json:"by,omitempty"` // who started it, when hi started it
+	// Patch is the security patch this workspace makes, and its status.
+	Patch       string `json:"patch,omitempty"`
+	PatchStatus string `json:"patch_status,omitempty"`
+	By          string `json:"by,omitempty"` // who started it, when hi started it
 	// For a worktree of its own: where it is, how many of its commits dev
 	// hasn't, and whether it has changes not committed.
 	Path    string `json:"path,omitempty"`
@@ -554,6 +557,7 @@ func appDevSpaces(team string) ([]appDevSpace, error) {
 		}
 		spaces = append(spaces, space)
 	}
+	appDevWorktreeStates(team, spaces)
 	starters := appDevStarters(team)
 	notes := appDevNotes(team)
 	for i := range spaces {
@@ -562,7 +566,17 @@ func appDevSpaces(team string) ([]appDevSpace, error) {
 			spaces[i].Note, spaces[i].NoteAt = note.Text, note.At
 		}
 	}
-	appDevWorktreeStates(team, spaces)
+	// A security patch's workspace: released with Release patch, from
+	// production, not added to dev.
+	if patches := loadAppPatches(team).Patches; len(patches) > 0 {
+		for i := range spaces {
+			for _, patch := range patches {
+				if spaces[i].Branch != "" && patch.Branch == spaces[i].Branch {
+					spaces[i].Patch, spaces[i].PatchStatus = patch.ID, patch.Status
+				}
+			}
+		}
+	}
 	return spaces, nil
 }
 
@@ -618,7 +632,8 @@ for p in "$@"; do
   ahead=$(git -C "$p" rev-list --count "$dev..HEAD" 2>/dev/null) || ahead=-1
   dirty=$(git -C "$p" status --porcelain 2>/dev/null | head -n 1 | wc -l)
   head=$(git -C "$p" rev-parse HEAD 2>/dev/null)
-  printf '%s\t%s\t%s\t%s\n' "$p" "$ahead" "$dirty" "$head"
+  branch=$(git -C "$p" symbolic-ref -q --short HEAD 2>/dev/null)
+  printf '%s\t%s\t%s\t%s\t%s\n' "$p" "$ahead" "$dirty" "$head" "$branch"
 done`
 	out, err := appDevBoxExec(team, append([]string{"sh", "-c", script, "sh", config.Branch}, paths...)...)
 	if err != nil {
@@ -629,9 +644,19 @@ done`
 		if len(fields) < 3 {
 			continue
 		}
-		head := ""
+		head, branch := "", ""
 		if len(fields) > 3 {
 			head = fields[3]
+		}
+		if len(fields) > 4 {
+			branch = strings.TrimSpace(fields[4])
+		}
+		// herdr names the folder, not the branch (patch/vite-8.3.7 is in
+		// patch-vite-8-3-7): git says which branch it is on.
+		for i := range spaces {
+			if spaces[i].Path == fields[0] && branch != "" {
+				spaces[i].Branch = branch
+			}
 		}
 		ahead, err := strconv.Atoi(fields[1])
 		if err != nil || ahead < 0 {
