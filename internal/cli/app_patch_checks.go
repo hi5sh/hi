@@ -83,7 +83,7 @@ func (b *appBroker) checkPatch(patch appPatch) {
 	if patch.KEV && appPatchSetting(b.team) == appPatchesOn {
 		result, err := b.release(appReleaseRequest{patch: patch.ID, host: appPatchByHi})
 		if err == nil {
-			b.patchNote(patch, fmt.Sprintf("%s hi released it as production v%d: v%d plus %s %s, by the app's security patch setting. Dev's unreleased work stays in dev. "+
+			b.patchTell(patch, fmt.Sprintf("%s hi released it as production v%d: v%d plus %s %s, by the app's security patch setting. Dev's unreleased work stays in dev. "+
 				"The watcher's next check closes this when production no longer has %s %s.",
 				passed, result.Release.Version, patch.BaseVersion, patch.Package, patch.To, patch.Package, patch.From))
 			return
@@ -94,7 +94,7 @@ func (b *appBroker) checkPatch(patch appPatch) {
 	if link := appDevPageAt(b.team, "patches"); link != "" {
 		text += fmt.Sprintf(" (<%s|open it>)", link)
 	}
-	b.patchNote(patch, text+". Dev's unreleased work stays in dev.")
+	b.patchTell(patch, text+". Dev's unreleased work stays in dev.")
 }
 
 // appPatchByHi is the yes of a patch released on its own.

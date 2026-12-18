@@ -9424,3 +9424,13 @@ which a busy build machine didn't make.
   day one: its lockfile had vite 8.3.4, which has GHSA-p4f5-76q4-ffq7,
   known to be exploited since this morning. The template now has vite
   ^8.3.7 (8.4.4 in its lockfile), and the Templates workflow passes.
+### v2.6.472 — One security patch a day for the other advisories
+
+- [x] Advisories in the app's npm packages that aren't known to be
+  exploited waited in the weekly report, or as an incident, for someone
+  to start the upgrade. With security patches On their own or Ask
+  first, hi now makes one patch a day for them, as it does for an
+  exploited one: from production's code, checked by hi, the most urgent
+  first. Each waits for an owner's Release patch; the incident, or the
+  app's ops channel, says when it is ready.
+  Spec: docs/specs/approved/hi_app_security_patch.md (release 4).

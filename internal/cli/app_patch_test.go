@@ -463,3 +463,81 @@ func TestAppPatchExpires(t *testing.T) {
 		t.Fatalf("stopped a patch still in time: %+v", p)
 	}
 }
+
+func TestAppPatchDailyPlans(t *testing.T) {
+	low := apiAdvisory{ID: "GHSA-low", Package: "postcss", Version: "8.5.26", Ecosystem: "npm", Part: "app", Severity: "low", Fixed: []string{"8.5.31"}, Use: "live"}
+	buildHigh := apiAdvisory{ID: "GHSA-bh", Package: "esbuild", Version: "0.25.0", Ecosystem: "npm", Part: "app", Severity: "high", Fixed: []string{"0.25.1"}, Use: "build"}
+	liveHigh := apiAdvisory{ID: "GHSA-lh", Package: "express", Version: "5.1.0", Ecosystem: "npm", Part: "app", Severity: "high", Fixed: []string{"5.1.1"}, Use: "live"}
+	critical := apiAdvisory{ID: "GHSA-c", Package: "axios", Version: "1.9.0", Ecosystem: "npm", Part: "app", Severity: "critical", Fixed: []string{"1.9.1"}, Use: "build"}
+	major := apiAdvisory{ID: "GHSA-m", Package: "next", Version: "14.0.0", Ecosystem: "npm", Part: "app", Severity: "critical", Fixed: []string{"15.0.0"}}
+	kev := apiAdvisory{ID: "GHSA-k", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"8.3.7"}}
+	plans := appPatchDailyPlans([]apiAdvisory{low, buildHigh, liveHigh, critical, major, kev})
+	var order []string
+	for _, plan := range plans {
+		order = append(order, plan.Package)
+	}
+	// An incident's first (critical), then what production runs, then by
+	// severity; none without a fix in the major version, none exploited.
+	if strings.Join(order, " ") != "axios express postcss esbuild" {
+		t.Fatal(order)
+	}
+	if plans[0].Severity != "critical" || plans[0].KEV {
+		t.Fatalf("%+v", plans[0])
+	}
+}
+
+// One patch a day for the other advisories, after any exploited one, and
+// each waits for an owner's yes, even with security patches on their
+// own; the ops channel hears it is ready.
+func TestAppPatchDaily(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	appTestRunnable(b)
+	channel := &fakeAppChannel{}
+	b.channel = channel
+	_, _, _, started := appTestPatchSeams(t)
+	files := appTestPackages("8.3.4", "^8.3.4", nil)
+	files["Makefile"] = "run:\n\t./serve\ntest:\n\ttrue\n"
+	appTestShip(t, b, "Build with vite", files)
+	if _, err := b.release(appReleaseRequest{host: "Olga", Notes: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	moderate := apiAdvisory{ID: "GHSA-m1", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", Severity: "moderate", Fixed: []string{"8.3.5"}}
+	other := apiAdvisory{ID: "GHSA-m2", Package: "react", Version: "19.0.0", Ecosystem: "npm", Part: "app", Severity: "low", Fixed: []string{"19.0.1"}}
+	now := time.Now()
+	b.startPatches([]apiAdvisory{moderate, other}, now)
+	if len(*started) != 1 || (*started)[0].Package != "vite" || (*started)[0].KEV || (*started)[0].Severity != "moderate" {
+		t.Fatalf("%+v", *started)
+	}
+	patch := (*started)[0]
+	// Not a second the same day, even once the first is done.
+	updateAppPatch("payments", patch.ID, func(p *appPatch) { p.Status = appPatchFailed })
+	b.startPatches([]apiAdvisory{moderate, other}, now.Add(time.Hour))
+	if len(*started) != 1 {
+		t.Fatal("two patches in a day")
+	}
+	// The next day: the next advisory, not the one made already.
+	b.startPatches([]apiAdvisory{moderate, other}, now.Add(25*time.Hour))
+	if len(*started) != 2 || (*started)[1].Package != "react" {
+		t.Fatalf("%+v", *started)
+	}
+
+	// Its checks pass: it waits for a yes, on their own too.
+	head := appTestPatchBranch(t, b, patch.Branch, patch.Base, appTestPackages("8.3.5", "^8.3.5", nil))
+	patch, _ = updateAppPatch("payments", patch.ID, func(p *appPatch) { p.Head, p.Status, p.To = head, appPatchChecking, "8.3.5" })
+	b.checkPatch(patch)
+	patch, _ = appFindPatch("payments", func(p appPatch) bool { return p.ID == patch.ID })
+	if patch.Status != appPatchReady || boxGit(b.repo, "rev-parse", appProductionBranch) == head {
+		t.Fatalf("released without a yes: %+v", patch)
+	}
+	if calls := strings.Join(channel.calls, "\n"); !strings.Contains(calls, "The security patch vite 8.3.4 → 8.3.5 passed hi's checks") || !strings.Contains(calls, "Release patch") {
+		t.Fatal(calls)
+	}
+	// An exploited one comes first, the same day.
+	kev := apiAdvisory{ID: "GHSA-k", Package: "react", Version: "19.0.0", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"19.0.2"}}
+	updateAppPatch("payments", (*started)[1].ID, func(p *appPatch) { p.Status = appPatchFailed })
+	b.startPatches([]apiAdvisory{moderate, other, kev}, now.Add(26*time.Hour))
+	if len(*started) != 3 || !(*started)[2].KEV {
+		t.Fatalf("%+v", *started)
+	}
+}

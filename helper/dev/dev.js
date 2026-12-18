@@ -740,7 +740,7 @@
         el("span", { class: "dot " + dot }),
         el("strong", { text: patch.package + " " + patch.from + (patch.to ? " → " + patch.to : "") }),
       ]),
-      el("div", { class: "small", text: status + " · from production v" + patch.base_version + " · " + (patch.advisories || []).join(", ") + (patch.incident ? " · " + patch.incident : "") }),
+      el("div", { class: "small", text: status + " · from production v" + patch.base_version + " · " + (patch.advisories || []).join(", ") + (patch.kev ? " · known exploit" : " · daily patch" + (patch.severity ? ", " + patch.severity : "")) + (patch.incident ? " · " + patch.incident : "") }),
       patch.branch ? el("div", { class: "muted small", text: "Branch " + patch.branch + (patch.ticket ? " · task #" + patch.ticket : "") }) : null,
       patch.failed && !checks.length ? el("div", { class: "muted small", text: patch.failed }) : null,
       checks.length ? el("ul", { class: "patch-checks small" }, checks) : null,

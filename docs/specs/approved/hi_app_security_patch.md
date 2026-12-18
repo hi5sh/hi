@@ -2,7 +2,7 @@
 
 Status: Approved (2026-12-17), with the owner's three decisions (at the
 end). Release 1 built in v2.6.467, release 2 in v2.6.468, release 3 in
-v2.6.469: see "As built".
+v2.6.469, release 4 in v2.6.472: see "As built". All four are built.
 
 Dependencies: [hi_watch.md](hi_watch.md) (advisories, freeze, who is
 told), [hi_app_incidents_dev.md](hi_app_incidents_dev.md) (incidents,
@@ -413,4 +413,28 @@ freeze is "Not in this".
 - **Not yet.** A "Release patch" button in Slack, for Ask first: the
   note's link to the dev page stands in. Patches for advisories that
   aren't KEV are release 4.
+
+## As built (v2.6.472): release 4
+
+- **One patch a day** for the advisories not known to be exploited, in
+  the app's own npm packages, not ignored, with a fixed version in the
+  package's line, with On their own and with Ask first (none with Off).
+  After the exploited ones: a day's patch starts only when no patch
+  runs and none for an exploited advisory starts, 24 hours after the
+  last day's (`daily` in `patches.json`).
+- **Which first** (`appPatchDailyPlans`): an incident's (critical, or
+  likely to be exploited) before the weekly report's, a package
+  production runs before one only the build uses, then by severity and
+  EPSS. One already made from production's commit, whatever became of
+  it, isn't made again; the next one is.
+- **Its release always waits for an owner's yes**, whatever the setting:
+  only an exploited advisory's patch is released by hi. The patch keeps
+  the worst severity of its advisories, which the dev page shows ("daily
+  patch, high").
+- **Who hears.** Without an incident (an advisory in the weekly report),
+  a patch ready, released, or stopped is posted in the app's ops
+  channel, with the link to Release patch on the dev page; its start is
+  only in the app's record.
+- **The brief** says to ship within 2 hours, and how the release goes;
+  without an incident, the agent says why it stopped with `hi dev say`.
 

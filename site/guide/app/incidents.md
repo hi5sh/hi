@@ -145,6 +145,13 @@ hi app watch payments --patch-first 30m   # how long the freeze waits, or off
 A frozen app's dev box reaches no package registry: with Ask first, the
 patch starts once an admin unfreezes the app.
 
+For the other advisories in the app's npm packages, those not known to
+be exploited, hi makes **one patch a day**, the same way, with On their
+own and with Ask first: the most urgent first (an incident's, then a
+package production runs, then by severity). Each waits for an owner's
+Release patch; the incident, or the ops channel when there is none,
+says when it is ready.
+
 The watcher also reads the app's network logs, and the names the app
 looks up: bursts of refused sites, raw addresses, paste and tunnel sites
 (`watch/watch-hosts.txt` in the app's folder), large uploads, and a site

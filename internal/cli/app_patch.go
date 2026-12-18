@@ -43,6 +43,9 @@ type appPatch struct {
 	// by the same version joins the patch.
 	Advisories []string `json:"advisories"`
 	KEV        bool     `json:"kev,omitempty"`
+	// Severity is the worst of the advisories' for a daily patch, one
+	// not known to be exploited.
+	Severity string `json:"severity,omitempty"`
 	// Incident is the app's incident for the first advisory, if open.
 	Incident string `json:"incident,omitempty"`
 	// Base is production's commit the patch starts from, and BaseVersion
@@ -88,7 +91,14 @@ func (p appPatch) active() bool {
 type appPatchesFile struct {
 	Next    int        `json:"next"`
 	Patches []appPatch `json:"patches"`
+	// Daily is when the last daily patch, for an advisory that isn't
+	// known to be exploited, started.
+	Daily time.Time `json:"daily,omitzero"`
 }
+
+// appPatchDailyEvery is how often a patch for an advisory that isn't
+// known to be exploited starts: one a day, each waiting for a yes.
+const appPatchDailyEvery = 24 * time.Hour
 
 var appPatchesMu sync.Mutex
 
@@ -287,6 +297,7 @@ type appPatchPlan struct {
 	Package, From, To string
 	Advisories        []apiAdvisory
 	KEV               bool
+	Severity          string
 }
 
 // appPatchPlans are the patches production's advisories call for: those
@@ -294,10 +305,15 @@ type appPatchPlan struct {
 // malware (no version of it is fixed) and not one an owner said doesn't
 // apply. To is the version that fixes them all, "" when one has no fixed
 // version in the package's line.
-func appPatchPlans(advisories []apiAdvisory) []appPatchPlan {
+func appPatchPlans(advisories []apiAdvisory) []appPatchPlan { return appPatchGroups(advisories, true) }
+
+// appPatchGroups groups the app's own npm advisories, those known to be
+// exploited or the others, by package and version, with the version that
+// fixes them all.
+func appPatchGroups(advisories []apiAdvisory, kev bool) []appPatchPlan {
 	plans := map[string]*appPatchPlan{}
 	for _, advisory := range advisories {
-		if advisory.Part != "app" || advisory.Ecosystem != "npm" || advisory.Ignored != "" || !advisory.KEV || advisory.Malicious {
+		if advisory.Part != "app" || advisory.Ecosystem != "npm" || advisory.Ignored != "" || advisory.KEV != kev || advisory.Malicious {
 			continue
 		}
 		key := advisory.Package + "@" + advisory.Version
@@ -328,6 +344,55 @@ func appPatchPlans(advisories []apiAdvisory) []appPatchPlan {
 		result = append(result, *plan)
 	}
 	return result
+}
+
+// appPatchDailyPlans are the patches the other advisories in the app's
+// own npm packages call for, those not known to be exploited, the first
+// to make first: an incident's before the weekly report's, a package
+// production runs before one only the build uses, then by severity and
+// the chance of an exploit. Only those with a fixed version in the
+// package's line.
+func appPatchDailyPlans(advisories []apiAdvisory) []appPatchPlan {
+	var plans []appPatchPlan
+	for _, plan := range appPatchGroups(advisories, false) {
+		if plan.To == "" {
+			continue
+		}
+		for i := range plan.Advisories {
+			if appSeverityRank(plan.Advisories[i].Severity) > appSeverityRank(plan.Severity) {
+				plan.Severity = plan.Advisories[i].Severity
+			}
+		}
+		plans = append(plans, plan)
+	}
+	score := func(plan appPatchPlan) (incident, live bool, severity int, epss float64) {
+		for _, advisory := range plan.Advisories {
+			incident = incident || advisory.tier() == "incident"
+			live = live || advisory.Use != "build"
+			severity = max(severity, appSeverityRank(advisory.Severity))
+			epss = max(epss, advisory.EPSS)
+		}
+		return
+	}
+	sort.SliceStable(plans, func(i, j int) bool {
+		ai, al, as, ae := score(plans[i])
+		bi, bl, bs, be := score(plans[j])
+		switch {
+		case ai != bi:
+			return ai
+		case al != bl:
+			return al
+		case as != bs:
+			return as > bs
+		}
+		return ae > be
+	})
+	return plans
+}
+
+// appSeverityRank orders OSV's severities, the worst highest.
+func appSeverityRank(severity string) int {
+	return map[string]int{"low": 1, "moderate": 2, "medium": 2, "high": 3, "critical": 4}[strings.ToLower(severity)]
 }
 
 func appPatchIDs(advisories []apiAdvisory) []string {
@@ -366,8 +431,8 @@ var appPatchStartSpace = appDevStartPatchSpace
 // at a later heartbeat. Nobody has to press anything.
 func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 	b.expirePatches(now)
-	plans := appPatchPlans(advisories)
-	if len(plans) == 0 || appPatchSetting(b.team) == appPatchesOff {
+	plans, daily := appPatchPlans(advisories), appPatchDailyPlans(advisories)
+	if len(plans)+len(daily) == 0 || appPatchSetting(b.team) == appPatchesOff {
 		return
 	}
 	// A frozen app's dev box reaches nothing, the package registry too:
@@ -424,6 +489,24 @@ func (b *appBroker) startPatches(advisories []apiAdvisory, now time.Time) {
 		}
 		file.Patches = append(file.Patches, patch)
 		changed = true
+	}
+	// Then one patch a day for another advisory, which waits for a yes.
+	if start == nil && !slices.ContainsFunc(file.Patches, appPatch.active) && now.Sub(file.Daily) >= appPatchDailyEvery {
+		for _, plan := range daily {
+			if slices.ContainsFunc(file.Patches, func(p appPatch) bool {
+				return p.Package == plan.Package && p.From == plan.From && p.To == plan.To && p.Base == base
+			}) {
+				continue // made already from this production
+			}
+			file.Next++
+			patch := appPatch{ID: fmt.Sprintf("p-%d", file.Next), Package: plan.Package, From: plan.From, To: plan.To,
+				Advisories: appPatchIDs(plan.Advisories), Severity: plan.Severity, Base: base, BaseVersion: release.Version, Started: now.UTC(), Status: appPatchStarted}
+			patch.Incident = b.advisoryIncident(plan.Advisories[0])
+			patch.Branch = appPatchBranch(plan.Package, plan.To, file.Patches)
+			file.Patches = append(file.Patches, patch)
+			file.Daily, start, changed = now.UTC(), &patch, true
+			break
+		}
 	}
 	if changed {
 		saveAppPatches(b.team, file)
@@ -544,21 +627,21 @@ func appPatchBrief(config appConfig, patch appPatch, lockfile string) string {
 	if patch.KEV {
 		exploited = ", known to be exploited (CISA KEV)"
 	}
-	incident := ""
+	say := "hi dev say \"<why>\""
 	if patch.Incident != "" {
-		incident = " " + patch.Incident
+		say = fmt.Sprintf("hi dev incidents note %s \"<why>\" (or hi dev say)", patch.Incident)
 	}
 	return fmt.Sprintf("Security patch for production. Production (v%d) runs %s %s, which has %s%s. "+
 		"This workspace's branch, %s, starts from production's commit, not dev's: dev's unreleased work isn't in it, and must not come in. "+
 		"1. Update only %s, to %s (the lowest fixed version in its major version), with %s. "+
 		"If %s only comes in through another package, add an override for %s alone (overrides; resolutions for yarn; pnpm.overrides for pnpm). "+
 		"Change no code, no scripts, no other package, and no file but package.json and the lockfile. "+
-		"2. Install, run the build, and make test. If they fail because of the update, stop, and say why with hi dev incidents note%s \"<why>\" (or hi dev say): people take it from there. "+
-		"3. Commit, then run hi dev patch ship. hi checks the patch itself (only package files changed, the version, the advisory gone, the tests, Stage) and an owner releases it; hi dev patch says how its checks went. "+
+		"2. Install, run the build, and make test. If they fail because of the update, stop, and say why with %s: people take it from there. "+
+		"3. Commit, then run hi dev patch ship, within 2 hours of now, or the patch stops. hi checks the patch itself (only package files changed, the version, the advisory gone, the tests, Stage), then releases it or waits for an owner's yes, as the app's setting says; hi dev patch says how its checks went. "+
 		"4. Then dev, which needs the same update: git fetch origin && git switch -c %s-dev origin/%s. If dev already has %s %s or later in that major version, stop there. "+
 		"Otherwise make the same update, run make test, commit, and hi dev ship. Don't release anything yourself.",
 		patch.BaseVersion, patch.Package, patch.From, strings.Join(patch.Advisories, ", "), exploited,
-		patch.Branch, patch.Package, patch.To, manager, patch.Package, patch.Package, incident,
+		patch.Branch, patch.Package, patch.To, manager, patch.Package, patch.Package, say,
 		patch.Branch, config.Branch, patch.Package, patch.To)
 }
 
@@ -586,14 +669,26 @@ func (b *appBroker) advisoryIncident(advisory apiAdvisory) string {
 
 // patchNote says something of a patch in its incident's record and
 // thread, or in the app's record when it has none.
-func (b *appBroker) patchNote(patch appPatch, text string) {
+func (b *appBroker) patchNote(patch appPatch, text string) bool {
 	if patch.Incident != "" {
 		if incident, err := loadAppIncident(b.team, patch.Incident); err == nil && incident.Status != "closed" {
 			b.logIncidentAction(incident, appIncidentEvent{Who: "hi", Action: "note", Result: text})
-			return
+			return true
 		}
 	}
 	appRecord(b.team, text)
+	return false
+}
+
+// patchTell is patchNote for what people act on, a patch ready, released,
+// or stopped: without an incident, the app's ops channel hears it too.
+func (b *appBroker) patchTell(patch appPatch, text string) {
+	if b.patchNote(patch, text) || b.channel == nil {
+		return
+	}
+	if config, err := loadApp(b.team); err == nil {
+		b.channel.post(config.opsChannel(), ":adhesive_bandage: "+text)
+	}
 }
 
 // patchFailed files a task for people, linked to the incident, and says
@@ -622,7 +717,7 @@ func (b *appBroker) patchFailed(patch appPatch) {
 	if patch.Branch != "" {
 		text += " Its workspace stays in the dev box, to look at."
 	}
-	b.patchNote(patch, text)
+	b.patchTell(patch, text)
 }
 
 // appPatchFile is a file a patch may change: a package.json or a
