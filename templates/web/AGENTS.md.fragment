@@ -11,4 +11,6 @@
   updates to a safe version. An advisory with no fixed version yet is named
   in the Makefile's `--ignore`, with why; take it out once a fix is out.
 - Code lives in `src/`, with tests next to the code as `*.test.tsx`.
+  Tests run on `bun test` (import from `bun:test`), with happy-dom's
+  document (`bunfig.toml`); there is no Vitest.
 - Keep quant and data logic in a Python service, not in the browser.

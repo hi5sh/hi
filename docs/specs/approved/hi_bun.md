@@ -1,6 +1,6 @@
 # Bun in boxes, templates, and teams
 
-Status: Approved (2026-10-15). Slice 1 is built (v0.61.0), slice 2 (v0.63.0), slice 3 (v0.64.0), and slice 4 (v0.66.0).
+Status: Approved (2026-10-15). Slice 1 is built (v0.61.0), slice 2 (v0.63.0), slice 3 (v0.64.0), and slice 4 (v0.66.0). Bun is pinned, at 1.5.0, since v2.6.477 (2026-12-19).
 
 Dependencies: `hi box` (the base image), `hi init` (the `web` template and
 its layers), `hi install`, [hi_app.md](hi_app.md) (the preview, merges,
@@ -27,7 +27,7 @@ check unchanged (see [Findings](#findings)).
 
 hi's part is:
 
-- **Bun in every box and on the workstation**, the latest release;
+- **Bun in every box and on the workstation**, one pinned release;
 - **templates that use it**, first as the package manager and runner, later
   as the whole stack for small apps;
 - **previews that use it** when a project has a `bun.lock`;
@@ -39,20 +39,26 @@ expect `node` and `npm`.
 
 ## The box and the workstation
 
-Bun is not pinned. The base image installs the latest release when it is
-built, as it does uv: the zip for the architecture (Bun names its Linux
-builds `x64` and `aarch64`) from
-`github.com/oven-sh/bun/releases/latest/download/`, checked against that
-release's `SHASUMS256.txt`, into `/usr/local/bin` with a `bunx` link.
-Node.js stays pinned, to the LTS from nodejs.org.
+Bun is pinned, as Node.js is. The base image installs one release: the
+zip for the architecture (Bun names its Linux builds `x64` and `aarch64`)
+from `github.com/oven-sh/bun/releases/download/bun-v<version>/`, checked
+against the sums in the Containerfile, into `/usr/local/bin` with a
+`bunx` link. `hi install bun` installs the same zip, checked against the
+same sums, into `~/.local/bin` with hi's other tools, since `hi init web`
+runs `bun install` on the workstation. hi's CI (the helper's tests and
+the templates' checks) sets up the same version, and a test fails when
+the three differ.
 
-The image is tagged by its Containerfile's hash, so a box keeps the Bun it
-was built with until the Containerfile changes or the image is removed;
-`podman rmi` on the `hi-box` image gets the latest at the next box.
-
-`hi install bun` installs the same release zip, checked the same way, into
-`~/.local/bin` with hi's other tools, since `hi init web` runs
-`bun install` on the workstation. Bun's own installer would put it in
+Until v2.6.477 Bun was the latest release when the image was built. The
+image is tagged by its Containerfile's hash, so a box kept the Bun it was
+built with, and machines drifted apart: on 2026-12-19 aiw9's newest image
+had Bun 1.4.4 while 1.5.0 was out. Both 1.4 and 1.5 changed behavior in a
+minor version, so moving to a new Bun is now a hi release: the new
+version and sums in `box_engine.go` and `scripts/install.sh`, the
+templates' checks on it, and a line in the changelog. The new
+Containerfile gives a new image tag; `hi app rebuild <app>` builds it on
+a machine, and every app's preview and production move to it within
+minutes. Bun's own installer would put it in
 `~/.bun/bin` and edit the shell profile. When a template's setup command
 is a tool `hi install` knows and it is missing, `hi init` says to run
 `hi install <tool>` instead of failing on a missing program.
@@ -78,6 +84,16 @@ It still runs a tool on Node.js unless it is told `--bun`. That's the
 default here: Bun installs and starts things, and Node.js runs Vite and
 Vitest, which are tested on it. `--bun` can follow once team projects have
 shown it to be safe.
+
+Since v2.6.477 (Bun 1.5, which runs Vitest's tests) there is no Vitest:
+`bun test` runs the tests, with happy-dom's document from `[test]
+environment` in `bunfig.toml`, and they import from `bun:test`
+(`@types/bun` has the types). That is 18 fewer packages to install and
+review. The Makefile runs `bun test --environment=happy-dom`, so a
+project made before, whose tests still import from `vitest` and whose
+`bunfig.toml` has no `[test]`, passes its check after `hi init --update`
+too; the upgrade notes show it how to drop Vitest. Vite still builds on
+Node.js.
 
 `make check` fails while a `package-lock.json` is there, and says to run
 `bun install`, which turns it into `bun.lock`, and then delete it. That is
@@ -119,7 +135,9 @@ It uses one runtime and two packages, React and React DOM:
 - `make run` installs and starts the server on `0.0.0.0:$PORT`, as the
   preview expects;
 - `bun run build` makes `dist/app`, one executable with the pages inside,
-  which `make check` builds every time;
+  which `make check` builds every time; `--trim` leaves out the parts of
+  Bun the app never calls (since v2.6.477: Bun 1.5 puts all of `bun` in
+  the executable, 160 MB without it, 89 MB with it);
 - `HELP.md`, the guide the team helper answers from, starts with the one
   page there is.
 
@@ -241,13 +259,13 @@ to run in its box.
 
 ## Risks
 
-- **A young rewrite, unpinned.** Bun 1.4 (2026-08-20) moved from Zig to
-  Rust, and 1.4.2 fixed regressions two weeks later. hi takes the latest
-  release rather than pinning one, so a bad release reaches the next image
-  or `hi install bun`. The template's lockfile pins the packages, the tools
-  that run the build stay on Node.js, and the templates' CI runs
-  `make check` with the latest Bun on every change, which is where a
-  regression shows first.
+- **A young rewrite.** Bun 1.4 (2026-08-20) moved from Zig to Rust, and
+  1.4.2 fixed regressions two weeks later; 1.5 changed defaults such as
+  `Bun.serve`'s production mode. hi took the latest release until
+  v2.6.477 and pins one since, so a new Bun reaches boxes only through a
+  hi release whose templates' checks passed on it. Before a bump, the
+  templates' `make check` and the apps' tests run on the new version
+  (as on 2026-12-19 for 1.5.0, see Findings).
 - **Node compatibility.** Bun's own notes say it isn't fully Node-compatible
   yet. Running tools on Node.js by default (no `--bun`) and keeping npm
   previews as a fallback keeps a team project from depending on the gaps.
@@ -264,10 +282,31 @@ to run in its box.
   in the box once Bun is.
 - Should the box move tools to `--bun` once a few team projects run cleanly,
   or stay on Node.js for anything Bun didn't write?
-- Is three days the right `minimumReleaseAge`, and should a team owner be
-  able to approve a newer version for an urgent fix?
+- Is three days the right `minimumReleaseAge`? A security patch's fix is
+  often younger: since v2.6.477 the patch's brief says to pass
+  `--minimum-release-age-excludes=<package>` for that one package. A
+  lockfile that has it installs with the setting on, so checks and
+  previews need nothing more.
 
 ## Findings
+
+### Bun 1.5
+
+On 2026-12-19, with Bun 1.5.0 (released 2026-12-18): every built-in
+template's `make check` and the helper's 21 tests pass unchanged; a fresh
+`bun install` leaves the templates' `bun.lock` files byte for byte, so
+hi's lockfile readers need no change. Copies of aiw9's apps pass their
+tests (94, 187, and 455 of 456; the one is a timing test that passes
+alone on 1.5.0 and 1.4.5) and `bun check`. The `bun` binary is 159 MB
+(107 MB in 1.4.5), and `bun build --compile` makes 162 to 176 MB
+executables, 89 to 103 MB with `--trim`. The template's server, idle for
+two minutes, used 30 ms of CPU and 27 MB on 1.5.0, 40 ms and 36 MB on
+1.4.5. `bun lint` with its defaults found 3 of the 9 problems Biome's
+recommended rules found in a test file, so the templates keep Biome.
+With `minimumReleaseAge` at three days, `bun add` of a two-day-old
+version fails ("blocked by minimum-release-age") unless
+`--minimum-release-age-excludes` names the package; `bun install
+--frozen-lockfile` then installs it with the setting on.
 
 ### Slice 3
 
@@ -305,6 +344,7 @@ them work.
 ## Sources
 
 - [Bun blog: release notes](https://bun.com/blog)
+- [Bun 1.5](https://bun.com/blog/bun-v1.5)
 - [Bun 1.4](https://bun.com/blog/bun-v1.4)
 - [Bun 1.3.12: `Bun.WebView` and `Bun.cron`](https://bun.com/blog/bun-v1.3.12)
 - [bunfig.toml reference](https://bun.com/docs/runtime/bunfig)

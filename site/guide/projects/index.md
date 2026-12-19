@@ -39,7 +39,7 @@ plan, or `--yes` to skip the question (for agents and scripts).
 | Template | For                              | Stack                                                    |
 |----------|----------------------------------|----------------------------------------------------------|
 | `python` | Libraries and scripts            | uv, ruff, pyrefly, pytest; the package lives in `src/`   |
-| `web`    | Internal web apps and dashboards | React and TypeScript on Vite, Bun, Biome, Vitest         |
+| `web`    | Internal web apps and dashboards | React and TypeScript on Vite, Bun, Biome, `bun test`     |
 | `webapp` | Small web apps with their own data | Bun alone: `Bun.serve`, React, SQLite in `$HI_DATA_DIR`, `bun test`, one executable from `bun run build` |
 | `service` | Backend services and APIs       | `python` + FastAPI, SQLAlchemy and Alembic, `/healthz` and `/readyz`, Dockerfile, compose |
 | `pipeline` | Data sources and ingestion     | `python` + one idempotent `run --date`, raw files landed before parsing, offline parser tests |
@@ -56,7 +56,7 @@ with a blank page, plus the app's roles. It is a layer for
 
 `hi init --list` shows them. The Python ones need `uv`, `web` needs Bun
 and Node.js, and `webapp` needs only Bun; `hi install` sets up all three. `web` installs with Bun
-and commits `bun.lock`; Vite and Vitest still run on Node.js. An older
+and commits `bun.lock`; its tests run on `bun test`, and Vite still runs on Node.js. An older
 `web` project that still uses npm gets the Bun Makefile from
 `hi init --update`, with upgrade notes for `bunfig.toml`, and its
 `make check` says to run `bun install`, which turns `package-lock.json` into `bun.lock`, and

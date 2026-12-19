@@ -646,10 +646,18 @@ func appPatchBrief(config appConfig, patch appPatch, lockfile string) string {
 	if patch.Incident != "" {
 		say = fmt.Sprintf("hi dev incidents note %s \"<why>\" (or hi dev say)", patch.Incident)
 	}
+	// A fix is often days old, younger than the minimumReleaseAge hi's
+	// templates set, and bun then refuses to resolve it. A lockfile that
+	// has it installs with the setting on, so only resolving needs this.
+	age := ""
+	if lockfile == "bun.lock" {
+		age = fmt.Sprintf("The fix may be younger than the project's minimumReleaseAge, which bun would refuse: pass --minimum-release-age-excludes=%s to each bun command that adds or updates it, and leave bunfig.toml as it is. ", patch.Package)
+	}
 	return fmt.Sprintf("Security patch for production. Production (v%d) runs %s %s, which has %s%s. "+
 		"This workspace's branch, %s, starts from production's commit, not dev's: dev's unreleased work isn't in it, and must not come in. "+
 		"1. Update only %s, to %s (the lowest fixed version in its major version), with %s. "+
 		"If %s only comes in through another package, add an override for %s alone (overrides; resolutions for yarn; pnpm.overrides for pnpm). "+
+		age+
 		"Change no code, no scripts, no other package, and no file but package.json and the lockfile. "+
 		"2. Install, run the build, and make test. If they fail because of the update, stop, and say why with %s: people take it from there. "+
 		"3. Commit, then run hi dev patch ship, within 2 hours of now, or the patch stops. hi checks the patch itself (only package files changed, the version, the advisory gone, the tests, Stage), then releases it or waits for an owner's yes, as the app's setting says; hi dev patch says how its checks went. "+

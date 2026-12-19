@@ -348,19 +348,18 @@ if installing node; then
 fi
 
 # Bun's own installer puts it in ~/.bun/bin and edits the shell profile;
-# the release zip, checked against the release's sums, goes where hi's
-# other tools are.
+# the release zip, checked against pinned sums, goes where hi's other
+# tools are. The version is the one hi's box image has (box_engine.go).
 if installing bun; then
   log "Installing Bun"
   case "$(dpkg --print-architecture)" in
-    amd64) bun_arch=x64 ;;
-    arm64) bun_arch=aarch64 ;;
+    amd64) bun_arch=x64 bun_sum=a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e ;;
+    arm64) bun_arch=aarch64 bun_sum=24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159 ;;
     *) fail "Bun has no build for $(dpkg --print-architecture)" ;;
   esac
-  bun_release=https://github.com/oven-sh/bun/releases/latest/download
+  bun_release=https://github.com/oven-sh/bun/releases/download/bun-v1.5.0
   curl -fsSLo "$tmp_dir/bun-linux-$bun_arch.zip" "$bun_release/bun-linux-$bun_arch.zip"
-  curl -fsSL "$bun_release/SHASUMS256.txt" | grep " bun-linux-$bun_arch.zip\$" |
-    (cd "$tmp_dir" && sha256sum -c -)
+  echo "$bun_sum  bun-linux-$bun_arch.zip" | (cd "$tmp_dir" && sha256sum -c -)
   install -d "$HOME/.local/bin"
   unzip -joq "$tmp_dir/bun-linux-$bun_arch.zip" "bun-linux-$bun_arch/bun" -d "$HOME/.local/bin"
   ln -sf bun "$HOME/.local/bin/bunx"

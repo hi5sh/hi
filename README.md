@@ -255,7 +255,7 @@ that keep it out of `.env` and `secrets/`, the `hi` skill, and CI.
 ```sh
 hi init                         # choose a template, name, and directory
 hi init python pricing-tools    # Python: uv, ruff, pyrefly, pytest
-hi init web dashboard           # React and TypeScript on Vite: Bun, Biome, Vitest
+hi init web dashboard           # React and TypeScript on Vite: Bun, Biome, bun test
 hi init webapp suppliers        # a web app on Bun alone: Bun.serve, React, SQLite, bun test
 hi init service orders-api      # FastAPI, SQLAlchemy and Alembic, Dockerfile
 hi init pipeline prices-feed    # an idempotent run --date: land raw, parse, load

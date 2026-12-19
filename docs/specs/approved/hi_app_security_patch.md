@@ -102,7 +102,10 @@ starts a patch itself. Nobody has to press anything.
   version (or an override for a package that comes in through another);
   change no code; run the build and `make test`; then `hi dev patch
   ship`. The agent can handle each package manager's quirks; it doesn't
-  decide whether the patch is simple (part 3).
+  decide whether the patch is simple (part 3). With a `bun.lock`, the
+  brief also says to pass `--minimum-release-age-excludes=<package>`:
+  the fix is often younger than the three days hi's templates require
+  (since v2.6.477).
 - **One patch per package and fixed version.** A second advisory fixed
   by the same version joins the patch that runs.
 - **No fixed version in the same major version**: no patch. A task is

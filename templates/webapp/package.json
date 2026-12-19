@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bun --hot src/server.ts",
     "start": "bun src/server.ts",
-    "build": "bun build --compile --minify --sourcemap src/server.ts --outfile dist/app"
+    "build": "bun build --compile --trim --minify --sourcemap src/server.ts --outfile dist/app"
   },
   "dependencies": {
     "react": "^19.3.0",

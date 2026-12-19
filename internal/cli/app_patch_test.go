@@ -35,6 +35,20 @@ func TestAppPatchTarget(t *testing.T) {
 	}
 }
 
+// A fix younger than the template's 3-day minimumReleaseAge is refused
+// by bun add unless the brief says to exempt that one package.
+func TestAppPatchBriefExemptsTheFixFromBunsReleaseAge(t *testing.T) {
+	patch := appPatch{Package: "vite", From: "8.3.4", To: "8.3.7", Advisories: []string{"GHSA-1"}, Branch: "patch/vite-8.3.7", BaseVersion: 3}
+	config := appConfig{Name: "alpha", Branch: "main"}
+	bun := appPatchBrief(config, patch, "bun.lock")
+	if !strings.Contains(bun, "--minimum-release-age-excludes=vite ") || !strings.Contains(bun, "bun (bun.lock)") {
+		t.Fatalf("bun brief: %s", bun)
+	}
+	if npm := appPatchBrief(config, patch, "package-lock.json"); strings.Contains(npm, "minimum-release-age") {
+		t.Fatalf("npm brief: %s", npm)
+	}
+}
+
 func TestAppPatchPlans(t *testing.T) {
 	vite := apiAdvisory{ID: "GHSA-1", Package: "vite", Version: "8.3.4", Ecosystem: "npm", Part: "app", KEV: true, Fixed: []string{"8.3.6"}}
 	second := vite

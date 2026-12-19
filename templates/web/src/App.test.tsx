@@ -1,5 +1,5 @@
+import { expect, test } from "bun:test";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
 import { App } from "./App";
 
 test("counts clicks", () => {

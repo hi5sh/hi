@@ -83,7 +83,7 @@ Removing Strix Halo support keeps you in the `render` and `video` groups.
 | GitHub CLI         | `gh`       | `gh`                                                      |
 | GitLab CLI         | `glab`     | `glab`, for apps whose project is on GitLab               |
 | Node.js            | `node`     | Node.js, npm                                              |
-| Bun                | `bun`      | `bun` and `bunx`, the latest release, checked against its sums |
+| Bun                | `bun`      | `bun` and `bunx`, the version hi's boxes have, checked against pinned sums |
 | Docker             | `docker`   | Docker Engine, Buildx, Docker Compose                     |
 | Podman             | `podman`   | Rootless Podman with `crun`, `uidmap`, and `passt`; a subordinate ID range if the user has none |
 | Start at boot      | `linger`   | `loginctl enable-linger` for you: your services, hi's apps among them, run after logout and start at boot |

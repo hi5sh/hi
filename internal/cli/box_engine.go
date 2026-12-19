@@ -178,9 +178,12 @@ func boxHardening(memory string) []string {
 // always runs the versions the user has. Node.js is the LTS from
 // nodejs.org, checked against pinned checksums: Ubuntu 26.04's nodejs is
 // 22, a release behind the LTS the web template is tested on.
-// Bun, like uv, is the latest release when the image is built, checked
-// against that release's SHASUMS256.txt. Ubuntu's packages are upgraded,
-// so a build has the fixes Ubuntu has published (hi app rebuild).
+// Bun is pinned the same way, with the same version as hi install bun
+// (scripts/install.sh) and hi's CI: a release of Bun can break apps, so
+// moving to one is a hi release, and its new image tag moves the apps
+// (hi app rebuild). uv is the latest release when the image is built.
+// Ubuntu's packages are upgraded, so a build has the fixes Ubuntu has
+// published.
 const boxContainerfile = `FROM docker.io/library/ubuntu:26.04
 RUN userdel -r ubuntu 2>/dev/null || true \
  && useradd --uid 1000 --home-dir /box/home --no-create-home --shell /bin/bash box \
@@ -203,14 +206,13 @@ RUN case "$(dpkg --print-architecture)" in \
  && rm /tmp/node.tar.xz \
  && node --version && npm --version
 RUN case "$(dpkg --print-architecture)" in \
-      amd64) arch=x64 ;; \
-      arm64) arch=aarch64 ;; \
+      amd64) arch=x64 sum=a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e ;; \
+      arm64) arch=aarch64 sum=24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159 ;; \
       *) echo "no Bun build for this architecture" >&2; exit 1 ;; \
     esac \
  && cd /tmp \
- && curl -fsSLO "https://github.com/oven-sh/bun/releases/latest/download/bun-linux-$arch.zip" \
- && curl -fsSL https://github.com/oven-sh/bun/releases/latest/download/SHASUMS256.txt \
-    | grep " bun-linux-$arch.zip\$" | sha256sum -c - \
+ && curl -fsSLO "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-$arch.zip" \
+ && echo "$sum  bun-linux-$arch.zip" | sha256sum -c - \
  && unzip -jq "bun-linux-$arch.zip" "bun-linux-$arch/bun" -d /usr/local/bin \
  && ln -s bun /usr/local/bin/bunx \
  && rm "bun-linux-$arch.zip" \

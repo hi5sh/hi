@@ -1,6 +1,6 @@
 {
   "name": "web",
-  "summary": "Web app (React and TypeScript on Vite, Bun, Biome, Vitest)",
+  "summary": "Web app (React and TypeScript on Vite, Bun, Biome)",
   "extends": "base",
   "schema": 1,
   "commands": {

@@ -9490,3 +9490,23 @@ which a busy build machine didn't make.
   the ones they want with Start work. Patches for advisories known to be
   exploited are as before.
   Spec: docs/specs/approved/hi_app_security_patch.md (decision 4).
+
+### v2.6.477 — Bun 1.5, pinned
+
+- [x] hi's boxes and `hi install bun` took the latest Bun when they were
+  built, so machines ran different versions (aiw9's image had 1.4.4).
+  Bun is now pinned, at 1.5.0, checked against pinned sums, and hi's CI
+  tests on the same version. The new image moves an app's preview and
+  production after `hi app rebuild <app>` on its machine. Every built-in
+  template and the apps tested pass on 1.5 unchanged.
+- [x] A security patch for a fix younger than three days stopped at
+  `bun add`, which the templates' `minimumReleaseAge` refuses. The
+  patch's brief now says to exempt that one package.
+- [x] The `web` template runs its tests on `bun test` instead of Vitest,
+  18 fewer packages. Older `web` projects pass their check too after
+  `hi init --update`, Vitest tests included.
+- [x] Bun 1.5 puts all of `bun` in an app's executable (160 MB). The
+  `webapp` template's `bun run build` uses `--trim`: about 90 MB.
+- [x] The `web` template's audit no longer ignores a picomatch advisory
+  that `bun audit` doesn't report any more.
+  Spec: docs/specs/approved/hi_bun.md.

@@ -2,3 +2,7 @@
 # A version must be 3 days old before it is installed, so a package
 # hijacked today isn't installed today.
 minimumReleaseAge = 259200
+
+[test]
+# Tests get a browser's document from happy-dom.
+environment = "happy-dom"
