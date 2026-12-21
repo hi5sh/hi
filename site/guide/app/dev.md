@@ -425,8 +425,8 @@ dot.
 - **Who's here** (the pills in the top bar): one for each owner and
   developer on the page now, as on the [admin
   page](/guide/app/admin/).
-- **Vibe mode and Pro mode** (the sparkle in the top bar, beside the
-  theme): how much of the page shows, each person's own choice, kept in
+- **Vibe mode, Pro mode, and Canvas** (the sparkle in the top bar, beside
+  the theme): how much of the page shows, each person's own choice, kept in
   their browser. Everyone starts in **Vibe**: Tasks and Workspaces on
   the left, Chat or the terminal in the middle, and Preview and
   Publish on the right. **Pro** shows everything: Files, Search, Checks,
@@ -434,7 +434,8 @@ dot.
   **Editor ↗**. **Customize Vibe mode…** picks what Vibe shows, a box
   each. Something on the page that opens a view Vibe hides (a site's ask
   opens Security) shows it, until another is picked. It's a view, not a
-  right: every developer has the terminal and SSH.
+  right: every developer has the terminal and SSH. **Canvas** is another
+  way to work, an experiment ([below](#canvas-draw-the-app)).
 - **Panels** (the columns icon, before the sparkle): **Three panels**,
   the left panel, the chat, and the right panel; or two panels, one
   with every view, the left panel's first: **Chat left, panel right**,
@@ -751,6 +752,62 @@ under the terminal has what a touch keyboard may lack: Paste, Esc, Tab,
 Shift+Tab, Enter, the arrows, Space, Backspace, Del, Ctrl+C, Ctrl+D, and
 a Ctrl that goes with the next key you type, such as Ctrl then R. It
 stays above the keyboard while you type.
+
+### Canvas: draw the app
+
+An experiment, since v2.6.484. Pick **Canvas** in the mode menu (the
+sparkle in the top bar). The page becomes a board: you draw the app as
+parts, and agents build them. Vibe and Pro stay as they are, and you can
+go back at any time. Everyone who works on the app sees the same board.
+
+**Start.** On an empty board, write what you want to make and press Enter:
+an agent starts on it, as with Start something new. Or draw first:
+
+- Double-click anywhere: a new part. Write its name.
+- Beside the board, say what it should do, and its kind: a page, data, a
+  job, a service outside the app, or only a part.
+- Drag from the round handle at a part's side to another part: the first
+  uses the second. Drop it where nothing is, and a new part is there.
+- A note or a pencil drawing beside a part belongs to it. It moves with
+  the part, and the agent gets it: the drawing as a picture.
+
+**Build.** **Build it** builds one part, and the parts it uses first.
+**Build all**, at the top right, builds every idea on the board; point at
+it to see who builds what, in which order. hi makes a task of each part.
+
+- Joined parts go to one agent, one after another, in Work.
+- A part with no line gets a workspace and an agent of its own.
+- At most three agents start at once. The rest waits until you press Build
+  again.
+
+**Read the board.** You see what is real:
+
+| You see | It is |
+| --- | --- |
+| Blue pencil and handwriting | An idea. Nothing is built. |
+| Ink going round it, and an agent's name | An agent builds it now. |
+| Blue pencil, "Waits: …" | The same agent does another part first. |
+| A red ring | The agent asks you something. Click it. |
+| Drawn in ink | Done, not on Stage yet. **Add to Preview** puts it there. |
+| Yellow over the name | On Stage, to try. |
+| Solid | Live, with its version. |
+| Solid, with pencil going round it | Live, and being changed. |
+
+**Change a part.** Pick it. The box at the bottom now talks to it: what you
+write becomes a task, for the agent that has its work. While an agent
+works on the part, its chat is beside the board.
+
+**Not on the board**, at the bottom left, lists the open tasks and the work
+that belong to no part. Drag one onto the board, or onto its part.
+
+- **Keys:** V move, A part, N note, P pencil, / the box, Shift+1 all of
+  it, Delete, Ctrl+Z. Hold Shift and drag to pick many.
+- **Move and zoom:** drag the board, or use the wheel; Ctrl and the wheel
+  zoom. Two fingers on a phone.
+- Undo is for the board only. It never stops an agent or takes back work.
+- To take a part off the board changes no code and closes no task.
+- The board is in the app's folder with hi, not in the repository, and in
+  every [snapshot](/guide/app/folder/#snapshots-and-restore).
 
 ### A conversation that lasts
 

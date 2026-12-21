@@ -331,8 +331,9 @@ people in one Slack channel, on a machine of yours:
   with each agent, and the system's state. `hi dev preview` and
   `hi dev ship` put work on the preview and into dev.
 - **Developers**, whom the owners pick on the dev page, build there too,
-  in Vibe mode (the chat, the work, the preview) or Pro mode (all of
-  it), as each likes, and publish; rollbacks and
+  in Vibe mode (the chat, the work, the preview), Pro mode (all of
+  it), or Canvas (the app drawn as parts, an experiment), as each likes,
+  and publish; rollbacks and
   production's data and settings stay the owners'.
 - **Production** moves only when an owner or a developer clicks
   Publish on the dev page, with a snapshot first; an owner can roll each

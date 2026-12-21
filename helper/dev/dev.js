@@ -3321,6 +3321,7 @@
       if (viewShown("tasks")) renderSideTasks(); // its workspace's task, now that it's known
       openLinkedTask();
       badge("release-count", (data.changes || []).length, " changes to publish");
+      tellCanvas("state");
     }).catch(function () {});
   }
   // A link to a task's work, #task-12, as the lead posts when it starts
@@ -3358,6 +3359,7 @@
       $("tickets-where").title = tickets.forge === "hi" ? "hi keeps these tasks in the folder of the app" : "";
       if (viewShown("tasks")) renderSideTasks(); else renderTaskBadge();
       if (state) { renderWorkspaces(); spaceLabel(); if (state.status) renderFlow(); } // the work's names are its tasks' titles
+      tellCanvas("tickets");
     }).catch(function (error) { $("tickets-where").textContent = error.message; });
   }
 
@@ -3395,7 +3397,7 @@
   var viewMode = { mode: "vibe", hides: VIBE_HIDES.slice(), known: MODE_KEYS.slice() };
   try {
     var keptMode = JSON.parse(localStorage.getItem("hi-dev-mode") || "null");
-    if (keptMode && (keptMode.mode === "vibe" || keptMode.mode === "pro")) viewMode.mode = keptMode.mode;
+    if (keptMode && ["vibe", "pro", "canvas"].indexOf(keptMode.mode) >= 0) viewMode.mode = keptMode.mode;
     if (keptMode && Array.isArray(keptMode.hides)) {
       viewMode.hides = keptMode.hides;
       // Kept before hi 2.6.300, when the parts weren't: all but Sign-in.
@@ -3416,17 +3418,20 @@
   var MODE_ICONS = {
     vibe: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
     pro: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h4"/><path d="M12 12h8"/><circle cx="10" cy="12" r="2"/><path d="M4 18h12"/><path d="M20 18h0"/><circle cx="18" cy="18" r="2"/></svg>',
+    canvas: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="1"/><rect x="13" y="14" width="8" height="6" rx="1"/><path d="M7 10v3.5c0 2 1.2 3.5 3.2 3.5H13"/></svg>',
   };
   // applyMode shows and hides the parts, and moves off a view that went.
   function applyMode() {
     document.body.classList.toggle("mode-vibe", viewMode.mode === "vibe");
+    if ((viewMode.mode === "canvas") !== document.body.classList.contains("mode-canvas")) canvasMode(viewMode.mode === "canvas");
     MODE_PARTS.forEach(function (part) {
       part.items.forEach(function (item) { document.body.classList.toggle("mode-hide-" + item[0], modeHides(item[0])); });
     });
     var button = $("mode-btn");
-    button.innerHTML = MODE_ICONS.vibe;
-    button.title = (viewMode.mode === "vibe" ? "Vibe mode: the chat, your work, the preview, and publish." : "Pro mode: all of the page.") + " Click to change it.";
-    button.setAttribute("aria-label", viewMode.mode === "vibe" ? "Vibe mode. Click to change it." : "Pro mode. Click to change it.");
+    var canvas = viewMode.mode === "canvas";
+    button.innerHTML = canvas ? MODE_ICONS.canvas : MODE_ICONS.vibe;
+    button.title = (viewMode.mode === "vibe" ? "Vibe mode: the chat, your work, the preview, and publish." : canvas ? "Canvas: the app as parts on a board." : "Pro mode: all of the page.") + " Click to change it.";
+    button.setAttribute("aria-label", (viewMode.mode === "vibe" ? "Vibe mode" : canvas ? "Canvas" : "Pro mode") + ". Click to change it.");
     if (modeHides("terminal") && chat.view === "terminal") setCodeView("chat");
     renderSide();
     sideShown();
@@ -3448,7 +3453,8 @@
     var menu = $("mode-menu");
     menu.textContent = "";
     menu.appendChild(el("div", { class: "theme-head", text: "How much of the page you see" }));
-    [["vibe", "Vibe", "The chat, your work, the preview, and publish"], ["pro", "Pro", "All of the page: files, source control, logs, checks…"]].forEach(function (m) {
+    [["vibe", "Vibe", "The chat, your work, the preview, and publish"], ["pro", "Pro", "All of the page: files, source control, logs, checks…"],
+     ["canvas", "Canvas", "Experimental. Draw the app as parts on a board, and build them"]].forEach(function (m) {
       var on = viewMode.mode === m[0];
       var icon = el("span", { class: "mode-icon", "aria-hidden": "true" });
       icon.innerHTML = MODE_ICONS[m[0]];
@@ -3688,6 +3694,7 @@
     $("chat-status").hidden = view !== "chat";
     renderSide();
     renderTabs();
+    tellCanvas("view", view);
     if (view === "file") { showTab(opened.current); sideShown(); }
     else if (view === "terminal") { setTimeout(function () { fitTerminal(); term.focus(); }, 0); sideShown(); }
     else { pollChat(); sideShown(); }
@@ -3738,7 +3745,7 @@
     renderGit();
     syncFilesRoot();
     sideShown();
-    if (!quiet) pollChat();
+    if (!quiet) { tellCanvas("chat", id); pollChat(); }
   }
   // The start card: when there's no work to show, or + New was pressed.
   function showChatStart() {
@@ -3760,6 +3767,7 @@
   function startNew() {
     chat.composing = true;
     showChatStart();
+    tellCanvas("chat", "");
     $("adhoc-text").focus();
   }
   $("adhoc-cancel").addEventListener("click", function () {
@@ -5036,6 +5044,7 @@
     // their pictures with it.
     var used = usedPicks(input.value), pictures = pickPictures(used);
     if (used.length) text += pickNotes(used);
+    if (window.hiCanvas && viewMode.mode === "canvas") text += hiCanvas.about(space); // the part picked on the board
     var queued = !steer && chatQueues();
     chatFiles.read().then(function (files) {
       return api("POST", queued ? "chat/queue" : "chat/send", { workspace: space, text: text, shown: shown || "Attached files", files: files.concat(pictures) });
@@ -5650,6 +5659,7 @@
   });
   // ---- the panels, each its views by the icons along its top
   function keepSide() {
+    if (viewMode.mode === "canvas") return; // its panels are its own; Vibe's and Pro's stay as they were
     try {
       localStorage.setItem("hi-dev-panes", JSON.stringify({ v: 1,
         left: { view: panes.left.view, open: panes.left.open, width: panes.left.width },
@@ -7787,6 +7797,44 @@
       $("stask-error").textContent = error.message;
     }).then(function () { $("stask-note-go").disabled = false; });
   });
+
+  // ---- Canvas, the third mode (docs/specs/approved/hi_app_dev_canvas.md):
+  // the app as parts on a board. It is in files of its own, canvas.js and
+  // canvas.css, which the page loads when someone picks it. hiDev is all
+  // it uses of this page, and tellCanvas all this page tells it.
+  var canvasPanes = null; // the panels as they were before Canvas
+  function tellCanvas(what, value) {
+    if (window.hiCanvas && viewMode.mode === "canvas") hiCanvas.heard(what, value);
+  }
+  function canvasMode(on) {
+    document.body.classList.toggle("mode-canvas", on);
+    ["left", "right"].forEach(function (which) {
+      if (on) { canvasPanes = canvasPanes || {}; canvasPanes[which] = { view: panes[which].view, open: panes[which].open }; panes[which].open = false; }
+      else if (canvasPanes) { panes[which].view = canvasPanes[which].view; panes[which].open = canvasPanes[which].open; }
+    });
+    if (!on) {
+      canvasPanes = null;
+      if (window.hiCanvas) hiCanvas.hide();
+      return;
+    }
+    if (window.hiCanvas) { hiCanvas.show(); return; }
+    if ($("canvas-style")) return; // it's on its way
+    var failed = function () { ["canvas-style", "canvas-script"].forEach(function (id) { if ($(id)) $(id).remove(); }); setMode("vibe"); toast("Canvas didn't load. Try again in a moment."); };
+    document.head.appendChild(el("link", { id: "canvas-style", rel: "stylesheet", href: "canvas.css", onerror: failed, onload: function () {
+      document.head.appendChild(el("script", { id: "canvas-script", src: "canvas.js", onerror: failed,
+        onload: function () { if (viewMode.mode === "canvas") hiCanvas.show(); } }));
+    } }));
+  }
+  window.hiDev = {
+    el: el, api: api, toast: toast, andList: andList, ask: ask,
+    state: function () { return state; }, tickets: function () { return tickets; }, openTickets: openTickets,
+    refresh: refresh, refreshTickets: refreshTickets,
+    spaces: workSpaces, spaceFor: spaceFor, takesTasks: takesTasks, workName: workName, agentName: agentName, hookLine: hookLine,
+    chatSpace: chatSpace, chooseChat: chooseChatSpace, chatEnd: function () { $("chat-log").scrollTop = $("chat-log").scrollHeight; },
+    codeView: function () { return chat.view; }, setCodeView: setCodeView,
+    pictureBox: pictureBox, openTicket: openTicket, openRelease: openRelease, addToPreview: addToPreview,
+    releasing: function () { return releasing; },
+  };
 
   booted = true;
   applyMode(); // Vibe mode or Pro mode, as this browser keeps it

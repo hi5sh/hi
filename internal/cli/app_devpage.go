@@ -1334,6 +1334,7 @@ func init() {
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/knowledge/again", "GET api/knowledge/documents", "GET api/knowledge/pages", "POST api/knowledge/try", "POST api/knowledge/documents/delete", "GET api/spend", "GET api/devcost", "GET api/usage", "GET api/decisions", "POST api/decision", "GET api/presence",
 		"GET api/incidents", "POST api/incident/act", "POST api/advisory/start",
+		"GET api/canvas", "POST api/canvas",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] = true
@@ -1422,6 +1423,9 @@ func (b *appBroker) devPageHandler() http.Handler {
 	asset("theme.js", "text/javascript; charset=utf-8", hi.AppThemeScript)
 	asset("reveal.js", "text/javascript; charset=utf-8", hi.AppRevealScript)
 	asset("dev.css", "text/css; charset=utf-8", appDevPageStyle)
+	asset("canvas.js", "text/javascript; charset=utf-8", hi.AppCanvasScript)
+	asset("canvas.css", "text/css; charset=utf-8", hi.AppCanvasStyle)
+	asset("hand.woff2", "font/woff2", hi.AppFontHand)
 	asset("xterm.js", "text/javascript; charset=utf-8", appXtermScript)
 	asset("xterm.css", "text/css; charset=utf-8", appXtermStyle)
 	asset("addon-fit.js", "text/javascript; charset=utf-8", appXtermFit)
@@ -1477,6 +1481,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 	b.devShipRoutes(mux, builder, reply, failure, decode)
 	b.devOpsRoutes(mux, builder, reply, failure, decode)
 	b.devIncidentRoutes(mux, builder, reply, failure, decode)
+	b.devCanvasRoutes(mux, builder, reply, failure)
 	// One gate for every route but the page's files: an owner or a
 	// developer, and for a developer, only the routes that are theirs.
 	allowed := func(r *http.Request) (int, error) {
@@ -1543,6 +1548,9 @@ func (b *appBroker) devPageHandler() http.Handler {
 		}
 		record := &appDevPageRecorder{ResponseWriter: w, status: http.StatusOK}
 		mux.ServeHTTP(record, r)
+		if record.status == http.StatusOK && r.URL.Path == appDevPagePrefix+"api/canvas" {
+			return // each part moved on the board isn't worth a line
+		}
 		who := "someone"
 		if person, _, err := b.devPagePerson(r); err == nil {
 			who = person.Name

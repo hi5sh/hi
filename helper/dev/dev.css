@@ -169,6 +169,9 @@ body.mode-hide-system .side-tabs [data-side="system"],
 body.mode-hide-terminal #code-view [data-view="terminal"],
 body.mode-hide-editor .editor-split,
 body.mode-vibe .pro-only { display: none !important; }
+/* Canvas, the third mode: until its own files are here (canvasMode), an
+   empty page, not a flash of the chat. */
+body.mode-canvas:not(.canvas-on) .code-body { visibility: hidden; }
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--shell);

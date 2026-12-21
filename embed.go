@@ -47,6 +47,19 @@ var AppDevPageScript []byte
 //go:embed helper/dev/dev.css
 var AppDevPageStyle []byte
 
+// AppCanvasScript and AppCanvasStyle are the dev page's Canvas mode, which
+// the page loads when someone picks it; AppFontHand is its handwriting,
+// Architects Daughter (third_party/architects-daughter, OFL).
+//
+//go:embed helper/dev/canvas.js
+var AppCanvasScript []byte
+
+//go:embed helper/dev/canvas.css
+var AppCanvasStyle []byte
+
+//go:embed third_party/architects-daughter/architects-daughter.woff2
+var AppFontHand []byte
+
 // AppPresenceScript is who's on the page: the admin page's and the dev
 // page's top bar.
 //

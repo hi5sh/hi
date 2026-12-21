@@ -12,6 +12,26 @@ Drafts in `specs/ideas/` remain outside the roadmap until approved.
 
 ## Planned
 
+### Now — Canvas: draw the app as parts, and build them
+
+Spec: [hi_app_dev_canvas.md](specs/approved/hi_app_dev_canvas.md). A third
+mode of the dev page, beside Vibe and Pro, marked Experimental: a board
+where people and an agent draw the app as parts, and build from it. Vibe
+and Pro stay as they are.
+
+- [x] Release 1 (v2.6.484): a board you draw and build from. Parts, lines, notes and
+  pencil; one board for the app; Build, with the parts it uses first; the
+  marks for what is an idea, being built, on Stage and live; the part's
+  chat in the panel; what is not on the board.
+- [ ] Release 2: the agent draws. The Canvas workspace, `hi dev canvas`,
+  the `hi-dev-canvas` skill, Draw this app.
+- [ ] Release 3: the app itself on the board. Pages as pictures and live,
+  questions on the part, a job's last run.
+- [ ] Release 4: build the whole drawing. Build all with the page closed,
+  the agent's marker at the part whose file it edits, the board as it was
+  at each release.
+- [ ] Release 5: together. Others' pointers, live; the board as a list.
+
 ### Now — knowledge: an app's Slack channels and documents in one memory
 
 Spec: [hi_knowledge.md](specs/approved/hi_knowledge.md). What an app

@@ -9607,3 +9607,26 @@ which a busy build machine didn't make.
   proxy and its NetBird peer now start in a systemd scope of their own,
   as previews already did, so they outlive the job, `hi app dev
   restart` run from a job, and the app's service.
+
+### v2.6.484 — Canvas: draw the app as parts, and build them
+
+- [x] The dev page has a third mode, **Canvas**, marked Experimental: a
+  board where people draw the app as parts and build from it. Double-click
+  makes a part; a line says one part uses another; notes and pencil go
+  along. On an empty board, what you write starts an agent at once.
+- [x] **Build it** and **Build all** make a task of each part, what is used
+  first. Joined parts go to one agent in Work; a part with no line gets a
+  workspace of its own; three agents at most start at once. The task has
+  the part's words, its lines, the notes beside it, and the drawing as a
+  picture.
+- [x] A part looks like what it is: blue pencil for an idea, ink while an
+  agent builds it, a red ring when it asks, yellow on Stage, solid when
+  live. hi works it out from the tasks, commits and releases each time; the
+  board keeps none of it.
+- [x] A picked part has its chat, its words and its tasks beside the board.
+  **Add to Preview** and **Publish** are there too. **Not on the board**
+  lists the open tasks that belong to no part.
+- [x] One board for the app, in `dev-canvas.json` in its folder. The page
+  sends what changed, so people who draw at the same time lose nothing.
+- [x] Vibe and Pro are as they were, and load no new file.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md (release 1).
