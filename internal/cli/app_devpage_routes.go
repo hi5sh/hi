@@ -94,7 +94,11 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 			failure(w, http.StatusBadGateway, err)
 			return
 		}
-		reply(w, http.StatusOK, result)
+		// Covers: the open combined tasks' tasks, which the list shows in them.
+		reply(w, http.StatusOK, struct {
+			appTicketResult
+			Covers map[string][]int `json:"covers,omitempty"`
+		}{result, appDevOpenCovers(b.team, result.Tickets)})
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/ticket", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := builder(w, r)
@@ -114,6 +118,25 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 		ticket, err := appDevAddTicket(b.team, person.Name, request.Title, request.Body, request.Files)
 		if err != nil {
 			failure(w, http.StatusBadGateway, err)
+			return
+		}
+		reply(w, http.StatusOK, ticket)
+	})
+	// Solve these tasks in one: a task that covers the open tasks, to start.
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/ticket/combine", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var request struct {
+			Numbers []int `json:"numbers"`
+		}
+		if !decode(w, r, &request) {
+			return
+		}
+		ticket, err := appDevCombineTickets(b.team, person.Name, request.Numbers)
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
 			return
 		}
 		reply(w, http.StatusOK, ticket)

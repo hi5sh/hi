@@ -454,13 +454,19 @@
 
   // ---- Start: which agent, then a branch, a worktree, and a workspace
   var starting = null;
-  // startDialog starts a task, or makes one for an incident or an
-  // advisory ({incident, title} or {advisory}) and starts that.
+  // andList joins words as people say them: "#11, #12 and #13".
+  function andList(words) {
+    return words.length < 2 ? words.join("") : words.slice(0, -1).join(", ") + " and " + words[words.length - 1];
+  }
+  // startDialog starts a task, or makes one for an incident, an advisory,
+  // or tasks to solve in one ({incident, title}, {advisory} or {combine})
+  // and starts that.
   function startDialog(ticket) {
     starting = ticket;
-    $("start-title").textContent = ticket.incident || ticket.advisory ? "Start work" : "Start task";
+    $("start-title").textContent = ticket.incident || ticket.advisory || ticket.combine ? "Start work" : "Start task";
     $("start-task").textContent = ticket.incident ? ticket.incident + " " + ticket.title + ". hi makes a task for it and links them."
       : ticket.advisory ? ticket.advisory.id + " in " + ticket.advisory.package + ". hi makes a task to update the package."
+      : ticket.combine ? "Solve " + andList(ticket.combine.map(function (n) { return "#" + n; })) + " in one piece of work. hi makes one task for them. When its work is in dev and you finish it, hi closes them all."
       : "#" + ticket.number + " " + ticket.title;
     $("start-error").textContent = "";
     $("start-go").disabled = false;
@@ -485,9 +491,18 @@
     var path = "start", body = { ticket: ticket.number, agent: agent };
     if (ticket.incident) { path = "incident/act"; body = { id: ticket.incident, action: "start", agent: agent }; }
     if (ticket.advisory) { path = "advisory/start"; body = { id: ticket.advisory.id, package: ticket.advisory.package, agent: agent }; }
-    api("POST", path, body).then(function (answer) {
+    // Solve these tasks in one: the task that covers them first, then its start.
+    var made = ticket.combine ? api("POST", "ticket/combine", { numbers: ticket.combine }).then(function (combined) {
+      starting = combined; // a second Start starts it, and files no other
+      return api("POST", "start", { ticket: combined.number, agent: agent }).then(function (answer) {
+        answer.ticket = combined.number;
+        return answer;
+      }, function (error) { refreshTickets(true); throw new Error("Made task #" + combined.number + ", but it didn't start: " + error.message); });
+    }) : api("POST", path, body);
+    made.then(function (answer) {
       $("start-dialog").close();
       if (ticket.incident || ticket.advisory) { loadIncidents(true); refreshTickets(false); }
+      if (ticket.combine) refreshTickets(true);
       if (!answer.branch) { toast((answer.warning ? answer.warning + " " : "") + "Made task #" + answer.ticket + "."); return; }
       toast((answer.warning ? answer.warning + " " : "") + (answer.ticket && !ticket.number ? "Made task #" + answer.ticket + ". " : "") + "Started " + answer.branch + (agent ? " with " + agent : "") + ".");
       closeOver();
@@ -7488,9 +7503,15 @@
       return words.every(function (word) { return hay.indexOf(word) >= 0; });
     });
     if (!shown.length) list.appendChild(el("li", { class: "empty", text: words.length ? "No task matches." : closed ? "No closed tasks." : "No open tasks. Click + to make one. The lead makes tasks from requests in the channel." }));
+    // The tasks an open combined task covers: worked on in it.
+    var coveredBy = {};
+    Object.keys(tickets.covers || {}).forEach(function (combined) {
+      tickets.covers[combined].forEach(function (n) { if (n !== Number(combined)) coveredBy[n] = Number(combined); });
+    });
     shown.forEach(function (ticket) {
       var space = closed ? null : spaceFor(ticket);
       var who = ticket.asked || ticket.author || "";
+      var inside = !closed && !space && coveredBy[ticket.number];
       list.appendChild(el("li", { class: ticket.number === mine ? "mine" : "" }, [
         space ? statusDot(space.status, space) : null,
         el("button", { type: "button", class: "stask-row", title: "#" + ticket.number + " " + ticket.title + (who ? " · " + who : "") + (ticket.updated ? " · " + ago(ticket.updated) : ""), onclick: function () { stask.mode = "one"; stask.number = ticket.number; renderSideTasks(); } }, [
@@ -7498,9 +7519,16 @@
           el("span", { class: "stask-title", text: ticket.title })]),
         closed ? null : space
           ? el("button", { type: "button", class: "stask-go", text: "Open", title: "Show its workspace", onclick: function () { focus(space); } })
+          : inside ? el("button", { type: "button", class: "stask-go", text: "In #" + inside, title: "Task #" + inside + " covers it. hi closes it when that task's work is in dev.", onclick: function () { stask.mode = "one"; stask.number = inside; renderSideTasks(); } })
           : el("button", { type: "button", class: "stask-go", text: "Start", title: "Make a branch and a worktree, and start an agent that reads the task", onclick: function () { startDialog(ticket); } }),
       ]));
     });
+    // The tasks shown that nobody started yet: one task to solve them all.
+    var waiting = closed ? [] : shown.filter(function (ticket) { return !spaceFor(ticket) && !coveredBy[ticket.number]; }).map(function (ticket) { return ticket.number; });
+    if (waiting.length >= 2) list.appendChild(el("li", { class: "stask-all" }, [
+      el("button", { type: "button", class: "stask-all-go", text: waiting.length === shown.length ? "Solve all " + waiting.length + " tasks in one task" : "Solve the " + waiting.length + " not started in one task",
+        title: "Start one task for " + andList(waiting.map(function (n) { return "#" + n; })) + ". hi closes them all when its work is in dev.",
+        onclick: function () { startDialog({ combine: waiting.slice().sort(function (a, b) { return a - b; }), title: "" }); } })]));
   }
   // showSideTask fetches a task when it isn't the one shown, or with fresh.
   function showSideTask(number, fresh) {

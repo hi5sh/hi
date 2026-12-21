@@ -1223,6 +1223,10 @@ a.side-icon { text-decoration: none; }
 .stask-num { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .stask-list .dot { flex: none; margin-top: 0; }
 .stask-list .stask-go { flex: none; padding: 1px 7px; font-size: 11px; }
+.stask-list li.stask-all { margin-top: 6px; padding: 0 8px; }
+.stask-list li.stask-all:hover { background: none; }
+.stask-all-go { flex: 1; padding: 5px 8px; font-size: 12px; border: 1px dashed var(--line); border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; }
+.stask-all-go:hover { color: var(--bright); border-style: solid; }
 .stask-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .stask-acts { display: inline-flex; gap: 4px; flex: none; }
 .stask-acts button { padding: 1px 7px; font-size: 11px; }

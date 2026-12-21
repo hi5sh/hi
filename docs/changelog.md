@@ -9510,3 +9510,14 @@ which a busy build machine didn't make.
 - [x] The `web` template's audit no longer ignores a picomatch advisory
   that `bun audit` doesn't report any more.
   Spec: docs/specs/approved/hi_bun.md.
+
+### v2.6.478 — Solve many tasks in one
+
+- [x] The dev page's Tasks list started one task at a time, so solving
+  several meant starting each, or writing a task that said "solve the
+  others". Under the open tasks, "Solve all 3 tasks in one task" now
+  starts one task for the tasks shown that nobody started. It lists
+  them, its agent reads each, and its text ends "Covers #11, #12 and
+  #13." Each covered task gets a note and shows "In #14" in the list.
+  When the combined task's work is in dev and you finish it, hi closes
+  the covered tasks too. Search first to choose fewer.

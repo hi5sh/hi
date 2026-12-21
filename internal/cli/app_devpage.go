@@ -752,6 +752,16 @@ func appDevFinish(config appConfig, workspace, by string, discard bool) (string,
 					text += fmt.Sprintf(" Task #%d is closed: shipped as %s.", number, shipped)
 				}
 			}
+			// A combined task: the tasks it covers go with it.
+			if err == nil && result.Ticket != nil {
+				switch closed := appDevCloseCovered(config.Name, *result.Ticket, shipped, by); len(closed) {
+				case 0:
+				case 1:
+					text += fmt.Sprintf(" Task %s is closed too.", appDevNumbers(closed))
+				default:
+					text += fmt.Sprintf(" Tasks %s are closed too.", appDevNumbers(closed))
+				}
+			}
 		}
 	}
 	return text, nil
@@ -982,6 +992,9 @@ func appDevStartIn(config appConfig, number int, agent, by string) (string, stri
 	workspace, _, _ := strings.Cut(created.Pane.ID, ":")
 	prompt := fmt.Sprintf("Work on task #%d: %s. Read it first with hi dev task show %d, and ask me what isn't clear before you start.", number, result.Ticket.Title, number)
 	prompt += appTaskBrief(config.Name, number)
+	if covered := appDevCovered(result.Ticket.Body); len(covered) > 0 {
+		prompt += fmt.Sprintf(" It covers tasks %s: read each with hi dev task show <number> too, and do them all in this one piece of work.", appDevNumbers(covered))
+	}
 	if len(result.Ticket.Files) > 0 {
 		prompt += fmt.Sprintf(" It has files (%s): hi dev task files %d puts them in ~/hi/tasks/%d/.", strings.Join(result.Ticket.Files, ", "), number, number)
 	}
