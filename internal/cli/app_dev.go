@@ -1130,9 +1130,13 @@ const appDevInstructions = `<!-- Written by hi on each start of the dev box: cha
 You run in the %[1]s app's dev box, a container on the app's machine.
 The people who use you are the app's owners: its developers.
 
-- **The project** is a clone in /box/repo. Each piece of work gets its
-  own branch and worktree: herdr worktree create --cwd /box/repo --branch <name>.
-  Commit there. origin is the app's repository, read-only: there is no
+- **The project** is a clone in /box/repo. Work happens in a workspace
+  that lasts: Work (branch work) gets one task after another, sent from
+  the dev page or Slack, so what you learn about the app stays with you.
+  Work that must stay apart gets its own branch and worktree: herdr
+  worktree create --cwd /box/repo --branch <name>. Commit there, and end
+  each commit message with a line that names the task it is for, such as
+  Task: #13. origin is the app's repository, read-only: there is no
   push; work leaves the box with hi dev (the hi-dev-ship skill).
 - **Dev and production:** hi dev preview puts a branch on the app's
   preview, with production's data; hi dev ship merges it into dev (%[2]s).

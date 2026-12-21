@@ -890,7 +890,8 @@ func TestAppDevStartNew(t *testing.T) {
 	b, ran := appTestDevPage(t)
 	handler := b.devPageHandler()
 	text := "20 companies in the card! [image: image-1.png]\nAnd sorted by size."
-	code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/start-new", map[string]any{"text": text, "agent": "claude",
+	// In a new workspace: a task, its branch, and a worktree of its own.
+	code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/start-new", map[string]any{"text": text, "agent": "claude", "own": true,
 		"files": []map[string]any{{"name": "image-1.png", "data": []byte("png")}}})
 	if code != 200 || !strings.Contains(body, `"branch":"1-20-companies-in-the-card"`) || !strings.Contains(body, `"workspace":"w3"`) || !strings.Contains(body, `"ticket":1`) {
 		t.Fatalf("%d %s", code, body)
@@ -909,13 +910,16 @@ func TestAppDevStartNew(t *testing.T) {
 		!strings.Contains(all, "herdr pane run w3:p1 claude --model opus --effort medium 'Work on task #1: 20 companies in the card!.") {
 		t.Fatal(all)
 	}
-	for _, bad := range []map[string]any{{"text": " ", "agent": "claude"}, {"text": "x", "agent": "gemini"}} {
+	for _, bad := range []map[string]any{{"text": " ", "agent": "claude", "own": true}, {"text": "x", "agent": "gemini", "own": true}, {"text": " ", "agent": "claude"}, {"text": "x", "agent": "gemini"}} {
 		if code, _ := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/start-new", bad); code == 200 {
 			t.Fatalf("%v started", bad)
 		}
 	}
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/focus", map[string]any{"workspace": "wC"}); code != 200 {
 		t.Fatalf("Open on herdr's wC: %d %s", code, body)
+	}
+	if list := loadAppLocalTickets("payments"); len(list) != 1 {
+		t.Fatalf("a refused start filed a task: %+v", list)
 	}
 }
 
@@ -947,43 +951,44 @@ func TestAppDevNewTitle(t *testing.T) {
 	}
 }
 
-// The lead starts a task when an owner asks, one at a time, and says
-// where to follow it.
+// The lead sends a task to Work when an owner asks, and says where to
+// follow it; a task at work already says so, and a second one waits in
+// Work instead of being refused.
 func TestAppLeadStart(t *testing.T) {
-	b, ran := appTestDevPage(t)
+	b, box := appTestWorkDevPage(t)
 	appTicketDo("payments", appTicketRequest{Action: "add", Title: "Chart misses the last day", Author: "Olga"})
 	appTicketDo("payments", appTicketRequest{Action: "add", Title: "A trading game", Author: "Olga"})
+	appTicketDo("payments", appTicketRequest{Action: "add", Title: "A leaderboard", Author: "Olga"})
 	if _, err := b.leadStart(2, "U07ASKER1"); err == nil || !strings.Contains(err.Error(), "only the app's owners") {
 		t.Fatal(err)
 	}
-	// #1 is at work in the box (1-chart): it's in progress, and #2 waits.
-	if line, err := b.leadStart(1, "U07OWNER1"); err != nil || !strings.HasPrefix(line, "Task #1 is already in progress!") {
+	// #1 is at work in a workspace of its own (1-chart).
+	if line, err := b.leadStart(1, "U07OWNER1"); err != nil || !strings.HasPrefix(line, "Task #1 is already in progress, in 1-chart!") {
 		t.Fatal(line, err)
 	}
-	if _, err := b.leadStart(2, "U07OWNER1"); err == nil || !strings.Contains(err.Error(), "task #1 is in progress in the dev box (1-chart)") {
-		t.Fatal(err)
-	}
-	// With nothing at work, it starts, with Claude Code, and the link opens
-	// on the task's work.
 	os.MkdirAll(filepath.Dir(appDevPageStatePath("payments")), 0o700)
 	writeFileAtomic(appDevPageStatePath("payments"), []byte(`{"url":"http://payments.corp.example:8888/__hi/dev/?hi-key=secret"}`), 0o600)
-	previous := appDevBoxExec
-	appDevBoxExec = func(team string, command ...string) (string, error) {
-		if strings.Join(command, " ") == "herdr workspace list" {
-			return `{"result":{"workspaces":[{"workspace_id":"w1","label":"repo","agent_status":"unknown","worktree":{"checkout_path":"/box/repo"}}]}}`, nil
-		}
-		return previous(team, command...)
-	}
 	line, err := b.leadStart(2, "U07OWNER1")
-	if want := "Task #2 is now in progress! You should follow the progress in the developer view: http://payments.corp.example:8888/__hi/dev/#task-2"; err != nil || line != want {
+	if want := "Task #2 is now in progress, in Work! You should follow the progress in the developer view: http://payments.corp.example:8888/__hi/dev/#task-2"; err != nil || line != want {
 		t.Fatalf("%q %v", line, err)
 	}
-	if all := strings.Join(*ran, "\n"); !strings.Contains(all, "--branch 2-a-trading-game") || !strings.Contains(all, "claude --model opus --effort medium 'Work on task #2") {
+	if all := box.commands(); !strings.Contains(all, "--branch work ") || !strings.Contains(all, "claude --model opus --effort medium 'Next, task #2") {
 		t.Fatal(all)
 	}
 	shown, _ := appTicketDo("payments", appTicketRequest{Action: "show", Number: 2})
-	if last := shown.Ticket.Comments[len(shown.Ticket.Comments)-1]; !strings.Contains(last.Body, "as U07OWNER1 asked in Slack: branch 2-a-trading-game") {
+	if last := shown.Ticket.Comments[len(shown.Ticket.Comments)-1]; !strings.Contains(last.Body, "Sent to Work (branch work) in the dev box by U07OWNER1 in Slack, through the lead.") {
 		t.Fatalf("%+v", last)
+	}
+	appDevSpacesForget()
+	if line, err := b.leadStart(2, "U07OWNER1"); err != nil || !strings.HasPrefix(line, "Task #2 is already in progress, in Work!") {
+		t.Fatal(line, err)
+	}
+	// A second task while the agent works: it waits in Work.
+	box.mu.Lock()
+	box.status = "working"
+	box.mu.Unlock()
+	if line, err := b.leadStart(3, "U07OWNER1"); err != nil || !strings.HasPrefix(line, "Task #3 is sent to Work in the dev box. It waits for the agent's current step.") {
+		t.Fatal(line, err)
 	}
 }
 

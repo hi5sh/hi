@@ -53,8 +53,9 @@ a developer asks it to. It:
   docs, and the web, talks it through, and files it (`hi app task add`
   and `comment` in its box; the owners close them);
 - **starts a task** in the dev box when an owner or a developer asks
-  ("start on #9"), while no other task is in progress there, and answers
-  with the dev page's link to follow it (`hi app task start`);
+  ("start on #9"): it goes to Work, the workspace that stays, and waits
+  there while the agent is busy. The lead answers with the dev page's
+  link to follow it (`hi app task start`);
 - **answers what's the status of something** from the tasks and the
   versions;
 - **watches the system**: incidents, jobs, a new version of a project the

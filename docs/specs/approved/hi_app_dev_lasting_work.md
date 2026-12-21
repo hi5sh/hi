@@ -1,7 +1,8 @@
 # A workspace is not a task: tasks go into lasting work
 
 Status: Approved (2026-12-21), with the owner's four decisions (at the
-end). Release 1 built in v2.6.479: see "As built".
+end). Release 1 built in v2.6.479, release 2 in v2.6.480: see "As
+built". Release 3 waits.
 
 Dependencies: [hi_app_dev.md](hi_app_dev.md) (the dev box, herdr,
 ship, Finish), [hi_app_dev_orca.md](hi_app_dev_orca.md) (sessions in
@@ -190,9 +191,9 @@ unless someone asks for a new workspace.
    change; Add to Preview's task list; In Work and On Preview in Tasks;
    Publish and incidents by the change's tasks; Start something new into
    Work.
-3. **A session that lasts.** Resume with the task's message; how full
-   the session is; Compact; the guide (site/guide/app/dev.md) rewritten
-   for lasting work.
+3. **A session that lasts.** How full the session is; Compact; the
+   guide (site/guide/app/dev.md) rewritten for lasting work. (Resuming
+   with the task's message came in release 2.)
 
 ## Tests
 
@@ -254,3 +255,58 @@ unless someone asks for a new workspace.
   commit that shipped. `hi dev ship` and Add to Preview say so; `hi dev
   ship` no longer says to press Done ✓.
 - Tests stub the dev box in `setupAppTest`, as a ship now asks it.
+
+## As built (v2.6.480): release 2
+
+- **Work** is branch `work`, made by `appDevOpenWork` from dev, with
+  `herdr worktree create`. A `work` branch with no workspace (hi lost
+  it) is renamed `work-kept-<time>` first, so its commits stay.
+- **Sending** is `sendTasks` (`POST api/send`; developers may): open
+  tasks only, 30 at most, into the workspace named, else Work, which
+  opens with the agent asked for. Its agent gets one message
+  (`appDevSendMessage`): the tasks, how to read them, to merge dev first
+  when behind, and to end commits with `Task: #N`, then each task's
+  incident or advisory brief and files. A waiting agent gets it at once
+  (`appDevChatPrompt`); a working or blocked one, or one asking
+  something, gets it from the chat's queue; a stopped one starts again
+  with it on the folder's newest session (`claude --resume <id>`,
+  `codex resume <id>`; a new agent when there is none). Each task's
+  note says who sent it where.
+- **Where each task went** is `dev-sent.json` in the app's folder: task,
+  branch, who, when. `api/tickets` gives the open ones as `sent`; Finish
+  forgets the branch's.
+- **Ship** reads the `Task:` lines of the commits new to dev
+  (`appDevCommitTickets`: `Task: #13`, `Task: #11, #13`, `Task: #13 and
+  #14`, any case, a line of its own) unless the page's ticks or `hi dev
+  ship --task` say them (`tickets_set`), keeps them on the change
+  (`appTask.Tickets`), takes its title from theirs when none was given,
+  and notes on each task that it is in dev. A change added again after a
+  take-out keeps its tasks.
+- **Add to Preview** on a workspace that isn't one task's asks first
+  (`GET api/ship/tasks`): the tasks its commits name, ticked, and the
+  others sent into it, not ticked. Merge into preview takes the
+  commits' word.
+- **The page:** Start sends to the workspace open in Chat when it takes
+  tasks and isn't one task's own, else to Work; the Start dialog asks
+  for the agent only when Work isn't there. Rows say In Work, Open (a
+  workspace of its own), On Preview, or Start; "Send all N tasks to
+  Work" replaces "Solve all in one task"; the task's ⋯ has "Start in a
+  new workspace…". Workspaces shows Work's tasks, and "Close
+  workspace…" in its ⋯ instead of Done ✓. Changes from a lasting branch
+  are each their own in Publish (`sameWork` groups only a task's own
+  branch). Start something new sends to Work unless "In a new
+  workspace" is ticked; combining a pushed branch keeps a workspace of
+  its own.
+- **Slack:** the lead's `hi app task start` sends to Work; a task already
+  in a workspace says where; a second waits in the queue. The Slack
+  window's Start something new sends to the work it follows (when that
+  isn't one task's own) or to Work.
+- **Incidents and advisories:** Start work sends the new task to Work;
+  `appTicketShipped` finds a task's change by `appChangeTickets`.
+- **The agents' instructions** (`appDevInstructions`, the hi-dev-ship
+  skill) and the lead's hi-team skill say Work, `Task: #N`, and that the
+  workspace stays.
+- **Gone:** `POST api/ticket/combine` and `appDevCombineTickets` (decision
+  4). Combined tasks made before still close the tasks they cover.
+- **Not changed:** `hi app dev <app> start <task>` on the machine still
+  makes a task's own workspace.

@@ -416,9 +416,49 @@
   function spaceFor(ticket) {
     if (!state || !state.workspaces) return null;
     var prefix = ticket.number + "-";
+    var went = tickets && tickets.sent && tickets.sent[ticket.number];
     return state.workspaces.filter(function (space) {
       return space.branch === String(ticket.number) || (space.branch || "").indexOf(prefix) === 0;
-    })[0] || null;
+    })[0] || (went && state.workspaces.filter(function (space) { return space.path && space.branch === went; })[0]) || null;
+  }
+  // A workspace that lasts (hi_app_dev_lasting_work.md): Work, Work 2…,
+  // which takes one task after another.
+  function lasting(space) {
+    return !!space && (space.branch === "work" || /^work-\d+$/.test(space.branch || ""));
+  }
+  // takesTasks: a worktree of its own, not a security patch's, nor an
+  // inspection of a pushed branch.
+  function takesTasks(space) {
+    return !!space && !!space.id && !!space.path && !space.patch && (space.branch || "").indexOf("inspect-") !== 0;
+  }
+  // The open tasks sent into a workspace, by number.
+  function sentInto(space) {
+    var sent = (tickets && tickets.sent) || {};
+    return Object.keys(sent).filter(function (n) { return sent[n] === space.branch; }).map(Number).sort(function (a, b) { return a - b; });
+  }
+  // The change on the preview that finishes a task, if one does.
+  function onPreview(number) {
+    return (state && state.changes || []).filter(function (change) { return (change.tickets || []).indexOf(number) >= 0; })[0] || null;
+  }
+  // Where Start sends a task: the workspace open in Chat when it takes
+  // tasks and isn't one task's own, else Work; null when Work isn't there
+  // yet.
+  function sendTarget() {
+    var open = chatSpace();
+    if (takesTasks(open) && !ticketOf(open)) return open;
+    return workSpaces().filter(function (space) { return space.branch === "work" && space.path; })[0] || null;
+  }
+  // startTasks sends tasks into the workspace Start would, or opens Work
+  // for them, with the agent the dialog asks for, the first time.
+  function startTasks(list) {
+    var target = sendTarget();
+    if (!target) { startDialog({ send: list.map(function (t) { return t.number; }), title: list.length === 1 ? list[0].title : "" }); return; }
+    toast("Sending " + andList(list.map(function (t) { return "#" + t.number; })) + " to " + workName(target) + "…", true);
+    api("POST", "send", { numbers: list.map(function (t) { return t.number; }), workspace: target.id }).then(function (answer) {
+      toast(answer.text);
+      refreshTickets(true);
+      refresh();
+    }).catch(function (error) { toast(error.message); });
   }
 
   function statusDot(status, space) {
@@ -458,22 +498,26 @@
   function andList(words) {
     return words.length < 2 ? words.join("") : words.slice(0, -1).join(", ") + " and " + words[words.length - 1];
   }
-  // startDialog starts a task, or makes one for an incident, an advisory,
-  // or tasks to solve in one ({incident, title}, {advisory} or {combine})
-  // and starts that.
+  // startDialog starts a task in a new workspace, or makes one for an
+  // incident or an advisory ({incident, title} or {advisory}) and starts
+  // that; with {send}, the tasks go to Work, which opens with the agent.
   function startDialog(ticket) {
     starting = ticket;
-    $("start-title").textContent = ticket.incident || ticket.advisory || ticket.combine ? "Start work" : "Start task";
+    $("start-title").textContent = ticket.incident || ticket.advisory ? "Start work" : ticket.send && ticket.send.length > 1 ? "Start tasks" : "Start task";
     $("start-task").textContent = ticket.incident ? ticket.incident + " " + ticket.title + ". hi makes a task for it and links them."
       : ticket.advisory ? ticket.advisory.id + " in " + ticket.advisory.package + ". hi makes a task to update the package."
-      : ticket.combine ? "Solve " + andList(ticket.combine.map(function (n) { return "#" + n; })) + " in one piece of work. hi makes one task for them. When its work is in dev and you finish it, hi closes them all."
+      : ticket.send ? andList(ticket.send.map(function (n) { return "#" + n; })) + (ticket.title ? " " + ticket.title : "") + ". hi opens Work, a workspace that stays, and its agent starts on " + (ticket.send.length === 1 ? "it" : "them, one after another") + ". The next tasks go to the same agent."
       : "#" + ticket.number + " " + ticket.title;
     $("start-error").textContent = "";
     $("start-go").disabled = false;
     $("start-go").textContent = "Start →";
+    // Work needs an agent; a shell is for a workspace of its own.
+    $("start-shell").hidden = !!ticket.send;
+    $("start-note").textContent = ticket.send ? "hi makes Work once, from dev: a branch, a worktree and a workspace in herdr, which stay." : "hi makes a branch from dev, a worktree, and a workspace in herdr.";
     var last = "claude";
     try { last = localStorage.getItem("hi-dev-agent") || "claude"; } catch (e) { /* private window */ }
     if (last === "agy" && !(state && state.agy)) last = "claude"; // the app's agy went
+    if (ticket.send && last === "shell") last = "claude";
     document.querySelectorAll("#start-form input[name=agent]").forEach(function (input) {
       input.checked = input.value === (last === "shell" ? "" : last);
     });
@@ -491,18 +535,22 @@
     var path = "start", body = { ticket: ticket.number, agent: agent };
     if (ticket.incident) { path = "incident/act"; body = { id: ticket.incident, action: "start", agent: agent }; }
     if (ticket.advisory) { path = "advisory/start"; body = { id: ticket.advisory.id, package: ticket.advisory.package, agent: agent }; }
-    // Solve these tasks in one: the task that covers them first, then its start.
-    var made = ticket.combine ? api("POST", "ticket/combine", { numbers: ticket.combine }).then(function (combined) {
-      starting = combined; // a second Start starts it, and files no other
-      return api("POST", "start", { ticket: combined.number, agent: agent }).then(function (answer) {
-        answer.ticket = combined.number;
-        return answer;
-      }, function (error) { refreshTickets(true); throw new Error("Made task #" + combined.number + ", but it didn't start: " + error.message); });
-    }) : api("POST", path, body);
-    made.then(function (answer) {
+    if (ticket.send) {
+      api("POST", "send", { numbers: ticket.send, agent: agent }).then(function (answer) {
+        $("start-dialog").close();
+        toast(answer.text);
+        refreshTickets(true);
+        refresh().then(function () { if (answer.workspace) chooseChatSpace(answer.workspace); });
+      }).catch(function (error) {
+        $("start-error").textContent = error.message;
+        $("start-go").disabled = false;
+        $("start-go").textContent = "Start →";
+      });
+      return;
+    }
+    api("POST", path, body).then(function (answer) {
       $("start-dialog").close();
       if (ticket.incident || ticket.advisory) { loadIncidents(true); refreshTickets(false); }
-      if (ticket.combine) refreshTickets(true);
       if (!answer.branch) { toast((answer.warning ? answer.warning + " " : "") + "Made task #" + answer.ticket + "."); return; }
       toast((answer.warning ? answer.warning + " " : "") + (answer.ticket && !ticket.number ? "Made task #" + answer.ticket + ". " : "") + "Started " + answer.branch + (agent ? " with " + agent : "") + ".");
       closeOver();
@@ -880,7 +928,7 @@
       var doing = hookLine(space);
       var what = el("div", { class: "what" }, [
         el("div", { class: "work-title", title: space.branch || space.label, text: workName(space) }),
-        el("div", { class: "muted small work-meta" }, [document.createTextNode([number ? "#" + number : "", space.agent ? agentName(space.agent) : ""].filter(Boolean).join(" · ")),
+        el("div", { class: "muted small work-meta" }, [document.createTextNode([number ? "#" + number : "", lasting(space) && sentInto(space).length ? "Tasks " + andList(sentInto(space).map(function (n) { return "#" + n; })) : "", space.agent ? agentName(space.agent) : ""].filter(Boolean).join(" · ")),
           whoPill(space.by, "Started by " + space.by)]),
         doing ? el("div", { class: "small " + (space.status === "blocked" ? "warn" : "muted"), text: doing }) : null,
         noteLine(space),
@@ -888,10 +936,15 @@
       ]);
       var actions = [el("button", { text: "Open", busy: "focus:" + space.id, onclick: function () { focus(space); } })];
       if (stage.add) actions.push(addButton(space, agentBusy(space)));
-      if (stage.done) actions.push(finishButton(space, false));
+      // A workspace that lasts stays when its work is on the preview: it
+      // closes only from its menu.
+      if (stage.done && !lasting(space)) actions.push(finishButton(space, false));
       var more = [];
       if (stage.add && space.ahead > 0) more.push({ text: "Preview only this change", pro: true, title: "Show only this change on the preview, without the rest of the next version. This adds nothing.", run: function () { previewOnly(space); } });
-      if (space.path && space.checked && !stage.done) more.push({ text: "Discard…", danger: true, run: function () { finishButton(space, true).click(); } });
+      if (lasting(space) && space.path && space.checked) {
+        var keeps = space.ahead > 0 || space.dirty || (space.out && !space.ahead);
+        more.push({ text: "Close workspace…", danger: keeps, title: "Remove the workspace, its agent and its branch. Its open tasks go back to Start.", run: function () { finishButton(space, keeps).click(); } });
+      } else if (space.path && space.checked && !stage.done) more.push({ text: "Discard…", danger: true, run: function () { finishButton(space, true).click(); } });
       if (more.length) actions.push(moreMenu(more));
       actions.push(editorSplit(space));
       list.appendChild(el("li", { class: "ticket" }, [statusDot(space.status, space), what, el("div", { class: "actions" }, actions)]));
@@ -1361,6 +1414,7 @@
   // next version, what hi calls dev), then production.
   // workName is its task's title, else its workspace's name.
   function workName(space) {
+    if (lasting(space)) return space.branch === "work" ? "Work" : "Work " + space.branch.slice(5);
     var number = ticketOf(space);
     var ticket = number && ((tickets && tickets.tickets) || []).filter(function (t) { return t.number === number; })[0];
     return ticket ? ticket.title : space.label;
@@ -1385,6 +1439,7 @@
     if (space.dirty) return { text: unsaved, tone: "warn" };
     // Level with dev, but nothing of its own went in: not done, not
     // published; Discard is in its ⋯ menu.
+    if (lasting(space) && !space.shipped) return { text: "Up to date with dev, ready for the next task", tone: "muted" };
     if (!space.shipped) return { text: "Nothing committed yet", tone: "muted" };
     var published = !(state.changes || []).length && (state.status || {}).production;
     return { text: published ? "Published ✓" : "On the preview ✓", tone: "muted", done: true };
@@ -1406,10 +1461,20 @@
   // combine, for Merge changes into preview, answers a clash itself: it
   // asks the work's agent to combine them, as the dialog's first choice
   // does, and says so; the dialog only when no agent can be asked.
-  function addToPreview(space, takeOut, combine) {
+  function addToPreview(space, takeOut, combine, ticked) {
     var name = workName(space);
+    // A workspace that isn't one task's: which tasks this change finishes,
+    // ticked, before it goes (its commits' Task: #N lines, the others sent
+    // into it). Merge into preview takes the commits' word.
+    if (!ticketOf(space) && !takeOut && !combine && !ticked) {
+      return api("GET", "ship/tasks?workspace=" + encodeURIComponent(space.id)).then(function (found) {
+        if (!(found.named || []).length && !(found.sent || []).length) return addToPreview(space, takeOut, combine, []);
+        return shipTasksDialog(space, found);
+      }).catch(function () { return addToPreview(space, takeOut, combine, []); });
+    }
     toast((takeOut ? "Swapping in " : "Adding ") + name + (takeOut ? " on the preview…" : " to the preview…"), true);
-    var body = { workspace: space.id, title: name !== space.label ? name : "" }; // its task's title, else the commit's
+    var body = { workspace: space.id, title: ticketOf(space) ? name : "" }; // its task's title, else its tasks' or the commit's
+    if (ticked && ticked.numbers) { body.tickets = ticked.numbers; body.tickets_set = true; }
     if (takeOut) body.take_out = takeOut;
     return working("ship:" + space.id, api("POST", "ship", body)).then(function (r) {
       $("stuck-dialog").close();
@@ -1434,6 +1499,35 @@
       return false;
     });
   }
+  // shipTasksDialog asks which tasks a change finishes before Add to
+  // Preview: those its commits name, ticked, and the others sent into its
+  // workspace, not ticked.
+  var shipTasks = null;
+  function shipTasksDialog(space, found) {
+    shipTasks = space;
+    $("shiptasks-title").textContent = "Add " + workName(space) + " to Preview";
+    var list = $("shiptasks-list");
+    list.textContent = "";
+    (found.named || []).concat(found.sent || []).forEach(function (task) {
+      var named = (found.named || []).indexOf(task) >= 0;
+      var box = el("input", { type: "checkbox", value: String(task.number) });
+      box.checked = named;
+      list.appendChild(el("label", { class: "check" }, [box, document.createTextNode(" #" + task.number + " " + task.title + " "),
+        el("span", { class: "muted small", text: named ? "its commits name it" : "sent to " + workName(space) + ", not named in its commits" })]));
+    });
+    $("shiptasks-go").disabled = false;
+    $("shiptasks-dialog").showModal();
+    $("shiptasks-go").focus();
+    return Promise.resolve("asked");
+  }
+  $("shiptasks-cancel").addEventListener("click", function () { $("shiptasks-dialog").close(); });
+  $("shiptasks-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var numbers = [];
+    $("shiptasks-list").querySelectorAll("input:checked").forEach(function (box) { numbers.push(Number(box.value)); });
+    $("shiptasks-dialog").close();
+    if (shipTasks) addToPreview(shipTasks, "", false, { numbers: numbers });
+  });
   // askToCombine asks a piece of work's agent to bring in what's on the
   // preview, make both work together, and add it again.
   function askToCombine(space, data) {
@@ -1609,7 +1703,9 @@
   function sameWork(changes) {
     var out = [], at = {};
     changes.forEach(function (c) {
-      var key = c.work || c.id;
+      // A task's own branch, added more than once, is one change; a
+      // workspace that lasts adds many.
+      var key = /^box\/\d+(-|$)/.test(c.work || "") ? c.work : c.id;
       if (!(key in at)) {
         at[key] = out.length;
         out.push(Object.assign({}, c, { times: 1 }));
@@ -1834,7 +1930,7 @@
       "It conflicts with dev in " + ((data.conflict && data.conflict.files) || []).join(", ") + ". " +
       "In this worktree: git fetch origin && git merge origin/pushed/" + b.name + ". Resolve the conflicts so both changes work together, and run the checks. " +
       "If they can't both be kept, ask me which to keep. Then add it to the preview with hi dev ship, and tell me what you did.";
-    return api("POST", "start-new", { text: text, agent: space.agent });
+    return api("POST", "start-new", { text: text, agent: space.agent, own: true });
   }
   // Not a security patch's: made from production, it goes out with
   // Release patch, in Incidents, not through the preview.
@@ -3827,14 +3923,16 @@
     var text = adhoc.value();
     if (!text) { $("adhoc-error").textContent = "Write what to do."; $("adhoc-text").focus(); return; }
     $("adhoc-go").disabled = true;
-    $("adhoc-status").textContent = "Making the worktree…";
+    var own = $("adhoc-own").checked;
+    $("adhoc-status").textContent = own ? "Making the worktree…" : "Filing the task…";
     $("adhoc-error").textContent = "";
     adhoc.read().then(function (files) {
-      return api("POST", "start-new", { text: text, agent: agent, files: files });
+      return api("POST", "start-new", { text: text, agent: agent, files: files, own: own });
     }).then(function (answer) {
       chat.composing = false;
       adhoc.clear();
-      toast((answer.warning ? answer.warning + " " : "") + "Made task #" + answer.ticket + " and started " + answer.branch + " with " + agent + ".");
+      $("adhoc-own").checked = false;
+      toast((answer.warning ? answer.warning + " " : "") + "Made task #" + answer.ticket + ". " + (answer.text || "Started " + answer.branch + " with " + agent + "."));
       refreshTickets(true);
       return refresh().then(function () {
         if (answer.workspace) chooseChatSpace(answer.workspace);
@@ -7472,7 +7570,12 @@
     var box = $("stask-mine");
     box.textContent = "";
     var space = chatSpace();
-    if (space && !mine && space.id) box.appendChild(el("div", {}, [
+    if (space && !mine && space.id && lasting(space)) {
+      var here = sentInto(space);
+      box.appendChild(el("div", {}, [
+        el("div", { text: workName(space) }),
+        el("div", { class: "muted", text: (here.length ? (here.length === 1 ? "Task " : "Tasks ") + andList(here.map(function (n) { return "#" + n; })) + (here.length === 1 ? " is" : " are") + " here. " : "") + "Start sends the next task here, to the same agent." })]));
+    } else if (space && !mine && space.id) box.appendChild(el("div", {}, [
       el("div", { text: space.label || space.branch || "This workspace" }),
       el("div", { class: "muted", text: "This work has no task. Someone started it without a task." })]));
     var list = $("stask-list");
@@ -7495,23 +7598,29 @@
       var space = closed ? null : spaceFor(ticket);
       var who = ticket.asked || ticket.author || "";
       var inside = !closed && !space && coveredBy[ticket.number];
+      var shipped = !closed && onPreview(ticket.number);
       list.appendChild(el("li", { class: ticket.number === mine ? "mine" : "" }, [
         space ? statusDot(space.status, space) : null,
         el("button", { type: "button", class: "stask-row", title: "#" + ticket.number + " " + ticket.title + (who ? " · " + who : "") + (ticket.updated ? " · " + ago(ticket.updated) : ""), onclick: function () { stask.mode = "one"; stask.number = ticket.number; renderSideTasks(); } }, [
           el("span", { class: "stask-num", text: "#" + ticket.number }),
           el("span", { class: "stask-title", text: ticket.title })]),
-        closed ? null : space
-          ? el("button", { type: "button", class: "stask-go", text: "Open", title: "Show its workspace", onclick: function () { focus(space); } })
+        closed ? null : shipped
+          ? el("button", { type: "button", class: "stask-go muted-go", text: "On Preview", title: "In dev as " + shipped.id + ", on the preview. It closes when a version with it is published.", onclick: function () { if (space) focus(space); else setSide("release", null); } })
+          : space
+          ? el("button", { type: "button", class: "stask-go", text: lasting(space) || !ticketOf(space) ? "In " + workName(space) : "Open", title: "Show its workspace", onclick: function () { focus(space); } })
           : inside ? el("button", { type: "button", class: "stask-go", text: "In #" + inside, title: "Task #" + inside + " covers it. hi closes it when that task's work is in dev.", onclick: function () { stask.mode = "one"; stask.number = inside; renderSideTasks(); } })
-          : el("button", { type: "button", class: "stask-go", text: "Start", title: "Make a branch and a worktree, and start an agent that reads the task", onclick: function () { startDialog(ticket); } }),
+          : el("button", { type: "button", class: "stask-go", text: "Start", title: sendTarget() ? "Send it to " + workName(sendTarget()) + ", to its agent" : "Open Work, a workspace that stays, with an agent on this task", onclick: function () { startTasks([ticket]); } }),
       ]));
     });
-    // The tasks shown that nobody started yet: one task to solve them all.
-    var waiting = closed ? [] : shown.filter(function (ticket) { return !spaceFor(ticket) && !coveredBy[ticket.number]; }).map(function (ticket) { return ticket.number; });
+    // The tasks shown that nobody started yet: all into one workspace, one
+    // after another.
+    var waiting = closed ? [] : shown.filter(function (ticket) { return !spaceFor(ticket) && !coveredBy[ticket.number] && !onPreview(ticket.number); })
+      .sort(function (a, b) { return a.number - b.number; });
+    var into = sendTarget();
     if (waiting.length >= 2) list.appendChild(el("li", { class: "stask-all" }, [
-      el("button", { type: "button", class: "stask-all-go", text: waiting.length === shown.length ? "Solve all " + waiting.length + " tasks in one task" : "Solve the " + waiting.length + " not started in one task",
-        title: "Start one task for " + andList(waiting.map(function (n) { return "#" + n; })) + ". hi closes them all when its work is in dev.",
-        onclick: function () { startDialog({ combine: waiting.slice().sort(function (a, b) { return a - b; }), title: "" }); } })]));
+      el("button", { type: "button", class: "stask-all-go", text: "Send " + (waiting.length === shown.length ? "all " : "the ") + waiting.length + " tasks " + (waiting.length === shown.length ? "" : "not started ") + "to " + (into ? workName(into) : "Work"),
+        title: "Send " + andList(waiting.map(function (t) { return "#" + t.number; })) + " to " + (into ? workName(into) : "Work") + " in one message. Its agent does them one after another.",
+        onclick: function () { startTasks(waiting); } })]));
   }
   // showSideTask fetches a task when it isn't the one shown, or with fresh.
   function showSideTask(number, fresh) {
@@ -7543,13 +7652,14 @@
     if (!closed) {
       // Open its workspace, unless the chat is in it already; or Start it.
       if (space && space.id !== chat.space) acts.appendChild(el("button", { type: "button", text: "Open", title: "Show its workspace", onclick: function () { focus(space); } }));
-      if (!space) acts.appendChild(el("button", { type: "button", text: "Start", title: "Make a branch and a worktree, and start an agent that reads the task", onclick: function () { startDialog(ticket); } }));
+      if (!space) acts.appendChild(el("button", { type: "button", text: "Start", title: sendTarget() ? "Send it to " + workName(sendTarget()) + ", to its agent" : "Open Work, a workspace that stays, with an agent on this task", onclick: function () { startTasks([ticket]); } }));
       acts.appendChild(el("button", { type: "button", class: "done", text: "Done ✓", title: "Close the task. Its workspace stays.", onclick: function () { taskDone(ticket, space); } }));
     }
     var items = [["View in full", function () { openTicket(ticket.number); }],
       ["Copy text", function () { copyText(ticket.body || ""); }]];
     if (ticket.url) items.push(["Open the original", function () { window.open(ticket.url, "_blank", "noopener"); }]);
     if (closed) items.push(["Reopen", function () { setTaskState(ticket, false); }]);
+    if (!closed && !space) items.push(["Start in a new workspace…", function () { startDialog(ticket); }]);
     acts.appendChild(menu(items));
     var body = $("stask-body");
     body.textContent = "";

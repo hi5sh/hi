@@ -20,8 +20,10 @@ agents, in the app's **dev box**. The dev box is one long-lived [box](/guide/box
   [Sites the box reaches](#sites-the-box-reaches).
 - **[herdr](https://herdr.dev):** a terminal workspace manager for coding
   agents. Its server starts with the box and keeps the agents running
-  when nobody is attached; `herdr worktree create --branch <name>` gives
-  a piece of work its own branch, worktree, and workspace.
+  when nobody is attached. Most work happens in **Work**, a workspace
+  that stays (branch `work`) and takes one task after another (since
+  v2.6.480); `herdr worktree create --branch <name>` gives work that
+  must stay apart its own branch, worktree, and workspace.
 
 The app's service starts the dev box, and leaves it running when it
 restarts, so agents keep working through an update of hi. `hi app down`
@@ -349,13 +351,23 @@ dot.
   number, or who asked for it (the one who asked the lead in the
   channel, or filed it on the page, not the account the forge shows); a
   dot shows a task with a workspace, and its agent's state. **Start**
-  asks which agent (Claude Code, Codex, or a shell; it remembers your
-  last) and gives the task its branch (its number and a few words of its
-  title), a worktree, and a herdr workspace, with the agent told to read
-  it, and a note on the task saying who started it. Each workspace in
-  **Workspaces** says who started it too. `hi app dev <app> start <task>
-  --agent claude` does the same on the machine. A task that has a workspace has **Open** instead;
-  **+** files one.
+  sends the task to the workspace open in the chat, or to **Work**, as
+  a message to its agent (since v2.6.480). The agent keeps what it
+  learned from the tasks before. A busy agent gets it when its turn
+  ends; a stopped one starts again on its last session. The first time,
+  when Work isn't there, Start asks which agent (Claude Code or Codex;
+  it remembers your last) and opens Work from dev. The task's note says
+  who sent it where. A task in a workspace has **In Work** instead (or
+  **Open**, for a workspace of its own), and **On Preview** once a
+  change on the preview finishes it. With two or more not started,
+  **Send all N tasks to Work** sends them in one message. A task's ⋯ has
+  **Start in a new workspace…**, for work that must stay apart: its own
+  branch (its number and a few words of its title), worktree, and agent.
+  `hi app dev <app> start <task> --agent claude` does that on the
+  machine. **+** files a task.
+  The agent ends each commit message with a line that names the task,
+  such as `Task: #13`. **Add to Preview** on Work asks which tasks the
+  change finishes, with those its commits name ticked.
   **Done ✓** closes a task once it's done. Its workspace stays, with
   its agent and its session, for the next work (since v2.6.479).
   A closed task's ⋯ has **Reopen**.
@@ -523,9 +535,10 @@ dot.
   (Claude Code, Codex, or Antigravity) in place of the model. Say what to
   do, pasting or attaching pictures as you go (each an **Image #1** pill
   that ✕, Backspace, or Delete takes out), and send (Enter): hi files it in Tasks,
-  pictures and all, gives it the task's branch and worktree from dev,
-  and starts the agent on it, its chat open (Start on a task opens its
-  chat too). It ships, and is done, like any task. The chat is the
+  pictures and all, and sends it to Work, like Start on a task. Tick
+  **In a new workspace** to give it the task's own branch and worktree
+  from dev and a new agent, its chat open. It ships, and is done, like
+  any task. The chat is the
   default; the page remembers your choice. hi trusts the worktree for
   the agent before it starts or resumes there, so Claude Code, Codex,
   and Antigravity never stop at "Trust this folder?" in the terminal.
@@ -726,9 +739,10 @@ app's owners and developers, and only you see it.
   agent at work, as the dev page's Code tab lists them. It opens on the
   work that runs now.
 - **＋ Start something new**, at the end of the Work list: write what
-  to do, pick the agent, and **Start**. hi files it as a task and starts
-  it in a worktree of its own, as Start something new on the dev page
-  does; the window then follows it. A box with no work opens on this.
+  to do, pick the agent, and **Start**. hi files it as a task and sends
+  it to the work the window follows, or to Work (the agent picked opens
+  Work when it isn't there); the window then follows it. A box with no
+  work opens on this.
 - **The steps,** newest first, under the message box: what people
   wrote, what the agent said, and each tool call in a line: ✅ done, ❌
   failed, … running. The window follows the work while it is open, every

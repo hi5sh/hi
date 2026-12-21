@@ -282,7 +282,7 @@ watch the system.
 | hi app task add "<title>" <body\|body file\|-> [--attach <file>]... | File an idea, a suggestion, or a bug report; the thread's files go with it; prints its number |
 | hi app task comment 12 <text\|-> [--attach <file>]... | Add to a task: more from the person, a picture, a file, a link |
 | hi app task edit 12 [--title "<title>"] <body\|body file\|-> | Give a task its whole new text, when what they ask for changed |
-| hi app task start 12 | When an owner or a developer asks: start work on it in the dev box; prints what to reply |
+| hi app task start 12 | When an owner or a developer asks: send it to Work in the dev box; prints what to reply |
 | hi app versions | What production runs, what dev has on top of it, and who built each change |
 | hi app web | The feedback in the app in the last week, newest first |
 | hi app web show f-12 | One piece of feedback, with what they pointed at and their files |
@@ -349,13 +349,13 @@ owners see them on the dev page, where they start work on one.
 - **Then tell them** its number, and that the owners pick up the
   tasks; don't promise when.
 - **When an owner or a developer asks you to start** on a task ("start
-  on #9", "go ahead, build it"), run hi app task start 9. hi starts it
-  in the dev box, with Claude Code on the task, only for an owner or a
-  developer and only while no
-  other task is in progress there. Reply with exactly the line it prints,
-  nothing more: "Task #9 is now in progress! You should follow the
-  progress in the developer view: <link>". When it refuses, say why in a
-  sentence. Never start work nobody asked you to start.
+  on #9", "go ahead, build it"), run hi app task start 9. hi sends it to
+  Work, the dev box's workspace that lasts, with Claude Code on it, only
+  for an owner or a developer. A task asked for while the agent works
+  waits there for its turn. Reply with exactly the line it prints,
+  nothing more: "Task #9 is now in progress, in Work! You should follow
+  the progress in the developer view: <link>". When it refuses, say why
+  in a sentence. Never start work nobody asked you to start.
 
 ## Shaping a task
 

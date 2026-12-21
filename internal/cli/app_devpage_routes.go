@@ -94,11 +94,13 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 			failure(w, http.StatusBadGateway, err)
 			return
 		}
-		// Covers: the open combined tasks' tasks, which the list shows in them.
+		// Covers: the open combined tasks' tasks, which the list shows in
+		// them; Sent: the workspace each open task went into, by its branch.
 		reply(w, http.StatusOK, struct {
 			appTicketResult
-			Covers map[string][]int `json:"covers,omitempty"`
-		}{result, appDevOpenCovers(b.team, result.Tickets)})
+			Covers map[string][]int  `json:"covers,omitempty"`
+			Sent   map[string]string `json:"sent,omitempty"`
+		}{result, appDevOpenCovers(b.team, result.Tickets), appDevOpenSent(b.team, result.Tickets)})
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/ticket", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := builder(w, r)
@@ -118,25 +120,6 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 		ticket, err := appDevAddTicket(b.team, person.Name, request.Title, request.Body, request.Files)
 		if err != nil {
 			failure(w, http.StatusBadGateway, err)
-			return
-		}
-		reply(w, http.StatusOK, ticket)
-	})
-	// Solve these tasks in one: a task that covers the open tasks, to start.
-	mux.HandleFunc("POST "+appDevPagePrefix+"api/ticket/combine", func(w http.ResponseWriter, r *http.Request) {
-		person, ok := builder(w, r)
-		if !ok {
-			return
-		}
-		var request struct {
-			Numbers []int `json:"numbers"`
-		}
-		if !decode(w, r, &request) {
-			return
-		}
-		ticket, err := appDevCombineTickets(b.team, person.Name, request.Numbers)
-		if err != nil {
-			failure(w, http.StatusBadRequest, err)
 			return
 		}
 		reply(w, http.StatusOK, ticket)
@@ -293,6 +276,10 @@ func (b *appBroker) devStartRoutes(mux *http.ServeMux, builder func(http.Respons
 			Text  string          `json:"text"`
 			Agent string          `json:"agent"`
 			Files []appAttachment `json:"files,omitempty"`
+			// Own starts it in a new workspace of its own; else it goes to
+			// Workspace, the one open, or to Work.
+			Own       bool   `json:"own,omitempty"`
+			Workspace string `json:"workspace,omitempty"`
 		}
 		if err := decodeBody(r, appMaxAttachments/3*4+64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
@@ -301,6 +288,19 @@ func (b *appBroker) devStartRoutes(mux *http.ServeMux, builder func(http.Respons
 		config, err := loadApp(b.team)
 		if err != nil {
 			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		if !request.Own {
+			ticket, sent, err := b.devStartNewInto(person.Name, request.Text, request.Agent, request.Files, request.Workspace, "on the dev page")
+			if err != nil && ticket.Number == 0 {
+				failure(w, http.StatusBadRequest, err)
+				return
+			}
+			answer := map[string]any{"ticket": ticket.Number, "branch": sent.Branch, "workspace": sent.Workspace, "text": sent.Text}
+			if err != nil {
+				answer["warning"] = err.Error()
+			}
+			reply(w, http.StatusOK, answer)
 			return
 		}
 		ticket, branch, workspace, err := appDevStartNew(config, person.Name, request.Text, request.Agent, request.Files)
@@ -314,6 +314,48 @@ func (b *appBroker) devStartRoutes(mux *http.ServeMux, builder func(http.Respons
 			answer["warning"] = err.Error()
 		}
 		reply(w, http.StatusOK, answer)
+	})
+	// Start on a task: it goes into the workspace open in Chat, or Work.
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/send", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var request struct {
+			Numbers   []int  `json:"numbers"`
+			Workspace string `json:"workspace,omitempty"`
+			Agent     string `json:"agent,omitempty"`
+		}
+		if !decode(w, r, &request) {
+			return
+		}
+		if request.Workspace != "" && !appDevWorkspaceID.MatchString(request.Workspace) {
+			failure(w, http.StatusBadRequest, fmt.Errorf("%q isn't a workspace", request.Workspace))
+			return
+		}
+		result, err := b.sendTasks(appDevSendRequest{Numbers: request.Numbers, Workspace: request.Workspace, Agent: request.Agent, By: person.Name})
+		if result.Opened {
+			appDevStartedUser(b.team, result.Branch, person.User)
+		}
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		reply(w, http.StatusOK, result)
+	})
+	// What Add to Preview ticks: the tasks the work's commits name, and
+	// the others sent into its workspace, not ticked.
+	mux.HandleFunc("GET "+appDevPagePrefix+"api/ship/tasks", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := builder(w, r); !ok {
+			return
+		}
+		space, err := appDevWorkspace(b.team, r.URL.Query().Get("workspace"))
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		named, sent := b.devShipCandidates(space.Branch)
+		reply(w, http.StatusOK, map[string]any{"named": named, "sent": sent})
 	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/focus", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := builder(w, r); !ok {
@@ -431,6 +473,9 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 			// TakeOut is the change dev had last, taken out for this one, in
 			// one step: undone if this one doesn't go in either.
 			TakeOut string `json:"take_out,omitempty"`
+			// Tickets are the tasks it finishes, as ticked, when TicketsSet.
+			Tickets    []int `json:"tickets,omitempty"`
+			TicketsSet bool  `json:"tickets_set,omitempty"`
 		}
 		if !decode(w, r, &request) {
 			return
@@ -461,7 +506,7 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 			reply(w, http.StatusOK, map[string]string{"text": fmt.Sprintf("%s is on the preview: %s%s", space.Branch, state.URL, left)})
 			return
 		}
-		result, err := b.shipDevBranch(appDevShipRequest{Branch: space.Branch, Title: request.Title, TakeOut: request.TakeOut, By: person.Name})
+		result, err := b.shipDevBranch(appDevShipRequest{Branch: space.Branch, Title: request.Title, TakeOut: request.TakeOut, By: person.Name, Tickets: request.Tickets, TicketsSet: request.TicketsSet})
 		if answer, ok := b.devConflictAnswer(err); ok {
 			reply(w, http.StatusConflict, answer)
 			return

@@ -5,15 +5,20 @@ description: Put work from this hi app's dev box on the app's preview, and ship 
 
 # Preview and ship from the dev box
 
-You are in a hi app's **dev box**. The project is a clone in `/box/repo`;
-each piece of work has its own branch and worktree (herdr makes them:
-`herdr worktree create --cwd /box/repo --branch <name>`). Your commits stay
-in this clone until you ship them. There is no `git push`: the app's
-repository is `origin`, read-only.
+You are in a hi app's **dev box**. The project is a clone in `/box/repo`.
+Most work happens in **Work**, a workspace that lasts (branch `work`):
+people send it one task after another, from the dev page or Slack, and
+it ships many times. Work that must stay apart has its own branch and
+worktree (`herdr worktree create --cwd /box/repo --branch <name>`). Your
+commits stay in this clone until you ship them. There is no `git push`:
+the app's repository is `origin`, read-only.
 
 ## How work moves
 
-1. **Build and commit** on the work's branch. Run the tests first.
+1. **Build and commit** on the work's branch. Run the tests first. End
+   each commit message with a line that names the task it is for:
+   `Task: #13` (or `Task: #11, #13`). hi reads these lines when it ships,
+   to know which tasks the change finishes.
 2. **Preview:** `hi dev preview` (the current branch) or `hi dev preview <branch>`.
    It puts the branch on the app's preview address, and prints the link.
    When it is new work there, the preview first gets a fresh copy of
@@ -23,14 +28,17 @@ repository is `origin`, read-only.
    dev. `hi dev preview --dev` puts dev back on it, as Show dev on the
    dev page does.
 3. **Ship:** `hi dev ship -m "<what it does, in a line the team understands>"`.
-   It merges the branch into dev, records it as work, and puts dev on the
-   preview. Ship only when the user says so.
+   It merges the branch into dev, records it as work with the tasks its
+   commits name (`--task 13` says them instead), and puts dev on the
+   preview. Ship only when the user says so. The people usually press
+   **Add to Preview** on the dev page instead.
 4. **Production** moves only when an owner or a developer releases dev,
    on the dev page. You can't release,
    roll back, or restore from here, and shouldn't try another way.
 
-After a ship, `git fetch origin` brings dev into the clone; start the next
-work from `origin/<the app's branch>`.
+After a ship, hi brings the branch up to dev when nothing else is in it.
+When it can't (new commits, changes not committed), bring dev in before
+the next task: `git fetch origin && git merge origin/<the app's branch>`.
 
 ## Branches people push from their own machines
 
@@ -57,12 +65,12 @@ to (don't ask to allow gitlab.com or github.com for this).
 
 ## When the work is done
 
-Once a branch is shipped and the user is happy with it, it's finished on
-the dev page: **Done ✓** beside its workspace removes the worktree, the
-herdr workspace with its agent (you), and the branch, and closes the
-task its number names. Tell the user that when you've shipped; don't
-remove your own worktree. Work dev hasn't (commits not shipped, changes
-not committed) shows there, and only **Discard** drops it.
+A shipped task closes when an owner or a developer publishes a version
+with it (Publish's "Close the tasks in this version"), or with **Done ✓**
+on the task. The workspace stays, with you in it, for the next task:
+don't remove your own worktree. A workspace of its own for one task
+(its branch starts with the task's number) has **Done ✓** beside it in
+Workspaces, which removes it once its work is on the preview.
 
 ## When something goes wrong
 

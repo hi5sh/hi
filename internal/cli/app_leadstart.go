@@ -1,11 +1,11 @@
 package cli
 
 // The lead starts work on a task in the dev box when an owner asks in
-// Slack, as Start does on the dev page, while no other task is in
-// progress there: one piece of work at a time from the channel.
+// Slack, as Start does on the dev page: the task goes to Work, the
+// lasting workspace, and waits there behind the agent's current step
+// (hi_app_dev_lasting_work.md).
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -18,7 +18,8 @@ import (
 // 12-chart-misses-the-last-day (appDevTicketBranch).
 var appDevTaskBranch = regexp.MustCompile(`^([0-9]+)(?:-|$)`)
 
-// appDevTaskInProgress is the task number a workspace works on, or 0.
+// appDevTaskInProgress is the task number a workspace of its own works
+// on, by its branch, or 0.
 func appDevTaskInProgress(space appDevSpace) int {
 	match := appDevTaskBranch.FindStringSubmatch(space.Branch)
 	if match == nil || space.Path == "" {
@@ -26,6 +27,18 @@ func appDevTaskInProgress(space appDevSpace) int {
 	}
 	number, _ := strconv.Atoi(match[1])
 	return number
+}
+
+// appDevTaskWhere is the workspace a task is worked in, by its branch:
+// the one it went into, or a workspace of its own; "" for none.
+func appDevTaskWhere(team string, number int, spaces []appDevSpace) string {
+	went := appDevSentTasks(team)[strconv.Itoa(number)].Branch
+	for _, space := range spaces {
+		if space.Path != "" && (space.Branch == went || appDevTaskInProgress(space) == number) {
+			return space.Branch
+		}
+	}
+	return ""
 }
 
 // appDevTaskLink is the dev page's link that opens on a task's work,
@@ -73,32 +86,26 @@ func (b *appBroker) leadStart(number int, user string) (string, error) {
 		}
 		return text + " You should follow the progress on the dev page."
 	}
-	for _, space := range spaces {
-		switch other := appDevTaskInProgress(space); {
-		case other == number:
-			return progress(fmt.Sprintf("Task #%d is already in progress!", number)), nil
-		case other != 0:
-			return "", fmt.Errorf("task #%d is in progress in the dev box (%s), and work starts from the channel one task at a time: an owner finishes it first, with Done ✓ on the dev page", other, space.Branch)
-		}
+	if where := appDevTaskWhere(b.team, number, spaces); where != "" {
+		return progress(fmt.Sprintf("Task #%d is already in progress, in %s!", number, appDevSpaceName(where))), nil
 	}
 	name := user
 	if b.channel != nil {
 		name = firstNonEmpty(b.channel.userName(user), user)
 	}
-	branch, err := appDevStart(config, number, "claude", name)
-	appDevStartedUser(b.team, branch, user)
-	if branch == "" {
-		if err == nil {
-			err = errors.New("the dev box made no branch")
+	sent, err := b.sendTasks(appDevSendRequest{Numbers: []int{number}, Agent: "claude", By: name, Via: "in Slack, through the lead"})
+	if sent.Opened {
+		appDevStartedUser(b.team, sent.Branch, user)
+	}
+	if err != nil {
+		if sent.Branch == "" {
+			return "", fmt.Errorf("the dev box didn't take it, so nothing started: %w", err)
 		}
 		return "", err
 	}
-	appDevSpacesForget()
-	appTicketDo(b.team, appTicketRequest{Action: "comment", Number: number, Author: "the lead",
-		Body: fmt.Sprintf("Started in the dev box by the lead, as %s asked in Slack: branch %s, with Claude Code.", name, branch)})
-	fmt.Fprintf(os.Stderr, "app %s: the lead started task %d for %s (%s)\n", b.team, number, name, branch)
-	if err != nil {
-		return progress(fmt.Sprintf("Task #%d is now in progress, though %s.", number, err)), nil
+	fmt.Fprintf(os.Stderr, "app %s: the lead sent task %d to %s for %s\n", b.team, number, sent.Branch, name)
+	if sent.Queued {
+		return progress(fmt.Sprintf("Task #%d is sent to %s in the dev box. It waits for the agent's current step.", number, appDevSpaceName(sent.Branch))), nil
 	}
-	return progress(fmt.Sprintf("Task #%d is now in progress!", number)), nil
+	return progress(fmt.Sprintf("Task #%d is now in progress, in %s!", number, appDevSpaceName(sent.Branch))), nil
 }

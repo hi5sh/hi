@@ -9538,3 +9538,30 @@ which a busy build machine didn't make.
 - [x] A change in dev can name the tasks it finishes; Publish closes
   those. The next release reads them from the commits.
   Spec: docs/specs/approved/hi_app_dev_lasting_work.md (release 1).
+
+### v2.6.480 — Tasks go into Work, a workspace that stays
+
+- [x] Start on a task made a new branch, worktree, and agent each time,
+  so every task began with an agent that knew nothing of the app, and
+  the reset felt slow. Start now sends the task to **Work**, a workspace
+  that stays (branch `work`), as a message to its agent: at once when it
+  waits, after its turn when it's busy, or as the first message when it
+  starts again on its last session. The first Start opens Work and asks
+  for the agent. Tasks in it say **In Work**, then **On Preview**.
+- [x] The agent ends each commit message with `Task: #13`. Add to
+  Preview on Work asks which tasks the change finishes, with those
+  ticked; `hi dev ship --task 13` says them from the box. Publish closes
+  them.
+- [x] "Solve all N tasks in one task" (v2.6.478) is now "Send all N tasks
+  to Work": one message, no combined task. Combined tasks made before
+  still close theirs.
+- [x] Start something new sends its task to Work too. **In a new
+  workspace** (there, and in a task's ⋯) gives work that must stay apart
+  a workspace of its own, as before.
+- [x] The lead's `hi app task start` sends to Work, so a second task asked
+  for in Slack waits there instead of being refused. Incidents' and
+  advisories' Start work, and the Slack window's Start something new, do
+  the same.
+- [x] Workspaces shows Work's tasks, and "Close workspace…" in its ⋯;
+  closing it sends its open tasks back to Start.
+  Spec: docs/specs/approved/hi_app_dev_lasting_work.md (release 2).

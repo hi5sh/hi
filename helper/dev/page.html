@@ -483,7 +483,7 @@
     <div id="chat" class="chat" hidden>
       <div class="chat-col">
       <div id="chat-start" class="chat-start" hidden>
-        <div class="chat-start-room"><h2>Start something new</h2><p class="muted small">Write what to do and pick an agent. hi makes a task and a branch, and opens the chat here.</p><div id="start-pushed" class="start-pushed" hidden></div></div>
+        <div class="chat-start-room"><h2>Start something new</h2><p class="muted small">Write what to do. hi makes a task and sends it to Work, the workspace that stays. Tick In a new workspace for work that must stay apart.</p><div id="start-pushed" class="start-pushed" hidden></div></div>
         <div class="chat-bottom">
         <div id="adhoc-form" class="composer start-composer">
           <div class="pic-box">
@@ -493,6 +493,7 @@
           <p id="adhoc-error" class="error"></p>
           <div class="composer-bar">
             <label class="composer-icon" title="Attach pictures or files. You can also paste or drop them." aria-label="Attach"><input type="file" id="adhoc-files" multiple hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></label>
+            <label class="composer-who adhoc-own" title="Make a branch, a worktree and a workspace for this alone, with a new agent"><input type="checkbox" id="adhoc-own"> In a new workspace</label>
             <span id="adhoc-status" class="composer-who" aria-live="polite"></span>
             <span class="composer-end">
               <label class="composer-pick"><svg class="spark" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg><select id="adhoc-agent" aria-label="The agent" title="The agent that does the work">
@@ -839,13 +840,24 @@
       <label><input type="radio" name="agent" value="claude" checked> <strong>Claude Code</strong> <span class="muted small">reads the task and its files, then asks about what is not clear</span></label>
       <label><input type="radio" name="agent" value="codex"> <strong>Codex</strong> <span class="muted small">the same, with Codex</span></label>
       <label class="agy-only" hidden><input type="radio" name="agent" value="agy"> <strong>Antigravity</strong> <span class="muted small">the same, with agy from Google, on the Google account of the app</span></label>
-      <label><input type="radio" name="agent" value=""> <strong>Shell</strong> <span class="muted small">a branch and a worktree, with a shell</span></label>
+      <label id="start-shell"><input type="radio" name="agent" value=""> <strong>Shell</strong> <span class="muted small">a branch and a worktree, with a shell</span></label>
     </fieldset>
-    <p class="muted small">hi makes a branch from dev, a worktree, and a workspace in herdr.</p>
+    <p id="start-note" class="muted small">hi makes a branch from dev, a worktree, and a workspace in herdr.</p>
     <p id="start-error" class="error"></p>
     <div class="buttons">
       <button type="button" id="start-cancel">Cancel</button>
       <button id="start-go" class="primary">Start →</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="shiptasks-dialog">
+  <form method="dialog" id="shiptasks-form">
+    <h2 id="shiptasks-title">Add to Preview</h2>
+    <p class="muted small">Tick the tasks this change finishes. hi closes them when a version with it is published.</p>
+    <div id="shiptasks-list" class="shiptasks-list"></div>
+    <div class="buttons">
+      <button type="button" id="shiptasks-cancel">Cancel</button>
+      <button id="shiptasks-go" class="primary">Add to Preview</button>
     </div>
   </form>
 </dialog>

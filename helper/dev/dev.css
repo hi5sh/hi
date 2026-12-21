@@ -1227,6 +1227,10 @@ a.side-icon { text-decoration: none; }
 .stask-list li.stask-all:hover { background: none; }
 .stask-all-go { flex: 1; padding: 5px 8px; font-size: 12px; border: 1px dashed var(--line); border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; }
 .stask-all-go:hover { color: var(--bright); border-style: solid; }
+.stask-list .stask-go.muted-go { background: none; color: var(--muted); border: 1px solid var(--line); }
+.shiptasks-list { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 4px; max-height: 50vh; overflow-y: auto; }
+.adhoc-own { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 12px; }
+.adhoc-own input { margin: 0; }
 .stask-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .stask-acts { display: inline-flex; gap: 4px; flex: none; }
 .stask-acts button { padding: 1px 7px; font-size: 11px; }

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -97,6 +98,11 @@ type appDevShipRequest struct {
 	// not the dev box's; Author, who pushed it, for the record.
 	Pushed bool   `json:"pushed,omitempty"`
 	Author string `json:"-"`
+	// Tickets are the tasks the change finishes, when TicketsSet: as Add
+	// to Preview's ticks or hi dev ship --task say. Else hi reads them in
+	// the commits dev hasn't (Task: #13).
+	Tickets    []int `json:"tickets,omitempty"`
+	TicketsSet bool  `json:"tickets_set,omitempty"`
 }
 
 // ref is the branch's ref in the team's repository.
@@ -199,10 +205,12 @@ func (b *appBroker) shipDevBranch(request appDevShipRequest) (appDevShipResult, 
 	if err != nil {
 		return appDevShipResult{}, err
 	}
+	b.devShipTickets(&request, head)
 	task, err := b.mergeDevBranch(request, head)
 	if err != nil {
 		return appDevShipResult{}, err
 	}
+	b.devTellShipped(task)
 	result := appDevShipResult{Task: task}
 	if !request.Pushed {
 		if config, err := loadApp(b.team); err == nil {
@@ -321,9 +329,13 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 	if request.Pushed {
 		agent = fmt.Sprintf("pushed to %s by %s", appForgeName(config.Remote), request.Author)
 	}
+	tickets := request.Tickets
+	if again != nil && !request.TicketsSet && len(tickets) == 0 {
+		tickets = again.Tickets
+	}
 	task := appTask{ID: fmt.Sprintf("t-%d", n), Role: appDevRole, Agent: agent, Kind: "task", Title: title, Status: "merged",
 		Branch: request.ref(), Merged: boxGit(b.repo, "rev-parse", "HEAD"), Created: now, Finished: now, Packages: appDependencyText(packages),
-		AddedBy: request.By}
+		AddedBy: request.By, Tickets: tickets}
 	if err := saveAppTask(b.team, task); err != nil {
 		return task, err
 	}
@@ -604,8 +616,10 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev preview [<branch>]         put the branch (the current one by default) on the app's preview,
                                     with a fresh copy of production's data when it is new work there
   hi dev preview --dev              dev on the preview again, after a branch was tried there
-  hi dev ship [<branch>] [-m <title>]  merge the branch into dev, and put dev on the preview;
-                                    production moves only when someone releases it
+  hi dev ship [<branch>] [-m <title>] [--task <n>[,<n>...]]
+                                    merge the branch into dev, and put dev on the preview;
+                                    production moves only when someone releases it. The tasks
+                                    it finishes are those its commits name (Task: #13), or --task's
   hi dev branches [--fetch]         the branches people pushed to the app's GitHub or GitLab
                                     project from their own machines; git fetch origin brings
                                     them into the clone as origin/pushed/<branch>
@@ -797,8 +811,18 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 				request.Title = rest[i]
 			case rest[i] == "--pushed":
 				request.Pushed = true
+			case rest[i] == "--task" && i+1 < len(rest):
+				i++
+				for _, field := range strings.FieldsFunc(rest[i], func(r rune) bool { return r == ',' || r == ' ' }) {
+					n, err := strconv.Atoi(strings.TrimPrefix(field, "#"))
+					if err != nil || n <= 0 {
+						return usageError{fmt.Sprintf("--task takes task numbers, such as --task 13 or --task 11,13, not %q", rest[i])}
+					}
+					request.Tickets = append(request.Tickets, n)
+				}
+				request.TicketsSet = true
 			case strings.HasPrefix(rest[i], "-"):
-				return usageError{"usage: hi dev ship [<branch> | --pushed <branch>] [-m <title>]"}
+				return usageError{"usage: hi dev ship [<branch> | --pushed <branch>] [-m <title>] [--task <n>]"}
 			case request.Branch == "":
 				request.Branch = rest[i]
 			default:
@@ -819,6 +843,9 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(stdout, "%s is in dev as %s: %s.\n", request.Branch, result.Task.ID, result.Task.Title)
+		if len(result.Task.Tickets) > 0 {
+			fmt.Fprintf(stdout, "It finishes %s: hi closes %s when a version with it is published.\n", appDevNumbers(result.Task.Tickets), map[bool]string{true: "it", false: "them"}[len(result.Task.Tickets) == 1])
+		}
 		if result.Preview.URL != "" {
 			fmt.Fprintf(stdout, "Dev is on the preview: %s\n", result.Preview.URL)
 		}

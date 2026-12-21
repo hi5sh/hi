@@ -157,10 +157,9 @@ type appIncidentWork struct {
 }
 
 // incidentWork files a task for an incident, links them, and with start
-// starts it in the dev box with agent.
+// sends it to Work in the dev box, which opens with agent if it isn't there.
 func (b *appBroker) incidentWork(id, agent, by string, start bool) (appIncidentWork, error) {
-	config, err := loadApp(b.team)
-	if err != nil {
+	if _, err := loadApp(b.team); err != nil {
 		return appIncidentWork{}, err
 	}
 	if start {
@@ -186,7 +185,8 @@ func (b *appBroker) incidentWork(id, agent, by string, start bool) (appIncidentW
 	if !start {
 		return work, nil
 	}
-	work.Branch, work.Workspace, err = appDevStartPage(config, ticket.Number, agent, by)
+	sent, err := b.sendTasks(appDevSendRequest{Numbers: []int{ticket.Number}, Agent: agent, By: by})
+	work.Branch, work.Workspace = sent.Branch, sent.Workspace
 	if err != nil && work.Branch == "" {
 		return work, fmt.Errorf("task #%d is filed for %s, but it didn't start: %w", ticket.Number, incident.ID, err)
 	}
@@ -222,10 +222,9 @@ func loadAppAdvisoryTasks(team string) map[string]appAdvisoryTask {
 }
 
 // advisoryWork files a task to fix one of production's advisories in the
-// app's own packages, and starts it with agent.
+// app's own packages, and sends it to Work, as incidentWork does.
 func (b *appBroker) advisoryWork(id, pkg, agent, by string) (appIncidentWork, error) {
-	config, err := loadApp(b.team)
-	if err != nil {
+	if _, err := loadApp(b.team); err != nil {
 		return appIncidentWork{}, err
 	}
 	if err := appDevAgentOK(b.team, agent, true); err != nil {
@@ -259,7 +258,8 @@ func (b *appBroker) advisoryWork(id, pkg, agent, by string) (appIncidentWork, er
 	writeJSONFile(appAdvisoryTasksPath(b.team), tasks, 0o600)
 	appAdvisoryTasksMu.Unlock()
 	work := appIncidentWork{Ticket: ticket.Number}
-	work.Branch, work.Workspace, err = appDevStartPage(config, ticket.Number, agent, by)
+	sent, err := b.sendTasks(appDevSendRequest{Numbers: []int{ticket.Number}, Agent: agent, By: by})
+	work.Branch, work.Workspace = sent.Branch, sent.Workspace
 	if err != nil && work.Branch == "" {
 		return work, fmt.Errorf("task #%d is filed, but it didn't start: %w", ticket.Number, err)
 	}
@@ -330,13 +330,13 @@ func appTaskBrief(team string, number int) string {
 // after a release
 
 // appTicketShipped is the commit a task's work last went into dev as, or
-// "": its branch (box/<n> or box/<n>-…), merged and not taken out since.
+// "": the last change that finishes it (its Task: #N lines, or its
+// branch, box/<n> or box/<n>-…), merged and not taken out since.
 func appTicketShipped(tasks []appTask, number int) string {
-	prefix := appDevBranchRef(strconv.Itoa(number))
 	var last *appTask
 	for i := range tasks {
 		task := &tasks[i]
-		if task.Kind == "task" && (task.Branch == prefix || strings.HasPrefix(task.Branch, prefix+"-")) {
+		if task.Kind == "task" && slices.Contains(appChangeTickets(*task), number) {
 			last = task
 		}
 	}

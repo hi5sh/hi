@@ -44,8 +44,8 @@ type appDevWatchRequest struct {
 	// Label its words, which the screen must still show.
 	Answer int    `json:"answer,omitempty"`
 	Label  string `json:"label,omitempty"`
-	// Start is Start something new: what to do, filed as a task that
-	// starts in a worktree of its own, with Agent.
+	// Start is Start something new: what to do, filed as a task that goes
+	// to the workspace followed, or to Work (with Agent, when it opens).
 	Start string `json:"start,omitempty"`
 	Agent string `json:"agent,omitempty"`
 }
@@ -178,22 +178,30 @@ func (b *appBroker) devWatch(request appDevWatchRequest) (appDevWatchView, error
 }
 
 // devWatchStart is Start something new from the window, as on the dev
-// page: a task, its branch, and its worktree, with the agent told to
-// read it. It says what started, and the workspace to follow.
+// page: a task, sent to the workspace the window follows when it takes
+// tasks and isn't one task's own, else to Work. It says what happened, and the workspace to follow.
 func (b *appBroker) devWatchStart(config appConfig, request appDevWatchRequest) (string, string, error) {
 	agent := firstNonEmpty(request.Agent, "claude")
 	by := firstNonEmpty(request.Name, request.User)
-	ticket, branch, workspace, err := appDevStartNew(config, by, request.Start, agent, nil)
-	appDevStartedUser(b.team, branch, request.User)
+	into := ""
+	for _, space := range appDevSpacesNow(config.Name) {
+		if space.ID == request.Workspace && appDevTakesTasks(space) && appDevTaskInProgress(space) == 0 {
+			into = space.ID
+		}
+	}
+	ticket, sent, err := b.devStartNewInto(by, request.Start, agent, nil, into, "in Slack")
+	if sent.Opened {
+		appDevStartedUser(b.team, sent.Branch, request.User)
+	}
 	appDevSpacesForget()
-	if branch == "" {
+	if sent.Workspace == "" {
 		return "", "", err
 	}
-	done := fmt.Sprintf("Started task #%d with %s, on branch %s.", ticket.Number, firstNonEmpty(devWatchAgentNames[agent], agent), branch)
+	done := fmt.Sprintf("Filed task #%d. %s", ticket.Number, sent.Text)
 	if err != nil {
 		done += " " + err.Error()
 	}
-	return done, workspace, nil
+	return done, sent.Workspace, nil
 }
 
 // devWatchChat is the workspace's session: what is new since the last
