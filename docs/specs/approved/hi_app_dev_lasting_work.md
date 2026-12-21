@@ -168,8 +168,9 @@ stays, with its agent and its session, for Monday.
   when the next task arrives.
 - **Compaction is the agent's own.** Claude Code and Codex compact a
   conversation when it fills. The page shows how full Work's session is,
-  and a **Compact** button sends `/compact` between tasks. hi doesn't
-  rely on a session compacting while it sits idle.
+  and a **Compact** button sends `/compact` between tasks. (Claude Code
+  also compacts a long conversation left idle, by default: its
+  `idleCompaction` setting. hi doesn't depend on it either way.)
 - **A fresh start is a click:** "New session" in Chat's session menu,
   in the same workspace.
 
@@ -345,3 +346,17 @@ unless someone asks for a new workspace.
 - **The guide** says Work's flow in one place ("Work, a workspace that
   stays") and has a section "A conversation that lasts".
 - **Not in it:** hi doesn't compact by itself; a gauge in Workspaces.
+
+## Fixed in v2.6.482
+
+- The gauge measured a Claude session against the model's 1M window
+  until it had compacted once. Claude Code's default auto-compact window
+  for a 1M model is 400k, where it compacts at about 367k (its docs, and
+  the 367,711 seen in testing), so a session about to compact showed
+  37%. `context.limit` is now that window: 400k for a model with a 1M
+  window, the model's window otherwise, and the model's window once a
+  conversation is past 400k (someone ran `/autocompact 1M`). hi sets no
+  compaction option in the dev box.
+- Release 3 said Claude Code doesn't compact while idle. It does, by
+  default, for conversations of 200k tokens or more (`idleCompaction`,
+  `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`). The guide says so now.

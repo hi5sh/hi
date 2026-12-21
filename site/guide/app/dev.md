@@ -757,12 +757,18 @@ stays above the keyboard while you type.
 Work's agent keeps one conversation from task to task (since v2.6.481):
 
 - **How full it is:** the ring beside the model in Chat's message box,
-  with a percent. It measures against where the agent compacted on its
-  own before in this session, else against the model's window (1M
-  tokens for Claude's newest models; Codex says its own). It turns amber
-  at 70% and red at 90%. Claude Code and Codex compact on their own
-  before the window is full. hi doesn't count on them doing it while
-  they sit idle.
+  with a percent. It turns amber at 70% and red at 90%. It measures
+  against where the agent compacted on its own before in this session.
+  Before that, it measures against the window the agent compacts
+  within (since v2.6.482):
+  - Claude Code, on its default `/autocompact auto`: 400k tokens for
+    Claude's models with a 1M window. It compacts at about 367k.
+    `/autocompact 1M` in the terminal moves that to about 967k; the
+    gauge follows once the conversation is past 400k.
+  - Codex: the model's window, which Codex says.
+- **Compacting on its own:** Claude Code compacts when the conversation
+  reaches that point. It also compacts a long conversation (200k tokens
+  or more) left idle, unless its `idleCompaction` setting is off.
 - **Compact** (a click on the ring): the agent sums up the conversation
   and goes on from the summary (its own `/compact`). Between tasks is
   the best time. A busy agent compacts when its current step ends.

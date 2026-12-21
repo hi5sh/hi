@@ -5226,9 +5226,12 @@
     return n >= 1000000 ? +(n / 1000000).toFixed(1) + "M" : n >= 1000 ? Math.round(n / 1000) + "k" : String(n);
   }
   // contextFull is what the gauge measures against: where the agent
-  // compacted on its own before in this session, else the model's window.
+  // compacted on its own before in this session, else the window it
+  // compacts within (Claude Code's auto: 400k of a 1M model), else the
+  // model's window.
   function contextFull(c) {
-    return c.auto && (!c.window || c.auto < c.window) ? c.auto : c.window || 0;
+    var limit = c.limit || c.window || 0;
+    return c.auto && (!limit || c.auto < limit) ? c.auto : limit;
   }
   function contextLine(c) {
     var full = contextFull(c), who = agentName(chat.sessionAgent);
@@ -5236,7 +5239,9 @@
       ? "Compacted" + (c.tokens ? ", to " + tokensText(c.tokens) + " tokens" : "") + ". "
       : "The conversation holds " + tokensText(c.tokens) + " tokens" + (full ? ": " + Math.min(100, Math.round(c.tokens * 100 / full)) + "% of " + tokensText(full) : "") + ". ";
     if (c.auto && full === c.auto) line += who + " compacted on its own at " + tokensText(c.auto) + " in this session, and does again near there.";
+    else if (c.limit && c.limit < c.window) line += who + " compacts on its own a little before " + tokensText(c.limit) + ", its auto window (the model's is " + tokensText(c.window) + ").";
     else if (c.window) line += "The model's window is " + tokensText(c.window) + " tokens. " + who + " compacts on its own before it is full.";
+    if (chat.sessionAgent === "claude") line += " It also compacts a long conversation left idle.";
     return line;
   }
   function chatContext(view) {

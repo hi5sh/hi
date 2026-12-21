@@ -36,7 +36,14 @@ func TestAppDevSessionContext(t *testing.T) {
 	look := func(path, kind string, tokens, window int, compacted bool, auto int) {
 		t.Helper()
 		got, ok := appDevSessionContext(path, kind)
-		if !ok || got.Tokens != tokens || got.Window != window || got.Compacted != compacted || got.Auto != auto {
+		limit := window
+		if kind == "claude" && window == 1_000_000 && tokens <= 400_000 {
+			limit = 400_000
+		}
+		if kind == "codex" {
+			limit = 0
+		}
+		if !ok || got.Tokens != tokens || got.Window != window || got.Limit != limit || got.Compacted != compacted || got.Auto != auto {
 			t.Fatalf("%+v %v", got, ok)
 		}
 	}
@@ -65,6 +72,9 @@ func TestAppDevSessionContext(t *testing.T) {
 	// A rewind writes the file again, shorter: read from its start.
 	os.WriteFile(claude, []byte(`{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":700}}}`+"\n"), 0o600)
 	look(claude, "claude", 700, 1_000_000, false, 0)
+	// Past auto's 400k, the window was raised: the model's whole window.
+	add(claude, `{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":450000}}}`+"\n")
+	look(claude, "claude", 450000, 1_000_000, false, 0)
 
 	codex := filepath.Join(dir, "rollout.jsonl")
 	add(codex, `{"type":"session_meta","payload":{"cwd":"/box/repo"}}`+"\n")

@@ -9584,3 +9584,16 @@ which a busy build machine didn't make.
 - [x] The dev page guide says Work's flow in one place, and how to keep a
   long conversation healthy. `hi dev ship` says which tasks it finishes.
   Spec: docs/specs/approved/hi_app_dev_lasting_work.md (release 3).
+
+### v2.6.482 — the gauge knows where Claude Code compacts
+
+- [x] Chat's gauge measured a Claude Code session against the model's
+  whole 1M window until the session had compacted once, so a session
+  about to compact showed 37%. Claude Code's default (`/autocompact
+  auto`) compacts a 1M model's conversation at about 367k of a 400k
+  window. The gauge now measures against 400k from the start, and
+  against the whole window once a conversation is past it (after
+  `/autocompact 1M`).
+- [x] The guide said Claude Code doesn't compact a conversation left
+  idle. It does, by default, from 200k tokens. The guide and the gauge's
+  text say so.

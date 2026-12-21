@@ -774,7 +774,7 @@ func TestAppDevChat(t *testing.T) {
 	f.WriteString(`{"type":"assistant","message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"More."}],"usage":{"input_tokens":3,"cache_read_input_tokens":120000,"cache_creation_input_tokens":4000}}}` + "\n")
 	f.Close()
 	_, body = appTestDevPageCall(t, handler, appTestOwnerKey, "GET", fmt.Sprintf("api/chat?workspace=w2&offset=%d&session=%s", view.Offset, url.QueryEscape(session)), nil)
-	if !strings.Contains(body, `"context":{"tokens":124003,"window":1000000}`) {
+	if !strings.Contains(body, `"context":{"tokens":124003,"window":1000000,"limit":400000}`) {
 		t.Fatalf("%s", body)
 	}
 	// Messages and keys go to the agent's pane; other keys don't.

@@ -29,6 +29,10 @@ type appDevContext struct {
 	Tokens int `json:"tokens"`
 	// Window is the model's context window.
 	Window int `json:"window,omitempty"`
+	// Limit is the window Claude Code compacts within when it's left on
+	// auto, as hi leaves it in the dev box: 400k for the models with a 1M
+	// window. It compacts a little before it (about 367k).
+	Limit int `json:"limit,omitempty"`
 	// Compacted says the conversation was compacted since the agent last
 	// answered; Tokens is then its size after, when the agent said it.
 	Compacted bool `json:"compacted,omitempty"`
@@ -42,6 +46,10 @@ const (
 	// Opus 4.6 and Sonnet 4.6; appDevClaudeOldWindow the older ones'.
 	appDevClaudeWindow    = 1_000_000
 	appDevClaudeOldWindow = 200_000
+	// appDevClaudeAuto is Claude Code's auto-compact window for a model
+	// with a 1M window, its default (/autocompact auto): it compacts at
+	// about 367k, not near 1M.
+	appDevClaudeAuto = 400_000
 )
 
 // appDevClaudeOld is the models with a 200k-token window, by their ids:
@@ -114,6 +122,11 @@ func appDevSessionContext(host, kind string) (appDevContext, bool) {
 	context := state.context
 	if kind == "claude" {
 		context.Window = appDevClaudeWindowOf(state.model)
+		context.Limit = context.Window
+		if context.Window > appDevClaudeAuto && context.Tokens <= appDevClaudeAuto {
+			// Past it, someone raised the window (/autocompact 1M).
+			context.Limit = appDevClaudeAuto
+		}
 	}
 	return context, context.Tokens > 0 || context.Compacted
 }
