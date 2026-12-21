@@ -30,7 +30,8 @@ and Pro stay as they are.
 - [x] Release 4 (v2.6.487): build the whole drawing. Build all with the page closed,
   the agent's marker at the part whose file it edits, the board as it was
   at each release.
-- [ ] Release 5: together. Others' pointers, live; the board as a list.
+- [x] Release 5 (v2.6.488): together. Others' pointers and what they hold,
+  live; the board as a list, for phones, the keys and screen readers.
 
 ### Now — knowledge: an app's Slack channels and documents in one memory
 

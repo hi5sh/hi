@@ -311,6 +311,55 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 #cv-menu .cv-check-it { display: grid; gap: 2px; width: 100%; height: auto; min-height: 0; padding: 8px 10px; border-radius: 9px; background: none; text-align: left; color: var(--cv-ink); }
 #cv-menu .cv-check-it b { font-size: 14px; font-weight: 600; }
 #cv-menu .cv-check-it span { font-size: 13px; line-height: 1.4; font-weight: 400; color: var(--cv-soft); white-space: normal; }
+/* The others here now, each in their colour (presence.js). */
+.cv-peer { position: absolute; z-index: 9; pointer-events: none; display: flex; align-items: flex-start; transform: scale(var(--inv, 1)); transform-origin: 0 0; margin: -3px 0 0 -3px; transition: left .09s linear, top .09s linear; }
+.cv-peer svg { width: 20px; height: 20px; flex: none; }
+#canvas .cv-peer svg path { fill: var(--who); stroke: var(--cv-film); stroke-width: 1.5; }
+:is(.cv-peer, .cv-has) b { background: var(--who); color: #111; font-size: 12.5px; font-weight: 600; line-height: 1.35; padding: 2px 8px; white-space: nowrap; }
+.cv-peer b { border-radius: 3px 11px 11px 11px; margin: 14px 0 0 -4px; }
+.cv-has { position: absolute; z-index: 5; pointer-events: none; border: calc(2px * var(--inv, 1)) solid var(--who); border-radius: 12px; }
+.cv-has b { position: absolute; right: 8px; bottom: 100%; border-radius: 7px 7px 0 0; transform: scale(var(--inv, 1)); transform-origin: 100% 100%; }
+.cv-looks :is(.cv-peer, .cv-has) { display: none; }
+#cv-news { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+/* The board as a list. */
+.cv-listed #cv-board { visibility: hidden; }
+.cv-listed :is(#cv-zoom, #cv-tools) { display: none; }
+.cv-listed #cv-dock #cv-say { grid-template-columns: minmax(0, 1fr) auto; }
+.cv-listed #cv-dock.tall #cv-say { grid-template-columns: 1fr; }
+.cv-listed #cv-end { justify-self: end; }
+/* It fades out under the bars at the top, and at the box. */
+#cv-list { --over: 62px; --under: 84px; position: absolute; inset: 0 var(--cv-side) 0 0; overflow: auto; padding: calc(var(--over) + 22px) 20px calc(var(--under) + 60px); mask-image: linear-gradient(transparent calc(var(--over) - 6px), #000 calc(var(--over) + 14px), #000 calc(100% - var(--under) - 20px), transparent calc(100% - var(--under) + 20px)); }
+.cv-inner { max-width: 760px; margin: 0 auto; }
+#cv-list h2 { font-size: 14px; font-weight: 600; color: var(--cv-soft); margin: 26px 0 8px; }
+#cv-list h2 span { font-weight: 400; margin-left: 2px; }
+#cv-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#cv-list li { background: var(--cv-card); border: 1.5px dashed var(--cv-pencil); border-radius: 12px; }
+#cv-list li.real { border: 1.5px solid var(--cv-ink); }
+.cv-item { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; width: 100%; height: auto; min-height: 60px; padding: 12px 14px; background: none; border-radius: 11px; text-align: left; font-weight: 400; color: var(--cv-ink); white-space: normal; }
+.cv-item:hover { background: var(--hover); }
+.cv-item[aria-pressed="true"] { background: var(--cv-tint); }
+.cv-item svg { width: 46px; height: 34px; margin-top: 2px; }
+#canvas .cv-item svg path { fill: none; stroke: var(--cv-pencil); stroke-width: 9; }
+#canvas .real .cv-item svg path { stroke: var(--cv-ink); }
+.cv-in { display: grid; gap: 3px; min-width: 0; }
+.cv-item b { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.cv-sort, .cv-is { font-size: 13px; line-height: 1.4; color: var(--cv-soft); }
+.cv-does { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.cv-is { max-width: 220px; text-align: right; margin-top: 3px; }
+.cv-is.bad { color: var(--cv-red); font-weight: 600; }
+#cv-list .cv-ask { position: static; width: auto; margin: 0 12px 12px; transform: none; box-shadow: none; animation: none; }
+.cv-quote { display: flex; align-items: flex-start; gap: 8px; margin: 0 12px 10px; padding: 8px 6px 8px 12px; border-radius: 8px; background: var(--cv-tint); }
+#cv-list ul > li > .cv-quote:only-child { margin: 8px; }
+.cv-quote p { flex: 1; margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--cv-ink); }
+.cv-more { height: 40px; padding: 0 16px; border-radius: 10px; background: var(--cv-card); border: 1px solid var(--cv-line); color: var(--cv-ink); }
+.cv-more:hover { background: var(--hover); }
+/* What a part uses, in About. */
+.cv-uses { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: var(--cv-soft); }
+.cv-chip { display: inline-flex; align-items: center; background: var(--cv-tint); border-radius: 8px; padding-left: 9px; color: var(--cv-ink); }
+.cv-chip b { font-weight: 600; font-size: 13.5px; }
+.cv-chip button { background: none; height: 28px; min-height: 0; padding: 0 8px; font-size: 12px; color: var(--cv-soft); }
+.cv-chip button:hover { color: var(--cv-red); }
+#cv-form .cv-uses select { width: auto; max-width: 150px; height: 30px; padding-top: 0; padding-bottom: 0; font-size: 13.5px; }
 /* An earlier board, to look at: what changes a board is away. */
 #cv-past { display: none; }
 .cv-looks :is(#cv-dock, #cv-acts, #cv-loose, .cv-grip) { display: none; }
@@ -351,7 +400,12 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
   #cv-end { justify-self: end; }
   #cv-dock .pic-edit, #cv-form :is(input[type="text"], textarea, select) { font-size: 16px; }
   #cv-tray { width: calc(100vw - 24px); }
-  #cv-low { position: relative; }
+  #cv-low { position: relative; flex-wrap: wrap; }
+  #cv-list { --over: 108px; --under: 118px; padding-left: 12px; padding-right: 12px; }
+  .cv-listed #cv-dock:not(.tools) #cv-say { grid-template-columns: 1fr; }
+  .cv-item { grid-template-columns: 38px minmax(0, 1fr); padding: 12px; }
+  .cv-item svg { width: 38px; height: 28px; }
+  .cv-is { grid-column: 2; max-width: none; text-align: left; margin: 0; }
   #cv-clock { position: static; }
   #cv-menu { width: min(300px, calc(100vw - 24px)); }
 }

@@ -9685,3 +9685,18 @@ which a busy build machine didn't make.
   and puts it right. It takes no part off, and one Undo takes it all back.
 - [x] A released part no longer looks like an idea for a moment.
   Spec: docs/specs/approved/hi_app_dev_canvas.md (release 4).
+
+### v2.6.488 — Canvas: work on the board together, and the board as a list
+
+- [x] Others who have the board open are on it, in their color: their
+  pointer, the part they picked, and that they write in it. A part someone
+  drags moves for all.
+- [x] Others' changes and an agent's drawing are on the board at once, not
+  after a few seconds.
+- [x] The board as a list, with the button at the bottom left. What needs
+  you is at the top. A phone starts with it, and it works with the keys
+  alone and with a screen reader.
+- [x] **Uses**, under About, joins two parts without drawing a line.
+- [x] A screen reader is told when a part asks something, stops, is done,
+  or is live.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md (release 5).

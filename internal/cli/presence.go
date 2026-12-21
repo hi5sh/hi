@@ -11,6 +11,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"sort"
@@ -49,6 +50,9 @@ type presenceBoard struct {
 	// quiet is how long the window that just went idle was without
 	// input, by person: the time its stretch gives back if it ends.
 	quiet map[string]time.Duration
+	// shows says the page has a board (Canvas), whose windows tell each
+	// other where they are.
+	shows bool
 }
 
 // presenceStretch is a person's time in use, since a window of theirs
@@ -62,6 +66,57 @@ type presenceTab struct {
 	who, name string
 	idle      bool
 	changed   chan struct{}
+	pills     bool // the pills are due again
+	// at is where it is on the app's board (Canvas), nil when its window
+	// doesn't show it; news is what the others there did since this window
+	// was last told, only the newest of each, so a slow one never lags
+	// behind; rev is the board's count, when it changed.
+	at   *presenceAt
+	news map[int]*presenceNews
+	rev  int
+}
+
+// presenceAt is where someone is on the board, and what they hold: the
+// pointer, the parts they picked, the one whose words they write, and
+// where what they drag is now.
+type presenceAt struct {
+	X     float64               `json:"x"`
+	Y     float64               `json:"y"`
+	Out   bool                  `json:"out,omitempty"` // the pointer is somewhere else
+	Picks []string              `json:"picks,omitempty"`
+	Types string                `json:"types,omitempty"`
+	Holds map[string][2]float64 `json:"holds,omitempty"`
+}
+
+// presenceNews is one window on the board, as the others are told; At is
+// nil when it left.
+type presenceNews struct {
+	Tab   int         `json:"tab"`
+	Name  string      `json:"name,omitempty"`
+	Color string      `json:"color,omitempty"`
+	At    *presenceAt `json:"at"`
+}
+
+// presenceHolds is how many things a window tells it drags: more than
+// that move when they are dropped.
+const presenceHolds = 40
+
+func (a *presenceAt) ok() bool {
+	place := func(n float64) bool { return !math.IsNaN(n) && math.Abs(n) <= appCanvasFar }
+	if !place(a.X) || !place(a.Y) || len(a.Picks) > presenceHolds || len(a.Holds) > presenceHolds || a.Types != "" && !appCanvasID.MatchString(a.Types) {
+		return false
+	}
+	for _, id := range a.Picks {
+		if !appCanvasID.MatchString(id) {
+			return false
+		}
+	}
+	for id, spot := range a.Holds {
+		if !appCanvasID.MatchString(id) || !place(spot[0]) || !place(spot[1]) {
+			return false
+		}
+	}
+	return true
 }
 
 // presencePerson is one pill.
@@ -160,6 +215,7 @@ func (p *presenceBoard) leave(id int) {
 	if tab == nil {
 		return
 	}
+	p.pointLocked(id, nil)
 	delete(p.tabs, id)
 	p.tally(time.Now(), true)
 	still := false
@@ -190,11 +246,97 @@ func (p *presenceBoard) setIdle(id int, idle bool, quiet time.Duration) {
 // tell wakes every window to send the pills again; p.mu is held.
 func (p *presenceBoard) tell() {
 	for _, tab := range p.tabs {
-		select {
-		case tab.changed <- struct{}{}:
-		default:
+		tab.pills = true
+		tab.wake()
+	}
+}
+
+func (t *presenceTab) wake() {
+	select {
+	case t.changed <- struct{}{}:
+	default:
+	}
+}
+
+// point says where a window is on the board, to the other people's there;
+// nil when it shows the board no more. A window that comes is told where
+// they are.
+func (p *presenceBoard) point(id int, at *presenceAt) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pointLocked(id, at)
+}
+
+func (p *presenceBoard) pointLocked(id int, at *presenceAt) {
+	tab := p.tabs[id]
+	if tab == nil || tab.at == nil && at == nil {
+		return
+	}
+	came := tab.at == nil
+	tab.at = at
+	if at == nil {
+		tab.news, tab.rev = nil, 0
+	}
+	for otherID, other := range p.tabs {
+		if other.at == nil || other.who == tab.who {
+			continue
+		}
+		other.hear(p.news(id, tab))
+		if came {
+			tab.hear(p.news(otherID, other))
 		}
 	}
+}
+
+// news is a window as the others hear of it; p.mu is held.
+func (p *presenceBoard) news(id int, tab *presenceTab) *presenceNews {
+	return &presenceNews{Tab: id, Name: tab.name, Color: presenceColors[p.colors[tab.who]], At: tab.at}
+}
+
+func (t *presenceTab) hear(news *presenceNews) {
+	if t.news == nil {
+		t.news = map[int]*presenceNews{}
+	}
+	t.news[news.Tab] = news
+	t.wake()
+}
+
+// changed says the board changed, to every window that shows it: they ask
+// hi for it at once, not at their next look.
+func (p *presenceBoard) changed(rev int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, tab := range p.tabs {
+		if tab.at != nil {
+			tab.rev = rev
+			tab.wake()
+		}
+	}
+}
+
+// due takes what a window is to be told now.
+func (p *presenceBoard) due(id int, who string) []any {
+	p.mu.Lock()
+	tab := p.tabs[id]
+	if tab == nil {
+		p.mu.Unlock()
+		return nil
+	}
+	pills, rev, news := tab.pills, tab.rev, make([]*presenceNews, 0, len(tab.news))
+	for _, one := range tab.news {
+		news = append(news, one)
+	}
+	tab.pills, tab.rev, tab.news = false, 0, nil
+	p.mu.Unlock()
+	var messages []any
+	if pills {
+		messages = append(messages, map[string]any{"people": p.people(who)})
+	}
+	if rev > 0 || len(news) > 0 {
+		sort.Slice(news, func(i, j int) bool { return news[i].Tab < news[j].Tab })
+		messages = append(messages, map[string]any{"board": map[string]any{"rev": rev, "at": news}})
+	}
+	return messages
 }
 
 // people are the pills as one person sees them: theirs first, then the
@@ -226,7 +368,8 @@ func (p *presenceBoard) people(you string) []presencePerson {
 }
 
 // serve is one window's connection: the pills whenever they change, a
-// ping every presencePing, and the window's {"idle": true|false}.
+// ping every presencePing, and the window's {"idle": true|false}. On the
+// app's board, also {"at": …} from it, and the others' to it.
 func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name string, sameOrigin func(*http.Request) bool) {
 	// Read once: the connection's reader runs on after a test puts them back.
 	wait, every := presenceWait, presencePing
@@ -239,7 +382,7 @@ func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name 
 	defer conn.Close()
 	id, tab := p.join(who, name)
 	defer p.leave(id)
-	conn.SetReadLimit(1 << 10)
+	conn.SetReadLimit(8 << 10) // what someone drags, at most presenceHolds things
 	conn.SetReadDeadline(time.Now().Add(wait))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(wait)) })
 	gone := make(chan struct{})
@@ -254,10 +397,21 @@ func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name 
 			var message struct {
 				Idle  *bool `json:"idle"`
 				Quiet int64 `json:"quiet"` // ms without input, when idle
+				// At is where the window is on the board; null when it left it.
+				At json.RawMessage `json:"at"`
 			}
-			if json.Unmarshal(data, &message) == nil && message.Idle != nil {
+			if json.Unmarshal(data, &message) != nil {
+				continue
+			}
+			if message.Idle != nil {
 				quiet := min(max(time.Duration(message.Quiet)*time.Millisecond, 0), time.Hour)
 				p.setIdle(id, *message.Idle, quiet)
+			}
+			if p.shows && len(message.At) > 0 {
+				var at *presenceAt
+				if json.Unmarshal(message.At, &at) == nil && (at == nil || at.ok()) {
+					p.point(id, at)
+				}
 			}
 		}
 	}()
@@ -275,9 +429,11 @@ func (p *presenceBoard) serve(w http.ResponseWriter, r *http.Request, who, name 
 				return
 			}
 		case <-tab.changed:
-			conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if conn.WriteJSON(map[string]any{"people": p.people(who)}) != nil {
-				return
+			for _, message := range p.due(id, who) {
+				conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				if conn.WriteJSON(message) != nil {
+					return
+				}
 			}
 		}
 	}
@@ -296,6 +452,7 @@ func devPresenceOf(team string) *presenceBoard {
 	defer devPresence.Unlock()
 	if devPresence.boards[team] == nil {
 		board := newPresenceBoard()
+		board.shows = true
 		board.record = func(who string, d time.Duration) { appFaceTimeAdd(team, who, d) }
 		board.span = func(who, name string, start, end time.Time) { appDevTimeRecord(team, who, name, start, end) }
 		devPresence.boards[team] = board

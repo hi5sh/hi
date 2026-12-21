@@ -190,7 +190,11 @@ func changeAppCanvas(team string, change func(*appCanvas) error) (*appCanvas, in
 	if len(data) > appCanvasMaxBytes {
 		return nil, was, fmt.Errorf("the board is full: it holds %s at most. Delete some drawings or parts", formatDataSize(appCanvasMaxBytes))
 	}
-	return board, was, writeFileAtomic(appCanvasPath(team), data, 0o600)
+	if err := writeFileAtomic(appCanvasPath(team), data, 0o600); err != nil {
+		return board, was, err
+	}
+	devPresenceOf(team).changed(board.Rev)
+	return board, was, nil
 }
 
 // apply makes the changes, by whom. A change to something that is gone is

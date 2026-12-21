@@ -16,7 +16,7 @@
   var NOTE_W = 176, NEAR = 70, MOST_AGENTS = 3; // at work at once, as in app_devcanvas_build.go
   var ICONS = {
     move: "M5 3l13 8-6 1.5L9 19z", part: "M4 6h16v12H4zM12 9.5v5M9.5 12h5", note: "M5 4h14v10l-5 5H5zM14 19v-5h5", pen: "M4 20l1-4L16.5 4.5l3 3L8 19zM14.5 6.5l3 3",
-    send: "M12 19V5M5 12l7-7 7 7", clock: "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 8v4.5l3 2", undo: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", redo: "M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2", clip: "M20.5 11.5l-8.4 8.4a5.4 5.4 0 0 1-7.6-7.6l8.4-8.4a3.6 3.6 0 0 1 5.1 5.1l-8.3 8.3a1.8 1.8 0 0 1-2.6-2.6l7.7-7.6",
+    send: "M12 19V5M5 12l7-7 7 7", list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01", board: "M3.5 5h17v14h-17zM7 8.5h4.5v3.5H7zM13.5 12.5H17V16h-3.5z", clock: "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 8v4.5l3 2", undo: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", redo: "M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2", clip: "M20.5 11.5l-8.4 8.4a5.4 5.4 0 0 1-7.6-7.6l8.4-8.4a3.6 3.6 0 0 1 5.1 5.1l-8.3 8.3a1.8 1.8 0 0 1-2.6-2.6l7.7-7.6",
   };
   function sv(tag, attrs) {
     var node = document.createElementNS(NS, tag);
@@ -55,9 +55,13 @@
   var menu = el("div", { id: "cv-menu", hidden: "" });
   var menuButton = el("button", { type: "button", class: "cv-sq", title: "Earlier boards, and a check of this one", "aria-label": "Earlier boards, and a check of this one", "aria-expanded": "false", onclick: function () { menu.hidden = !menu.hidden; drawMenu(); } }, [icon("clock")]);
   var clock = el("div", { id: "cv-clock", class: "cv-bar", hidden: "" }, [menuButton, menu]);
+  var seeButton = el("button", { type: "button", class: "cv-sq", onclick: function () { see(!listed); } });
+  var seeBar = el("div", { id: "cv-see", class: "cv-bar", hidden: "" }, [seeButton]);
+  var list = el("div", { id: "cv-list", hidden: "", role: "region", "aria-label": "The parts of the app" });
+  var news = el("p", { id: "cv-news", role: "status" }); // for a screen reader: what changed
   var pastBar = el("div", { id: "cv-past", role: "status" });
   var hello = el("div", { id: "cv-hello" });
-  var root = el("section", { id: "canvas", class: "cv", "aria-label": "The board" }, [board, hello, acts, el("div", { id: "cv-foot" }, [el("div", { id: "cv-row" }, [el("div", { id: "cv-low" }, [zoomBar, clock, loose]), dock, pastBar])])]);
+  var root = el("section", { id: "canvas", class: "cv", "aria-label": "The board" }, [board, list, hello, acts, news, el("div", { id: "cv-foot" }, [el("div", { id: "cv-row" }, [el("div", { id: "cv-low" }, [seeBar, zoomBar, clock, loose]), dock, pastBar])])]);
   var mini = null; // what to do with what's picked, on the board itself
   var head = el("div", { id: "cv-head", class: "cv" }), form = el("div", { id: "cv-form", class: "cv" });
   document.querySelector(".code-body").appendChild(root);
@@ -168,6 +172,7 @@
     rev = answer.rev;
     boards = answer.past || [];
     onStage = {};
+    Object.keys(away).forEach(function (id) { if (away[id].put) delete away[id]; }); // where it was put, the board says now
     tookWaits(answer.waits || {});
     live = answer.live || {};
     runs = answer.runs || {};
@@ -184,6 +189,7 @@
     draw();
     if (first && !empty() && !keptView()) fit(true);
     else if (!seenAll) fit();
+    if (newest > rev) { newest = 0; load(); } // changed again meanwhile
   }
   // tookWaits takes in what waits. A part that waits no more has a
   // workspace: until the page has asked for it, hi starts it.
@@ -231,13 +237,22 @@
     }
     return fresh.some(function (id) { return !seen(id); });
   }
+  // One look at a time: of two, the older answer could come last.
+  var looking = false, again = false;
   function load() {
     if (flying || earlier) return;
     if (outbox.length) { save(); return; } // its answer says what is new, too
+    if (looking) { again = true; return; }
     var asked = posts;
+    looking = true;
     api("GET", "canvas?since=" + rev).then(function (answer) {
+      looking = false;
       if (asked === posts) took(answer); // else what was sent since is newer
-    }).catch(function (error) { if (!loaded) { toast(error.message); } });
+      if (again) { again = false; load(); }
+    }).catch(function (error) {
+      looking = again = false;
+      if (!loaded) toast(error.message);
+    });
   }
   function newId(kind) { return kind + "-" + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 7); }
   function thing(id) { return doc.parts[id] || doc.notes[id] || doc.ink[id] || doc.lines[id] || null; }
@@ -422,7 +437,7 @@
   var nodes = {}, wires = {}, agents = {}; // the elements, by what they draw
   var sel = [], held = {}; // what's picked; where what's dragged is now
   var born = {}; // parts to draw in, line by line, the first time
-  function at(id) { return held[id] || thing(id); }
+  function at(id) { return held[id] || away[id] || thing(id); }
   function box(id) {
     var o = at(id), part = doc.parts[id], w = NOTE_W, h = 84;
     if (part) { w = KINDS[part.kind][1]; h = KINDS[part.kind][2]; }
@@ -555,7 +570,11 @@
     drawMenu();
     drawMini();
     drawAsks();
+    drawPeers();
+    drawList();
+    tellNews();
     aim();
+    tellOthers();
     if (!takeShots.timer) takeShots.timer = setTimeout(takeShots, 900);
   }
   // drawHello is the empty board's words: what to do, or that it is being
@@ -615,6 +634,91 @@
     node.style.left = b.x + b.w - 74 + "px";
     node.style.top = b.y + b.h - 6 + (place - 1) * 28 + "px"; // under the one that is there
   }
+  // ---- the others who look at the board now: their pointers, and what they
+  // hold. They come over the page's presence (presence.js), and stay out of
+  // the board's file.
+  var peers = {}, away = {}, newest = 0; // by window; what others drag; the count hi said last
+  function hearPeople(said) {
+    if (!said) { peers = {}; away = {}; draw(); return; } // the line is down
+    if (said.rev > newest) { newest = said.rev; if (newest > rev) load(); }
+    var writes = JSON.stringify(writers(sel[0]));
+    (said.at || []).forEach(function (one) {
+      if (!one.at) { delete peers[one.tab]; return; }
+      if (!peers[one.tab]) { sent = ""; tellOthers(); } // they know where this one was, not where it is
+      peers[one.tab] = one;
+    });
+    var now = {}, moved = {};
+    each(function (one) { Object.keys(one.at.holds || {}).forEach(function (id) { now[id] = { x: one.at.holds[id][0], y: one.at.holds[id][1] }; moved[id] = true; }); });
+    Object.keys(away).forEach(function (id) {
+      if (now[id]) return;
+      now[id] = away[id]; // they let go: it stays there until the board says so
+      if (!now[id].put) setTimeout(function () { if (away[id] && away[id].put) { delete away[id]; draw(); } }, 3000);
+      now[id].put = true;
+    });
+    away = now;
+    if (!F || earlier) return;
+    moved = Object.keys(moved).filter(function (id) { return thing(id) && (nodes[id] || wires[id]); });
+    if (moved.length) redraw(moved); else drawPeers();
+    if (listed) drawList();
+    if (JSON.stringify(writers(sel[0])) !== writes) drawPanel();
+  }
+  function each(run) { Object.keys(peers).forEach(function (tab) { run(peers[tab]); }); }
+  function writers(id) { var names = []; if (id) each(function (one) { if (one.at.types === id && names.indexOf(one.name) < 0) names.push(one.name); }); return names; }
+  function holders(id) { var names = []; each(function (one) { if ((one.at.picks || []).indexOf(id) >= 0 && names.indexOf(one.name) < 0) names.push(one.name); }); return names; }
+  var marks = {}; // their pointers and frames, by what they are
+  function drawPeers() {
+    var here = {};
+    function mark(key, make) { here[key] = true; if (!marks[key]) world.appendChild(marks[key] = make()); return marks[key]; }
+    if (!earlier) each(function (one) {
+      if (!one.at.out) {
+        var node = mark("at " + one.tab, function () {
+          var svg = sv("svg", { viewBox: "0 0 24 24" });
+          svg.appendChild(sv("path", { d: "M3 3l17 7-7 3-3 7z" }));
+          return el("div", { class: "cv-peer", "aria-hidden": "true" }, [svg, el("b")]);
+        });
+        node.style.setProperty("--who", one.color);
+        setText(node.lastChild, one.name);
+        node.style.left = one.at.x + "px";
+        node.style.top = one.at.y + "px";
+      }
+      (one.at.picks || []).filter(function (id) { return thing(id) && !doc.lines[id]; }).forEach(function (id) {
+        var frame = mark("has " + one.tab + " " + id, function () { return el("div", { class: "cv-has", "aria-hidden": "true" }, [el("b")]); }), b = box(id);
+        frame.style.cssText = "left:" + (b.x - 7) + "px;top:" + (b.y - 7) + "px;width:" + (b.w + 14) + "px;height:" + (b.h + 14) + "px";
+        frame.style.setProperty("--who", one.color);
+        setText(frame.firstChild, one.name + (one.at.types === id ? " writes" : ""));
+      });
+    });
+    Object.keys(marks).forEach(function (key) { if (!here[key]) { marks[key].remove(); delete marks[key]; } });
+  }
+  // tellOthers says where this person is, at most 20 times a second, and
+  // only while someone else is on the board.
+  var sent = "", mouse = null, tellTimer = 0;
+  function whereIAm() {
+    if (earlier) return { out: true };
+    var r = board.getBoundingClientRect(), ids = Object.keys(held), typed = document.activeElement, out = !mouse || inside || listed || document.hidden;
+    var now = { x: out ? 0 : Math.round((mouse.x - r.left - view.x) / view.s), y: out ? 0 : Math.round((mouse.y - r.top - view.y) / view.s), picks: sel.slice(0, 40) };
+    if (out) now.out = true;
+    if (sel.length === 1 && doc.parts[sel[0]] && typed && ((form.contains(typed) && /^(INPUT|TEXTAREA)$/.test(typed.tagName)) || (typed.isContentEditable && world.contains(typed)))) now.types = sel[0];
+    if (ids.length && ids.length <= 40) { now.holds = {}; ids.forEach(function (id) { now.holds[id] = [held[id].x, held[id].y]; }); }
+    return now;
+  }
+  function tellOthers() {
+    if (tellTimer || !shownNow || !loaded) return;
+    tellTimer = setTimeout(function () {
+      tellTimer = 0;
+      if (!shownNow) return;
+      var now = whereIAm(), text = JSON.stringify(now);
+      if (text === sent || (sent && !Object.keys(peers).length)) return;
+      sent = text;
+      hi.point(now);
+    }, 50);
+  }
+  board.addEventListener("pointermove", function (event) { mouse = { x: event.clientX, y: event.clientY }; tellOthers(); });
+  ["pointerleave", "pointercancel"].forEach(function (name) { board.addEventListener(name, function () { mouse = null; tellOthers(); }); });
+  board.addEventListener("pointerup", function (event) { if (event.pointerType === "touch") { mouse = null; tellOthers(); } });
+  ["focusin", "focusout"].forEach(function (name) { document.addEventListener(name, function () { setTimeout(tellOthers, 0); }); });
+  document.addEventListener("visibilitychange", tellOthers);
+
   // An agent's question stands at its part, with its answers as buttons,
   // when it is one a click answers. The chat has all of it.
   var asks = {}; // by workspace: what the chat's API said, and the card
@@ -625,7 +729,7 @@
       var part = space && space.status === "blocked" && F.partOf[(F.todo[id] || [])[0]];
       if (!part) { if (one.card) one.card.remove(); delete asks[id]; return; }
       var ask = one.view && one.view.ask, sig = ask ? JSON.stringify([part, ask]) : "";
-      if (!ask || (talk && talk.id === id) || one.hid === sig || inside) { if (one.card) { one.card.remove(); one.card = null; } one.sig = ""; return; }
+      if (!ask || (talk && talk.id === id) || one.hid === sig || inside || listed) { if (one.card) { one.card.remove(); one.card = null; } one.sig = ""; return; }
       if (one.sig !== sig || !one.card) {
         if (one.card) one.card.remove();
         one.sig = sig;
@@ -641,7 +745,7 @@
   function askCard(space, part, ask, hide) {
     var card = el("div", { "class": "cv-ask", role: "group", "aria-label": hi.agentName(space.agent) + " asks about " + nameOf(part) });
     var words = ask.question || (ask.text || []).filter(function (line) { return !/^[☐☒✔←]/.test(line); }).join(" "), plain = ask.options.length <= 5 && !ask.options.some(function (o) { return o.box; });
-    card.appendChild(el("div", { "class": "cv-who" }, [el("span", { text: hi.agentName(space.agent) + " asks" + (ask.progress ? " · " + ask.progress : "") }), el("button", { type: "button", "class": "icon", title: "Hide it", "aria-label": "Hide the question", text: "✕", onclick: hide })]));
+    card.appendChild(el("div", { "class": "cv-who" }, [el("span", { text: hi.agentName(space.agent) + " asks" + (ask.progress ? " · " + ask.progress : "") }), hide ? el("button", { type: "button", "class": "icon", title: "Hide it", "aria-label": "Hide the question", text: "✕", onclick: hide }) : null]));
     card.appendChild(el("p", { text: short(words, 260) }));
     if (plain) ask.options.forEach(function (option, index) {
       if (option.typed || /^chat about this$/i.test(option.label)) return; // the link under them
@@ -669,6 +773,7 @@
       api("GET", "chat?workspace=" + encodeURIComponent(space.id) + "&offset=" + (v.offset || 0) + "&session=" + encodeURIComponent(v.session || "") + "&turns=" + encodeURIComponent(v.turns || "")).then(function (got) {
         one.view = { ask: got.ask, offset: got.offset, session: got.session, turns: got.turns };
         drawAsks();
+        drawList();
       }).catch(function () { /* the next time */ }).then(function () { one.busy = false; });
     });
     if (waits.length) askThem.timer = setTimeout(askThem, 2500);
@@ -702,7 +807,7 @@
   function takeShots() {
     clearTimeout(takeShots.timer);
     takeShots.timer = 0;
-    if (camera || inside || earlier || document.hidden || !shownNow || view.s < .2) return;
+    if (camera || inside || earlier || listed || document.hidden || !shownNow || view.s < .2) return;
     var app = where();
     if (silent.version === (app || {}).version && silent.n >= 3) return; // it has no helper, or a sign-in page in front
     function misses(one) { return missed[pageURL(one) + " " + app.version] || 0; }
@@ -764,7 +869,7 @@
   function enter(id) {
     var url = pageURL(id), node = nodes[id], b = box(id);
     if (!url || !node) return;
-    if (board.clientWidth < 760) { window.open(url, "_blank", "noopener"); return; } // no room to use it here
+    if (listed || board.clientWidth < 760) { window.open(url, "_blank", "noopener"); return; } // no room to use it here
     if (inside) { if (inside.id === id) return; leave(); }
     stopCamera();
     var k = (b.w - 4) / PAGE_W, back = { x: view.x, y: view.y, s: view.s };
@@ -850,6 +955,7 @@
     world.style.setProperty("--up", Math.min(2, Math.max(1, .8 / view.s)));
     world.style.setProperty("--inv", 1 / view.s);
     if (inside && gliding !== inside.glide && view.s < inside.s * .55) leave(); // they went away from it
+    tellOthers();
     clearTimeout(takeShots.timer);
     takeShots.timer = setTimeout(takeShots, 900);
     setText(pct, Math.round(view.s * 100) + "%");
@@ -1065,6 +1171,8 @@
     Object.keys(doc.lines).forEach(function (l) { if (ids.indexOf(doc.lines[l].from) >= 0 || ids.indexOf(doc.lines[l].to) >= 0) drawLine(l); });
     drawAgents();
     drawMini();
+    drawPeers();
+    tellOthers();
   }
   board.addEventListener("pointermove", function (event) {
     if (fingers[event.pointerId]) fingers[event.pointerId] = event;
@@ -1184,7 +1292,11 @@
       if (earlier) { lookNow(); return; }
       if (inside) { if (inside.on) aimInside(); else leave(true); return; }
       tray.hidden = true;
-      if (tool !== "move") setTool("move"); else if (sel.length || bare) pick([]);
+      if (tool !== "move") setTool("move"); else if (sel.length || bare) {
+        var was = sel[0];
+        pick([]);
+        if (listed) { var item_ = [].filter.call(list.querySelectorAll("button[data-id]"), function (b) { return b.dataset.id === was; })[0]; if (item_) item_.focus(); }
+      }
       return;
     }
     if (typing || (earlier && !/^[-+=]$|^Digit1$/.test(event.key.length === 1 && !event.shiftKey ? event.key : event.code) && event.key !== "+")) return;
@@ -1193,6 +1305,7 @@
       if (event.key.toLowerCase() === "y" || event.shiftKey) redo(); else undo();
       return;
     }
+    if (listed && !empty()) { if (event.key === "/" && !event.ctrlKey && !event.metaKey) { event.preventDefault(); edit.focus(); } return; }
     if ((event.ctrlKey || event.metaKey) && event.key === "a") { event.preventDefault(); pick(Object.keys(doc.parts).concat(Object.keys(doc.notes), Object.keys(doc.ink))); return; }
     if (event.ctrlKey || event.metaKey || event.altKey || (where !== document.body && !where.closest("#canvas"))) return;
     var focused = where.dataset ? where.dataset.id : "";
@@ -1538,6 +1651,8 @@
   function drawHead(side, id, space) {
     var now = id ? statusOf(id) : null, title = side === "view" ? { terminal: "Terminal", file: "Files" }[hi.codeView()] || "" : id ? doc.parts[id].name || "A new part" : space ? hi.workName(space) : "Start something new";
     var words = side === "view" ? "" : now ? now.words || "An idea, not built" : space ? hi.hookLine(space) || space.note || (space.branch === "canvas" ? "It draws the board. It builds nothing." : "") : "";
+    var also = id && side === "about" ? writers(id) : [];
+    if (also.length) words = hi.andList(also) + (also.length === 1 ? " writes" : " write") + " here now. The last words written stay.";
     // Which work it is in, when the talk is about more than this part.
     if (now && side === "chat" && space && shared(id, space)) words += (words ? ". " : "") + "In " + hi.workName(space) + ", with its other parts.";
     var sig = JSON.stringify([side, id, title, words, !!space, now && now.state]);
@@ -1563,7 +1678,7 @@
   function drawForm(id) {
     var page = pageURL(id), part = doc.parts[id], now = statusOf(id), can = buildable(id), first = needs(id), near = beside(id), own = form.dataset.id === id && form.querySelector("input[type=checkbox]:checked");
     var where = can ? (own ? { own: true } : planOf(first.concat(id)).filter(function (g) { return g.ids.indexOf(id) >= 0; })[0].target) : null;
-    var sig = JSON.stringify([id, part.kind, now.state, now.words, page, runs[id], missing[id], part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), part.files, near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
+    var sig = JSON.stringify([id, part.kind, now.state, now.words, page, runs[id], missing[id], part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), Object.keys(doc.parts).map(nameOf), part.files, near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
     if (form.dataset.sig === sig) {
       // The same form: only what someone else wrote, not under the cursor.
       [].forEach.call(form.querySelectorAll("[data-key]"), function (node) { if (node !== document.activeElement && node.value !== (part[node.dataset.key] || "")) node.value = part[node.dataset.key] || ""; });
@@ -1579,7 +1694,8 @@
     form.appendChild(field(id, "kind", "Kind", kinds));
     if (part.kind === "page") form.appendChild(field(id, "path", "Address in the app", el("input", { type: "text", placeholder: "/prices", autocomplete: "off", spellcheck: "false" })));
     function joined(before, ids) { return ids.length ? el("p", { text: before + " " }, [el("b", { text: hi.andList(ids.map(nameOf)) }), document.createTextNode(".")]) : null; }
-    [joined("Uses", uses(id)), joined("Used by", usedBy(id))].forEach(function (p) { if (p) form.appendChild(p); });
+    form.appendChild(lineList(id));
+    [joined("Used by", usedBy(id))].forEach(function (p) { if (p) form.appendChild(p); });
     if (now.trouble || now.lacks || runs[id]) form.appendChild(reality(id, now));
     if (page) form.appendChild(el("div", { class: "cv-go" }, [el("button", { type: "button", text: "Use it here", title: "Open the page itself, on the board", onclick: function () { enter(id); } }), el("a", { class: "button", href: page, target: "_blank", rel: "noopener", text: "↗ Open it" })]));
     if ((part.files || []).length) form.appendChild(el("p", { text: "Its code: " + hi.andList(part.files) + "." }));
@@ -1615,6 +1731,20 @@
     form.scrollTop = scroll;
     var again = focused && form.querySelector('[data-key="' + focused + '"]');
     if (again) { again.focus({ preventScroll: true }); try { if (from != null) again.setSelectionRange(from, from); } catch (e) { /* a select */ } }
+  }
+  // lineList is what a part uses, to change without drawing a line.
+  function lineList(id) {
+    var used = Object.keys(doc.lines).filter(function (l) { return doc.lines[l].from === id; }), taken = uses(id).concat(usedBy(id), id);
+    var others = Object.keys(doc.parts).filter(function (other) { return taken.indexOf(other) < 0 && doc.parts[other].name; }).sort(function (a, b) { return nameOf(a).localeCompare(nameOf(b)); });
+    var box = el("div", { class: "cv-uses", role: "group", "aria-label": "What it uses" }, [used.length ? el("span", { text: "Uses" }) : null].concat(used.map(function (l) {
+      var other = nameOf(doc.lines[l].to);
+      return el("span", { class: "cv-chip" }, [el("b", { text: other }), el("button", { type: "button", text: "✕", title: "It does not use “" + other + "”", "aria-label": "It does not use " + other, onclick: function () { change([{ op: "rm", on: "lines", id: l }]); } })]);
+    })));
+    if (others.length) {
+      var add = el("select", { "aria-label": "Add a part it uses", onchange: function () { if (add.value) change([{ op: "add", on: "lines", id: newId("l"), v: { from: id, to: add.value } }]); } }, [el("option", { value: "", text: used.length ? "and…" : "It uses…" })].concat(others.map(function (other) { return el("option", { value: other, text: nameOf(other) }); })));
+      box.appendChild(add);
+    }
+    return box;
   }
   // reality is what the part does now, when hi knows: its job's last run,
   // the settings it lacks, its open incident.
@@ -1739,6 +1869,102 @@
       if (answer.warning) toast(answer.warning, true);
       return settle();
     }).then(function () { delete making[id]; pick(id, "chat"); }, function (error) { delete making[id]; settle(); draw(); throw error; });
+  }
+
+  // ---- the board as a list: for a phone, for the keys alone, and for a
+  // screen reader. The same parts, by what they need from people, and the
+  // same panel beside it.
+  var listed = false;
+  try { listed = localStorage.getItem("hi-dev-canvas-list") ? localStorage.getItem("hi-dev-canvas-list") === "1" : window.matchMedia("(max-width: 760px)").matches; } catch (e) { /* private window */ }
+  var PARTS_OF = [["asks", "Asks you something"], ["bad", "Has a problem"], ["building", "Being built"], ["idle", "The agent stopped"], ["queued", "Waits"], ["ready", "Done, not on Stage yet"], ["stage", "On Stage, to try"], ["idea", "Ideas"], ["live", "In the app"]];
+  function see(asList) {
+    listed = asList;
+    try { localStorage.setItem("hi-dev-canvas-list", asList ? "1" : "0"); } catch (e) { /* private window */ }
+    leave();
+    draw();
+    if (!asList && Object.keys(doc.parts).some(function (id) { return !seen(id); })) fit(true);
+    seeButton.focus();
+  }
+  function drawList() {
+    var on = listed && !empty();
+    root.classList.toggle("cv-listed", on);
+    seeBar.hidden = empty();
+    board.inert = on;
+    list.hidden = !on;
+    var words = on ? "Show the board" : "Show it as a list";
+    if (seeButton.title !== words) {
+      seeButton.title = words;
+      seeButton.setAttribute("aria-label", words);
+      seeButton.textContent = "";
+      seeButton.appendChild(icon(on ? "board" : "list"));
+    }
+    if (!on) { if (list.dataset.sig) { list.dataset.sig = ""; list.textContent = ""; } return; }
+    var by = {}, near = {}, alone = [];
+    inOrder(Object.keys(doc.parts)).forEach(function (id) {
+      var now = statusOf(id), at = now.failed || now.trouble || now.lacks ? "bad" : now.state === "filed" ? "idea" : now.state;
+      (by[at] = by[at] || []).push(id);
+      beside(id).forEach(function (n) { if (doc.notes[n]) near[n] = id; });
+    });
+    Object.keys(doc.notes).forEach(function (n) { if (doc.notes[n].text && !near[n]) alone.push(n); });
+    function question(id) { var space = statusOf(id).space; return space && asks[space.id] && asks[space.id].view && asks[space.id].view.ask; }
+    var sig = JSON.stringify([by, near, doc.notes, sel, !!earlier, Object.keys(doc.parts).map(function (id) { var part = doc.parts[id]; return [part.name, part.brief, part.kind, part.path, statusOf(id).words, uses(id), holders(id), statusOf(id).state === "asks" && question(id)]; })]);
+    if (list.dataset.sig === sig) return;
+    list.dataset.sig = sig;
+    var focused = list.contains(document.activeElement) && document.activeElement.dataset.id, top = list.scrollTop, body = el("div", { class: "cv-inner" });
+    if (!earlier) body.appendChild(el("button", { type: "button", class: "cv-more", text: "Add a part", onclick: function () {
+      var p = free("part"), id = addPart({ x: p.x, y: p.y });
+      pick(id, "about");
+      setTimeout(function () { var name = form.querySelector('[data-key="name"]'); if (name) name.focus(); }, 30);
+    } }));
+    PARTS_OF.forEach(function (group) {
+      if (!by[group[0]]) return;
+      body.appendChild(el("h2", {}, [document.createTextNode(group[1] + " "), el("span", { text: String(by[group[0]].length) })]));
+      body.appendChild(el("ul", {}, by[group[0]].map(function (id) { return item(id, near, question(id)); })));
+    });
+    if (alone.length) {
+      body.appendChild(el("h2", { text: "Notes" }));
+      body.appendChild(el("ul", {}, alone.map(function (n) { return el("li", {}, [quote(n)]); })));
+    }
+    list.textContent = "";
+    list.appendChild(body);
+    list.scrollTop = top;
+    if (focused) { var again = [].filter.call(list.querySelectorAll("button[data-id]"), function (b) { return b.dataset.id === focused; })[0]; if (again) again.focus({ preventScroll: true }); }
+  }
+  function item(id, near, ask) {
+    var part = doc.parts[id], now = statusOf(id), kind = KINDS[part.kind], used = uses(id), who = holders(id), mark = shape(part.kind, kind[1], kind[2], part.seed || 1);
+    var svg = sv("svg", { viewBox: "-8 -8 " + (kind[1] + 16) + " " + (kind[2] + 16), "aria-hidden": "true" });
+    svg.appendChild(sv("path", { d: now.real || now.state === "ready" ? mark.out + mark.extra : mark.one }));
+    var button = el("button", { type: "button", class: "cv-item", "data-id": id, "data-state": now.state, "aria-pressed": String(sel.indexOf(id) >= 0), onclick: function (event) {
+      if (earlier) return;
+      pick(id);
+      // By the keys: on into the panel. Esc comes back.
+      if (!event.detail) setTimeout(function () { var title = head.querySelector("h2"); if (title) { title.tabIndex = -1; title.focus(); } }, 30);
+    } }, [svg, el("span", { class: "cv-in" }, [
+      el("b", { text: part.name || "No name yet" }), el("span", { class: "cv-sort", text: kind[0] + (part.path ? " · " + part.path : "") + (who.length ? " · " + hi.andList(who) + (who.length === 1 ? " looks at it" : " look at it") : "") }),
+      part.brief ? el("span", { class: "cv-does", text: short(part.brief, 160) }) : null,
+      used.length ? el("span", { class: "cv-sort", text: "Uses " + hi.andList(used.map(nameOf)) }) : null]),
+      now.words && now.words !== "In the app" ? el("span", { class: "cv-is" + (now.state === "asks" || now.trouble || now.lacks || now.failed ? " bad" : ""), text: now.words }) : null]);
+    var row = el("li", { class: now.real || now.state === "ready" ? "real" : "" }, [button]);
+    if (now.state === "asks" && ask) row.appendChild(askCard(now.space, id, ask, null));
+    Object.keys(near).forEach(function (n) { if (near[n] === id && doc.notes[n].text) row.appendChild(quote(n)); });
+    return row;
+  }
+  function quote(n) {
+    return el("div", { class: "cv-quote" }, [el("p", { text: doc.notes[n].text }), earlier ? null : el("button", { type: "button", class: "icon", text: "✕", title: "Delete the note", "aria-label": "Delete the note: " + short(doc.notes[n].text, 60), onclick: function () { change([{ op: "rm", on: "notes", id: n }]); } })]);
+  }
+  // tellNews says to a screen reader what a part became, when that is for
+  // a person to know.
+  var known = null;
+  function tellNews() {
+    if (earlier) return;
+    var now = {}, words = [];
+    Object.keys(doc.parts).forEach(function (id) {
+      var is = statusOf(id);
+      now[id] = is.failed ? "failed" : is.state;
+      if (known && known[id] && known[id] !== now[id] && ["asks", "ready", "stage", "live", "failed", "idle"].indexOf(now[id]) >= 0) words.push(nameOf(id) + ": " + is.words);
+    });
+    known = now;
+    if (words.length) news.textContent = words.join(". ");
   }
 
   // ---- the board as it was at each release, and whether it is still true
@@ -1885,6 +2111,7 @@
   window.hiCanvas = {
     show: function () {
       shownNow = true;
+      sent = "";
       document.body.classList.add("canvas-on");
       place();
       load();
@@ -1895,6 +2122,9 @@
       leave();
       stopCamera();
       shownNow = false;
+      hi.point(null);
+      peers = {};
+      away = {};
       save();
       release();
       ["canvas-on", "cv-open", "cv-form", "cv-wide"].forEach(function (c) { document.body.classList.remove(c); });
@@ -1904,6 +2134,7 @@
     // work somewhere else on the page (Needs you, Workspaces, a link).
     heard: function (what, value) {
       if (!shownNow) return;
+      if (what === "people") { hearPeople(value); return; }
       if (what === "state") { load(); draw(); askNamed(); askThem(); return; }
       if (what === "chat") {
         if (mine) return;

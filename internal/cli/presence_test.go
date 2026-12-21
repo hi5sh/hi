@@ -107,6 +107,98 @@ func TestPresence(t *testing.T) {
 	}
 }
 
+// On the board, windows hear where the others are and what they hold, and
+// that it changed; a window that doesn't show it hears nothing of it.
+func TestPresenceOnBoard(t *testing.T) {
+	board := newPresenceBoard()
+	board.shows = true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		who := r.URL.Query().Get("who")
+		board.serve(w, r, who, strings.ToUpper(who[:1])+who[1:], func(*http.Request) bool { return true })
+	}))
+	defer server.Close()
+	type news struct {
+		Rev int            `json:"rev"`
+		At  []presenceNews `json:"at"`
+	}
+	// next reads a window's messages until one is about the board.
+	next := func(w *presenceWindow) news {
+		t.Helper()
+		for {
+			w.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			var message struct {
+				Board *news `json:"board"`
+			}
+			if err := w.conn.ReadJSON(&message); err != nil {
+				t.Fatal(err)
+			}
+			if message.Board != nil {
+				return *message.Board
+			}
+		}
+	}
+	say := func(w *presenceWindow, at any) { w.conn.WriteJSON(map[string]any{"at": at}) }
+	olga, olga2, bo, idle := openPresence(t, server.URL, "olga"), openPresence(t, server.URL, "olga"), openPresence(t, server.URL, "bo"), openPresence(t, server.URL, "idle")
+	say(olga, map[string]any{"x": 10, "y": 20, "picks": []string{"prices"}})
+	say(olga2, map[string]any{"out": true})
+	for { // both are there before Bo comes
+		board.mu.Lock()
+		n := 0
+		for _, tab := range board.tabs {
+			if tab.at != nil {
+				n++
+			}
+		}
+		board.mu.Unlock()
+		if n == 2 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// Who comes hears where the others are.
+	say(bo, map[string]any{"x": 1, "y": 2})
+	got := next(bo)
+	if len(got.At) != 2 || got.At[0].Name != "Olga" || got.At[0].At.X != 10 || got.At[0].At.Picks[0] != "prices" || got.At[0].Color == "" || !got.At[1].At.Out {
+		t.Fatalf("%+v", got)
+	}
+	// The others hear of them, and a person's own other window doesn't.
+	if got := next(olga); len(got.At) != 1 || got.At[0].Name != "Bo" || got.At[0].At.Y != 2 {
+		t.Fatalf("%+v", got)
+	}
+	// What isn't a place on the board is left out: the next one is heard.
+	for _, bad := range []any{map[string]any{"x": 1e9}, map[string]any{"picks": []string{"<b>"}}, map[string]any{"holds": map[string]any{"../x": []int{1, 2}}}, map[string]any{"types": "A B"}, "here"} {
+		say(bo, bad)
+	}
+	say(bo, map[string]any{"x": 5, "y": 6, "types": "prices", "holds": map[string]any{"prices": []int{7, 8}}})
+	if got := next(olga); len(got.At) != 1 || got.At[0].At.X != 5 || got.At[0].At.Types != "prices" || got.At[0].At.Holds["prices"] != [2]float64{7, 8} {
+		t.Fatalf("%+v", got)
+	}
+	board.changed(12)
+	if got := next(olga); got.Rev != 12 {
+		t.Fatalf("%+v", got)
+	}
+	// One that leaves the board, and one whose window closes, are gone.
+	say(bo, nil)
+	if got := next(olga); len(got.At) != 1 || got.At[0].At != nil || got.At[0].Tab == 0 {
+		t.Fatalf("%+v", got)
+	}
+	say(bo, map[string]any{"x": 1, "y": 1})
+	next(olga)
+	bo.conn.Close()
+	if got := next(olga); len(got.At) != 1 || got.At[0].At != nil {
+		t.Fatalf("%+v", got)
+	}
+	// A window that never showed the board heard only the pills.
+	board.mu.Lock()
+	defer board.mu.Unlock()
+	for _, tab := range board.tabs {
+		if tab.who == "idle" && (len(tab.news) > 0 || tab.rev > 0) {
+			t.Fatalf("%+v", tab)
+		}
+	}
+	_ = idle
+}
+
 // Only the page's own people: an admin signed in, or an app's owner or
 // developer on its dev page.
 func TestPresenceSignedIn(t *testing.T) {

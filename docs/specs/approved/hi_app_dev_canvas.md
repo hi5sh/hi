@@ -390,6 +390,21 @@ person. It never takes a part off.
   reader. (Until then the board works by touch and with the keys, and
   each part has a spoken name.)
 
+As built: a window says where its person is only while Canvas is shown,
+at most 20 times a second, and only while someone else is there. Hi
+passes on the newest of each window, checks that places are numbers and
+names are parts' ids, and puts the name and the colour on it from who is
+signed in, so no window can speak for another. Nothing of it is kept, and
+it does not count as face time. A person's own other windows are not told.
+The same line says that the board changed, so others' changes and an
+agent's drawing are there at once, not at the next look (every few
+seconds). A part someone drags moves for all; the last words written
+still win, and the panel says who else writes there. The list is the same
+parts in groups, by what they need from people: a question first, the live
+ones last. A phone starts with it. What a part uses can be changed under
+About, in both, so no line has to be drawn by hand. A screen reader is
+told when a part asks something, stops, is done, or is live.
+
 ### Later, if it is liked
 
 - **Two takes:** the same page by Claude and by Codex, side by side; keep

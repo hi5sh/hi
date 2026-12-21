@@ -7837,7 +7837,9 @@
     pictureBox: pictureBox, openTicket: openTicket, openRelease: openRelease, addToPreview: addToPreview, openIncident: revealIncident,
     previewSlots: previewSlots, addPick: addPick, pickName: pickName, pickNotes: pickNotes, pickPictures: pickPictures,
     releasing: function () { return releasing; },
+    point: function (at) { window.hiPresence.point(at); },
   };
+  window.hiPresence.heard = function (board) { tellCanvas("people", board); };
 
   booted = true;
   applyMode(); // Vibe mode or Pro mode, as this browser keeps it

@@ -855,6 +855,31 @@ board. One Undo takes all of it back.
 write becomes a task, for the agent that has its work. While an agent
 works on the part, its chat is beside the board.
 
+**Work on it together.** Others who have the board open are on it, each in
+their color (since v2.6.488):
+
+- You see their pointer, and a frame round the part they picked. "Olga
+  writes" means that they change its words.
+- A part that someone drags moves for you too. New parts and words are
+  there at once.
+- Two people can write in one part. In the same field, the last words
+  written stay.
+- Your pointer is not kept, and nobody sees it when you use Vibe or Pro.
+
+**The board as a list.** The button at the bottom left shows the parts as a
+list, and back. A phone starts with the list; hi remembers your choice in
+this browser.
+
+- What needs you is at the top: questions, then problems. What is live is
+  at the bottom.
+- Click a part for the same panel as on the board. Answer an agent's
+  question in the list.
+- **Uses**, under About, joins two parts without drawing a line. It is
+  there on the board too.
+- It works with the keys alone: Tab to a part, Enter to open it, Esc to go
+  back. A screen reader says when a part asks something, stops, is done, or
+  is live.
+
 **Not on the board**, at the bottom left, lists the open tasks and the work
 that belong to no part. Drag one onto the board, or onto its part.
 

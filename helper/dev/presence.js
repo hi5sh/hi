@@ -3,10 +3,13 @@
 // top bar's #presence shows a quiet pill a person, a dot in their colour
 // while they're here, with how many windows they have open, greyed when none of them had
 // a key, a click, or a scroll in a few minutes. The page calls
-// hiPresence.start() once it's signed in.
+// hiPresence.start() once it's signed in. On the dev page's board (Canvas)
+// the same socket says where each person is, and that the board changed:
+// point() tells it, and heard, which the page sets, is told.
 (function () {
   "use strict";
   var IDLE_AFTER = 3 * 60 * 1000;
+  var where = null; // on the board; null while it isn't shown
   var socket = null, started = false, retry = 0, wait = 1000, idle = false, lastInput = Date.now();
   // The colours presence.go gives people, and the ones it gave who is
   // here now, so a name elsewhere on the page has the same colour.
@@ -62,18 +65,27 @@
     if (socket && socket.readyState === 1) socket.send(JSON.stringify(idle ? { idle: true, quiet: document.hidden ? 0 : Date.now() - lastInput } : { idle: false }));
   }
 
+  function point(at) {
+    where = at;
+    if (socket && socket.readyState === 1) socket.send(JSON.stringify({ at: at }));
+  }
+
   function connect() {
     clearTimeout(retry);
     if (socket && socket.readyState <= 1) return;
     var url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + location.pathname.replace(/[^/]*$/, "") + "api/presence";
     var opened = socket = new WebSocket(url);
-    opened.onopen = function () { wait = 1000; if (document.hidden) idle = true; send(); };
+    opened.onopen = function () { wait = 1000; if (document.hidden) idle = true; send(); if (where) point(where); };
     opened.onmessage = function (event) {
-      try { render(JSON.parse(event.data).people || []); } catch (e) { /* not ours */ }
+      var data;
+      try { data = JSON.parse(event.data); } catch (e) { return; /* not ours */ }
+      if (data.people) render(data.people);
+      if (data.board && window.hiPresence.heard) window.hiPresence.heard(data.board);
     };
     opened.onclose = function () {
       if (opened !== socket) return;
       render([]);
+      if (window.hiPresence.heard) window.hiPresence.heard(null);
       retry = setTimeout(connect, wait);
       wait = Math.min(wait * 2, 30000);
     };
@@ -107,6 +119,8 @@
 
   window.hiPresence = {
     colorOf: colorOf,
+    point: point,
+    heard: null,
     start: function () { if (!started) { started = true; connect(); } },
     stop: function () { started = false; clearTimeout(retry); var s = socket; socket = null; if (s) s.close(); render([]); },
   };
