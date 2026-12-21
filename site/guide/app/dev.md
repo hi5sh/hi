@@ -356,10 +356,9 @@ dot.
   **Workspaces** says who started it too. `hi app dev <app> start <task>
   --agent claude` does the same on the machine. A task that has a workspace has **Open** instead;
   **+** files one.
-  **Done ✓** closes a task once it's done: when its work is all in dev,
-  it finishes the workspace too (worktree, workspace, branch); when the
-  workspace still has work dev hasn't got, that stays there, and only
-  the task closes. A closed task's ⋯ has **Reopen**.
+  **Done ✓** closes a task once it's done. Its workspace stays, with
+  its agent and its session, for the next work (since v2.6.479).
+  A closed task's ⋯ has **Reopen**.
 - **The page's words** (since v2.6.192): work goes from its workspace
   to the **Preview**, the next version, then to production with
   **Publish**. The preview is what the commands and the rest of this
@@ -641,12 +640,15 @@ dot.
   Restore                    the preview shows the next version again
   Publish v16                the next version goes to production
   ```
-- **Done ✓**, beside a piece of work in Workspaces (and beside its
-  task), ends it once it's on the preview: its worktree, its herdr
+- **Done ✓**, beside a piece of work in Workspaces, ends it once it's
+  on the preview: its worktree, its herdr
   workspace with the agent in it, and its branch go, and its task closes
   ("Shipped into dev as t-31"). With work not on the preview, or unsaved
   changes, it's **Discard…** in its **⋯** instead, which asks first.
   `hi app dev <app> finish <branch>` does the same on the machine.
+- **After Add to Preview**, the workspace stays, and hi brings its
+  branch up to dev when it has nothing else in it: the next work there
+  starts from what dev has (since v2.6.479).
 - **Publish:** at the top, **From your work to production**, top to
   bottom: the work **Not on the preview yet**, each with **Add to
   Preview** (and with two or more, **Merge N changes into preview**,
@@ -659,8 +661,8 @@ dot.
   the version everyone uses. Under it:
   - **Publish v16** puts the next version in production, with notes for
     the channel drafted from its changes. It also offers to close the
-    work that went out with it (their tasks and workspaces), checked by
-    default; work an agent is still on, or with more to add, stays.
+    tasks in the version ("Released in v16"), checked by default. The
+    workspaces stay, for the next work (since v2.6.479).
     Owners and developers publish; at the first, only an owner may
     **Start production with a copy of the preview's data**. **Clear
     the preview (back to v15)**, an owner's, drops what was added since

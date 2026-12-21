@@ -182,6 +182,8 @@ type appDevShipResult struct {
 	Task    appTask    `json:"task"`
 	Preview appPreview `json:"preview"`
 	Warning string     `json:"warning,omitempty"`
+	// CaughtUp says the branch was brought up to dev after the merge.
+	CaughtUp string `json:"caught_up,omitempty"`
 }
 
 // shipDevBranch merges a branch of the dev box into dev, records it as
@@ -202,6 +204,11 @@ func (b *appBroker) shipDevBranch(request appDevShipRequest) (appDevShipResult, 
 		return appDevShipResult{}, err
 	}
 	result := appDevShipResult{Task: task}
+	if !request.Pushed {
+		if config, err := loadApp(b.team); err == nil {
+			result.CaughtUp = b.catchUpDevBranch(request.Branch, head, config.Branch)
+		}
+	}
 	if result.Preview, err = b.preview(appPreviewRequest{}); err != nil {
 		result.Warning = "Shipped, but dev isn't on the preview: " + err.Error()
 	}
@@ -815,16 +822,16 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		if result.Preview.URL != "" {
 			fmt.Fprintf(stdout, "Dev is on the preview: %s\n", result.Preview.URL)
 		}
-		for _, line := range []string{result.Warning, result.Task.Error} {
+		for _, line := range []string{result.CaughtUp, result.Warning, result.Task.Error} {
 			if line != "" {
 				fmt.Fprintln(stdout, line)
 			}
 		}
-		fmt.Fprintln(stdout, "Production moves when an owner or a developer releases dev. In the box, git fetch origin brings dev into the clone.")
+		fmt.Fprintln(stdout, "Production moves when an owner or a developer publishes dev. In the box, git fetch origin brings dev into the clone.")
 		if request.Pushed {
 			return nil
 		}
-		fmt.Fprintln(stdout, "Done with this branch? Done ✓ beside its workspace on the dev page (in Workspaces) removes its worktree, workspace, and branch, and closes its task.")
+		fmt.Fprintln(stdout, "The workspace stays, for the next work. Its tasks close when a version with this change is published.")
 		return nil
 	case "patch", "patches":
 		return appDevPatchClient(rest, stdout, call, currentBranch)

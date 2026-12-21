@@ -329,12 +329,19 @@ func TestAppDevPageSettingsAndRelease(t *testing.T) {
 	if prod() {
 		t.Fatalf("a publish without Notify posted: %q", channel.calls)
 	}
-	appTestMerge(t, b, "Search")
-	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/release", map[string]any{"notes": "- Search", "notify": true}); code != 200 {
+	// Close the tasks in this version: the change's task closes.
+	appTicketDo("payments", appTicketRequest{Action: "add", Title: "Search", Author: "Olga"})
+	search := appTestMerge(t, b, "Search")
+	search.Tickets = []int{1}
+	saveAppTask("payments", search)
+	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/release", map[string]any{"notes": "- Search", "notify": true, "close_tasks": true}); code != 200 || !strings.Contains(body, `"closed":[1]`) {
 		t.Fatalf("%d %s", code, body)
 	}
 	if !prod() {
 		t.Fatalf("a publish with Notify didn't post: %q", channel.calls)
+	}
+	if shown, _ := appTicketDo("payments", appTicketRequest{Action: "show", Number: 1}); shown.Ticket.State != "closed" || !strings.Contains(shown.Ticket.Comments[0].Body, "Released in v2") {
+		t.Fatalf("%+v", shown.Ticket)
 	}
 }
 

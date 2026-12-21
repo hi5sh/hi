@@ -102,21 +102,8 @@ func appDevCombineTickets(team, by string, numbers []int) (appTicket, error) {
 // its work shipped as shipped, and says which it closed.
 func appDevCloseCovered(team string, combined appTicket, shipped, by string) []int {
 	defer appDevSaveCovers(team, combined.Number, nil)
-	var closed []int
-	for _, n := range appDevCovered(combined.Body) {
-		if n == combined.Number {
-			continue
-		}
-		result, err := appTicketDo(team, appTicketRequest{Action: "show", Number: n})
-		if err != nil || result.Ticket == nil || result.Ticket.State == "closed" {
-			continue
-		}
-		note := fmt.Sprintf("Shipped into dev with task #%d as %s; finished by %s.", combined.Number, shipped, by)
-		if _, err := appTicketDo(team, appTicketRequest{Action: "close", Number: n, Body: note, Author: by}); err == nil {
-			closed = append(closed, n)
-		}
-	}
-	return closed
+	covered := slices.DeleteFunc(appDevCovered(combined.Body), func(n int) bool { return n == combined.Number })
+	return appDevCloseTickets(team, covered, fmt.Sprintf("Shipped into dev with task #%d as %s; finished by %s.", combined.Number, shipped, by), by)
 }
 
 func appDevCoversPath(team string) string { return filepath.Join(appTicketsDir(team), "covers.json") }

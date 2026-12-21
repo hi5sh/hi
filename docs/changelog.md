@@ -9521,3 +9521,20 @@ which a busy build machine didn't make.
   #13." Each covered task gets a note and shows "In #14" in the list.
   When the combined task's work is in dev and you finish it, hi closes
   the covered tasks too. Search first to choose fewer.
+
+### v2.6.479 — Publish closes tasks, not workspaces
+
+- [x] Publish's "Then close the tasks of …, and remove their workspaces",
+  checked by default, took each workspace's agent and session with it,
+  so the next task started with an agent that knew nothing. It is now
+  "Close the tasks in this version: #11 and #12", checked by default:
+  the tasks of the changes the version brings close ("Released in
+  v14"), and the workspaces stay.
+- [x] Done ✓ on a task closes the task. It no longer removes its
+  workspace.
+- [x] After Add to Preview (or `hi dev ship`), hi brings the workspace's
+  branch up to dev when nothing else is in it, so the next work there
+  starts from what dev has.
+- [x] A change in dev can name the tasks it finishes; Publish closes
+  those. The next release reads them from the commits.
+  Spec: docs/specs/approved/hi_app_dev_lasting_work.md (release 1).

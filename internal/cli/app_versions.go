@@ -259,6 +259,9 @@ type appReleaseRequest struct {
 	// Quiet publishes without a post in the channel: the dev page's
 	// Publish, unless its Notify in Slack is checked.
 	Quiet bool `json:"quiet,omitempty"`
+	// CloseTasks closes the tasks of the changes the release brings:
+	// Publish's "Close the tasks in this version".
+	CloseTasks bool `json:"close_tasks,omitempty"`
 	// host is an owner on the machine, through the host's socket, who
 	// needs no yes in the channel. The lead's socket never sets it.
 	host string
@@ -271,8 +274,9 @@ type appReleaseRequest struct {
 type appReleaseResult struct {
 	Release  appRelease `json:"release"`
 	Previous int        `json:"previous"`
-	Back     bool       `json:"back,omitempty"`  // production moved to an earlier release
-	Again    bool       `json:"again,omitempty"` // ... or to a later one it had left
+	Closed   []int      `json:"closed,omitempty"` // the tasks it closed (CloseTasks)
+	Back     bool       `json:"back,omitempty"`   // production moved to an earlier release
+	Again    bool       `json:"again,omitempty"`  // ... or to a later one it had left
 	Warning  string     `json:"warning,omitempty"`
 	// Snapshot is the one taken just before, of the data and memory.
 	Snapshot string `json:"snapshot,omitempty"`
@@ -332,6 +336,10 @@ func (b *appBroker) release(request appReleaseRequest) (appReleaseResult, error)
 	}
 	// The incidents whose tasks' work it holds hear so.
 	b.incidentsAfterRelease(result.Release)
+	// Its tasks close; the workspaces they were worked in stay.
+	if request.CloseTasks && !result.Back && !result.Again {
+		result.Closed = b.closeReleasedTasks(result.Release, firstNonEmpty(request.host, "hi"))
+	}
 	// The preview runs production's code now, and gets its data too.
 	if preview, done, err := b.previewAfterRelease(); err != nil {
 		result.Warning = strings.TrimSpace(result.Warning + "\nThe preview didn't get a new fork of production's data: " + err.Error())

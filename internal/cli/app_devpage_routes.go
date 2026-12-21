@@ -478,7 +478,7 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 		if request.TakeOut != "" {
 			text += " The change before it is out of the preview; its workspace keeps it, to add again."
 		}
-		for _, line := range []string{result.Warning, result.Task.Error} {
+		for _, line := range []string{result.CaughtUp, result.Warning, result.Task.Error} {
 			if line != "" {
 				text += " " + line
 			}
@@ -675,6 +675,8 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 			// unless the builder checks it: a post for each version is
 			// noise that hides the channel's talk.
 			Notify bool `json:"notify,omitempty"`
+			// CloseTasks closes the tasks of the version's changes.
+			CloseTasks bool `json:"close_tasks,omitempty"`
 		}
 		if !decode(w, r, &request) {
 			return
@@ -685,7 +687,7 @@ func (b *appBroker) devShipRoutes(mux *http.ServeMux, builder func(http.Response
 			return
 		}
 		// The builder's click is the yes, logged with their name.
-		release := appReleaseRequest{Notes: request.Notes, Quiet: !request.Notify, host: person.Name + " on the dev page"}
+		release := appReleaseRequest{Notes: request.Notes, Quiet: !request.Notify, CloseTasks: request.CloseTasks, host: person.Name + " on the dev page"}
 		if request.PreviewData {
 			release.DataFrom = appSlotPreview
 		}

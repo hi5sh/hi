@@ -803,33 +803,16 @@
   }
 
   // ---- Done and Reopen: a task closed when it's done, whatever its state
+  // taskDone closes a task. Its workspace stays, with its agent and its
+  // session, for the next work (hi_app_dev_lasting_work.md).
   function taskDone(ticket, space) {
     var name = "#" + ticket.number;
-    if (space && space.path && space.checked && !space.ahead && !space.dirty && !space.out && !space.shipped) {
-      // Nothing of its own in its workspace: it goes with the task.
-      ask("Close " + name + "? Its workspace has no work, so hi also removes the workspace and its agent. You can add a note to the task:", "why it is done (optional)").then(function (note) {
-        if (note === null) return;
-        working("finish:" + space.id, api("POST", "finish", { workspace: space.id, discard: false })).then(function () {
-          refresh();
-          setTaskState(ticket, true, note);
-        }).catch(function (error) { toast(error.message); });
-      });
-      return;
-    }
-    if (space && space.path && space.checked && space.shipped && !space.ahead && !space.dirty) {
-      // Its work is in dev: Finish, which closes the task too.
-      ask("Done with " + name + "? Its work is on the preview. hi removes its worktree, workspace, agent, and branch, and closes the task.").then(function (answer) {
-        if (answer === null) return;
-        working("finish:" + space.id, api("POST", "finish", { workspace: space.id, discard: false })).then(function (r) { toast(r.text); refresh(); refreshTickets(true); }).catch(function (error) { toast(error.message); });
-      });
-      return;
-    }
     var left = [];
     if (space && space.ahead) left.push("work not on the preview yet");
     if (space && space.dirty) left.push("unsaved changes");
     var question = left.length
-      ? "Close " + name + "? Its workspace still has " + left.join(" and ") + ". They stay in the workspace. Use Add to Preview or Discard in Workspaces. You can add a note to the task:"
-      : "Close " + name + "? You can add a note to the task:";
+      ? "Close " + name + "? Its workspace still has " + left.join(" and ") + ". They stay in the workspace. You can add a note to the task:"
+      : "Close " + name + "? Its workspace stays. You can add a note to the task:";
     ask(question, "why it is done (optional)").then(function (note) {
       if (note === null) return;
       setTaskState(ticket, true, note);
@@ -3159,25 +3142,23 @@
     $("release-data").checked = false;
     // Production's data is the owners'.
     $("release-data-box").hidden = developer() || !!((state.status || {}).production) || !state.preview_data;
-    // The work all in this version, to clean up after: not the work an
-    // agent is still on, nor what has more to add, nor a workspace whose
-    // work hasn't begun, which has nothing in this version.
-    var done = publishedWork();
+    // The tasks this version finishes close with it; the workspaces they
+    // were worked in stay, for the next work (hi_app_dev_lasting_work.md).
+    var done = releaseTasks();
     $("release-clean-box").hidden = !done.length;
     $("release-clean").checked = true;
-    $("release-clean-text").textContent = "Then close the " + (done.length === 1 ? "task" : "tasks") + " of " + done.map(function (space) { return workName(space); }).join(", ") + ", and remove " + (done.length === 1 ? "its workspace" : "their workspaces");
+    $("release-clean-text").textContent = "Close the " + (done.length === 1 ? "task" : "tasks") + " in this version: " + andList(done.map(function (n) { return "#" + n; }));
     $("release-dialog").showModal();
   }
-  function publishedWork() {
-    return workSpaces().filter(function (space) {
-      return space.path && space.checked && space.shipped && !space.ahead && !space.out && !space.dirty && space.status !== "working" && space.status !== "blocked";
+  // releaseTasks are the open tasks the version's changes finish.
+  function releaseTasks() {
+    var open = {};
+    openTickets().forEach(function (ticket) { open[ticket.number] = true; });
+    var numbers = [];
+    (state.changes || []).forEach(function (change) {
+      (change.tickets || []).forEach(function (n) { if (open[n] && numbers.indexOf(n) < 0) numbers.push(n); });
     });
-  }
-  // After a publish: Done for each piece of work it took, one after another.
-  function cleanUp(spaces) {
-    return spaces.reduce(function (chain, space) {
-      return chain.then(function () { return api("POST", "finish", { workspace: space.id, discard: false }).catch(function (error) { toast(workName(space) + ": " + error.message); }); });
-    }, Promise.resolve()).then(function () { refresh(); refreshTickets(false); });
+    return numbers.sort(function (a, b) { return a - b; });
   }
   $("release-form").addEventListener("submit", function (event) {
     if (event.submitter && event.submitter.value !== "go") return;
@@ -3190,12 +3171,14 @@
     toast("Publishing v" + releasing + ". hi makes a snapshot of production, then starts the new box…", true);
     if (state.status) renderOwnerActions();
     renderPreviewAct();
-    var clean = !$("release-clean-box").hidden && $("release-clean").checked ? publishedWork() : [];
-    api("POST", "release", { notes: $("release-notes").value, preview_data: $("release-data").checked, notify: $("release-notify").checked }).then(function (result) {
+    var closeTasks = !$("release-clean-box").hidden && $("release-clean").checked;
+    api("POST", "release", { notes: $("release-notes").value, preview_data: $("release-data").checked, notify: $("release-notify").checked, close_tasks: closeTasks }).then(function (result) {
       releasing = 0;
       showPreviewSlot("production");
-      toast("Production runs v" + result.release.version + " now." + (result.warning ? " " + result.warning : "") + (clean.length ? " Closing " + clean.length + (clean.length === 1 ? " finished workspace…" : " finished workspaces…") : ""));
-      if (clean.length) cleanUp(clean); else refresh();
+      var closed = result.closed || [];
+      toast("Production runs v" + result.release.version + " now." + (result.warning ? " " + result.warning : "") + (closed.length ? " Closed " + (closed.length === 1 ? "task " : "tasks ") + andList(closed.map(function (n) { return "#" + n; })) + "." : ""));
+      refresh();
+      if (closed.length) refreshTickets(true);
     }).catch(function (error) {
       // Back in the dialog, with the notes as they were.
       releasing = 0;
@@ -7561,7 +7544,7 @@
       // Open its workspace, unless the chat is in it already; or Start it.
       if (space && space.id !== chat.space) acts.appendChild(el("button", { type: "button", text: "Open", title: "Show its workspace", onclick: function () { focus(space); } }));
       if (!space) acts.appendChild(el("button", { type: "button", text: "Start", title: "Make a branch and a worktree, and start an agent that reads the task", onclick: function () { startDialog(ticket); } }));
-      acts.appendChild(el("button", { type: "button", class: "done", text: "Done ✓", busy: space ? "finish:" + space.id : "", title: space ? "Finish its work and close the task" : "Close the task", onclick: function () { taskDone(ticket, space); } }));
+      acts.appendChild(el("button", { type: "button", class: "done", text: "Done ✓", title: "Close the task. Its workspace stays.", onclick: function () { taskDone(ticket, space); } }));
     }
     var items = [["View in full", function () { openTicket(ticket.number); }],
       ["Copy text", function () { copyText(ticket.body || ""); }]];

@@ -58,6 +58,10 @@ type appTask struct {
 	// AddedBy is who added the work to dev on the dev page (Add to
 	// Preview), for the record of who put what on the preview.
 	AddedBy string `json:"added_by,omitempty"`
+	// Tickets are the tasks a merged change finishes, from its commits'
+	// Task: #N lines, or as Add to Preview set them
+	// (hi_app_dev_lasting_work.md). None: its branch's task, if it has one.
+	Tickets []int `json:"tickets,omitempty"`
 	// SpecsKept are the lead's spec files the task changed; the merge left
 	// those changes out.
 	SpecsKept []string `json:"specs_kept,omitempty"`

@@ -61,6 +61,11 @@ func setupAppTest(t *testing.T) string {
 	savedStopDev := appStopDevBox
 	appStopDevBox = func(string) {}
 	t.Cleanup(func() { appStopDevBox = savedStopDev })
+	// A ship brings its workspace up to dev, in the box: none in tests
+	// that don't make one.
+	savedBoxExec := appDevBoxExec
+	appDevBoxExec = func(string, ...string) (string, error) { return "", errors.New("no dev box in tests") }
+	t.Cleanup(func() { appDevBoxExec = savedBoxExec })
 	// The peer's watchers run minutes after a test ends, on its fakes.
 	savedPeerWatch := appDevPeerWatch
 	appDevPeerWatch = func(func()) {}
