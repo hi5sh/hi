@@ -4097,6 +4097,7 @@
     var stopped = !agent.running;
     $("chat-stopped").hidden = !stopped && !view.note;
     chat.sessionAgent = view.session_agent || "claude";
+    chatContext(view);
     var said = agentName(agent.running ? agent.agent : chat.sessionAgent);
     $("chat-stopped-why").textContent = view.note || said + " is not running in this workspace.";
     $("chat-input").placeholder = "Message " + (agent.running ? agentName(agent.agent) : said) + "… Paste or drop pictures and files";
@@ -5219,6 +5220,77 @@
       }).catch(function (error) { toast(error.message); });
     });
   }
+  // ---- How full the conversation is, and the two ways to make room in
+  // it (hi_app_dev_lasting_work.md, release 3): Compact, and New session.
+  function tokensText(n) {
+    return n >= 1000000 ? +(n / 1000000).toFixed(1) + "M" : n >= 1000 ? Math.round(n / 1000) + "k" : String(n);
+  }
+  // contextFull is what the gauge measures against: where the agent
+  // compacted on its own before in this session, else the model's window.
+  function contextFull(c) {
+    return c.auto && (!c.window || c.auto < c.window) ? c.auto : c.window || 0;
+  }
+  function contextLine(c) {
+    var full = contextFull(c), who = agentName(chat.sessionAgent);
+    var line = c.compacted
+      ? "Compacted" + (c.tokens ? ", to " + tokensText(c.tokens) + " tokens" : "") + ". "
+      : "The conversation holds " + tokensText(c.tokens) + " tokens" + (full ? ": " + Math.min(100, Math.round(c.tokens * 100 / full)) + "% of " + tokensText(full) : "") + ". ";
+    if (c.auto && full === c.auto) line += who + " compacted on its own at " + tokensText(c.auto) + " in this session, and does again near there.";
+    else if (c.window) line += "The model's window is " + tokensText(c.window) + " tokens. " + who + " compacts on its own before it is full.";
+    return line;
+  }
+  function chatContext(view) {
+    var c = view.context, button = $("chat-context");
+    chat.context = c || null;
+    if (!c) { button.hidden = true; return; }
+    var full = contextFull(c);
+    var share = full ? Math.min(100, Math.round(c.tokens * 100 / full)) : 0;
+    button.hidden = false;
+    button.classList.toggle("warn", share >= 70 && share < 90);
+    button.classList.toggle("full", share >= 90);
+    button.style.setProperty("--share", share);
+    $("chat-context-text").textContent = c.compacted && !c.tokens ? "Compacted" : share + "%";
+    button.title = contextLine(c) + " Compact it, or start a new session.";
+  }
+  $("chat-context").addEventListener("click", function () {
+    if (!chat.context) return;
+    $("context-text").textContent = contextLine(chat.context);
+    var running = !!(chat.agent && chat.agent.running);
+    $("context-compact").disabled = !running;
+    $("context-compact").title = running ? "Send " + agentName(chat.agent.agent) + "'s /compact, now or when its current step ends" : "No agent runs here. It compacts when it runs again.";
+    $("context-dialog").showModal();
+    (running ? $("context-compact") : $("context-new")).focus();
+  });
+  $("context-cancel").addEventListener("click", function () { $("context-dialog").close(); });
+  $("context-compact").addEventListener("click", function () {
+    $("context-dialog").close();
+    toast("Compacting…", true);
+    api("POST", "chat/compact", { workspace: chat.space }).then(function (answer) {
+      toast(answer.text);
+      setTimeout(pollChat, 1500);
+    }).catch(function (error) { toast(error.message); });
+  });
+  $("context-new").addEventListener("click", function () {
+    $("context-dialog").close();
+    var space = workSpaces().filter(function (s) { return s.id === chat.space; })[0];
+    if (space) newSession(space, true);
+  });
+  // newSession starts a workspace's agent again with an empty
+  // conversation; asked is true when the person already chose it.
+  function newSession(space, asked) {
+    var busy = space.agent && (space.status === "working" || space.status === "blocked");
+    var question = (busy ? agentName(space.agent) + " is working in " + workName(space) + ". Stop it, and start" : "Start") +
+      " a new session in " + workName(space) + "? The agent starts again with an empty conversation, on the same branch. The old session stays in the menu, to resume.";
+    (asked && !busy ? Promise.resolve("") : ask(question)).then(function (answer) {
+      if (answer === null) return;
+      if (space.id !== chat.space) chooseChatSpace(space.id);
+      toast(space.agent ? "Stopping " + agentName(space.agent) + "…" : "Starting a new session…", true);
+      api("POST", "chat/new-session", { workspace: space.id }).then(function (r) {
+        toast(r.text);
+        setTimeout(pollChat, 1500);
+      }).catch(function (error) { toast(error.message); });
+    });
+  }
   // ---- The bar's one selector: each workspace, its sessions under it,
   // newest first, and + New. A workspace opens its chat; a session not
   // its agent's now resumes there, stopping that agent first (after a
@@ -5260,6 +5332,14 @@
         ]),
         subtitle ? el("span", { class: "space-sub muted", text: subtitle }) : null,
       ]));
+      if (current && space.path && !space.patch && (!space.agent || space.agent === "claude" || space.agent === "codex")) {
+        menu.appendChild(el("button", { type: "button", role: "menuitem", class: "theme-item space-session space-fresh", "data-key": "n:" + space.id,
+          title: "Start the agent again with an empty conversation, in this workspace and on its branch",
+          onclick: function () { closeSpaceMenu(); newSession(space, false); } }, [
+          el("span", { class: "space-session-title", text: "New session here" }),
+          el("span", { class: "muted space-session-when", text: "An empty conversation, on the same branch" }),
+        ]));
+      }
       if (!sessions) return;
       var earlier = sessions.filter(function (s) { return s !== live; });
       if (!earlier.length) return;

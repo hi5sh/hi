@@ -766,6 +766,17 @@ func TestAppDevChat(t *testing.T) {
 	if len(view.Entries) != 1 || view.Entries[0].Text != "Done." || view.Reset || view.Offset <= offset {
 		t.Fatalf("%s", body)
 	}
+	if view.Context != nil {
+		t.Fatalf("an answer that says no tokens fills the gauge: %+v", view.Context)
+	}
+	// How full the conversation is, from the answer's usage.
+	f, _ = os.OpenFile(host, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString(`{"type":"assistant","message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"More."}],"usage":{"input_tokens":3,"cache_read_input_tokens":120000,"cache_creation_input_tokens":4000}}}` + "\n")
+	f.Close()
+	_, body = appTestDevPageCall(t, handler, appTestOwnerKey, "GET", fmt.Sprintf("api/chat?workspace=w2&offset=%d&session=%s", view.Offset, url.QueryEscape(session)), nil)
+	if !strings.Contains(body, `"context":{"tokens":124003,"window":1000000}`) {
+		t.Fatalf("%s", body)
+	}
 	// Messages and keys go to the agent's pane; other keys don't.
 	*ran = nil
 	if code, body := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/chat/send", map[string]any{"workspace": "w2", "text": "Use green"}); code != 200 {
@@ -803,7 +814,7 @@ func TestAppDevChat(t *testing.T) {
 	_, body = appTestDevPageCall(t, handler, appTestOwnerKey, "GET", "api/chat?workspace=w2", nil)
 	view = appDevChatView{}
 	json.Unmarshal([]byte(body), &view)
-	if view.Session != session || view.Agent.Running || len(view.Entries) != 9 {
+	if view.Session != session || view.Agent.Running || len(view.Entries) != 10 {
 		t.Fatalf("%s", body)
 	}
 	if code, _ := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/chat/send", map[string]any{"workspace": "w2", "text": "hello"}); code == 200 {

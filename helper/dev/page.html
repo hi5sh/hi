@@ -545,6 +545,7 @@
           <div class="composer-bar">
             <label class="chat-attach composer-icon" title="Attach pictures or files. You can also paste or drop them." aria-label="Attach"><input type="file" id="chat-files" multiple hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></label>
             <span class="composer-end">
+              <button type="button" id="chat-context" class="chat-context" hidden aria-label="How full the conversation is"><span class="ring" aria-hidden="true"></span><span id="chat-context-text"></span></button>
               <span id="chat-pick" class="chat-pick" hidden>
                 <label class="composer-pick"><svg class="spark" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg><select id="chat-model" aria-label="The model" title="The model that Claude uses, from the next message"></select></label>
                 <label class="composer-pick"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-5"/></svg><select id="chat-effort" aria-label="The effort" title="How much Claude thinks, from the next message"></select></label>
@@ -975,6 +976,21 @@
   <div class="buttons">
     <button type="button" id="editor-close">Close</button>
   </div>
+</dialog>
+<dialog id="context-dialog">
+  <form method="dialog" id="context-form">
+    <h2>The conversation</h2>
+    <p id="context-text"></p>
+    <ul class="muted small context-ways">
+      <li><strong>Compact:</strong> the agent sums up the conversation and goes on from the summary. It keeps what it learned, in short.</li>
+      <li><strong>New session:</strong> the agent starts again with an empty conversation, in the same workspace and branch. It looks at where the work stands first. The old session stays in the menu, to resume.</li>
+    </ul>
+    <div class="buttons">
+      <button type="button" id="context-cancel">Cancel</button>
+      <button type="button" id="context-new">New session</button>
+      <button type="button" id="context-compact" class="primary">Compact</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="ask-dialog">
   <form method="dialog" id="ask-form">

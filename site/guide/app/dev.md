@@ -49,7 +49,10 @@ hi dev task list          # the app's tasks
   work. When it is new work there, Stage first gets a fresh copy of
   production's data.
 - **Ship** merges the branch into dev, records it as work, and puts dev
-  on Stage. A branch that conflicts with dev says how to rebase it.
+  on Stage. It finishes the tasks its new commits name in a
+  `Task: #13` line (`--task 13,14` says them instead); they close when a
+  version with it is published. The branch stays, for the next work. A
+  branch that conflicts with dev says how to rebase it.
   A change that adds an install script to `trustedDependencies`, or a
   package with an exploited advisory, can't be shipped from the box.
 - **Production** moves only when an owner or a developer releases dev
@@ -376,14 +379,30 @@ dot.
   **Publish**. The preview is what the commands and the rest of this
   guide call Stage, and the next version is dev (`hi dev preview`,
   `hi dev ship`, `hi dev logs stage`).
-- **Workspaces:** the pieces of work in the dev box, each by its task's
-  title (its branch on hover), with its task's number, its agent, where
-  it is ("Not on the preview yet", "On the preview ✓", "Published ✓"),
-  and its next step: **Add to Preview**, or **Done ✓** once it's there.
-  **Open** shows its chat, **Editor ↗** opens it in [your own
-  editor](#your-own-editor), and its **⋯** has **Preview only this
-  change** (in Pro mode) and **Discard…**
-  ([below](#beside-the-chat)). **+ New** is at the top. Its
+- **Work, a workspace that stays** (since v2.6.480): tasks go to one
+  agent, one after another, in **Work** (branch `work`), so it builds up
+  what it knows of the app instead of starting cold for each task:
+  - **Start** on a task sends it to Work's agent as a message. The first
+    Start opens Work.
+  - The agent ends each commit message with `Task: #13`, so hi knows
+    which tasks a change finishes.
+  - **Add to Preview** takes Work's new commits to the preview, with the
+    tasks they finish. Work stays, and hi brings its branch up to dev.
+  - **Publish** closes the tasks of the version. Nothing closes Work by
+    itself.
+  - When the conversation grows long, **Compact** it, or start a **New
+    session** ([below](#a-conversation-that-lasts)).
+  - Work that must stay apart gets a workspace of its own: **Start in a
+    new workspace…** in a task's ⋯.
+- **Workspaces:** the work in the dev box. **Work** shows the tasks sent
+  to it; a workspace of its own shows its task's title (its branch on
+  hover) and number. Each has its agent, where it is ("Not on the
+  preview yet", "On the preview ✓", "Published ✓"), and its next step:
+  **Add to Preview**, or, for a task's own workspace, **Done ✓** once
+  it's there. **Open** shows its chat, **Editor ↗** opens it in [your
+  own editor](#your-own-editor), and its **⋯** has **Preview only this
+  change** (in Pro mode) and **Discard…**; Work's has **Close
+  workspace…** ([below](#beside-the-chat)). **+ New** is at the top. Its
   dot is its agent's state: working, waiting for someone, idle, or done.
   Claude Code, Codex, and Antigravity tell hi through their hooks, which
   hi sets in the dev box, so the page also says what Claude runs ("Running Bash,
@@ -437,7 +456,9 @@ dot.
   agent's, newest first (three, then **Show all**), then **+ New**. An
   earlier session resumes there, `claude --resume`,
   `codex resume`, or `agy --conversation` in its terminal; when an agent
-  runs there, hi asks first, then stops it with Ctrl+C.
+  runs there, hi asks first, then stops it with Ctrl+C. The open
+  workspace has **New session here** under it (since v2.6.481).
+
 - **Notes on a diff** (Source control): the **+** beside a line of a
   file's diff adds a note on it, for the agent; **Send to the agent**
   puts all of them in the chat's box as one message, each with its file
@@ -528,7 +549,7 @@ dot.
   chat's box, to change and send again. Restored files go back whole,
   and what shell commands changed stays, as with `/rewind`. Codex keeps
   no checkpoints of the code, so its messages have no Rewind. The workspaces
-  listed are pieces of work: a task's, or one with an agent at work
+  listed are the work: Work, a task's own, or one with an agent at work
   (herdr's home and the project's own clone stay in the terminal). With
   none, or with **+ New**, the chat has **Start something new**: the
   chat's own message box, where the chat's is, with the agent to pick
@@ -653,12 +674,14 @@ dot.
   Restore                    the preview shows the next version again
   Publish v16                the next version goes to production
   ```
-- **Done ✓**, beside a piece of work in Workspaces, ends it once it's
-  on the preview: its worktree, its herdr
+- **Done ✓**, beside a task's own workspace in Workspaces, ends it once
+  it's on the preview: its worktree, its herdr
   workspace with the agent in it, and its branch go, and its task closes
   ("Shipped into dev as t-31"). With work not on the preview, or unsaved
   changes, it's **Discard…** in its **⋯** instead, which asks first.
   `hi app dev <app> finish <branch>` does the same on the machine.
+  Work has no Done ✓: **Close workspace…** in its ⋯ removes it, and its
+  open tasks go back to Start.
 - **After Add to Preview**, the workspace stays, and hi brings its
   branch up to dev when it has nothing else in it: the next work there
   starts from what dev has (since v2.6.479).
@@ -729,14 +752,36 @@ Shift+Tab, Enter, the arrows, Space, Backspace, Del, Ctrl+C, Ctrl+D, and
 a Ctrl that goes with the next key you type, such as Ctrl then R. It
 stays above the keyboard while you type.
 
+### A conversation that lasts
+
+Work's agent keeps one conversation from task to task (since v2.6.481):
+
+- **How full it is:** the ring beside the model in Chat's message box,
+  with a percent. It measures against where the agent compacted on its
+  own before in this session, else against the model's window (1M
+  tokens for Claude's newest models; Codex says its own). It turns amber
+  at 70% and red at 90%. Claude Code and Codex compact on their own
+  before the window is full. hi doesn't count on them doing it while
+  they sit idle.
+- **Compact** (a click on the ring): the agent sums up the conversation
+  and goes on from the summary (its own `/compact`). Between tasks is
+  the best time. A busy agent compacts when its current step ends.
+- **New session** (beside Compact, or **New session here** in the
+  workspace menu): the agent ends, and starts again with an empty
+  conversation, in the same workspace and on the same branch. Its first
+  message names the open tasks sent there and asks it to look at where
+  the work stands. The old session stays in the menu, to resume.
+- **A stopped agent** (the box restarted, someone typed `/exit`) starts
+  again on its last session when the next task arrives.
+
 ### The work in Slack
 
 `/hi dev here` in the app's channel opens a Slack window on the dev
 box's work (`/hi payments dev here` in any channel). It is for the
 app's owners and developers, and only you see it.
 
-- **Work:** pick the work to follow: each task's worktree and each
-  agent at work, as the dev page's Code tab lists them. It opens on the
+- **Work:** pick the work to follow: Work, each workspace of its own,
+  and each agent at work, as the dev page's Code tab lists them. It opens on the
   work that runs now.
 - **＋ Start something new**, at the end of the Work list: write what
   to do, pick the agent, and **Start**. hi files it as a task and sends
@@ -1070,7 +1115,7 @@ ssh then warns once that it changed.
 | Command | What it does |
 |---|---|
 | `hi app dev <app>` | Whether the dev box runs, its NetBird name, the owners' keys, and how to get in |
-| `hi app dev <app> start <task> [--agent claude\|codex]` | A task's branch, worktree, and herdr workspace in the dev box |
+| `hi app dev <app> start <task> [--agent claude\|codex]` | A task's own branch, worktree, and herdr workspace in the dev box (the page's Start sends to Work instead) |
 | `hi app dev <app> finish <branch> [--discard]` | Once it's shipped: its worktree, workspace, and branch go, and its task closes |
 | `hi app dev <app> restart` | A new dev box; herdr brings the agents' conversations back |
 | `hi app dev <app> netbird [<key file>]` | Join the app's NetBird network with a setup key (asked for, or from a file) |

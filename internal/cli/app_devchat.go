@@ -200,6 +200,9 @@ type appDevChatView struct {
 	// Workers are the session's background tasks still running, when the
 	// page reads it from the start (Claude Code's only).
 	Workers []appDevWorker `json:"workers,omitempty"`
+	// Context is how full the conversation is (app_devcontext.go), when
+	// its file says: Claude Code's and Codex's.
+	Context *appDevContext `json:"context,omitempty"`
 }
 
 const (
@@ -857,6 +860,9 @@ func (b *appBroker) devChatLog(workspace, known, turns string, offset int64) (ap
 	// The picker: what the session's agent answers with now, and what the
 	// admins let its developers pick (app_devmodels.go). agy's is on its
 	// screen, which devChat reads.
+	if context, ok := appDevSessionContext(host, view.SessionAgent); ok && host != "" {
+		view.Context = &context
+	}
 	switch view.SessionAgent {
 	case "claude":
 		view.Model, view.Effort = b.devChatModel(view.ID, host)
@@ -1380,6 +1386,37 @@ func (b *appBroker) devChatRoutes(mux *http.ServeMux, builder func(http.Response
 		reply(w, http.StatusOK, map[string]string{"text": text})
 	})
 	// A workspace's sessions, both agents', newest first (app_devcodex.go).
+	// Compact, and New session (app_devcontext.go): room in a conversation
+	// that lasts.
+	room := func(w http.ResponseWriter, r *http.Request, do func(workspace, by string) (string, error)) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			Workspace string `json:"workspace"`
+		}
+		if err := decodeBody(r, 4<<10, &body); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		if !workspaceOK.MatchString(body.Workspace) {
+			failure(w, http.StatusBadRequest, fmt.Errorf("%q isn't a workspace", body.Workspace))
+			return
+		}
+		text, err := do(body.Workspace, person.Name)
+		if err != nil {
+			failure(w, http.StatusConflict, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]string{"text": text})
+	}
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/chat/compact", func(w http.ResponseWriter, r *http.Request) {
+		room(w, r, b.devCompact)
+	})
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/chat/new-session", func(w http.ResponseWriter, r *http.Request) {
+		room(w, r, func(workspace, _ string) (string, error) { return b.devNewSession(workspace) })
+	})
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/chat/sessions", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := builder(w, r); !ok {
 			return

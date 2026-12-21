@@ -9565,3 +9565,22 @@ which a busy build machine didn't make.
 - [x] Workspaces shows Work's tasks, and "Close workspace…" in its ⋯;
   closing it sends its open tasks back to Start.
   Spec: docs/specs/approved/hi_app_dev_lasting_work.md (release 2).
+
+### v2.6.481 — a conversation that lasts
+
+- [x] Chat shows how full the agent's conversation is: a ring and a
+  percent beside the model, amber from 70% and red from 90%. It measures
+  against where Claude Code compacted on its own before in the session,
+  else the model's window: 1M tokens for Claude's models since Opus 4.6
+  and Sonnet 4.6, and Codex's own. hi reads it from the session's file,
+  only what was written since its last look.
+- [x] A click on it has **Compact**, the agent's own `/compact`: now when
+  it waits, or when its current step ends.
+- [x] **New session** there, and **New session here** in the workspace
+  menu, start the agent again with an empty conversation in the same
+  workspace and branch. Its first message names the open tasks sent there
+  and asks it to look at where the work stands. The old session stays in
+  the menu, to resume.
+- [x] The dev page guide says Work's flow in one place, and how to keep a
+  long conversation healthy. `hi dev ship` says which tasks it finishes.
+  Spec: docs/specs/approved/hi_app_dev_lasting_work.md (release 3).

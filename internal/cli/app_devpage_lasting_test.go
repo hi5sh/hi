@@ -157,6 +157,9 @@ func appTestWorkDevPage(t *testing.T) (*appTestBroker, *appTestWorkBox) {
 			return `{"result":{"panes":[` + pane + `]}}`, nil
 		case strings.HasPrefix(line, "herdr pane read"):
 			return "❯ ", nil
+		case line == "herdr pane send-keys w3:p1 ctrl+c":
+			box.agent = "" // Ctrl+C ends it
+			return `{"result":{}}`, nil
 		case strings.HasPrefix(line, "herdr agent prompt w3:p1 "):
 			box.prompts = append(box.prompts, strings.TrimPrefix(line, "herdr agent prompt w3:p1 "))
 			return `{"result":{}}`, nil

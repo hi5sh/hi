@@ -1,8 +1,8 @@
 # A workspace is not a task: tasks go into lasting work
 
 Status: Approved (2026-12-21), with the owner's four decisions (at the
-end). Release 1 built in v2.6.479, release 2 in v2.6.480: see "As
-built". Release 3 waits.
+end). Release 1 built in v2.6.479, release 2 in v2.6.480, release 3
+in v2.6.481: see "As built".
 
 Dependencies: [hi_app_dev.md](hi_app_dev.md) (the dev box, herdr,
 ship, Finish), [hi_app_dev_orca.md](hi_app_dev_orca.md) (sessions in
@@ -209,8 +209,12 @@ unless someone asks for a new workspace.
   trailer finishes its task; Publish closes by the change's tasks;
   `appTicketShipped` finds a task shipped from Work; closing a
   workspace sends its unshipped tasks back to Start.
-- Release 3: an agent not running resumes with `--continue` /
-  `resume --last`; a workspace with no session starts a new one.
+- Release 2 (resume): an agent not running resumes on the folder's
+  newest session; a workspace with no session starts a new one.
+- Release 3: the gauge reads the latest answer's tokens, on from where
+  it last read, and a compaction with the size it happened at; Compact
+  sends /compact or queues it; New session stops the agent and starts
+  it again with the open tasks sent there.
 - The page, in headless Chromium: Start, In Work, On Preview, Send all,
   the Publish checkbox.
 
@@ -310,3 +314,34 @@ unless someone asks for a new workspace.
   4). Combined tasks made before still close the tasks they cover.
 - **Not changed:** `hi app dev <app> start <task>` on the machine still
   makes a task's own workspace.
+
+## As built (v2.6.481): release 3
+
+- **How full** (`app_devcontext.go`): `api/chat` gives `context`:
+  `tokens` (the latest answer's input, with the cache read and written,
+  for Claude Code; Codex's `last_token_usage.input_tokens`), `window`
+  (1M for Claude's models since Opus 4.6 and Sonnet 4.6, 200k before, by
+  the model the latest answer names; Codex's `model_context_window`),
+  `compacted` (a `compact_boundary`, or Codex's `compacted`, since the
+  last answer; tokens are then the size after), and `auto` (the size
+  Claude Code last compacted at on its own, from `preTokens`). hi reads
+  each session's file on from where it last stopped, so a poll costs
+  only what was written since. agy says nothing, and shows no gauge.
+- **The gauge** is a ring and a percent beside the picker in Chat's
+  box, against `auto` when Claude Code compacted on its own before in
+  the session (in testing it did at 368k of a 1M window), else the
+  window. Amber from 70%, red from 90%. A click opens the conversation's
+  dialog: what it holds, **Compact**, **New session**.
+- **Compact** (`POST api/chat/compact`; developers may): `/compact` by
+  `herdr agent prompt` when the agent waits, else into the chat's queue.
+  No agent running: refused, as it compacts when it runs again.
+- **New session** (`POST api/chat/new-session`; developers may; also
+  **New session here** in the workspace menu, for the open workspace):
+  the agent ends as Ctrl+C ends it, then starts again (Claude Code on
+  the admins' model and effort, or Codex), with a first message: the
+  branch, the open tasks sent to the workspace, and to look at `git
+  status` and `git log` and wait. Its conversation starts at once, so
+  the chat follows it. A workspace with no worktree of its own has none.
+- **The guide** says Work's flow in one place ("Work, a workspace that
+  stays") and has a section "A conversation that lasts".
+- **Not in it:** hi doesn't compact by itself; a gauge in Workspaces.
