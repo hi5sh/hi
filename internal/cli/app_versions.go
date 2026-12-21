@@ -590,6 +590,12 @@ func (b *appBroker) moveProductionLocked(request appReleaseRequest) (appReleaseR
 	if err := saveAppVersions(b.team, versions); err != nil {
 		return result, err
 	}
+	if !result.Back && !result.Again {
+		// To look back at. A release never fails for the board.
+		if err := keepAppCanvasAt(b.team, result.Release.Version); err != nil {
+			fmt.Fprintf(os.Stderr, "hi: the board's copy for v%d: %v\n", result.Release.Version, err)
+		}
+	}
 	if patch.ID != "" {
 		updateAppPatch(b.team, patch.ID, func(p *appPatch) {
 			p.Status, p.Release, p.ReleasedBy, p.Released = appPatchReleased, result.Release.Version, approval.Name, event.At

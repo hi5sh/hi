@@ -116,5 +116,6 @@ func appCanvasSettings(team string) map[string]bool {
 
 // canvasView is the board as the page gets it now.
 func (b *appBroker) canvasView(board *appCanvas) appCanvasView {
-	return appCanvasView{Rev: board.Rev, Live: appCanvasLive(b.team), Runs: appCanvasRuns(b.team, board, time.Now()), Missing: appCanvasMissing(b.team, board)}
+	return appCanvasView{Rev: board.Rev, Live: appCanvasLive(b.team), Runs: appCanvasRuns(b.team, board, time.Now()), Missing: appCanvasMissing(b.team, board),
+		Waits: appCanvasWaits(b.team), Past: appCanvasPast(b.team)}
 }

@@ -370,6 +370,19 @@ the names of its settings (`--job`, `--keys`), never a value.
 - "Is this still true?": the agent compares the board with the map and
   says what differs.
 
+As built: the page makes the tasks, as only it can draw a part's sketch
+for its task, and gives hi the groups; from there nothing needs the page.
+What waits is in `dev-canvas-build.json`. An agent's turn ends when it has
+had nothing to do for 75 seconds, or its workspace is closed. One that
+asks something keeps its turn, so nobody comes back to ten questions. Hi
+leaves out a part that was taken off the board, and a task that is closed
+or that someone started, so a restart in the middle starts nothing twice.
+Agents started in Vibe or Pro don't count. The marker follows Claude Code
+and Antigravity; Codex's hook doesn't name a file. The check changes the
+board, in one step to undo, where the draft said it would only tell: the
+agent has the answer at hand, and a list of differences is work for a
+person. It never takes a part off.
+
 ### Release 5: together
 
 - Others' pointers and what they hold, live.

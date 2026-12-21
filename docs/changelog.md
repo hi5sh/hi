@@ -9669,3 +9669,19 @@ which a busy build machine didn't make.
   with, and the names of the settings a part needs, never their values.
 - [x] On a phone, the board's box keeps its Send button in sight.
   Spec: docs/specs/approved/hi_app_dev_canvas.md (release 3).
+
+### v2.6.487 — Canvas: build the whole drawing
+
+- [x] **Build all** with the page closed. Three agents work at a time, and
+  hi starts the next part when an agent is done. A part that waits says so,
+  and can go first (**Build it now**) or not at all (**Don't build it**).
+- [x] A part that hi couldn't start says so on the board, with the reason
+  under About.
+- [x] An agent's name moves to the part whose file it changes, with the
+  file's name (Claude Code and Antigravity).
+- [x] The clock at the bottom left has the board as it was at each release,
+  from this version on.
+- [x] **Is the board still true?** An agent compares the board with the app
+  and puts it right. It takes no part off, and one Undo takes it all back.
+- [x] A released part no longer looks like an idea for a moment.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md (release 4).

@@ -433,6 +433,7 @@ type appDevSpace struct {
 	Tool    string    `json:"tool,omitempty"`
 	Waiting string    `json:"waiting,omitempty"`
 	Since   time.Time `json:"since,omitzero"`
+	File    string    `json:"file,omitempty"` // the one it changed last, this turn
 	// Note is the agent's own line on where its work stands (hi dev note).
 	Note   string    `json:"note,omitempty"`
 	NoteAt time.Time `json:"note_at,omitzero"`
@@ -553,7 +554,7 @@ func appDevSpaces(team string) ([]appDevSpace, error) {
 				status, hook := appDevHookStatus(team, w.ID, a.Agent, a.Status, session, time.Now())
 				space.Status = status
 				if hook != nil {
-					space.Tool, space.Waiting, space.Since = hook.Tool, hook.Waiting, hook.Since
+					space.Tool, space.Waiting, space.Since, space.File = hook.Tool, hook.Waiting, hook.Since, hook.File
 				}
 			}
 		}
@@ -1334,7 +1335,7 @@ func init() {
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/knowledge/again", "GET api/knowledge/documents", "GET api/knowledge/pages", "POST api/knowledge/try", "POST api/knowledge/documents/delete", "GET api/spend", "GET api/devcost", "GET api/usage", "GET api/decisions", "POST api/decision", "GET api/presence",
 		"GET api/incidents", "POST api/incident/act", "POST api/advisory/start",
-		"GET api/canvas", "POST api/canvas", "POST api/canvas/sketch",
+		"GET api/canvas", "POST api/canvas", "POST api/canvas/sketch", "POST api/canvas/build", "GET api/canvas/at",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] = true

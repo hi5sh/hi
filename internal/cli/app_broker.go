@@ -165,6 +165,9 @@ func appTaskNumber(id string) int {
 type appBroker struct {
 	// devNeeds is the dev box's waiting agents, for their DMs (app_devneeds.go).
 	devNeeds appDevNeedsState
+	// devCanvasBuild is held while hi starts what waits on the board, one
+	// group at a time (app_devcanvas_build.go).
+	devCanvasBuild sync.Mutex
 	// devQueued is the chat's queued messages (app_devqueue.go), and
 	// devQueueStop ends the loop that sends them.
 	devQueued    appDevQueueState

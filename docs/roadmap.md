@@ -27,7 +27,7 @@ and Pro stay as they are.
   the `hi-dev-canvas` skill, Draw this app.
 - [x] Release 3 (v2.6.486): the app itself on the board. Pages as pictures and live,
   questions on the part, a job's last run.
-- [ ] Release 4: build the whole drawing. Build all with the page closed,
+- [x] Release 4 (v2.6.487): build the whole drawing. Build all with the page closed,
   the agent's marker at the part whose file it edits, the board as it was
   at each release.
 - [ ] Release 5: together. Others' pointers, live; the board as a list.

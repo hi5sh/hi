@@ -179,6 +179,29 @@ func TestAppDevHookClient(t *testing.T) {
 	if got, hook := appDevHookStatus("payments", "w2", "claude", "idle", "s-1", time.Now()); got != "working" || hook == nil || hook.Tool != "Bash" || hook.Pane != "w2:p1" {
 		t.Fatal(got, hook)
 	}
+	// The file it changes, for the board: from the worktree's root, and none
+	// outside it. An odd input doesn't lose the event.
+	t.Setenv("CLAUDE_PROJECT_DIR", "/box/wt")
+	for _, c := range [][3]string{
+		{"Edit", `{"file_path":"/box/wt/src/prices.ts","old_string":"a"}`, "src/prices.ts"},
+		{"Bash", `{"command":"go test"}`, "src/prices.ts"},
+		{"Write", `{"file_path":"/box/home/notes.md"}`, "src/prices.ts"},
+		{"NotebookEdit", `{"notebook_path":"/box/wt/a.ipynb"}`, "a.ipynb"},
+		{"mcp__x__Edit", `{"file_path":["a","b"]}`, "a.ipynb"},
+		{"Edit", `"text"`, "a.ipynb"},
+	} {
+		appDevHookClient([]string{"claude"}, strings.NewReader(`{"hook_event_name":"PreToolUse","session_id":"s-1","tool_name":"`+c[0]+`","tool_input":`+c[1]+`}`), io.Discard)
+		if got, hook := appDevHookStatus("payments", "w2", "claude", "idle", "s-1", time.Now()); got != "working" || hook == nil || hook.Tool != c[0] || hook.File != c[2] {
+			t.Fatalf("%v: %s %+v", c, got, hook)
+		}
+	}
+	if spaces, err := appDevSpaces("payments"); err != nil || spaces[1].File != "a.ipynb" {
+		t.Fatalf("%+v %v", spaces, err)
+	}
+	appDevHookClient([]string{"claude"}, strings.NewReader(`{"hook_event_name":"UserPromptSubmit","session_id":"s-1"}`), io.Discard)
+	if _, hook := appDevHookStatus("payments", "w2", "claude", "idle", "s-1", time.Now()); hook == nil || hook.File != "" {
+		t.Fatalf("the last turn's file: %+v", hook)
+	}
 	appDevHookClient([]string{"codex", `{"type":"agent-turn-complete","thread-id":"t-1","last-assistant-message":"Done."}`}, nil, io.Discard)
 	if got, hook := appDevHookStatus("payments", "w2", "codex", "working", "", time.Now()); got != "idle" || hook == nil {
 		t.Fatal(got, hook)
@@ -187,7 +210,7 @@ func TestAppDevHookClient(t *testing.T) {
 	conv := "7213ebda-c25a-4a04-b509-e588d68b558c"
 	agy := func(event, tool string) string {
 		var out bytes.Buffer
-		appDevHookClient([]string{"agy"}, strings.NewReader(`{"hookEventName":"`+event+`","conversationId":"`+conv+`","toolCall":{"id":"t","name":"`+tool+`","args":{}},"cwd":"/box/repo"}`), &out)
+		appDevHookClient([]string{"agy"}, strings.NewReader(`{"hookEventName":"`+event+`","conversationId":"`+conv+`","toolCall":{"id":"t","name":"`+tool+`","args":{"TargetFile":"/box/repo/src/a.ts"}},"cwd":"/box/repo"}`), &out)
 		return out.String()
 	}
 	if out := agy("PreInvocation", ""); out != "{}\n" {
@@ -199,7 +222,7 @@ func TestAppDevHookClient(t *testing.T) {
 	if out := agy("PreToolUse", "run_command"); out != `{"decision":"ask"}`+"\n" {
 		t.Fatalf("an empty answer denies the tool: %q", out)
 	}
-	if got, hook := appDevHookStatus("payments", "w2", "agy", "idle", "", time.Now()); got != "working" || hook == nil || hook.Tool != "run_command" {
+	if got, hook := appDevHookStatus("payments", "w2", "agy", "idle", "", time.Now()); got != "working" || hook == nil || hook.Tool != "run_command" || hook.File != "src/a.ts" {
 		t.Fatal(got, hook)
 	}
 	agy("PreToolUse", "ask_question")

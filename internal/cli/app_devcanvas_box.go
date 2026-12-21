@@ -561,6 +561,8 @@ type appCanvasSketchRequest struct {
 	Agent string `json:"agent,omitempty"` // for a workspace that opens
 	// App asks for the app as it is, from its map and its code.
 	App bool `json:"app,omitempty"`
+	// Check asks whether the board is still true, and to put it right.
+	Check bool `json:"check,omitempty"`
 }
 
 // appCanvasSketchText is what the agent that draws is told, at length the
@@ -570,6 +572,10 @@ func appCanvasSketchText(request appCanvasSketchRequest, first bool, known strin
 	if request.App {
 		return strings.TrimSpace("Draw this app on its board, as it is now: its pages, what it keeps, its jobs, and the services outside it. "+text) +
 			"\n\n(The board is Canvas, on the dev page. Read docs/map.md and the code, then draw with hi dev canvas, as the hi-dev-canvas skill says under \"Draw this app\". Change no code, and make no tasks.)", nil
+	}
+	if request.Check {
+		return "Is the board still true? Compare it with the app, put right what differs, and tell me what it was." +
+			"\n\n(The board is Canvas, on the dev page. Do it as the hi-dev-canvas skill says under \"Is the board still true?\". Change no code, and make no tasks." + known + ")", nil
 	}
 	switch {
 	case text == "":
@@ -615,7 +621,13 @@ func (b *appBroker) sketch(request appCanvasSketchRequest, body map[string]any, 
 	if err != nil {
 		return appDevSendResult{}, err
 	}
-	text, _ := appCanvasSketchText(request, made, b.canvasKnown())
+	known := ""
+	if !request.Check {
+		known = b.canvasKnown()
+	} else if board, err := loadAppCanvas(b.team); err == nil {
+		known = b.canvasGone(board)
+	}
+	text, _ := appCanvasSketchText(request, made, known)
 	message, err := appDevChatMessage(b.team, space.ID, map[string]any{"text": text, "files": body["files"]})
 	if err != nil {
 		return appDevSendResult{}, err
@@ -625,7 +637,7 @@ func (b *appBroker) sketch(request appCanvasSketchRequest, body map[string]any, 
 		result.Started = true
 		return result, appDevStartAgent(config, space.Branch, pane, agent, message)
 	}
-	return result, b.giveAgent(config, space, agent, appDevQueued{Text: message, Shown: firstNonEmpty(strings.TrimSpace(request.Text), "Draw this app"), By: by}, &result)
+	return result, b.giveAgent(config, space, agent, appDevQueued{Text: message, Shown: firstNonEmpty(strings.TrimSpace(request.Text), map[bool]string{true: "Is the board still true?", false: "Draw this app"}[request.Check]), By: by}, &result)
 }
 
 // appCanvasNoteHeight is about how high the page draws a note of text.

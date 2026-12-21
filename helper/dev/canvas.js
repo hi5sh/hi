@@ -13,10 +13,10 @@
   var NS = "http://www.w3.org/2000/svg";
   // Each kind's name, and how wide and high it is (app_devcanvas.go has the same).
   var KINDS = { page: ["Page", 252, 184], data: ["Data", 226, 142], job: ["Job", 256, 118], outside: ["Outside service", 256, 118], part: ["Part", 230, 124] };
-  var NOTE_W = 176, NEAR = 70, MOST_AGENTS = 3, MOST_TASKS = 30; // tasks one agent gets at once, as in Send
+  var NOTE_W = 176, NEAR = 70, MOST_AGENTS = 3; // at work at once, as in app_devcanvas_build.go
   var ICONS = {
     move: "M5 3l13 8-6 1.5L9 19z", part: "M4 6h16v12H4zM12 9.5v5M9.5 12h5", note: "M5 4h14v10l-5 5H5zM14 19v-5h5", pen: "M4 20l1-4L16.5 4.5l3 3L8 19zM14.5 6.5l3 3",
-    send: "M12 19V5M5 12l7-7 7 7", undo: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", redo: "M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2", clip: "M20.5 11.5l-8.4 8.4a5.4 5.4 0 0 1-7.6-7.6l8.4-8.4a3.6 3.6 0 0 1 5.1 5.1l-8.3 8.3a1.8 1.8 0 0 1-2.6-2.6l7.7-7.6",
+    send: "M12 19V5M5 12l7-7 7 7", clock: "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 8v4.5l3 2", undo: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", redo: "M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2", clip: "M20.5 11.5l-8.4 8.4a5.4 5.4 0 0 1-7.6-7.6l8.4-8.4a3.6 3.6 0 0 1 5.1 5.1l-8.3 8.3a1.8 1.8 0 0 1-2.6-2.6l7.7-7.6",
   };
   function sv(tag, attrs) {
     var node = document.createElementNS(NS, tag);
@@ -52,8 +52,12 @@
   var tray = el("div", { id: "cv-tray", hidden: "" });
   var trayButton = el("button", { type: "button", "aria-expanded": "false", onclick: function () { tray.hidden = !tray.hidden; drawTray(); } });
   var loose = el("div", { id: "cv-loose", class: "cv-bar", hidden: "" }, [trayButton, tray]);
+  var menu = el("div", { id: "cv-menu", hidden: "" });
+  var menuButton = el("button", { type: "button", class: "cv-sq", title: "Earlier boards, and a check of this one", "aria-label": "Earlier boards, and a check of this one", "aria-expanded": "false", onclick: function () { menu.hidden = !menu.hidden; drawMenu(); } }, [icon("clock")]);
+  var clock = el("div", { id: "cv-clock", class: "cv-bar", hidden: "" }, [menuButton, menu]);
+  var pastBar = el("div", { id: "cv-past", role: "status" });
   var hello = el("div", { id: "cv-hello" });
-  var root = el("section", { id: "canvas", class: "cv", "aria-label": "The board" }, [board, hello, acts, el("div", { id: "cv-foot" }, [el("div", { id: "cv-row" }, [el("div", { id: "cv-low" }, [zoomBar, loose]), dock])])]);
+  var root = el("section", { id: "canvas", class: "cv", "aria-label": "The board" }, [board, hello, acts, el("div", { id: "cv-foot" }, [el("div", { id: "cv-row" }, [el("div", { id: "cv-low" }, [zoomBar, clock, loose]), dock, pastBar])])]);
   var mini = null; // what to do with what's picked, on the board itself
   var head = el("div", { id: "cv-head", class: "cv" }), form = el("div", { id: "cv-form", class: "cv" });
   document.querySelector(".code-body").appendChild(root);
@@ -62,7 +66,8 @@
   panel.insertBefore(head, form);
 
   // ---- the shared document, and what this page changed in it
-  var doc = { parts: {}, lines: {}, notes: {}, ink: {} }, rev = -1, live = {}, runs = {}, missing = {}, loaded = false;
+  var doc = { parts: {}, lines: {}, notes: {}, ink: {} }, rev = -1, live = {}, runs = {}, missing = {}, waits = {}, boards = [], loaded = false;
+  var earlier = null; // the board of today, kept while an earlier one is on the page
   var outbox = [], flying = null, posts = 0, saveTimer = 0, unsaved = false;
   var past = [], future = [];
   var EMPTY = { brief: "", path: "", from: "", branch: "", files: [], tasks: [] };
@@ -100,6 +105,7 @@
   // change makes changes here at once, and sends them. how: quiet, not one
   // to undo; join, a name for changes that undo as one, as typed letters.
   function change(ops, how) {
+    if (earlier) return; // an earlier board is to look at
     how = how || {};
     var undo = [];
     ops.forEach(function (op) {
@@ -157,8 +163,12 @@
     });
   }
   function took(answer) {
+    if (earlier) return; // asked before someone looked back: the next answer has it all
     var since = rev, was = doc, seenAll = true;
     rev = answer.rev;
+    boards = answer.past || [];
+    onStage = {};
+    tookWaits(answer.waits || {});
     live = answer.live || {};
     runs = answer.runs || {};
     missing = answer.missing || {};
@@ -174,6 +184,16 @@
     draw();
     if (first && !empty() && !keptView()) fit(true);
     else if (!seenAll) fit();
+  }
+  // tookWaits takes in what waits. A part that waits no more has a
+  // workspace: until the page has asked for it, hi starts it.
+  function tookWaits(now) {
+    var began = Object.keys(waits).filter(function (id) { return !waits[id].error && !now[id] && doc.parts[id]; });
+    waits = now;
+    if (!began.length) return;
+    began.forEach(function (id) { making[id] = "hi starts it…"; });
+    function end() { began.forEach(function (id) { delete making[id]; }); draw(); }
+    settle().then(end, end);
   }
   // drew takes in what an agent drew since the board this page had: its
   // parts come one by one, and one undo takes back the whole drawing. It
@@ -212,7 +232,7 @@
     return fresh.some(function (id) { return !seen(id); });
   }
   function load() {
-    if (flying) return;
+    if (flying || earlier) return;
     if (outbox.length) { save(); return; } // its answer says what is new, too
     var asked = posts;
     api("GET", "canvas?since=" + rev).then(function (answer) {
@@ -228,11 +248,15 @@
   // ---- what each part is now
   var F = null; // the facts, once for each drawing
   var named = {}; // the tasks a workspace's commits name, by its id
+  // onStage are the tasks seen on Stage since the board's last answer: one
+  // that is released leaves Stage a moment before that says it is live.
+  var onStage = {};
   var making = {}; // the parts hi starts now, and what it does for them
   function facts() {
     var state = hi.state() || {}, f = { open: {}, staged: {}, spaceOf: {}, todo: {}, done: {}, partOf: {}, status: {}, trouble: {} };
+    if (earlier) return f; // nothing of today
     hi.openTickets().forEach(function (ticket) { f.open[ticket.number] = ticket; });
-    (state.changes || []).forEach(function (c) { (c.tickets || []).forEach(function (n) { f.staged[n] = true; }); });
+    (state.changes || []).forEach(function (c) { (c.tickets || []).forEach(function (n) { f.staged[n] = onStage[n] = true; }); });
     Object.keys(doc.parts).forEach(function (id) { (doc.parts[id].tasks || []).forEach(function (n) { f.partOf[n] = id; }); });
     Object.keys(f.open).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
       if (f.staged[n] || live[n]) return;
@@ -262,7 +286,7 @@
     var part = doc.parts[id], out = { state: "idea", real: false, words: "", task: 0, space: null, version: 0 }, staged = false, todo = [];
     (part.tasks || []).forEach(function (n) {
       if (live[n]) out.version = Math.max(out.version, live[n]);
-      else if (F.staged[n]) staged = true;
+      else if (F.staged[n] || onStage[n]) staged = true;
       else if (F.open[n]) todo.push(n);
     });
     out.real = staged || out.version > 0 || part.from === "code";
@@ -287,6 +311,14 @@
       else if (out.real && missing[id]) { out.words = "Needs " + hi.andList(missing[id]); out.lacks = true; }
       else if (out.real && runs[id]) { out.words = runWords(runs[id]); out.trouble = runs[id].late || runs[id].state === "failed" || runs[id].state === "blocked"; }
     }
+    var wait = waits[id];
+    if (wait && !out.space) {
+      out.waits = !wait.error;
+      out.failed = wait.error || "";
+      out.state = wait.error ? "filed" : "queued";
+      out.words = wait.error ? "It didn't start. See why" : wait.starting ? "hi starts it…" : wait.after ? "Waits: " + nameOf(wait.after) : wait.turn === 1 ? "The next to be built" : "Waits for its turn";
+    }
+    if (earlier && out.version === earlier.version) out.words = "New or changed in v" + out.version;
     if (making[id]) { out.state = "queued"; out.words = making[id]; }
     F.status[id] = out;
     return out;
@@ -424,7 +456,7 @@
     node.classList.toggle("inked", changing || ["idea", "queued", "filed"].indexOf(now.state) < 0);
     node.classList.toggle("sel", sel.indexOf(id) >= 0);
     node.classList.toggle("trouble", !!now.trouble);
-    node.classList.toggle("lacks", !!now.lacks);
+    node.classList.toggle("lacks", !!now.lacks || !!now.failed);
     if (part.kind === "page") drawPage(id, node);
     var name = node.querySelector(".cv-name");
     if (!name.classList.contains("editing") && (name.textContent !== (part.name || "") || !name.firstChild)) {
@@ -520,6 +552,7 @@
     drawActs();
     drawPanel();
     drawTray();
+    drawMenu();
     drawMini();
     drawAsks();
     aim();
@@ -533,7 +566,7 @@
     if (hello.dataset.sig === sig) return;
     hello.dataset.sig = sig;
     hello.textContent = "";
-    if (!empty()) return;
+    if (!empty() || earlier) return;
     hello.appendChild(el("h1", { text: busyNow ? "Drawing it…" : "What do you want to make?" }));
     hello.appendChild(el("p", { text: busyNow ? "The parts appear here. Nothing is built until you press Build." : "Write it, and an agent draws it as parts. Or double-click anywhere and draw them yourself." }));
     if (has) hello.appendChild(el("p", {}, [el("button", { type: "button", class: "cv-do", text: "Draw this app", title: "An agent draws what the app has already, from its map and its code", onclick: drawApp })]));
@@ -545,21 +578,30 @@
   }
   // An agent is at the part it works on.
   function drawAgents() {
-    var here = {};
+    var here = {}, crowd = {};
     hi.spaces().forEach(function (space) {
       var id = F.partOf[(F.todo[space.id] || [])[0]];
       if (!id || !space.agent || !busy(space)) return;
       here[space.id] = true;
-      stand(space, id);
+      id = partWith(space.file, id);
+      stand(space, id, crowd[id] = (crowd[id] || 0) + 1);
     });
-    var artist = planner(), last = "";
+    var artist = !earlier && planner(), last = "";
     if (artist && artist.status === "working") {
       Object.keys(doc.parts).forEach(function (id) { if (doc.parts[id].drawn && (!last || doc.parts[id].drawn > doc.parts[last].drawn || (doc.parts[id].drawn === doc.parts[last].drawn && doc.parts[id].x > doc.parts[last].x))) last = id; });
-      if (last && !here[artist.id]) { here[artist.id] = true; stand(artist, last); }
+      if (last && !here[artist.id]) { here[artist.id] = true; stand(artist, last, (crowd[last] || 0) + 1); }
     }
     Object.keys(agents).forEach(function (id) { if (!here[id]) { agents[id].remove(); delete agents[id]; } });
   }
-  function stand(space, id) {
+  // partWith is the part whose code a file is: mine, when it is one of its
+  // own or of no part.
+  function partWith(file, mine) {
+    if (!file) return mine;
+    var with_ = Object.keys(doc.parts).filter(function (id) { return (doc.parts[id].files || []).some(function (f) { return f === file || file.indexOf(f.replace(/\/+$/, "") + "/") === 0; }); });
+    if (!with_.length || with_.indexOf(mine) >= 0) return mine;
+    return with_.sort(function (a, b) { return doc.parts[a].files.length - doc.parts[b].files.length; })[0];
+  }
+  function stand(space, id, place) {
     var node = agents[space.id];
     if (!node) {
       var svg = sv("svg", { viewBox: "0 0 24 24" });
@@ -567,10 +609,11 @@
       node = agents[space.id] = el("div", { class: "cv-agent", "aria-hidden": "true" }, [svg, el("b")]);
       world.appendChild(node);
     }
-    setText(node.lastChild, hi.agentName(space.agent));
+    var file = (space.file || "").split("/").pop();
+    setText(node.lastChild, hi.agentName(space.agent) + (file && busy(space) ? " · " + short(file, 24) : ""));
     var b = box(id);
     node.style.left = b.x + b.w - 74 + "px";
-    node.style.top = b.y + b.h - 6 + "px";
+    node.style.top = b.y + b.h - 6 + (place - 1) * 28 + "px"; // under the one that is there
   }
   // An agent's question stands at its part, with its answers as buttons,
   // when it is one a click answers. The chat has all of it.
@@ -648,7 +691,7 @@
   // pageURL is a page part's address, when it has one page to show.
   function pageURL(id) {
     var part = doc.parts[id], app = where();
-    if (!app || !part || part.kind !== "page" || !/^\/(?!\/)[^\s:*{}<>[\]]*$/.test(part.path || "") || !statusOf(id).real) return "";
+    if (earlier || !app || !part || part.kind !== "page" || !/^\/(?!\/)[^\s:*{}<>[\]]*$/.test(part.path || "") || !statusOf(id).real) return "";
     if (!app.stage && !statusOf(id).version && part.from !== "code") return ""; // only on Stage, and there is none now
     try { return new URL(part.path, app.url).href; } catch (e) { return ""; }
   }
@@ -659,7 +702,7 @@
   function takeShots() {
     clearTimeout(takeShots.timer);
     takeShots.timer = 0;
-    if (camera || inside || document.hidden || !shownNow || view.s < .2) return;
+    if (camera || inside || earlier || document.hidden || !shownNow || view.s < .2) return;
     var app = where();
     if (silent.version === (app || {}).version && silent.n >= 3) return; // it has no helper, or a sign-in page in front
     function misses(one) { return missed[pageURL(one) + " " + app.version] || 0; }
@@ -993,7 +1036,8 @@
   board.addEventListener("pointerdown", function (event) {
     if (event.target.isContentEditable || event.target.closest("#cv-mini, .cv-live, .cv-use")) return;
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-    tray.hidden = true;
+    tray.hidden = menu.hidden = true;
+    drawMenu();
     fingers[event.pointerId] = event;
     var down = Object.keys(fingers).map(function (id) { return fingers[id]; });
     if (down.length === 2) { release(); act = Object.assign({ what: "pinch" }, spread(down)); return; }
@@ -1002,7 +1046,7 @@
     gliding++;
     var p = point(event), node = event.target.closest(".cv-part, .cv-note"), line = event.target.closest("[data-id]"), id = node ? node.dataset.id : line ? line.dataset.id : "";
     if (inside && id === inside.id) return; // its own bar: it doesn't move now
-    if (event.button === 1 || event.button === 2 || space) act = { what: "pan", x: event.clientX, y: event.clientY };
+    if (event.button === 1 || event.button === 2 || space || earlier) act = { what: "pan", x: event.clientX, y: event.clientY };
     else if (event.target.closest(".cv-grip")) act = { what: "join", from: id };
     else if (tool === "pen") act = { what: "pen", points: [[p.x, p.y]] };
     else if (tool !== "move") { act = null; event.preventDefault(); make(tool, p); }
@@ -1111,7 +1155,7 @@
   board.addEventListener("pointercancel", up);
   board.addEventListener("contextmenu", function (event) { event.preventDefault(); });
   board.addEventListener("dblclick", function (event) {
-    if (event.target.closest("#cv-mini, .cv-grip") || event.target.isContentEditable || tool !== "move") return;
+    if (event.target.closest("#cv-mini, .cv-grip") || event.target.isContentEditable || tool !== "move" || earlier) return;
     var node = event.target.closest(".cv-part, .cv-note");
     if (node) write(node.dataset.id);
     else if (!event.target.closest("[data-id]")) make("part", point(event));
@@ -1136,12 +1180,14 @@
     if (event.key === "Escape") {
       if (typing) { where.blur(); return; }
       if (act) { release(); draw(); return; }
+      if (!menu.hidden) { menu.hidden = true; drawMenu(); menuButton.focus(); return; }
+      if (earlier) { lookNow(); return; }
       if (inside) { if (inside.on) aimInside(); else leave(true); return; }
       tray.hidden = true;
       if (tool !== "move") setTool("move"); else if (sel.length || bare) pick([]);
       return;
     }
-    if (typing) return;
+    if (typing || (earlier && !/^[-+=]$|^Digit1$/.test(event.key.length === 1 && !event.shiftKey ? event.key : event.code) && event.key !== "+")) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && /^[zy]$/i.test(event.key)) {
       event.preventDefault();
       if (event.key.toLowerCase() === "y" || event.shiftKey) redo(); else undo();
@@ -1252,12 +1298,14 @@
     if (group.length > 1 && !taken) { var work = branchSpace("work"); return work ? { space: work } : { work: true }; }
     return { own: true };
   }
+  // planOf is who builds what: the parts of a group in order, where they
+  // go, and all that is joined to them.
   function planOf(ids, own) {
     var work = false; // one group of this plan has Work already
     return groups().map(function (group) {
       var mine = inOrder(ids.filter(function (id) { return group.indexOf(id) >= 0; })), where = own ? { own: true } : mine.length ? target(mine, group) : null;
       if (where && (where.work || (where.space && where.space.branch === "work"))) { if (work) where = { own: true }; work = true; }
-      return { ids: mine, target: where };
+      return { ids: mine, target: where, all: group };
     }).filter(function (g) { return g.ids.length; });
   }
   function about(id) {
@@ -1277,7 +1325,7 @@
     var notes = beside(id).filter(function (n) { return doc.notes[n] && doc.notes[n].text; });
     if (notes.length) text.push("", "Beside it on the board:", notes.map(function (n) { return "- " + doc.notes[n].text.replace(/\n/g, "\n  "); }).join("\n"));
     if ((part.files || []).length) text.push("", "Its code: " + part.files.join(", "));
-    text.push("", "This is the part `" + id + "` on the app's board (Canvas, on the dev page): hi dev canvas show " + id + ". When it is built, say where it lives: hi dev canvas set " + id + " --files <a,b>" + (part.kind === "page" ? " --path <address>" : "") + ".");
+    text.push("", "This is the part `" + id + "` on the app's board (Canvas, on the dev page): hi dev canvas show " + id + ". When it is built, say where it lives: hi dev canvas set " + id + " --files <a,b>" + ({ page: " --path <address>", job: " --job <the name it reports with>", outside: " --keys <the settings it needs>" }[part.kind] || "") + ".");
     return text.join("\n");
   }
   // picture is what's drawn beside a part, with the part, as a PNG for its
@@ -1341,68 +1389,67 @@
     var line = firstLine(text).replace(/[.,:;!]+$/, "");
     return line.length <= 40 ? line : line.slice(0, 38).replace(/\s+\S*$/, "").replace(/[.,:;!]+$/, "") + "…";
   }
-  function settle() { hi.refreshTickets(true); return hi.refresh(); }
-  // start sends tasks to where a group's work goes, and says so on its parts.
-  function start(ids, numbers, where) {
-    var agent = agentPick.value || "claude", going;
-    function sent(branch) { change(ids.map(function (id) { return { op: "task", id: id, branch: branch }; }), { quiet: true }); }
-    if (where.own) {
-      going = api("POST", "start", { ticket: numbers[0], agent: agent }).then(function (answer) {
-        sent(answer.branch);
-        if (answer.warning) toast(answer.warning);
-        // A group in a workspace of its own: the first task opens it, and the
-        // rest follow when its agent is there: before, hi would start another.
-        if (numbers.length < 2 || !answer.workspace) return answer;
-        return agentIn(answer.workspace, 20).then(function () { return api("POST", "send", { numbers: numbers.slice(1), workspace: answer.workspace }); });
-      });
-    } else going = api("POST", "send", { numbers: numbers, workspace: where.space ? where.space.id : "", agent: agent }).then(function (answer) { sent(answer.branch); return answer; });
-    return going;
-  }
-  // agentIn waits until an agent runs in a workspace, for tries times 1.5 s.
-  function agentIn(id, tries) {
-    return hi.refresh().then(function () {
-      if (tries < 1 || hi.spaces().some(function (s) { return s.id === id && s.agent; })) return null;
-      return new Promise(function (done) { setTimeout(done, 1500); }).then(function () { return agentIn(id, tries - 1); });
+  function settle() { return Promise.all([hi.refreshTickets(true), hi.refresh()]); }
+  // start starts one task at once: a change to a part that is real.
+  function start(id, number, where) {
+    var agent = agentPick.value || "claude";
+    return (where.own ? api("POST", "start", { ticket: number, agent: agent })
+      : api("POST", "send", { numbers: [number], workspace: where.space ? where.space.id : "", agent: agent })).then(function (answer) {
+      change([{ op: "task", id: id, branch: answer.branch }], { quiet: true });
+      if (answer.warning) toast(answer.warning);
+      return answer;
     });
   }
-  // build makes a task of each part, what is used first, and starts them.
+  // build makes a task of each part, what is used first, and gives them to
+  // hi, which starts them: three agents at once, and the rest in their
+  // turn, with this page closed or not. One group alone starts now.
   function build(ids, own, sure) {
-    ids = ids.filter(buildable);
-    var plan = planOf(ids, own).slice(0, MOST_AGENTS), failed = [], count = 0;
+    ids = ids.filter(function (id) { return doc.parts[id] && (buildable(id) || statusOf(id).waits); });
+    var plan = planOf(ids, own), failed = [], groups = [];
     if (!plan.length) return;
-    plan.forEach(function (g) { g.ids = g.ids.slice(0, MOST_TASKS); count += g.ids.length; });
-    if (count > 6 && !sure) {
-      hi.ask("Build " + count + " parts now? hi makes a task of each, and " + plural(plan.length, "agent starts", "agents start") + " on them.").then(function (yes) { if (yes !== null) build(ids, own, true); });
+    if (ids.length > 6 && !sure) {
+      hi.ask("Build " + ids.length + " parts? hi makes a task of each. " + (plan.length > MOST_AGENTS ? "Three agents work at a time, and the next starts when one is done. You can close this page." : plural(plan.length, "agent starts", "agents start") + " on them now.")).then(function (yes) { if (yes !== null) build(ids, own, true); });
       return;
     }
-    plan.forEach(function (g) { g.ids.forEach(function (id) { making[id] = "hi makes its task…"; }); });
+    ids.forEach(function (id) { making[id] = "hi makes its task…"; });
     draw();
     // One group after another, as the tasks' numbers are the order.
     plan.reduce(function (before, group) {
       return before.then(function () {
-        var numbers = [];
-        return group.ids.reduce(function (then, id) {
-          return then.then(function () {
+        var items = [];
+        return group.ids.reduce(function (chain, id) {
+          return chain.then(function () {
             var had = (doc.parts[id].tasks || []).filter(function (n) { return F.open[n] && !F.staged[n] && !live[n]; }).slice(-1)[0];
-            if (had) { numbers.push(had); return null; }
+            if (had) { items.push({ part: id, task: had }); return null; }
             var drawn = picture(id);
             return api("POST", "ticket", { title: doc.parts[id].name, body: taskText(id) + (drawn ? "\n\n[image: board.png]" : ""), files: drawn ? [drawn] : [] }).then(function (ticket) {
-              numbers.push(ticket.number);
+              items.push({ part: id, task: ticket.number });
               change([{ op: "task", id: id, n: ticket.number }], { quiet: true });
             });
           });
         }, Promise.resolve()).then(function () {
-          group.ids.forEach(function (id) { making[id] = "hi starts it…"; });
-          draw();
-          return start(group.ids, numbers, group.target);
+          var where = group.target;
+          groups.push({ items: items, joined: group.all, own: !!where.own, branch: where.space ? where.space.branch : "", agent: agentPick.value || "claude", now: plan.length === 1 });
         });
       }).catch(function (error) { failed.push(error.message); });
-    }, Promise.resolve()).then(settle).then(function () {
-      plan.forEach(function (g) { g.ids.forEach(function (id) { delete making[id]; }); });
+    }, Promise.resolve()).then(function () {
+      return groups.length ? api("POST", "canvas/build", { groups: groups }) : null;
+    }).then(function (answer) {
+      if (answer) waits = answer.waits || {};
+      return hi.refreshTickets(true);
+    }).catch(function (error) { failed.push(error.message); }).then(function () {
+      ids.forEach(function (id) { delete making[id]; });
       if (failed.length) toast(failed[0], true);
-      else if (ids.length > count) toast(plural(plan.length, "agent") + " started. " + plural(ids.length - count, "part waits", "parts wait") + ": press Build again when one is done.");
+      else if (groups.length > MOST_AGENTS) toast("hi builds them, three agents at a time. You can close this page.");
       draw();
+      save();
+      load();
     });
+  }
+  // together are the parts that wait with one, for the same agent.
+  function together(id) { return Object.keys(waits).filter(function (other) { return doc.parts[other] && waits[other].turn === waits[id].turn && !waits[other].error; }); }
+  function dontBuild(id) {
+    api("POST", "canvas/build", { stop: [id] }).then(function (answer) { waits = answer.waits || {}; draw(); toast("“" + nameOf(id) + "” is not built now. Its task stays."); }).catch(function (error) { toast(error.message); });
   }
   // changeIt makes a task of what should change in a part that is real.
   function changeIt(id, text, attached) {
@@ -1411,7 +1458,7 @@
     draw();
     return api("POST", "ticket", { title: part.name + ": " + (firstLine(text) || "a change"), body: body, files: attached }).then(function (ticket) {
       change([{ op: "task", id: id, n: ticket.number }], { quiet: true });
-      return start([id], [ticket.number], target([id], group));
+      return start(id, ticket.number, target([id], group));
     }).then(function (answer) {
       return settle().then(function () { delete making[id]; if (answer && answer.text) toast(answer.text); pick(id, "chat"); });
     }).catch(function (error) { delete making[id]; settle(); draw(); throw error; });
@@ -1457,10 +1504,10 @@
   function short(text, n) { return text.length > n ? text.slice(0, n - 1).trim() + "…" : text; }
   // order says on each part who builds it, and when, before the click.
   function order(ids) {
-    var words = {};
-    planOf(ids).forEach(function (group, g) {
+    var words = {}, busyNow = hi.spaces().filter(function (s) { return busy(s) && F.partOf[(F.todo[s.id] || [])[0]]; }).length, plan = planOf(ids);
+    plan.forEach(function (group, g) {
       group.ids.forEach(function (id, i) {
-        words[id] = g >= MOST_AGENTS || i >= MOST_TASKS ? "Later" : (group.target.space ? hi.workName(group.target.space) : "Agent " + (g + 1)) + (group.ids.length > 1 ? ", " + (["first", "second", "third", "fourth", "fifth", "sixth"][i] || "number " + (i + 1)) : "");
+        words[id] = plan.length > 1 && !(group.target.space && group.target.space.agent) && g + busyNow >= MOST_AGENTS ? "Later" : (group.target.space ? hi.workName(group.target.space) : "Agent " + (g + 1)) + (group.ids.length > 1 ? ", " + (["first", "second", "third", "fourth", "fifth", "sixth"][i] || "number " + (i + 1)) : "");
       });
     });
     Object.keys(doc.parts).forEach(function (id) { nodes[id].querySelector(".cv-order").textContent = words[id] || ""; });
@@ -1537,6 +1584,7 @@
     if (page) form.appendChild(el("div", { class: "cv-go" }, [el("button", { type: "button", text: "Use it here", title: "Open the page itself, on the board", onclick: function () { enter(id); } }), el("a", { class: "button", href: page, target: "_blank", rel: "noopener", text: "↗ Open it" })]));
     if ((part.files || []).length) form.appendChild(el("p", { text: "Its code: " + hi.andList(part.files) + "." }));
     if (near.length && (can || now.real)) form.appendChild(el("p", { text: plural(near.length, "note or drawing", "notes and drawings") + " beside it " + (near.length === 1 ? "goes" : "go") + " to the agent too." }));
+    if (now.failed) form.appendChild(el("div", { class: "cv-real" }, [el("p", { class: "bad", text: "hi could not start it: " + now.failed })]));
     if (can) {
       var words = where.space ? "It goes to " + hi.workName(where.space) + ", to " + (where.space.agent ? hi.agentName(where.space.agent) + " there" : "its agent") + "."
         : where.work ? "Parts that are joined share an agent. It does them one after another, in Work, a workspace that stays."
@@ -1549,6 +1597,11 @@
       if (pickAgent) pickAgent.value = agentPick.value;
       form.appendChild(el("div", { class: "cv-go" }, [
         el("button", { type: "button", class: "primary", text: first.length ? "Build it, and " + (first.length === 1 ? "“" + short(nameOf(first[0]), 20) + "”" : "the " + first.length + " parts it uses") : "Build it", onclick: function () { build(first.concat(id), !!own); } }), pickAgent]));
+    } else if (now.waits && !waits[id].starting) {
+      form.appendChild(el("p", { text: "hi starts it when one of the agents at work is done. You can close this page." }));
+      form.appendChild(el("div", { class: "cv-go" }, [
+        el("button", { type: "button", class: "primary", text: "Build it now", title: "Do not wait for the others", onclick: function () { build(together(id)); } }),
+        el("button", { type: "button", text: "Don't build it", onclick: function () { dontBuild(id); } })]));
     } else if (now.state === "idea") form.appendChild(el("p", { text: "Give it a name, then build it." }));
     else if (now.state === "live" || now.state === "stage") form.appendChild(el("p", { text: "To change it, write what in the box below. hi makes a task of it." }));
     if ((part.tasks || []).length) form.appendChild(el("ul", { class: "cv-tasks", "aria-label": "Its tasks" }, part.tasks.slice().reverse().map(function (n) {
@@ -1640,7 +1693,7 @@
   // are drawn.
   setInterval(function () {
     var artist = shownNow && !document.hidden && planner();
-    if (artist && artist.status === "working") load();
+    if ((artist && artist.status === "working") || (shownNow && Object.keys(waits).some(function (id) { return waits[id].starting || waits[id].turn === 1; }))) load();
   }, 1500);
   function ready() {
     var text = say.value();
@@ -1686,6 +1739,81 @@
       if (answer.warning) toast(answer.warning, true);
       return settle();
     }).then(function () { delete making[id]; pick(id, "chat"); }, function (error) { delete making[id]; settle(); draw(); throw error; });
+  }
+
+  // ---- the board as it was at each release, and whether it is still true
+  function drawMenu() {
+    var state = hi.state() || {}, has = Object.keys(doc.parts).length > 0 && (((state.status || {}).production || 0) > 0 || (state.changes || []).length > 0);
+    clock.hidden = !earlier && !boards.length && !has;
+    if (clock.hidden) menu.hidden = true;
+    menuButton.setAttribute("aria-expanded", String(!menu.hidden));
+    var artist = planner(), working = !!artist && artist.status === "working", sig = JSON.stringify([menu.hidden, boards, has, working, earlier && earlier.version]);
+    if (menu.dataset.sig === sig) return;
+    menu.dataset.sig = sig;
+    menu.textContent = "";
+    if (menu.hidden) return;
+    if (has || earlier) {
+      var check = el("button", { type: "button", class: "cv-check-it", onclick: checkBoard }, [el("b", { text: "Is the board still true?" }), el("span", { text: working ? "The agent that draws is busy now." : "An agent compares it with the app, and puts it right. One Undo takes that back." })]);
+      check.disabled = working || !!earlier;
+      menu.appendChild(check);
+    }
+    if (!boards.length) { menu.appendChild(el("p", { text: "hi keeps a copy of the board at each release, from the next one on." })); return; }
+    menu.appendChild(el("p", { text: "The board as it was at:" }));
+    menu.appendChild(el("ul", {}, [el("li", {}, [el("button", { type: "button", text: "Now", "aria-current": earlier ? null : "true", onclick: lookNow })])].concat(boards.map(function (v) {
+      return el("li", {}, [el("button", { type: "button", text: "v" + v, "aria-current": earlier && earlier.version === v ? "true" : null, onclick: function () { lookAt(v); } })]);
+    }))));
+  }
+  function checkBoard() {
+    menu.hidden = true;
+    turn++;
+    toast("An agent compares the board with the app.");
+    api("POST", "canvas/sketch", { check: true, agent: agentPick.value || "claude" }).then(settle).catch(function (error) { toast(error.message); });
+    drawMenu();
+  }
+  // lookAt shows the board of a release, to look at only. Today's is kept
+  // aside, and nothing is asked of hi or sent to it meanwhile.
+  function lookAt(version) {
+    if (flying || outbox.length) { save(); setTimeout(function () { if (!unsaved) lookAt(version); }, 400); return; }
+    api("GET", "canvas/at?v=" + version).then(function (answer) {
+      if (flying || outbox.length) return;
+      if (!earlier) {
+        leave();
+        stopCamera();
+        pick([]);
+        earlier = { doc: doc, live: live, runs: runs, missing: missing, waits: waits, view: view };
+      }
+      earlier.version = answer.version;
+      doc = answer.canvas;
+      live = answer.live || {};
+      runs = {};
+      missing = {};
+      waits = {};
+      root.classList.add("cv-looks");
+      menu.hidden = true;
+      pastBar.textContent = "";
+      var i = boards.indexOf(version), when = answer.at ? new Date(answer.at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+      function go(to, words) { return to ? el("button", { type: "button", text: words, onclick: function () { lookAt(to); } }) : null; }
+      pastBar.appendChild(el("p", {}, [el("b", { text: "The board at v" + version }), when ? el("span", { text: when }) : null]));
+      [go(boards[i + 1], "‹ v" + boards[i + 1]), go(boards[i - 1], "v" + boards[i - 1] + " ›")].forEach(function (b) { if (b) pastBar.appendChild(b); });
+      pastBar.appendChild(el("button", { type: "button", class: "primary", text: "Back to now", onclick: lookNow }));
+      draw();
+      fit();
+    }).catch(function (error) { toast(error.message); });
+  }
+  function lookNow() {
+    menu.hidden = true;
+    if (!earlier) { drawMenu(); return; }
+    var was = earlier;
+    earlier = null;
+    doc = was.doc;
+    live = was.live;
+    runs = was.runs;
+    missing = was.missing;
+    waits = was.waits;
+    root.classList.remove("cv-looks");
+    draw();
+    glide(was.view);
+    load();
   }
 
   // ---- not on the board: open tasks and work that belong to no part
@@ -1763,6 +1891,7 @@
       draw();
     },
     hide: function () {
+      lookNow();
       leave();
       stopCamera();
       shownNow = false;
@@ -1778,6 +1907,7 @@
       if (what === "state") { load(); draw(); askNamed(); askThem(); return; }
       if (what === "chat") {
         if (mine) return;
+        lookNow();
         if (!loaded || !F) return;
         F = facts();
         var id = value && F.partOf[(F.todo[value] || F.done[value] || [])[0]];

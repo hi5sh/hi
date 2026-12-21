@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -51,6 +52,7 @@ type appDevHookEvent struct {
 	Tool      string `json:"tool,omitempty"`
 	Kind      string `json:"kind,omitempty"` // a notification's type, a session start's source
 	Subagent  bool   `json:"subagent,omitempty"`
+	File      string `json:"file,omitempty"` // that a tool changes, from the worktree's root
 }
 
 // appDevHookState is a workspace's agent, as its hooks last said.
@@ -63,6 +65,7 @@ type appDevHookState struct {
 	Waiting string    `json:"waiting,omitempty"` // what it waits for, when blocked
 	Session string    `json:"session,omitempty"`
 	Pane    string    `json:"pane,omitempty"`
+	File    string    `json:"file,omitempty"` // changed last, this turn
 }
 
 var (
@@ -114,11 +117,17 @@ func appDevHookNext(prev appDevHookState, event appDevHookEvent, now time.Time) 
 	if next.State == "" {
 		next.State = "idle"
 	}
+	if event.File != "" && len(event.File) <= 300 {
+		next.File = event.File
+	}
 	set := func(state, tool, waiting string) {
 		if state != next.State {
 			next.Since = now
 		}
 		next.State, next.Tool, next.Waiting = state, tool, waiting
+		if state == "idle" || event.Event == "UserPromptSubmit" {
+			next.File = "" // this turn's
+		}
 	}
 	if event.Subagent {
 		// A subagent's tools run inside the main agent's: it works on.
@@ -292,6 +301,31 @@ const appDevCodexNotify = `notify = ["/box/bin/hi", "dev", "__hook", "codex"]` +
 // ---------------------------------------------------------------------------
 // hi dev __hook, in the box
 
+// appDevHookFile is the file a tool changes, from its input's first key
+// that names one, as the board's parts name files: from the worktree's
+// root. It is empty for one outside it, and for an input hi can't read.
+func appDevHookFile(root string, input json.RawMessage, keys ...string) string {
+	fields := map[string]any{}
+	json.Unmarshal(input, &fields)
+	file := ""
+	for _, key := range keys {
+		if name, ok := fields[key].(string); ok && file == "" {
+			file = name
+		}
+	}
+	if root == "" || file == "" {
+		return ""
+	}
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(root, file)
+	}
+	rel, err := filepath.Rel(root, file)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		return ""
+	}
+	return rel
+}
+
 // appDevHookClient hands an agent's hook event to the broker. Whatever
 // goes wrong, it says nothing and succeeds: an agent's turn never waits
 // on it, nor fails for it.
@@ -323,22 +357,27 @@ func appDevHookClient(args []string, stdin io.Reader, stdout io.Writer) {
 		var input struct {
 			Event        string `json:"hookEventName"`
 			Conversation string `json:"conversationId"`
+			CWD          string `json:"cwd"`
 			ToolCall     struct {
-				Name string `json:"name"`
+				Name string          `json:"name"`
+				Args json.RawMessage `json:"args"`
 			} `json:"toolCall"`
 		}
 		if json.Unmarshal(agy, &input) != nil {
 			return
 		}
 		event.Event, event.Session, event.Tool = input.Event, input.Conversation, input.ToolCall.Name
+		event.File = appDevHookFile(input.CWD, input.ToolCall.Args, "TargetFile")
 	case "claude":
 		var input struct {
-			Event   string `json:"hook_event_name"`
-			Session string `json:"session_id"`
-			Tool    string `json:"tool_name"`
-			Notice  string `json:"notification_type"`
-			Source  string `json:"source"`
-			AgentID string `json:"agent_id"`
+			Event   string          `json:"hook_event_name"`
+			Session string          `json:"session_id"`
+			Tool    string          `json:"tool_name"`
+			Notice  string          `json:"notification_type"`
+			Source  string          `json:"source"`
+			AgentID string          `json:"agent_id"`
+			CWD     string          `json:"cwd"`
+			Input   json.RawMessage `json:"tool_input"`
 		}
 		data, _ := io.ReadAll(io.LimitReader(stdin, 4<<20))
 		if json.Unmarshal(data, &input) != nil {
@@ -346,6 +385,9 @@ func appDevHookClient(args []string, stdin io.Reader, stdout io.Writer) {
 		}
 		event.Event, event.Session, event.Tool, event.Subagent = input.Event, input.Session, input.Tool, input.AgentID != ""
 		event.Kind = firstNonEmpty(input.Notice, input.Source)
+		if strings.HasSuffix(input.Tool, "Edit") || input.Tool == "Write" { // Edit, MultiEdit, NotebookEdit
+			event.File = appDevHookFile(firstNonEmpty(os.Getenv("CLAUDE_PROJECT_DIR"), input.CWD), input.Input, "file_path", "notebook_path")
+		}
 	case "codex":
 		// Codex passes its notice as the last argument.
 		var input struct {

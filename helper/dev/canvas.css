@@ -301,6 +301,25 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 
 #cv-tray { position: absolute; left: 0; bottom: calc(100% + 8px); width: 400px; max-height: min(420px, 50vh); overflow: auto; background: var(--cv-card); border: 1px solid var(--cv-line); border-radius: 14px; padding: 12px; box-shadow: 0 14px 34px var(--shadow); }
 #cv-loose { position: relative; }
+#cv-clock { position: relative; }
+#cv-menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: 300px; background: var(--cv-card); border: 1px solid var(--cv-line); border-radius: 14px; padding: 8px; box-shadow: 0 14px 34px var(--shadow); }
+#cv-menu p { margin: 10px 10px 6px; font-size: 13px; color: var(--cv-soft); }
+#cv-menu ul { list-style: none; margin: 0; padding: 0 6px 6px; display: flex; flex-wrap: wrap; gap: 4px; max-height: 168px; overflow: auto; }
+#cv-menu li button { background: none; padding: 5px 11px; border-radius: 8px; font-size: 14px; color: var(--cv-ink); }
+#cv-menu :is(li button, .cv-check-it):hover:not(:disabled) { background: var(--hover); }
+#cv-menu li button[aria-current] { background: var(--cv-tint); color: var(--cv-blue); font-weight: 600; }
+#cv-menu .cv-check-it { display: grid; gap: 2px; width: 100%; height: auto; min-height: 0; padding: 8px 10px; border-radius: 9px; background: none; text-align: left; color: var(--cv-ink); }
+#cv-menu .cv-check-it b { font-size: 14px; font-weight: 600; }
+#cv-menu .cv-check-it span { font-size: 13px; line-height: 1.4; font-weight: 400; color: var(--cv-soft); white-space: normal; }
+/* An earlier board, to look at: what changes a board is away. */
+#cv-past { display: none; }
+.cv-looks :is(#cv-dock, #cv-acts, #cv-loose, .cv-grip) { display: none; }
+.cv-looks #cv-past { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-self: center; background: var(--cv-card); border: 1px solid var(--cv-line); border-radius: 14px; padding: 8px 8px 8px 16px; box-shadow: 0 8px 24px var(--shadow); }
+#cv-past p { margin: 0 10px 0 0; font-size: 15px; color: var(--cv-ink); }
+#cv-past p span { margin-left: 8px; color: var(--cv-soft); font-size: 13.5px; }
+#cv-past button:not(.primary) { background: none; font-size: 14px; color: var(--cv-ink); }
+#cv-past button:not(.primary):hover { background: var(--hover); }
+.cv-looks .cv-part { cursor: grab; }
 #cv-tray p { margin: 0 0 8px; font-size: 13px; color: var(--cv-soft); }
 #cv-tray ul { list-style: none; margin: 0; padding: 0; }
 #cv-tray li { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--cv-line); padding: 4px 0; cursor: grab; touch-action: none; }
@@ -332,6 +351,9 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
   #cv-end { justify-self: end; }
   #cv-dock .pic-edit, #cv-form :is(input[type="text"], textarea, select) { font-size: 16px; }
   #cv-tray { width: calc(100vw - 24px); }
+  #cv-low { position: relative; }
+  #cv-clock { position: static; }
+  #cv-menu { width: min(300px, calc(100vw - 24px)); }
 }
 @media (max-width: 480px) {
   #cv-end select { max-width: 78px; }

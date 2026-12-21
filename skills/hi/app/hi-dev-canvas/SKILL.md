@@ -113,6 +113,31 @@ ideas:
 - Parts already on the board stay. Set their `path` and `files` instead of
   drawing them twice.
 
+## Is the board still true?
+
+Asked whether it is: compare the board with the app as it is on dev.
+`hi dev canvas show --json` has every part; `git log` since the board
+last changed says where to look first; the code decides.
+
+Look at what the board says is in the app. An idea is a plan: it can't be
+untrue, so leave it.
+
+- **The app has it, the board lacks it:** draw it, with `"code": true`, its
+  `path` and `files`, and its lines.
+- **It moved, or was renamed:** set `path`, `files`, `job`, `keys`, and the
+  name when people see another one now.
+- **Its words are no longer so:** set `brief`, in the person's own way of
+  writing. Keep what is still right.
+- **A line is missing:** draw it.
+- **The board has it, the app doesn't:** don't remove it. Put a note at it:
+  "The app has no such page now. Take it off?" A person decides.
+- **You aren't sure:** ask in a note at the part.
+
+Send it all in one `hi dev canvas apply`, so one Undo takes it back. Then
+say what differed, in one to three short sentences: "The board lacked the
+returns page and its table. Prices moved to /parts." If nothing differed,
+say so, and change nothing.
+
 ## When you built a part
 
 The task says "part `price-lists` on the board". When its work is done:

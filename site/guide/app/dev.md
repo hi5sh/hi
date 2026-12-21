@@ -794,8 +794,12 @@ it to see who builds what, in which order. hi makes a task of each part.
 
 - Joined parts go to one agent, one after another, in Work.
 - A part with no line gets a workspace and an agent of its own.
-- At most three agents start at once. The rest waits until you press Build
-  again.
+- At most three agents work at a time. The rest waits for its turn, and hi
+  starts it when an agent is done. You can close the page.
+- A part that waits says so. Click it: **Build it now** does not wait for
+  the others, **Don't build it** takes it out.
+- One part, built by itself, starts at once.
+- An agent that asks something keeps its turn until you answer.
 
 **Read the board.** You see what is real:
 
@@ -804,6 +808,7 @@ it to see who builds what, in which order. hi makes a task of each part.
 | Blue pencil and handwriting | An idea. Nothing is built. |
 | Ink going round it, and an agent's name | An agent builds it now. |
 | Blue pencil, "Waits: …" | The same agent does another part first. |
+| Blue pencil, "Waits for its turn" | Three agents work already. |
 | A red ring | The agent asks you something. Click it. |
 | Drawn in ink | Done, not on Stage yet. **Add to Preview** puts it there. |
 | Yellow over the name | On Stage, to try. |
@@ -832,6 +837,19 @@ hi keeps none of them.
 **Answer on the board.** When an agent asks something, its question stands
 at the part, with the answers as buttons. **Answer in your own words** opens
 the chat.
+
+**An agent's name moves.** It stands at the part it builds. When the agent
+changes a file of another part, it goes there, with the file's name. Codex
+does not say which file it changes: its name stays at its part.
+
+**Look back.** The clock, at the bottom left, has the board as it was at
+each release, from v2.6.487 on. Parts that were new or changed in that
+version say so. You can only look; **Back to now** or Esc ends it.
+
+**Is the board still true?** is under the clock too. An agent compares the
+board with the app: it draws what is missing, corrects what moved, and
+leaves a note at a part the app no longer has. It takes nothing off the
+board. One Undo takes all of it back.
 
 **Change a part.** Pick it. The box at the bottom now talks to it: what you
 write becomes a task, for the agent that has its work. While an agent

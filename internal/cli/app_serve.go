@@ -260,6 +260,8 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	go broker.keepDevPage(ctx.Done(), stderr)
 	// One DM for an agent that waits with nobody on the dev page (app_devneeds.go).
 	go broker.keepNeedsYou(ctx.Done(), stderr)
+	// The parts on the board whose turn to be built comes later.
+	go broker.keepCanvasBuild(ctx.Done(), stderr)
 	// The chat's queued messages, sent as their agents get free (app_devqueue.go).
 	broker.devQueueStop = ctx.Done()
 	broker.devQueued.mu.Lock()

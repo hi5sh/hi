@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -127,14 +128,23 @@ func appCanvasPath(team string) string { return filepath.Join(appDir(team), "dev
 // loadAppCanvas reads the board: an empty one before the first change. A
 // file hi can't read is an error, so it is never written over.
 func loadAppCanvas(team string) (*appCanvas, error) {
+	board, err := readAppCanvas(appCanvasPath(team))
+	if errors.Is(err, os.ErrNotExist) {
+		return board, nil
+	}
+	return board, err
+}
+
+// readAppCanvas reads a board's file, now's or a release's.
+func readAppCanvas(path string) (*appCanvas, error) {
 	board := &appCanvas{}
-	data, err := os.ReadFile(appCanvasPath(team))
+	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	if err == nil {
 		if err := json.Unmarshal(data, board); err != nil {
-			return nil, fmt.Errorf("the board's file, %s, isn't one hi can read (a snapshot has an earlier one): %w", appCanvasPath(team), err)
+			return nil, fmt.Errorf("the board's file, %s, isn't one hi can read (a snapshot has an earlier one): %w", path, err)
 		}
 	}
 	board.V = 1
@@ -150,7 +160,7 @@ func loadAppCanvas(team string) (*appCanvas, error) {
 	if board.Ink == nil {
 		board.Ink = map[string]*appCanvasInk{}
 	}
-	return board, nil
+	return board, err
 }
 
 // changeAppCanvas changes the board, one writer at a time, and returns it
@@ -439,13 +449,27 @@ type appCanvasView struct {
 	// lacks, by part (app_devcanvas_real.go).
 	Runs    map[string]appCanvasRun `json:"runs,omitempty"`
 	Missing map[string][]string     `json:"missing,omitempty"`
+	// Waits are the parts whose turn to be built comes later
+	// (app_devcanvas_build.go), and Past the releases with a copy of the
+	// board, newest first (app_devcanvas_past.go).
+	Waits map[string]appCanvasWait `json:"waits,omitempty"`
+	Past  []int                    `json:"past,omitempty"`
 }
 
 // appCanvasLive is the version production has of each task's change.
 func appCanvasLive(team string) map[int]int {
+	versions, err := loadAppVersions(team)
+	if err != nil {
+		return map[int]int{}
+	}
+	return appCanvasLiveAt(team, versions.Production)
+}
+
+// appCanvasLiveAt is the same when production was at version.
+func appCanvasLiveAt(team string, version int) map[int]int {
 	live := map[int]int{}
 	versions, err := loadAppVersions(team)
-	if err != nil || versions.Production == 0 {
+	if err != nil || version == 0 {
 		return live
 	}
 	byID := map[string]appTask{}
@@ -453,7 +477,7 @@ func appCanvasLive(team string) map[int]int {
 		byID[task.ID] = task
 	}
 	for _, release := range versions.Releases {
-		if release.Version > versions.Production { // rolled back
+		if release.Version > version { // rolled back, or later
 			continue
 		}
 		for _, change := range release.Changes {
@@ -513,6 +537,41 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 		}
 		reply(w, http.StatusOK, view)
 	})
+	// Build: hi starts the agents, some now and the rest in their turn
+	// (app_devcanvas_build.go). It answers before they are started.
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/canvas/build", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		var request appCanvasBuildRequest
+		if err := decodeBody(r, 1<<20, &request); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		if err := b.queueBuild(request, person.Name, person.User, time.Now()); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		go b.canvasBuildNext(os.Stderr)
+		reply(w, http.StatusOK, map[string]any{"waits": appCanvasWaits(b.team)})
+	})
+	mux.HandleFunc("GET "+appDevPagePrefix+"api/canvas/at", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := builder(w, r); !ok {
+			return
+		}
+		version, err := strconv.Atoi(r.URL.Query().Get("v"))
+		if err != nil || version < 1 {
+			failure(w, http.StatusBadRequest, errors.New("say which release: ?v=3"))
+			return
+		}
+		past, err := loadAppCanvasAt(b.team, version)
+		if err != nil {
+			failure(w, http.StatusNotFound, err)
+			return
+		}
+		reply(w, http.StatusOK, past)
+	})
 	// What someone wrote with nothing picked: the agent of the workspace
 	// Canvas draws it (app_devcanvas_box.go).
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/canvas/sketch", func(w http.ResponseWriter, r *http.Request) {
@@ -529,6 +588,7 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 		request.Text, _ = body["text"].(string)
 		request.Agent, _ = body["agent"].(string)
 		request.App, _ = body["app"].(bool)
+		request.Check, _ = body["check"].(bool)
 		result, err := b.sketch(request, body, person.Name)
 		if result.Opened {
 			appDevStartedUser(b.team, result.Branch, person.User)
