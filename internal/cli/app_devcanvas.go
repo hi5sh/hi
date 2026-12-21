@@ -70,12 +70,17 @@ type appCanvasPart struct {
 	Files  []string  `json:"files,omitempty"`
 	By     string    `json:"by,omitempty"`
 	At     time.Time `json:"at,omitzero"`
+	// Drawn is the board's count when an agent drew it, or changed it in a
+	// drawing: the page undoes a drawing in one step. The same on a line
+	// and a note.
+	Drawn int `json:"drawn,omitempty"`
 }
 
 // appCanvasLine says one part uses another.
 type appCanvasLine struct {
-	From string `json:"from"`
-	To   string `json:"to"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Drawn int    `json:"drawn,omitempty"`
 }
 
 type appCanvasNote struct {
@@ -83,6 +88,8 @@ type appCanvasNote struct {
 	Y    float64 `json:"y"`
 	Text string  `json:"text"`
 	By   string  `json:"by,omitempty"`
+
+	Drawn int `json:"drawn,omitempty"`
 }
 
 // appCanvasInk is a pencil stroke: an SVG path from its own corner.
@@ -488,5 +495,31 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 			view.Canvas = board
 		}
 		reply(w, http.StatusOK, view)
+	})
+	// What someone wrote with nothing picked: the agent of the workspace
+	// Canvas draws it (app_devcanvas_box.go).
+	mux.HandleFunc("POST "+appDevPagePrefix+"api/canvas/sketch", func(w http.ResponseWriter, r *http.Request) {
+		person, ok := builder(w, r)
+		if !ok {
+			return
+		}
+		body := map[string]any{}
+		if err := decodeBody(r, appMaxAttachments*4/3+1<<20, &body); err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		request := appCanvasSketchRequest{}
+		request.Text, _ = body["text"].(string)
+		request.Agent, _ = body["agent"].(string)
+		request.App, _ = body["app"].(bool)
+		result, err := b.sketch(request, body, person.Name)
+		if result.Opened {
+			appDevStartedUser(b.team, result.Branch, person.User)
+		}
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		reply(w, http.StatusOK, result)
 	})
 }

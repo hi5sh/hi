@@ -26,9 +26,9 @@ var appDevWorkMore = regexp.MustCompile(`^work-[0-9]+$`)
 
 // appDevTakesTasks says a workspace can be sent tasks: a worktree of its
 // own, not a security patch's (made from production), nor an inspection
-// of a pushed branch.
+// of a pushed branch, nor the one that draws the board.
 func appDevTakesTasks(space appDevSpace) bool {
-	return space.ID != "" && space.Path != "" && space.Patch == "" && !strings.HasPrefix(space.Branch, appDevFolderOf(appDevInspectPrefix))
+	return space.ID != "" && space.Path != "" && space.Patch == "" && space.Branch != appDevCanvasBranch && !strings.HasPrefix(space.Branch, appDevFolderOf(appDevInspectPrefix))
 }
 
 // appDevFolderOf is a branch as herdr names its worktree's folder, which
@@ -96,31 +96,32 @@ func appDevOpenSent(team string, list []appTicket) map[string]string {
 // ---------------------------------------------------------------------------
 // Work, and sending a task into a workspace
 
-// appDevOpenWork is the lasting workspace Work, made from dev when it isn't
-// there, with its pane; made says hi made it now.
-func appDevOpenWork(config appConfig, by string) (appDevSpace, string, bool, error) {
+// appDevOpenLasting is a workspace that lasts, Work or Canvas, by its
+// branch, made from dev when it isn't there, with its pane; made says hi
+// made it now.
+func appDevOpenLasting(config appConfig, branch, by string) (appDevSpace, string, bool, error) {
 	for _, space := range appDevSpacesNow(config.Name) {
-		if space.Branch == appDevWorkBranch && space.ID != "" {
+		if space.Branch == branch && space.ID != "" {
 			return space, "", false, nil
 		}
 	}
 	appDevBoxExec(config.Name, "git", "-C", "/box/repo", "fetch", "-q", "origin")
-	// A branch left from a Work hi lost track of keeps its commits, aside.
-	if out, _ := appDevBoxExec(config.Name, "git", "-C", "/box/repo", "rev-parse", "--verify", "-q", "refs/heads/"+appDevWorkBranch); strings.TrimSpace(out) != "" {
-		appDevBoxExec(config.Name, "git", "-C", "/box/repo", "branch", "-m", appDevWorkBranch, "work-kept-"+time.Now().UTC().Format("20060102-150405"))
+	// A branch left from one hi lost track of keeps its commits, aside.
+	if out, _ := appDevBoxExec(config.Name, "git", "-C", "/box/repo", "rev-parse", "--verify", "-q", "refs/heads/"+branch); strings.TrimSpace(out) != "" {
+		appDevBoxExec(config.Name, "git", "-C", "/box/repo", "branch", "-m", branch, branch+"-kept-"+time.Now().UTC().Format("20060102-150405"))
 	}
 	var created struct {
 		Pane struct {
 			ID string `json:"pane_id"`
 		} `json:"root_pane"`
 	}
-	if err := appDevHerdr(config.Name, &created, "worktree", "create", "--cwd", "/box/repo", "--branch", appDevWorkBranch, "--base", "origin/"+config.Branch, "--focus"); err != nil {
+	if err := appDevHerdr(config.Name, &created, "worktree", "create", "--cwd", "/box/repo", "--branch", branch, "--base", "origin/"+config.Branch, "--focus"); err != nil {
 		return appDevSpace{}, "", false, err
 	}
-	appDevStarted(config.Name, appDevWorkBranch, by)
+	appDevStarted(config.Name, branch, by)
 	appDevSpacesForget()
 	workspace, _, _ := strings.Cut(created.Pane.ID, ":")
-	space := appDevSpace{ID: workspace, Label: appDevWorkBranch, Branch: appDevWorkBranch, Path: appDevWorktreeOf(config.Name, appDevWorkBranch)}
+	space := appDevSpace{ID: workspace, Label: branch, Branch: branch, Path: appDevWorktreeOf(config.Name, branch)}
 	return space, created.Pane.ID, true, nil
 }
 
@@ -145,8 +146,11 @@ type appDevSendResult struct {
 
 // appDevSpaceName is a workspace as the page names it.
 func appDevSpaceName(branch string) string {
-	if branch == appDevWorkBranch {
+	switch branch {
+	case appDevWorkBranch:
 		return "Work"
+	case appDevCanvasBranch:
+		return "Canvas"
 	}
 	if appDevWorkMore.MatchString(branch) {
 		return "Work " + strings.TrimPrefix(branch, "work-")
@@ -209,7 +213,7 @@ func (b *appBroker) sendTasks(request appDevSendRequest) (appDevSendResult, erro
 		if err := appDevAgentOK(b.team, agent, false); err != nil {
 			return appDevSendResult{}, err
 		}
-		if space, pane, made, err = appDevOpenWork(config, request.By); err != nil {
+		if space, pane, made, err = appDevOpenLasting(config, appDevWorkBranch, request.By); err != nil {
 			return appDevSendResult{}, err
 		}
 	}
@@ -223,23 +227,8 @@ func (b *appBroker) sendTasks(request appDevSendRequest) (appDevSendResult, erro
 		}
 		result.Started = true
 	default:
-		running, _, err := devChatAgent(b.team, space.ID)
-		if err != nil {
+		if err := b.giveAgent(config, space, agent, appDevQueued{Text: message, Shown: appDevSendShown(tickets), By: request.By}, &result); err != nil {
 			return result, err
-		}
-		switch {
-		case !running.Running:
-			if err := appDevResumeWith(config, space, running.Pane, agent, message); err != nil {
-				return result, err
-			}
-			result.Started = true
-		case running.Status == "working" || running.Status == "blocked" || appDevChatPrompt(b.team, running, message) != nil:
-			// Busy, or asking something first: it waits for the turn's end.
-			shown := appDevSendShown(tickets)
-			if err := b.devQueueAdd(space.ID, appDevQueued{Text: message, Shown: shown, By: request.By}); err != nil {
-				return result, err
-			}
-			result.Queued = true
 		}
 	}
 	appDevChangeSent(b.team, func(sent map[string]appDevSent) {
@@ -267,6 +256,29 @@ func (b *appBroker) sendTasks(request appDevSendRequest) (appDevSendResult, erro
 		result.Text = fmt.Sprintf("%s went to %s.", what, name)
 	}
 	return result, nil
+}
+
+// giveAgent gives a workspace's agent a message: at once when it waits,
+// after its turn when it works, or as its first when hi starts it again.
+func (b *appBroker) giveAgent(config appConfig, space appDevSpace, agent string, message appDevQueued, result *appDevSendResult) error {
+	running, _, err := devChatAgent(b.team, space.ID)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !running.Running:
+		if err := appDevResumeWith(config, space, running.Pane, agent, message.Text); err != nil {
+			return err
+		}
+		result.Started = true
+	case running.Status == "working" || running.Status == "blocked" || appDevChatPrompt(b.team, running, message.Text) != nil:
+		// Busy, or asking something first: it waits for the turn's end.
+		if err := b.devQueueAdd(space.ID, message); err != nil {
+			return err
+		}
+		result.Queued = true
+	}
+	return nil
 }
 
 // appDevSendShown is a sent message as the chat's queue shows it.

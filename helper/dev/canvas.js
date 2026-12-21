@@ -41,9 +41,10 @@
   var files = el("input", { type: "file", multiple: "", hidden: "" });
   var clip = el("label", { class: "composer-icon", title: "Attach pictures or files. You can also paste or drop them.", "aria-label": "Attach" }, [files, icon("clip")]);
   var agentPick = agentSelect();
-  var sendButton = el("button", { type: "button", id: "cv-send", title: "Send (Enter)", "aria-label": "Send", onclick: send }, [icon("send")]);
+  var sendButton = el("button", { type: "button", id: "cv-send", title: "Send (Enter)", "aria-label": "Send", onclick: function () { send(); } }, [icon("send")]);
+  var atOnce = el("button", { type: "button", id: "cv-once", text: "Build at once", title: "No drawing first: an agent starts on it now, as one part", onclick: function () { send(true); } });
   var to = el("div", { id: "cv-to", hidden: "" }), sayError = el("p", { id: "cv-error", role: "alert" });
-  var dock = el("div", { id: "cv-dock" }, [to, el("div", { id: "cv-say" }, [tools, el("div", { class: "pic-box" }, [edit, shown]), el("div", { id: "cv-end" }, [agentPick, clip, sendButton])]), sayError]);
+  var dock = el("div", { id: "cv-dock" }, [to, el("div", { id: "cv-say" }, [tools, el("div", { class: "pic-box" }, [edit, shown]), el("div", { id: "cv-end" }, [agentPick, clip, atOnce, sendButton])]), sayError]);
   var pct = el("button", { type: "button", class: "pct", title: "Show everything (Shift+1)", onclick: function () { fit(); } });
   var zoomBar = el("div", { id: "cv-zoom", class: "cv-bar" }, [
     el("button", { type: "button", class: "cv-sq", text: "−", "aria-label": "Zoom out", onclick: function () { step(1 / 1.35); } }), pct,
@@ -51,7 +52,7 @@
   var tray = el("div", { id: "cv-tray", hidden: "" });
   var trayButton = el("button", { type: "button", "aria-expanded": "false", onclick: function () { tray.hidden = !tray.hidden; drawTray(); } });
   var loose = el("div", { id: "cv-loose", class: "cv-bar", hidden: "" }, [trayButton, tray]);
-  var hello = el("div", { id: "cv-hello" }, [el("h1", { text: "What do you want to make?" }), el("p", { text: "Write it, and an agent starts on it. Or double-click anywhere and draw the parts yourself." })]);
+  var hello = el("div", { id: "cv-hello" });
   var root = el("section", { id: "canvas", class: "cv", "aria-label": "The board" }, [board, hello, acts, el("div", { id: "cv-foot" }, [el("div", { id: "cv-row" }, [el("div", { id: "cv-low" }, [zoomBar, loose]), dock])])]);
   var mini = null; // what to do with what's picked, on the board itself
   var head = el("div", { id: "cv-head", class: "cv" }), form = el("div", { id: "cv-form", class: "cv" });
@@ -156,6 +157,7 @@
     });
   }
   function took(answer) {
+    var since = rev, was = doc, seenAll = true;
     rev = answer.rev;
     live = answer.live || {};
     if (answer.canvas) {
@@ -163,11 +165,49 @@
       ["parts", "lines", "notes", "ink"].forEach(function (on) { doc[on] = doc[on] || {}; });
       applyOps(doc, flying || []);
       applyOps(doc, outbox);
+      if (loaded) seenAll = !drew(was, since);
     }
     var first = !loaded;
     loaded = true;
     draw();
     if (first && !empty() && !keptView()) fit(true);
+    else if (!seenAll) fit();
+  }
+  // drew takes in what an agent drew since the board this page had: its
+  // parts come one by one, and one undo takes back the whole drawing. It
+  // says whether something of it is out of sight.
+  var turn = 0; // counts what people asked the agent that draws
+  function drew(was, since) {
+    var ops = [], undo = [], fresh = [];
+    ["parts", "notes", "lines"].forEach(function (on) {
+      Object.keys(doc[on]).forEach(function (id) {
+        var now = doc[on][id], old = was[on][id];
+        if (!(now.drawn > since)) return;
+        if (!old) {
+          if (on === "parts") fresh.push(id);
+          ops.push({ op: "add", on: on, id: id, v: now });
+          undo.unshift({ op: "rm", on: on, id: id });
+          return;
+        }
+        var v = {}, before = {}, some = false;
+        ["kind", "name", "brief", "path", "from", "files", "text"].forEach(function (key) {
+          if (JSON.stringify(now[key]) === JSON.stringify(old[key])) return;
+          some = true;
+          v[key] = now[key] != null ? now[key] : EMPTY[key];
+          before[key] = old[key] != null ? old[key] : EMPTY[key];
+        });
+        if (some) { ops.push({ op: "set", on: on, id: id, v: v }); undo.unshift({ op: "set", on: on, id: id, v: before }); }
+      });
+    });
+    fresh.sort(function (a, b) { return doc.parts[a].x - doc.parts[b].x || doc.parts[a].y - doc.parts[b].y; }).forEach(function (id, i) { born[id] = 1 + i * 260; });
+    ops.forEach(function (op) { if (op.op === "add" && op.on === "notes") born[op.id] = 500 + fresh.length * 260; });
+    if (ops.length) {
+      var last = past[past.length - 1], join = "drawing " + turn;
+      if (last && last.join === join) { last.ops = last.ops.concat(ops); last.back = undo.concat(last.back); }
+      else past.push({ ops: ops, back: undo, join: join });
+      future = [];
+    }
+    return fresh.some(function (id) { return !seen(id); });
   }
   function load() {
     if (flying) return;
@@ -350,7 +390,11 @@
         part.kind === "page" ? el("span", { class: "cv-path" }) : null,
         el("div", { class: "cv-body" }, [el("div", { class: "cv-name", "data-hint": "Name it" }), el("p", { class: "cv-brief" }), el("div", { class: "cv-now" })]),
         el("span", { class: "cv-order" }), el("button", { type: "button", class: "cv-grip", tabindex: "-1", title: "Drag to the part it uses", "aria-label": "Draw a line from here" })]);
-      if (born[id]) { delete born[id]; node.classList.add("draw"); setTimeout(function () { node.classList.remove("draw"); }, 1300); }
+      if (born[id]) {
+        node.classList.add("draw");
+        node.style.setProperty("--wait", born[id] + "ms");
+        setTimeout(function () { node.classList.remove("draw"); delete born[id]; }, 1300 + born[id]);
+      }
       nodes[id] = node;
       world.appendChild(node);
     }
@@ -365,6 +409,7 @@
       if (part.name) name.appendChild(el("span", { text: part.name }));
     }
     node.classList.toggle("long", (part.name || "").length > 20);
+    node.classList.toggle("wordy", (part.brief || "").length > 60);
     setText(node.querySelector(".cv-brief"), part.brief || "");
     setText(node.querySelector(".cv-now"), now.words);
     node.querySelector(".cv-now").title = now.words;
@@ -383,6 +428,7 @@
     var node = nodes[id];
     if (!node) {
       node = nodes[id] = el("div", { class: "cv-note", tabindex: "0", role: "note", "data-id": id, "data-hint": "Write a note" });
+      if (born[id]) { node.style.setProperty("--wait", born[id] + "ms"); node.classList.add("draw"); delete born[id]; }
       world.appendChild(node);
     }
     node.classList.toggle("sel", sel.indexOf(id) >= 0);
@@ -391,9 +437,10 @@
   }
   // route is a line's way between two boxes: from side to side, or from
   // top to bottom when they lie over each other; with its arrow's head.
+  // hi places parts by the same rule (appCanvasRoute).
   function route(a, b) {
-    var dx = b.cx - a.cx, dy = b.cy - a.cy, p;
-    if (Math.abs(dx) * .75 > Math.abs(dy)) {
+    var dx = b.cx - a.cx, dy = b.cy - a.cy, gapX = Math.abs(dx) - (a.w + b.w) / 2, gapY = Math.abs(dy) - (a.h + b.h) / 2, p;
+    if ((gapX >= 40 && gapX * 7 > gapY) || gapY < 20) {
       var s = Math.sign(dx) || 1, x1 = a.cx + s * (a.w / 2 + 4), x2 = b.cx - s * (b.w / 2 + 9), k = Math.max(36, Math.abs(x2 - x1) * .45);
       p = [x1, a.cy, x1 + s * k, a.cy, x2 - s * k, b.cy, x2, b.cy];
     } else {
@@ -412,6 +459,8 @@
       ["cv-hit", "p", "p", "k"].forEach(function (c) { g.appendChild(sv("path", { "class": c })); });
       g.children[2].setAttribute("opacity", ".5");
       lines.insertBefore(g, lines.firstChild);
+      var wait = Math.max(born[line.from] || 0, born[line.to] || 0); // after its parts
+      if (wait) { g.style.setProperty("--wait", wait + 500 + "ms"); g.classList.add("draw"); g.dataset.draw = "1"; setTimeout(function () { delete g.dataset.draw; g.classList.remove("draw"); }, wait + 1200); }
     }
     var way = route(box(line.from), box(line.to)), r = dice(seedOf(id)), shaken = way.p.map(function (n) { return n1(n + (r() - .5) * 5); });
     g.children[0].setAttribute("d", way.d);
@@ -419,7 +468,7 @@
     g.children[2].setAttribute("d", "M" + shaken.slice(0, 2).join(" ") + "C" + shaken.slice(2).join(" "));
     g.children[3].setAttribute("d", way.d + way.head);
     var solid = [line.from, line.to].every(function (end) { var now = statusOf(end); return now.real || now.state === "ready"; });
-    g.setAttribute("class", "cv-wire" + (solid ? " real" : "") + (sel.indexOf(id) >= 0 ? " sel" : ""));
+    g.setAttribute("class", "cv-wire" + (g.dataset.draw ? " draw" : "") + (solid ? " real" : "") + (sel.indexOf(id) >= 0 ? " sel" : ""));
   }
   function drawInk(id) {
     var ink = doc.ink[id], g = wires[id];
@@ -443,12 +492,31 @@
     Object.keys(doc.lines).forEach(drawLine);
     Object.keys(doc.ink).forEach(drawInk);
     root.classList.toggle("start", empty());
+    drawHello();
     drawAgents();
     drawActs();
     drawPanel();
     drawTray();
     drawMini();
     aim();
+  }
+  // drawHello is the empty board's words: what to do, or that it is being
+  // drawn.
+  function drawHello() {
+    var artist = planner(), busyNow = !!artist && artist.status === "working", state = hi.state() || {}, has = !busyNow && (((state.status || {}).production || 0) > 0 || (state.changes || []).length > 0);
+    var sig = [empty(), busyNow, has].join();
+    if (hello.dataset.sig === sig) return;
+    hello.dataset.sig = sig;
+    hello.textContent = "";
+    if (!empty()) return;
+    hello.appendChild(el("h1", { text: busyNow ? "Drawing it…" : "What do you want to make?" }));
+    hello.appendChild(el("p", { text: busyNow ? "The parts appear here. Nothing is built until you press Build." : "Write it, and an agent draws it as parts. Or double-click anywhere and draw them yourself." }));
+    if (has) hello.appendChild(el("p", {}, [el("button", { type: "button", class: "cv-do", text: "Draw this app", title: "An agent draws what the app has already, from its map and its code", onclick: drawApp })]));
+  }
+  function drawApp() {
+    turn++;
+    toast("An agent reads the app, then draws it here.", true);
+    return api("POST", "canvas/sketch", { app: true, agent: agentPick.value || "claude" }).then(settle).catch(function (error) { toast(error.message); });
   }
   // An agent is at the part it works on.
   function drawAgents() {
@@ -457,20 +525,30 @@
       var id = F.partOf[(F.todo[space.id] || [])[0]];
       if (!id || !space.agent || !busy(space)) return;
       here[space.id] = true;
-      var node = agents[space.id];
-      if (!node) {
-        var svg = sv("svg", { viewBox: "0 0 24 24" });
-        svg.appendChild(sv("path", { d: "M3 3l17 7-7 3-3 7z" }));
-        node = agents[space.id] = el("div", { class: "cv-agent", "aria-hidden": "true" }, [svg, el("b")]);
-        world.appendChild(node);
-      }
-      setText(node.lastChild, hi.agentName(space.agent));
-      var b = box(id);
-      node.style.left = b.x + b.w - 74 + "px";
-      node.style.top = b.y + b.h - 6 + "px";
+      stand(space, id);
     });
+    var artist = planner(), last = "";
+    if (artist && artist.status === "working") {
+      Object.keys(doc.parts).forEach(function (id) { if (doc.parts[id].drawn && (!last || doc.parts[id].drawn > doc.parts[last].drawn || (doc.parts[id].drawn === doc.parts[last].drawn && doc.parts[id].x > doc.parts[last].x))) last = id; });
+      if (last && !here[artist.id]) { here[artist.id] = true; stand(artist, last); }
+    }
     Object.keys(agents).forEach(function (id) { if (!here[id]) { agents[id].remove(); delete agents[id]; } });
   }
+  function stand(space, id) {
+    var node = agents[space.id];
+    if (!node) {
+      var svg = sv("svg", { viewBox: "0 0 24 24" });
+      svg.appendChild(sv("path", { d: "M3 3l17 7-7 3-3 7z" }));
+      node = agents[space.id] = el("div", { class: "cv-agent", "aria-hidden": "true" }, [svg, el("b")]);
+      world.appendChild(node);
+    }
+    setText(node.lastChild, hi.agentName(space.agent));
+    var b = box(id);
+    node.style.left = b.x + b.w - 74 + "px";
+    node.style.top = b.y + b.h - 6 + "px";
+  }
+  // planner is Canvas, the workspace whose agent draws the board.
+  function planner() { return hi.spaces().filter(function (space) { return space.branch === "canvas"; })[0] || null; }
 
   // ---- where the board is looked at from
   var view = { x: 0, y: 0, s: 1 }, gliding = 0;
@@ -572,7 +650,7 @@
   }
   function addPart(v, how) {
     var id = newId("p");
-    born[id] = true;
+    born[id] = 1;
     change([{ op: "add", on: "parts", id: id, v: Object.assign({ kind: "part", name: "", brief: "", seed: 1 + Math.floor(Math.random() * 100000) }, v) }].concat(how && how.also ? how.also(id) : []));
     return id;
   }
@@ -947,7 +1025,7 @@
     var notes = beside(id).filter(function (n) { return doc.notes[n] && doc.notes[n].text; });
     if (notes.length) text.push("", "Beside it on the board:", notes.map(function (n) { return "- " + doc.notes[n].text.replace(/\n/g, "\n  "); }).join("\n"));
     if ((part.files || []).length) text.push("", "Its code: " + part.files.join(", "));
-    text.push("", "This is a part on the app's board (Canvas, on the dev page).");
+    text.push("", "This is the part `" + id + "` on the app's board (Canvas, on the dev page): hi dev canvas show " + id + ". When it is built, say where it lives: hi dev canvas set " + id + " --files <a,b>" + (part.kind === "page" ? " --path <address>" : "") + ".");
     return text.join("\n");
   }
   // picture is what's drawn beside a part, with the part, as a PNG for its
@@ -1091,9 +1169,10 @@
   function drawActs() {
     var parts = Object.keys(doc.parts), state = hi.state() || {}, by = {};
     parts.forEach(function (id) { var s = making[id] ? "building" : statusOf(id).state; (by[s] = by[s] || []).push(id); });
+    var artist = planner(), drawAsks = !!artist && artist.status === "blocked";
     var asks = by.asks || [], works = (by.building || []).length, waits = (by.queued || []).length, ideas = parts.filter(buildable), next = ((state.status || {}).production || 0) + 1;
     var ready = hi.spaces().filter(function (s) { return s.ahead > 0 && !busy(s) && (F.todo[s.id] || []).concat(F.done[s.id] || []).some(function (n) { return F.partOf[n]; }); });
-    var buttons = [], sig = JSON.stringify([asks, works, waits, ideas, ready.map(function (s) { return [s.id, hi.workName(s)]; }), (state.changes || []).length, next, hi.releasing(), past.length > 0, future.length > 0, unsaved]);
+    var buttons = [], sig = JSON.stringify([asks, drawAsks, works, waits, ideas, ready.map(function (s) { return [s.id, hi.workName(s)]; }), (state.changes || []).length, next, hi.releasing(), past.length > 0, future.length > 0, unsaved]);
     if (drawActs.sig === sig) return;
     drawActs.sig = sig;
     if (works || waits) buttons.push(["busy", works ? "Building " + works + (waits ? ", " + plural(waits, "waits", "wait") : "") : plural(waits, "waits", "wait"), "Show it", function () { pick((by.building || by.queued)[0]); }]);
@@ -1101,7 +1180,7 @@
     if (hi.releasing()) buttons.push(["busy", "Publishing v" + hi.releasing() + "…", "", function () {}]);
     else if ((state.changes || []).length) buttons.push(["pub", "Publish v" + next, "Send what is on Stage to production", hi.openRelease]);
     if (ready.length) buttons.push(["", "Add " + short(hi.workName(ready[0]), 24) + " to Preview", "Put its work on Stage, in the next version", function () { hi.addToPreview(ready[0], ""); }]);
-    if (asks.length) buttons.push(["asks", plural(asks.length, "question") + " for you", "Show it", function () { pick(asks[0], "chat"); }]);
+    if (asks.length || drawAsks) buttons.push(["asks", plural(asks.length + (drawAsks ? 1 : 0), "question") + " for you", "Show it", function () { if (asks.length) pick(asks[0], "chat"); else talkTo(artist); }]);
     // The last is the one that matters most: it is the dark one.
     for (var i = buttons.length - 1; i >= 0; i--) if (!buttons[i][0]) { if (i === buttons.length - 1) buttons[i][0] = "main"; break; }
     acts.textContent = "";
@@ -1159,7 +1238,7 @@
   }
   function drawHead(side, id, space) {
     var now = id ? statusOf(id) : null, title = side === "view" ? { terminal: "Terminal", file: "Files" }[hi.codeView()] || "" : id ? doc.parts[id].name || "A new part" : space ? hi.workName(space) : "Start something new";
-    var words = side === "view" ? "" : now ? now.words || "An idea, not built" : space ? hi.hookLine(space) || space.note || "" : "";
+    var words = side === "view" ? "" : now ? now.words || "An idea, not built" : space ? hi.hookLine(space) || space.note || (space.branch === "canvas" ? "It draws the board. It builds nothing." : "") : "";
     // Which work it is in, when the talk is about more than this part.
     if (now && side === "chat" && space && shared(id, space)) words += (words ? ". " : "") + "In " + hi.workName(space) + ", with its other parts.";
     var sig = JSON.stringify([side, id, title, words, !!space, now && now.state]);
@@ -1185,7 +1264,7 @@
   function drawForm(id) {
     var part = doc.parts[id], now = statusOf(id), can = buildable(id), first = needs(id), near = beside(id), own = form.dataset.id === id && form.querySelector("input[type=checkbox]:checked");
     var where = can ? (own ? { own: true } : planOf(first.concat(id)).filter(function (g) { return g.ids.indexOf(id) >= 0; })[0].target) : null;
-    var sig = JSON.stringify([id, part.kind, now.state, now.words, part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
+    var sig = JSON.stringify([id, part.kind, now.state, now.words, part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), part.files, near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
     if (form.dataset.sig === sig) {
       // The same form: only what someone else wrote, not under the cursor.
       [].forEach.call(form.querySelectorAll("[data-key]"), function (node) { if (node !== document.activeElement && node.value !== (part[node.dataset.key] || "")) node.value = part[node.dataset.key] || ""; });
@@ -1202,6 +1281,7 @@
     if (part.kind === "page") form.appendChild(field(id, "path", "Address in the app", el("input", { type: "text", placeholder: "/prices", autocomplete: "off", spellcheck: "false" })));
     function joined(before, ids) { return ids.length ? el("p", { text: before + " " }, [el("b", { text: hi.andList(ids.map(nameOf)) }), document.createTextNode(".")]) : null; }
     [joined("Uses", uses(id)), joined("Used by", usedBy(id))].forEach(function (p) { if (p) form.appendChild(p); });
+    if ((part.files || []).length) form.appendChild(el("p", { text: "Its code: " + hi.andList(part.files) + "." }));
     if (near.length && (can || now.real)) form.appendChild(el("p", { text: plural(near.length, "note or drawing", "notes and drawings") + " beside it " + (near.length === 1 ? "goes" : "go") + " to the agent too." }));
     if (can) {
       var words = where.space ? "It goes to " + hi.workName(where.space) + ", to " + (where.space.agent ? hi.agentName(where.space.agent) + " there" : "its agent") + "."
@@ -1253,33 +1333,63 @@
   }
   function aim() {
     var what = goal(), id = sel[0];
-    to.hidden = what === "start" || what === "board";
-    if (!to.hidden) { to.textContent = "To "; to.appendChild(el("b", { text: nameOf(id) })); }
-    var hint = { start: "An app that reads our price lists every morning, and tells us when a price goes up…", board: "Add something to the board…", idea: "Add to what it should do…", change: "Say what to change…" }[what];
+    if (what === "start" || what === "board") aimDrawing();
+    else { to.hidden = false; to.dataset.sig = ""; to.className = ""; to.textContent = "To "; to.appendChild(el("b", { text: nameOf(id) })); }
+    var hint = { start: "An app that reads our price lists every morning, and tells us when a price goes up…", board: "Add a page for returns…", idea: "Add to what it should do…", change: "Say what to change…" }[what];
     edit.dataset.placeholder = hint;
     edit.setAttribute("aria-label", hint);
-    clip.hidden = what === "board" || what === "idea";
-    agentPick.hidden = what !== "start";
+    clip.hidden = what === "idea";
+    agentPick.hidden = !(what === "start" || (what === "board" && !planner()));
+    atOnce.hidden = what !== "start";
     ready();
   }
+  // aimDrawing is the line over the box when nothing is picked: what the
+  // agent that draws does, asks, or said last.
+  var heardNote = "";
+  try { heardNote = localStorage.getItem("hi-dev-canvas-note") || ""; } catch (e) { /* private window */ }
+  function aimDrawing() {
+    var artist = planner(), kind = "", words = "";
+    if (artist && artist.status === "working") { kind = "busy"; words = hi.agentName(artist.agent) + " draws. " + (hi.hookLine(artist) || ""); }
+    else if (artist && artist.status === "blocked") { kind = "asks"; words = hi.agentName(artist.agent) + " asks you something."; }
+    else if (artist && artist.note && artist.note_at !== heardNote) { kind = "said"; words = hi.agentName(artist.agent) + ": " + artist.note; }
+    to.hidden = !words;
+    var sig = JSON.stringify([kind, words]);
+    if (!words || to.dataset.sig === sig) { if (!words) to.dataset.sig = ""; return; }
+    to.dataset.sig = sig;
+    to.className = kind;
+    to.textContent = "";
+    to.appendChild(el("span", { text: words, title: words }));
+    to.appendChild(el("button", { type: "button", text: kind === "asks" ? "Answer" : "See the talk", onclick: function () { talkTo(planner()); } }));
+    if (kind === "said") to.appendChild(el("button", { type: "button", text: "✕", title: "Hide it", "aria-label": "Hide it", onclick: function () {
+      heardNote = (planner() || {}).note_at || "";
+      try { localStorage.setItem("hi-dev-canvas-note", heardNote); } catch (e) { /* private window */ }
+      aim();
+    } }));
+  }
+  function talkTo(space) {
+    if (!space) return;
+    pick([]);
+    bare = { id: space.id };
+    draw();
+    if (Object.keys(doc.parts).some(function (id) { return !seen(id); })) fit(); // what the panel lies over
+  }
+  // While it draws, the board is asked for more often: parts come as they
+  // are drawn.
+  setInterval(function () {
+    var artist = shownNow && !document.hidden && planner();
+    if (artist && artist.status === "working") load();
+  }, 1500);
   function ready() {
     var text = say.value();
     sendButton.classList.toggle("ready", !!text);
     dock.classList.toggle("tall", text.length > 60 || /\n/.test(text) || !shown.hidden);
   }
   edit.addEventListener("input", function () { sayError.textContent = ""; ready(); });
-  function send() {
+  function send(once) {
     var text = say.value(), what = goal(), id = sel[0];
     if (sendButton.disabled) return;
     if (!text) { edit.focus(); return; }
-    if ((what === "board" || what === "idea") && !shown.hidden) { sayError.textContent = "The board doesn't keep pictures. Build the part, then send them to its agent."; return; }
-    if (what === "board") {
-      var p = free("part");
-      id = addPart({ x: p.x, y: p.y, name: nameFrom(text), brief: text });
-      say.clear();
-      pick(id, "about");
-      return;
-    }
+    if (what === "idea" && !shown.hidden) { sayError.textContent = "A part doesn't keep pictures. Build it, then send them to its agent."; return; }
     if (what === "idea") {
       change([{ op: "set", on: "parts", id: id, v: { brief: ((doc.parts[id].brief || "") + "\n" + text).trim() } }]);
       say.clear();
@@ -1287,11 +1397,19 @@
       return;
     }
     sendButton.disabled = true;
-    var done = say.read().then(function (attached) { return what === "start" ? begin(text, attached) : changeIt(id, text, attached); });
+    var done = say.read().then(function (attached) { return what === "change" ? changeIt(id, text, attached) : once === true ? begin(text, attached) : sketch(text, attached); });
     done.then(function () { say.clear(); sayError.textContent = ""; }).catch(function (error) { sayError.textContent = error.message; }).then(function () { sendButton.disabled = false; ready(); });
   }
-  // begin is Start something new on an empty board: one part of what was
-  // written, and an agent on it at once.
+  // sketch has the agent of the workspace Canvas draw what was written.
+  function sketch(text, attached) {
+    turn++;
+    return api("POST", "canvas/sketch", { text: text, agent: agentPick.value || "claude", files: attached }).then(function (answer) {
+      if (answer.queued) toast("It draws this after what it does now.");
+      return settle();
+    });
+  }
+  // begin is Build at once, on an empty board: one part of what was
+  // written, and an agent on it, with no drawing first.
   function begin(text, attached) {
     var p = free("part"), agent = agentPick.value || "claude";
     var id = addPart({ x: p.x, y: p.y, name: nameFrom(text), brief: text.replace(/\[(image|file): [^\]]*\]/g, " ").replace(/[ \t]+/g, " ").trim() });
@@ -1310,21 +1428,23 @@
     var branches = {};
     Object.keys(doc.parts).forEach(function (id) { if (doc.parts[id].branch) branches[doc.parts[id].branch] = true; });
     var spaces = hi.spaces().filter(function (s) { return hi.takesTasks(s) && !branches[s.branch] && (s.agent || s.ahead > 0) && !(F.todo[s.id] || []).concat(F.done[s.id] || []).length; });
-    var n = tasks.length + spaces.length;
+    // An app that has a version, and nothing of it on the board.
+    var undrawn = !empty() && ((hi.state() || {}).status || {}).production > 0 && !Object.keys(doc.parts).some(function (id) { return statusOf(id).real; });
+    var n = tasks.length + spaces.length + (undrawn ? 1 : 0);
     loose.hidden = !n;
     if (!n) tray.hidden = true;
     setText(trayButton, "Not on the board (" + n + ")");
     trayButton.setAttribute("aria-expanded", String(!tray.hidden));
-    var sig = JSON.stringify([tray.hidden, tasks.map(function (t) { return [t.number, t.title]; }), spaces.map(function (s) { return [s.id, hi.workName(s)]; })]);
+    var sig = JSON.stringify([tray.hidden, undrawn, tasks.map(function (t) { return [t.number, t.title]; }), spaces.map(function (s) { return [s.id, hi.workName(s)]; })]);
     if (tray.dataset.sig === sig || tray.hidden) { if (tray.hidden) tray.dataset.sig = ""; return; }
     tray.dataset.sig = sig;
     tray.textContent = "";
-    tray.appendChild(el("p", { text: "Drag a task onto the board, or onto the part it belongs to." }));
-    tray.appendChild(el("ul", {}, tasks.map(function (t) {
+    if (tasks.length) tray.appendChild(el("p", { text: "Drag a task onto the board, or onto the part it belongs to." }));
+    tray.appendChild(el("ul", {}, (undrawn ? [el("li", {}, [el("span", { text: "What the app has already" }), el("button", { type: "button", text: "Draw it", title: "An agent draws it, from the app's map and its code", onclick: function () { tray.hidden = true; drawApp(); } })])] : []).concat(tasks.map(function (t) {
       var item = el("li", {}, [el("span", { text: "#" + t.number + " " + t.title, title: t.title }), el("button", { type: "button", text: "Open", onclick: function () { hi.openTicket(t.number); } }), el("button", { type: "button", text: "Put here", title: "Make a part of it", onclick: function () { putTask(t, null); } })]);
       drag(item, t);
       return item;
-    }).concat(spaces.map(function (s) {
+    }), spaces.map(function (s) {
       return el("li", {}, [el("span", { text: hi.workName(s) }), el("button", { type: "button", text: "Open", onclick: function () { tray.hidden = true; pick([]); bare = { id: s.id }; draw(); } })]);
     }))));
   }

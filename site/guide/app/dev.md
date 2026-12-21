@@ -187,7 +187,7 @@ admin's, on the machine.
 
 The box's agents get skills made for hi's apps, kept current by each new
 hi: `hi-dev-ship` (Stage and ship), `hi-dev-tasks`, `hi-dev-say`,
-`hi-dev-status`, `hi-dev-web` (the dev page, the addresses, and what is in front of them), `hi-dev-review`, `hi-dev-brainstorm`, `hi-dev-data`,
+`hi-dev-status`, `hi-dev-web` (the dev page, the addresses, and what is in front of them), `hi-dev-review`, `hi-dev-canvas`, `hi-dev-brainstorm`, `hi-dev-data`,
 `hi-dev-settings`, `hi-dev-incidents`, `hi-dev-agents` (the app's MCP
 server, for agents), `hi-dev-agy` (Antigravity), and herdr's own. For a project the
 app [adopted](/guide/app/adopt/), `hi-dev-survey` makes it run and maps
@@ -760,8 +760,25 @@ sparkle in the top bar). The page becomes a board: you draw the app as
 parts, and agents build them. Vibe and Pro stay as they are, and you can
 go back at any time. Everyone who works on the app sees the same board.
 
-**Start.** On an empty board, write what you want to make and press Enter:
-an agent starts on it, as with Start something new. Or draw first:
+**Start.** On an empty board, write what you want to make and press Enter.
+An agent draws it as parts, in about 15 seconds. Nothing is built yet.
+
+- Its questions are on the board, as notes, and in the line over the box.
+  **See the talk** opens its chat.
+- Not right? Write what to change: "no page, only the alert". Or change a
+  part yourself.
+- One Undo takes back the whole drawing.
+- **Build at once** draws nothing: an agent starts on what you wrote, as
+  with Start something new.
+
+The agent that draws has a workspace of its own, **Canvas**. It stays, and
+remembers what you talked about. It writes no code and ships nothing.
+
+**The app has something already?** Press **Draw this app** on the empty
+board, or **Draw it** under Not on the board. The agent reads the app's map
+and its code, and draws its pages, data, jobs and outside services.
+
+**Draw it yourself:**
 
 - Double-click anywhere: a new part. Write its name.
 - Beside the board, say what it should do, and its kind: a page, data, a
@@ -792,6 +809,10 @@ it to see who builds what, in which order. hi makes a task of each part.
 | Yellow over the name | On Stage, to try. |
 | Solid | Live, with its version. |
 | Solid, with pencil going round it | Live, and being changed. |
+
+**Agents use the board too.** `hi dev canvas` in the dev box shows it and
+draws on it: `hi dev canvas help` lists the commands. The agent that builds
+a part writes there which files it is in; you see them under **About**.
 
 **Change a part.** Pick it. The box at the bottom now talks to it: what you
 write becomes a task, for the agent that has its work. While an agent

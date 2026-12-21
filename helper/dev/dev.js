@@ -422,14 +422,14 @@
     })[0] || (went && state.workspaces.filter(function (space) { return space.path && space.branch === went; })[0]) || null;
   }
   // A workspace that lasts (hi_app_dev_lasting_work.md): Work, Work 2…,
-  // which takes one task after another.
+  // which takes one task after another, and Canvas, which draws the board.
   function lasting(space) {
-    return !!space && (space.branch === "work" || /^work-\d+$/.test(space.branch || ""));
+    return !!space && (space.branch === "work" || space.branch === "canvas" || /^work-\d+$/.test(space.branch || ""));
   }
   // takesTasks: a worktree of its own, not a security patch's, nor an
-  // inspection of a pushed branch.
+  // inspection of a pushed branch, nor the one that draws the board.
   function takesTasks(space) {
-    return !!space && !!space.id && !!space.path && !space.patch && (space.branch || "").indexOf("inspect-") !== 0;
+    return !!space && !!space.id && !!space.path && !space.patch && space.branch !== "canvas" && (space.branch || "").indexOf("inspect-") !== 0;
   }
   // The open tasks sent into a workspace, by number.
   function sentInto(space) {
@@ -1414,7 +1414,7 @@
   // next version, what hi calls dev), then production.
   // workName is its task's title, else its workspace's name.
   function workName(space) {
-    if (lasting(space)) return space.branch === "work" ? "Work" : "Work " + space.branch.slice(5);
+    if (lasting(space)) return { work: "Work", canvas: "Canvas" }[space.branch] || "Work " + space.branch.slice(5);
     var number = ticketOf(space);
     var ticket = number && ((tickets && tickets.tickets) || []).filter(function (t) { return t.number === number; })[0];
     return ticket ? ticket.title : space.label;
@@ -1427,6 +1427,7 @@
     if ((space.branch || "").indexOf("inspect/") === 0) return { text: "Inspecting a pushed branch", tone: "muted" };
     // A security patch's: it goes out with Release patch, in Incidents.
     if (space.patch) return { text: "Security patch: " + (patchWords[space.patch_status] || space.patch_status || "") + ". Release patch is in Incidents.", tone: "muted" };
+    if (space.branch === "canvas") return { text: "Draws the app's board, in Canvas", tone: "muted" };
     var unsaved = space.dirty ? "Changes not committed. Ask the agent to commit them." : "";
     if (space.out && !space.ahead) {
       // Taken out of the preview: its workspace keeps it, to add again.
@@ -7665,7 +7666,7 @@
     var box = $("stask-mine");
     box.textContent = "";
     var space = chatSpace();
-    if (space && !mine && space.id && lasting(space)) {
+    if (space && !mine && space.id && lasting(space) && takesTasks(space)) {
       var here = sentInto(space);
       box.appendChild(el("div", {}, [
         el("div", { text: workName(space) }),

@@ -9630,3 +9630,25 @@ which a busy build machine didn't make.
   sends what changed, so people who draw at the same time lose nothing.
 - [x] Vibe and Pro are as they were, and load no new file.
   Spec: docs/specs/approved/hi_app_dev_canvas.md (release 1).
+
+### v2.6.485 — Canvas: write what you want, and an agent draws it
+
+- [x] On an empty board, what you write is drawn first: an agent cuts it
+  into parts with lines between them, and puts its questions beside them as
+  notes. The parts come one by one. Nothing is built until someone presses
+  Build. **Build at once**, beside it, starts an agent without a drawing.
+- [x] Say what to change in the same box, and the same agent changes the
+  drawing. One Undo takes back a whole drawing.
+- [x] The agent that draws has a workspace of its own, **Canvas**, which
+  stays as Work does. It ships nothing, and no tasks are sent there.
+- [x] **Draw this app** draws what the app has already, from its map and its
+  code: pages, data, jobs, and the services outside it.
+- [x] `hi dev canvas` in the dev box: the board as text, `apply` for many
+  parts at once, `set`, `line`, `note` and `rm`. hi places the parts, so
+  that no line runs through one, and never moves what is there.
+- [x] The skill `hi-dev-canvas` says how to cut an app into parts. An agent
+  that built a part writes on the board which files it is in.
+- [x] A line between parts that lie over each other goes from side to side
+  where there is room. A long description no longer runs into the drawing
+  on a page part.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md (release 2).

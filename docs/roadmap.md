@@ -23,7 +23,7 @@ and Pro stay as they are.
   pencil; one board for the app; Build, with the parts it uses first; the
   marks for what is an idea, being built, on Stage and live; the part's
   chat in the panel; what is not on the board.
-- [ ] Release 2: the agent draws. The Canvas workspace, `hi dev canvas`,
+- [x] Release 2 (v2.6.485): the agent draws. The Canvas workspace, `hi dev canvas`,
   the `hi-dev-canvas` skill, Draw this app.
 - [ ] Release 3: the app itself on the board. Pages as pictures and live,
   questions on the part, a job's last run.

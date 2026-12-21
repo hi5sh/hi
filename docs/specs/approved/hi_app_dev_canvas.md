@@ -309,10 +309,12 @@ This is the release the idea is about.
   while Work builds, and it remembers what you talked about. It ships
   nothing, and tasks aren't sent there.
 - **`hi dev canvas`** in the dev box, for every agent: `show` (the board
-  as short text), `apply` (many parts and lines at once), `set`, `note`,
-  `rm`. The agent says what is joined to what. hi decides where it goes:
-  by the lines, from left to right, on free paper, never moving what a
-  person placed.
+  as short text), `apply` (many parts and lines at once), `set`, `line`,
+  `note`, `rm`. The agent says what is joined to what. hi decides where it
+  goes: by the lines, from left to right, on free paper, never moving what
+  a person placed. It tries some hundred orders and keeps the one where no
+  line runs through a part. When too many parts stand in the first column,
+  the jobs go to the right side: pages, data, jobs, services.
 - **`hi-dev-canvas`**, the skill: how to cut an app into parts. Three to
   eight for a first sketch; a part is something a person would name; ask
   when two cuts are as good; no part for "tests" or "setup".
@@ -325,6 +327,14 @@ Done when: "an app that reads our suppliers' price lists…" gives a sketch
 a person would build with at most two changes, in 9 of 10 tries on ten
 different wishes; and Draw this app names every page and table of an app
 we know.
+
+Tried on 2026-12-21 with Claude Code (Opus, medium effort): ten wishes, one
+in Swedish, gave ten sketches of two to six parts, in 10 to 14 seconds and
+for about $0.12 each. By our own reading, all ten are worth building with
+at most two changes. Draw this app, on a test app with five pages and four
+tables, found the page and the table its map leaves out. It put the page
+of one order in Orders, and the order lines in the orders, and said the
+first.
 
 ### Release 3: the app itself on the board
 

@@ -230,6 +230,9 @@ func (b *appBroker) mergeDevBranch(request appDevShipRequest, head string) (appT
 	if err != nil {
 		return appTask{}, err
 	}
+	if !request.Pushed && request.Branch == appDevCanvasBranch {
+		return appTask{}, errors.New("Canvas draws the app's board and ships nothing: people build a part from the board, or send a task to Work")
+	}
 	if !request.Pushed && strings.HasPrefix(request.Branch, appDevInspectPrefix) {
 		return appTask{}, fmt.Errorf("%s is an inspection of a pushed branch: add the pushed branch itself (hi dev ship --pushed <branch>), or change it in a workspace of its own (Change it, in Start something new)", request.Branch)
 	}
@@ -594,6 +597,7 @@ func (b *appBroker) devHandler() http.Handler {
 		reply(w, struct{}{}, nil)
 	})
 	b.devKitRoutes(mux, reply, decode)
+	b.devBoxCanvasRoutes(mux, reply, decode)
 	b.devViewRoutes(mux, reply, decode)
 	b.devBoxIncidentRoutes(mux, reply, decode)
 	b.devBoxPatchRoutes(mux, reply, decode)
@@ -639,6 +643,14 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
                                     ask the app's owners to let the box reach a site its proxy
                                     refused; --wait waits up to 9 minutes for their answer
   hi dev allow [<site>]             what the owners allowed, asks waiting, and refusals; or one site
+  hi dev canvas [show [<part>] [--json]]
+                                    the app's board: its parts, what uses what, and what is built
+  hi dev canvas apply <file|->      draw on it: parts, lines and notes, as JSON; hi places them
+  hi dev canvas set <part> [--name <n>] [--brief <text|->] [--kind page|data|job|outside|part]
+                                    [--path <address>] [--files <a,b>] [--code]
+  hi dev canvas line <part> <the part it uses>...
+  hi dev canvas note <part> "<text>"
+  hi dev canvas rm <part|note|user:used>...
   hi dev task list [--closed]       the app's tasks (GitHub, GitLab, or hi's own)
   hi dev task show <n>
   hi dev task add <title> [<body|->] [--attach <file>]... [--incident <id>]
@@ -900,6 +912,8 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "%s's note is on the dev page.\n", answer["work"])
 		}
 		return nil
+	case "canvas":
+		return appDevCanvasClient(rest, stdin, stdout, call)
 	case "allow":
 		return appDevAllowClient(rest, stdout, call, currentBranch)
 	case "task", "tasks", "ticket", "tickets": // ticket: its name before hi 2.5.14
