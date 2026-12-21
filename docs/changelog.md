@@ -9652,3 +9652,20 @@ which a busy build machine didn't make.
   where there is room. A long description no longer runs into the drawing
   on a page part.
   Spec: docs/specs/approved/hi_app_dev_canvas.md (release 2).
+
+### v2.6.486 — Canvas: the app itself on the board
+
+- [x] A page that is on Stage or live shows a picture of itself on its part.
+  The browser takes the pictures, one page at a time, in a frame that can
+  only run its scripts. hi keeps none.
+- [x] **Use it here** opens the page itself in its part, to click in. **⌖
+  Point at something** puts what you click into what you write: into the
+  part's chat, or into the task for a change, with its picture.
+- [x] A job shows its last run or its error. A service outside the app says
+  which setting production lacks. An open incident puts a red ring on the
+  part that has its task or its job.
+- [x] An agent's question stands at its part, with its answers as buttons.
+- [x] `hi dev canvas set` takes `--job` and `--keys`: the name a job reports
+  with, and the names of the settings a part needs, never their values.
+- [x] On a phone, the board's box keeps its Send button in sight.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md (release 3).

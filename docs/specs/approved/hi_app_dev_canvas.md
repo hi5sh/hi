@@ -349,6 +349,15 @@ first.
 - **The question on the part:** its choices as buttons beside the red
   ring, answered without opening the chat.
 
+As built: the pictures are taken by the browser that looks at the board, in
+a frame that can only run its scripts, and stay in that tab. So nobody sees
+what someone else's sign-in shows, and hi stores no page. A page that
+doesn't answer is given up after 2.5 seconds, and three in a row end it
+until the next version. The live page opens with a click (**Use it here**),
+not by coming near: a page under the pointer would take the wheel, and
+nobody could zoom out again. A part says the name its job reports with and
+the names of its settings (`--job`, `--keys`), never a value.
+
 ### Release 4: build the whole drawing
 
 - **Build all** with the page closed: hi keeps the order and the limit of

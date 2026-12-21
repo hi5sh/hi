@@ -65,11 +65,15 @@ type appCanvasPart struct {
 	From string `json:"from,omitempty"`
 	// Tasks are the tasks made from it, oldest first; Branch, the work the
 	// last one went to.
-	Tasks  []int     `json:"tasks,omitempty"`
-	Branch string    `json:"branch,omitempty"`
-	Files  []string  `json:"files,omitempty"`
-	By     string    `json:"by,omitempty"`
-	At     time.Time `json:"at,omitzero"`
+	Tasks  []int    `json:"tasks,omitempty"`
+	Branch string   `json:"branch,omitempty"`
+	Files  []string `json:"files,omitempty"`
+	// Job is the name its job reports with ($HI_JOBS_DIR), and Keys are the
+	// settings it needs, as the agent that built it says.
+	Job  string    `json:"job,omitempty"`
+	Keys []string  `json:"keys,omitempty"`
+	By   string    `json:"by,omitempty"`
+	At   time.Time `json:"at,omitzero"`
 	// Drawn is the board's count when an agent drew it, or changed it in a
 	// drawing: the page undoes a drawing in one step. The same on a line
 	// and a note.
@@ -114,6 +118,7 @@ type appCanvasOp struct {
 
 var (
 	appCanvasID     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,59}$`)
+	appCanvasKey    = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,99}$`)
 	appCanvasStroke = regexp.MustCompile(`^M[-0-9. ]+(?:[QLC][-0-9. ]+)*$`)
 )
 
@@ -327,6 +332,14 @@ func (c *appCanvas) tidy() error {
 		if err := place(part.X, part.Y); err != nil {
 			return err
 		}
+		if part.Job != "" && !appJobName.MatchString(part.Job) {
+			return fmt.Errorf("%q isn't a job's name: it is what the job reports with, such as read-lists", part.Job)
+		}
+		for _, key := range part.Keys {
+			if !appCanvasKey.MatchString(key) {
+				return fmt.Errorf("%q isn't a setting's name, such as SHOP_TOKEN; never put its value on the board", key)
+			}
+		}
 		part.Name = strings.Join(strings.Fields(part.Name), " ")
 		if utf8.RuneCountInString(part.Name) > 120 {
 			part.Name = string([]rune(part.Name)[:119]) + "…"
@@ -334,7 +347,7 @@ func (c *appCanvas) tidy() error {
 		switch {
 		case utf8.RuneCountInString(part.Brief) > appCanvasMaxBrief:
 			return fmt.Errorf("what %q should do is longer than %d characters", part.Name, appCanvasMaxBrief)
-		case len(part.Path) > 300 || len(part.Branch) > 200 || len(part.Files) > 100 || len(part.Tasks) > 500:
+		case len(part.Path) > 300 || len(part.Branch) > 200 || len(part.Files) > 100 || len(part.Keys) > 30 || len(part.Tasks) > 500:
 			return fmt.Errorf("%q has more in it than a part holds", part.Name)
 		}
 	}
@@ -422,6 +435,10 @@ type appCanvasView struct {
 	// is live when a release has a change that names its task. A task that
 	// was only closed makes no part live.
 	Live map[int]int `json:"live"`
+	// Runs are the jobs' last runs, and Missing the settings production
+	// lacks, by part (app_devcanvas_real.go).
+	Runs    map[string]appCanvasRun `json:"runs,omitempty"`
+	Missing map[string][]string     `json:"missing,omitempty"`
 }
 
 // appCanvasLive is the version production has of each task's change.
@@ -463,7 +480,7 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 			failure(w, http.StatusInternalServerError, err)
 			return
 		}
-		view := appCanvasView{Rev: board.Rev, Live: appCanvasLive(b.team)}
+		view := b.canvasView(board)
 		if r.URL.Query().Get("since") != fmt.Sprint(board.Rev) {
 			view.Canvas = board
 		}
@@ -490,7 +507,7 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 		if err := noteAppCanvasUse(b.team, person.Name, request.Ops, time.Now()); err != nil {
 			fmt.Fprintf(os.Stderr, "hi: the board's count: %v\n", err)
 		}
-		view := appCanvasView{Rev: board.Rev, Live: appCanvasLive(b.team)}
+		view := b.canvasView(board)
 		if was != request.Since { // someone else changed it too
 			view.Canvas = board
 		}

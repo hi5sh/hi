@@ -1482,7 +1482,7 @@ textarea::placeholder { color: var(--dim); }
   // and what is picked goes to it alone.
 
   const devPages = typeof DEV_PAGES !== "undefined" ? DEV_PAGES : [];
-  const bridge = { origin: "", on: false, refs: [], n: 0 };
+  const bridge = { origin: "", on: false, board: false, refs: [], n: 0 };
 
   function tell(message) {
     if (bridge.origin) window.parent.postMessage(message, bridge.origin);
@@ -1530,6 +1530,8 @@ textarea::placeholder { color: var(--dim); }
         // mode stops the mousedown), so it sends the keys on.
         onKey({ key: data.key, altKey: !!data.altKey, shiftKey: !!data.shiftKey, preventDefault() {}, stopImmediatePropagation() {}, composedPath: () => [] });
       }
+      else if (data.hi === "shot") shoot(data);
+      else if (data.hi === "board") bridge.board = true;
       else if (data.hi === "peek") {
         // The dev page's chat points at a part again: outline it here.
         let el = null;
@@ -1541,6 +1543,11 @@ textarea::placeholder { color: var(--dim); }
         if (el && data.scroll) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
         keepDrawing();
       }
+    });
+    // On the dev page's board, Esc goes back to it, when this page has no
+    // use for it itself.
+    addEventListener("keydown", (event) => {
+      if (bridge.board && event.key === "Escape" && !event.defaultPrevented && !select.on && !document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) tell({ hi: "key", key: "Escape" });
     });
     // Here: to each of the dev page's origins; the browser gives it only to
     // the one the frame is in.
@@ -1565,11 +1572,28 @@ textarea::placeholder { color: var(--dim); }
     return snap;
   }
 
+  // shoot sends the dev page's board (Canvas) a picture of this page, once
+  // it is loaded and has stood still for a moment, or after some seconds.
+  async function shoot(data) {
+    const began = performance.now();
+    let moved = began, loaded = 0, image = "";
+    const watch = new MutationObserver(() => { moved = performance.now(); });
+    watch.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
+    // What it shows often comes after the page: at least a second and a half.
+    for (let now = began; now - began < 7000 && !(loaded && now - loaded > 1500 && now - moved > 600); now = performance.now()) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (!loaded && document.readyState === "complete") loaded = performance.now();
+    }
+    watch.disconnect();
+    try { image = await captureScreen(Math.min(1600, Math.max(200, Number(data.width) || 960))); } catch { /* it says so without one */ }
+    tell({ hi: "shot", id: data.id, url: location.href, image });
+  }
+
   // captureScreen is a picture of the page as the person sees it, without
-  // the helper, for feedback.
-  async function captureScreen() {
+  // the helper: for feedback, or that wide for the dev page's board.
+  async function captureScreen(wide) {
     const { domToCanvas } = await loadSnap();
-    const scale = Math.min(window.devicePixelRatio || 1, 1600 / Math.max(innerWidth, innerHeight));
+    const scale = wide ? wide / innerWidth : Math.min(window.devicePixelRatio || 1, 1600 / Math.max(innerWidth, innerHeight));
     const page = await domToCanvas(document.documentElement, {
       scale, backgroundColor: backgroundOf(document.body), timeout: 5000, filter: (node) => node !== host,
       width: document.documentElement.scrollWidth, height: Math.min(document.documentElement.scrollHeight, scrollY + innerHeight + 1),
@@ -1578,6 +1602,7 @@ textarea::placeholder { color: var(--dim); }
     canvas.width = Math.round(innerWidth * scale);
     canvas.height = Math.round(innerHeight * scale);
     canvas.getContext("2d").drawImage(page, Math.round(scrollX * scale), Math.round(scrollY * scale), canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    if (wide) return canvas.toDataURL("image/jpeg", 0.85);
     let image = canvas.toDataURL("image/png");
     if (image.length > 4 * 1024 * 1024) image = canvas.toDataURL("image/jpeg", 0.85);
     return image;

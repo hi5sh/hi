@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func appTestDrawing(t *testing.T, text string) appCanvasDraw {
@@ -278,5 +280,40 @@ func TestAppDevCanvasSketch(t *testing.T) {
 	}
 	if _, err := b.mergeDevBranch(appDevShipRequest{Branch: "canvas"}, "HEAD"); err == nil || !strings.Contains(err.Error(), "ships nothing") {
 		t.Error(err)
+	}
+}
+
+// What is real of a part: its job's last run, and the settings it lacks.
+func TestAppCanvasReal(t *testing.T) {
+	appTestDevPage(t)
+	dir := appSlotJobsDir("payments", appSlotProduction)
+	os.MkdirAll(dir, 0o700)
+	now := time.Now().UTC()
+	write := func(name string, job appJob) {
+		data, _ := json.Marshal(job)
+		os.WriteFile(filepath.Join(dir, name+".json"), data, 0o600)
+	}
+	write("read-the-lists", appJob{State: "done", Done: 214, Total: 214, Unit: "lists", At: now.Add(-time.Hour)})
+	write("nightly", appJob{State: "blocked", Error: "The folder is empty.", At: now})
+	write("slow", appJob{State: "running", Done: 3, At: now.Add(-2 * time.Hour)})
+	board := &appCanvas{Parts: map[string]*appCanvasPart{
+		"read":  {Kind: "job", Name: "Read the lists"},
+		"count": {Kind: "job", Name: "Count", Job: "nightly"},
+		"slow":  {Kind: "job", Name: "Slow one"},
+		"page":  {Kind: "page", Name: "Nightly"},
+		"shop":  {Kind: "outside", Name: "The shop", Keys: []string{"SHOP_TOKEN", "OPENROUTER_API_KEY"}},
+	}}
+	runs := appCanvasRuns("payments", board, now)
+	if len(runs) != 3 || runs["read"].Done != 214 || runs["count"].Error != "The folder is empty." || runs["count"].Late || !runs["slow"].Late || runs["read"].Slot != appSlotProduction {
+		t.Fatalf("%+v", runs)
+	}
+	if missing := appCanvasMissing("payments", board); len(missing) != 1 || !slices.Equal(missing["shop"], []string{"SHOP_TOKEN"}) {
+		t.Fatalf("%v", missing)
+	}
+	// A value where a name goes is refused, so no key is kept on the board.
+	for _, part := range []appCanvasPart{{Kind: "outside", Keys: []string{"sk-live-1234"}}, {Kind: "job", Job: "Read the lists"}} {
+		if err := (&appCanvas{Parts: map[string]*appCanvasPart{"x": &part}}).tidy(); err == nil {
+			t.Errorf("%+v was kept", part)
+		}
 	}
 }

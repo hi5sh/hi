@@ -46,6 +46,8 @@ type appCanvasDrawPart struct {
 	Brief *string   `json:"brief,omitempty"`
 	Path  *string   `json:"path,omitempty"`
 	Files *[]string `json:"files,omitempty"`
+	Job   *string   `json:"job,omitempty"`
+	Keys  *[]string `json:"keys,omitempty"`
 	// Code says the app has it already: it is drawn solid, and has no task.
 	Code *bool `json:"code,omitempty"`
 }
@@ -91,13 +93,16 @@ func (c *appCanvas) draw(d appCanvasDraw, by string, mark bool) (string, error) 
 		for _, field := range []struct {
 			to   *string
 			from *string
-		}{{&part.Kind, p.Kind}, {&part.Name, p.Name}, {&part.Brief, p.Brief}, {&part.Path, p.Path}} {
+		}{{&part.Kind, p.Kind}, {&part.Name, p.Name}, {&part.Brief, p.Brief}, {&part.Path, p.Path}, {&part.Job, p.Job}} {
 			if field.from != nil {
 				*field.to = strings.TrimSpace(*field.from)
 			}
 		}
 		if p.Files != nil {
 			part.Files = *p.Files
+		}
+		if p.Keys != nil {
+			part.Keys = *p.Keys
 		}
 		if p.Code != nil {
 			part.From = ""
@@ -235,6 +240,8 @@ func appCanvasSeed(id string) int {
 type appCanvasFacts struct {
 	Live   map[int]int  // the version each came out in
 	Staged map[int]bool // on dev, not published
+	// Missing are the settings production lacks, by part.
+	Missing map[string][]string
 }
 
 func (b *appBroker) canvasFacts() appCanvasFacts {
@@ -323,6 +330,9 @@ func (c *appCanvas) text(facts appCanvasFacts, only string) (string, error) {
 		line("uses", uses...)
 		line("used by", used...)
 		line("files", part.Files...)
+		line("job", strings.Fields(part.Job)...)
+		line("settings it needs", part.Keys...)
+		line("production lacks", facts.Missing[id]...)
 		for _, n := range near[id] {
 			fmt.Fprintf(&out, "  note beside it (%s): %s\n", n, strings.ReplaceAll(c.Notes[n].Text, "\n", " / "))
 		}
@@ -346,7 +356,9 @@ func (b *appBroker) devBoxCanvasRoutes(mux *http.ServeMux, reply func(http.Respo
 			reply(w, nil, err)
 			return
 		}
-		text, err := board.text(b.canvasFacts(), r.URL.Query().Get("part"))
+		facts := b.canvasFacts()
+		facts.Missing = appCanvasMissing(b.team, board)
+		text, err := board.text(facts, r.URL.Query().Get("part"))
 		reply(w, map[string]any{"text": text, "canvas": board}, err)
 	})
 	mux.HandleFunc("POST /canvas", func(w http.ResponseWriter, r *http.Request) {
@@ -492,14 +504,20 @@ func appDevCanvasClient(args []string, stdin io.Reader, stdout io.Writer, call a
 				part.Kind = &value
 			case "--path":
 				part.Path = &value
-			case "--files":
-				files := []string{}
-				for _, file := range strings.Split(value, ",") {
-					if file = strings.TrimSpace(file); file != "" {
-						files = append(files, file)
+			case "--job":
+				part.Job = &value
+			case "--files", "--keys":
+				names := []string{}
+				for _, name := range strings.Split(value, ",") {
+					if name = strings.TrimSpace(name); name != "" {
+						names = append(names, name)
 					}
 				}
-				part.Files = &files
+				if rest[i] == "--files" {
+					part.Files = &names
+				} else {
+					part.Keys = &names
+				}
 			default:
 				return usage
 			}

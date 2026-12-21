@@ -62,7 +62,7 @@
   panel.insertBefore(head, form);
 
   // ---- the shared document, and what this page changed in it
-  var doc = { parts: {}, lines: {}, notes: {}, ink: {} }, rev = -1, live = {}, loaded = false;
+  var doc = { parts: {}, lines: {}, notes: {}, ink: {} }, rev = -1, live = {}, runs = {}, missing = {}, loaded = false;
   var outbox = [], flying = null, posts = 0, saveTimer = 0, unsaved = false;
   var past = [], future = [];
   var EMPTY = { brief: "", path: "", from: "", branch: "", files: [], tasks: [] };
@@ -160,6 +160,8 @@
     var since = rev, was = doc, seenAll = true;
     rev = answer.rev;
     live = answer.live || {};
+    runs = answer.runs || {};
+    missing = answer.missing || {};
     if (answer.canvas) {
       doc = answer.canvas;
       ["parts", "lines", "notes", "ink"].forEach(function (on) { doc[on] = doc[on] || {}; });
@@ -228,7 +230,7 @@
   var named = {}; // the tasks a workspace's commits name, by its id
   var making = {}; // the parts hi starts now, and what it does for them
   function facts() {
-    var state = hi.state() || {}, f = { open: {}, staged: {}, spaceOf: {}, todo: {}, done: {}, partOf: {}, status: {} };
+    var state = hi.state() || {}, f = { open: {}, staged: {}, spaceOf: {}, todo: {}, done: {}, partOf: {}, status: {}, trouble: {} };
     hi.openTickets().forEach(function (ticket) { f.open[ticket.number] = ticket; });
     (state.changes || []).forEach(function (c) { (c.tickets || []).forEach(function (n) { f.staged[n] = true; }); });
     Object.keys(doc.parts).forEach(function (id) { (doc.parts[id].tasks || []).forEach(function (n) { f.partOf[n] = id; }); });
@@ -243,6 +245,12 @@
       var built = said.indexOf(n) >= 0 || (!said.length && space.ahead > 0 && !busy(space) && (space.branch || "").indexOf(n + "-") === 0);
       var into = built ? f.done : f.todo;
       (into[space.id] = into[space.id] || []).push(n);
+    });
+    // An open incident is at the part that has its task, or its job.
+    (state.incidents || []).forEach(function (incident) {
+      var ids = (incident.tasks || []).map(function (task) { return f.partOf[task.number]; }).filter(Boolean);
+      if (incident.job) Object.keys(runs).forEach(function (id) { if (runs[id].job === incident.job && doc.parts[id]) ids.push(id); });
+      ids.forEach(function (id) { f.trouble[id] = f.trouble[id] || incident; });
     });
     return f;
   }
@@ -274,10 +282,22 @@
       if (staged) { out.state = "stage"; out.words = "On Stage, to try"; }
       else if (out.version) { out.state = "live"; out.words = "Live in v" + out.version; }
       else if (part.from === "code") { out.state = "live"; out.words = "In the app"; }
+      // What it does now says more than which version it is.
+      if (out.real && F.trouble[id]) { out.words = F.trouble[id].title; out.trouble = true; }
+      else if (out.real && missing[id]) { out.words = "Needs " + hi.andList(missing[id]); out.lacks = true; }
+      else if (out.real && runs[id]) { out.words = runWords(runs[id]); out.trouble = runs[id].late || runs[id].state === "failed" || runs[id].state === "blocked"; }
     }
     if (making[id]) { out.state = "queued"; out.words = making[id]; }
     F.status[id] = out;
     return out;
+  }
+  // runWords is a job's last run, short.
+  function runWords(run) {
+    var at = new Date(run.at), day = new Date().toDateString() === at.toDateString(), count = run.done ? (run.total && run.state !== "done" ? run.done + " of " + run.total : String(run.done)) + (run.unit ? " " + run.unit : "") : "";
+    var when = (day ? "" : at.toLocaleDateString([], { day: "numeric", month: "short" }) + " ") + at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (run.state === "failed" || run.state === "blocked") return "Stopped: " + (run.error || run.item || "see its error");
+    if (run.late) return "Silent since " + when;
+    return (run.state === "running" ? "Runs now" : "Ran " + when) + (count ? ", " + count : "");
   }
   // The workspace a part's talk is in: its task's, else the one its last
   // task went to, when that is still open.
@@ -403,6 +423,9 @@
     node.classList.toggle("real", changing);
     node.classList.toggle("inked", changing || ["idea", "queued", "filed"].indexOf(now.state) < 0);
     node.classList.toggle("sel", sel.indexOf(id) >= 0);
+    node.classList.toggle("trouble", !!now.trouble);
+    node.classList.toggle("lacks", !!now.lacks);
+    if (part.kind === "page") drawPage(id, node);
     var name = node.querySelector(".cv-name");
     if (!name.classList.contains("editing") && (name.textContent !== (part.name || "") || !name.firstChild)) {
       name.textContent = "";
@@ -498,7 +521,9 @@
     drawPanel();
     drawTray();
     drawMini();
+    drawAsks();
     aim();
+    if (!takeShots.timer) takeShots.timer = setTimeout(takeShots, 900);
   }
   // drawHello is the empty board's words: what to do, or that it is being
   // drawn.
@@ -547,8 +572,228 @@
     node.style.left = b.x + b.w - 74 + "px";
     node.style.top = b.y + b.h - 6 + "px";
   }
+  // An agent's question stands at its part, with its answers as buttons,
+  // when it is one a click answers. The chat has all of it.
+  var asks = {}; // by workspace: what the chat's API said, and the card
+  function drawAsks() {
+    var talk = document.body.classList.contains("cv-open") && !document.body.classList.contains("cv-form") && hi.chatSpace();
+    Object.keys(asks).forEach(function (id) {
+      var one = asks[id], space = hi.spaces().filter(function (s) { return s.id === id; })[0];
+      var part = space && space.status === "blocked" && F.partOf[(F.todo[id] || [])[0]];
+      if (!part) { if (one.card) one.card.remove(); delete asks[id]; return; }
+      var ask = one.view && one.view.ask, sig = ask ? JSON.stringify([part, ask]) : "";
+      if (!ask || (talk && talk.id === id) || one.hid === sig || inside) { if (one.card) { one.card.remove(); one.card = null; } one.sig = ""; return; }
+      if (one.sig !== sig || !one.card) {
+        if (one.card) one.card.remove();
+        one.sig = sig;
+        one.card = askCard(space, part, ask, function () { one.hid = sig; drawAsks(); });
+        world.appendChild(one.card);
+      }
+      var b = box(part), right = (b.x + b.w) * view.s + view.x + 330 < room().w;
+      one.card.classList.toggle("left", !right);
+      one.card.style.left = (right ? b.x + b.w : b.x) + "px";
+      one.card.style.top = b.y + "px";
+    });
+  }
+  function askCard(space, part, ask, hide) {
+    var card = el("div", { "class": "cv-ask", role: "group", "aria-label": hi.agentName(space.agent) + " asks about " + nameOf(part) });
+    var words = ask.question || (ask.text || []).filter(function (line) { return !/^[☐☒✔←]/.test(line); }).join(" "), plain = ask.options.length <= 5 && !ask.options.some(function (o) { return o.box; });
+    card.appendChild(el("div", { "class": "cv-who" }, [el("span", { text: hi.agentName(space.agent) + " asks" + (ask.progress ? " · " + ask.progress : "") }), el("button", { type: "button", "class": "icon", title: "Hide it", "aria-label": "Hide the question", text: "✕", onclick: hide })]));
+    card.appendChild(el("p", { text: short(words, 260) }));
+    if (plain) ask.options.forEach(function (option, index) {
+      if (option.typed || /^chat about this$/i.test(option.label)) return; // the link under them
+      card.appendChild(el("button", { type: "button", "class": "cv-answer", onclick: function () {
+        card.classList.add("busy");
+        api("POST", "chat/answer", { workspace: space.id, text: ask.text, option: index, label: option.label, typed: "" })
+          .then(function () { return new Promise(function (ok) { setTimeout(ok, 700); }); })
+          .then(function () { return hi.refresh(); }).then(askThem)
+          .catch(function (error) { toast(error.message); }).then(function () { card.classList.remove("busy"); });
+      } }, [el("b", { text: short(option.title || option.label, 70) }), (option.about || option.detail) ? el("span", { text: short(option.about || option.detail, 90) }) : null]));
+    });
+    card.appendChild(el("button", { type: "button", "class": "link", text: plain ? "Answer in your own words" : "Answer in its chat", onclick: function () { pick(part, "chat"); } }));
+    card.addEventListener("pointerdown", function (event) { event.stopPropagation(); });
+    return card;
+  }
+  // askThem reads the questions of the agents that wait, while they do.
+  function askThem() {
+    clearTimeout(askThem.timer);
+    if (!shownNow || document.hidden || !F) return;
+    var waits = hi.spaces().filter(function (space) { return space.status === "blocked" && F.partOf[(F.todo[space.id] || [])[0]]; });
+    waits.forEach(function (space) {
+      var one = asks[space.id] = asks[space.id] || { view: null }, v = one.view || {};
+      if (one.busy) return;
+      one.busy = true;
+      api("GET", "chat?workspace=" + encodeURIComponent(space.id) + "&offset=" + (v.offset || 0) + "&session=" + encodeURIComponent(v.session || "") + "&turns=" + encodeURIComponent(v.turns || "")).then(function (got) {
+        one.view = { ask: got.ask, offset: got.offset, session: got.session, turns: got.turns };
+        drawAsks();
+      }).catch(function () { /* the next time */ }).then(function () { one.busy = false; });
+    });
+    if (waits.length) askThem.timer = setTimeout(askThem, 2500);
+  }
+
   // planner is Canvas, the workspace whose agent draws the board.
   function planner() { return hi.spaces().filter(function (space) { return space.branch === "canvas"; })[0] || null; }
+
+  // ---- the app itself on a page's part: a picture of the page, and very
+  // near, the page to use. The helper's script, which hi's relay puts in a
+  // page in a frame, makes the picture (helper.js, shoot). One frame at a
+  // time. The pictures stay in this tab: hi keeps none.
+  var PAGE_W = 1280, PAGE_H = 800; // the page in its frame
+  var shots = {}, missed = {}, silent = { n: 0 }, camera = null, inside = null, frames = 0;
+  // where is the app to look at: Stage when there is one, else production.
+  function where() {
+    var s = (hi.state() || {}).status || {}, slot = hi.previewSlots()[0];
+    return slot ? { url: slot.url, label: slot.label, stage: slot.id === "preview", version: slot.id === "preview" ? "stage " + (s.preview_commit || s.preview) : "v" + s.production } : null;
+  }
+  // pageURL is a page part's address, when it has one page to show.
+  function pageURL(id) {
+    var part = doc.parts[id], app = where();
+    if (!app || !part || part.kind !== "page" || !/^\/(?!\/)[^\s:*{}<>[\]]*$/.test(part.path || "") || !statusOf(id).real) return "";
+    if (!app.stage && !statusOf(id).version && part.from !== "code") return ""; // only on Stage, and there is none now
+    try { return new URL(part.path, app.url).href; } catch (e) { return ""; }
+  }
+  function frameOf(attrs) { return el("iframe", Object.assign({ referrerpolicy: "no-referrer", width: PAGE_W, height: PAGE_H }, attrs)); }
+  function tellFrame(one, message) {
+    try { if (one.origin) one.frame.contentWindow.postMessage(message, one.origin); } catch (e) { /* it is gone */ }
+  }
+  function takeShots() {
+    clearTimeout(takeShots.timer);
+    takeShots.timer = 0;
+    if (camera || inside || document.hidden || !shownNow || view.s < .2) return;
+    var app = where();
+    if (silent.version === (app || {}).version && silent.n >= 3) return; // it has no helper, or a sign-in page in front
+    function misses(one) { return missed[pageURL(one) + " " + app.version] || 0; }
+    var id = app && Object.keys(doc.parts).filter(function (one) {
+      var url = pageURL(one), b = box(one), x = b.x * view.s + view.x, y = b.y * view.s + view.y;
+      return url && !(shots[url] && shots[url].version === app.version) && misses(one) < 2 &&
+        x < board.clientWidth && y < board.clientHeight && x + b.w * view.s > 0 && y + b.h * view.s > 0;
+    }).sort(function (a, b) { return misses(a) - misses(b); })[0];
+    if (!id) return;
+    // It can run its scripts, and nothing more: no windows, no forms, no
+    // sound. A page that takes the keyboard gives it back, below.
+    camera = { url: pageURL(id), version: app.version, id: ++frames, frame: frameOf({ "class": "cv-camera", sandbox: "allow-scripts allow-same-origin", tabindex: "-1", "aria-hidden": "true" }) };
+    camera.timer = setTimeout(function () { tookShot(""); }, 15000);
+    // The helper answers while the page loads. Loaded, and still no word:
+    // the page has none.
+    var now = camera;
+    camera.frame.addEventListener("load", function () { setTimeout(function () { if (camera === now && !camera.origin) tookShot(""); }, 2500); });
+    camera.frame.src = camera.url;
+    root.appendChild(camera.frame);
+  }
+  var typedIn = null; // where the keyboard was
+  document.addEventListener("focusin", function (event) { if (event.target.nodeName !== "IFRAME") typedIn = event.target; });
+  window.addEventListener("blur", function () {
+    setTimeout(function () {
+      if (!camera || document.activeElement !== camera.frame) return;
+      camera.frame.blur();
+      if (typedIn && typedIn.isConnected) typedIn.focus({ preventScroll: true });
+    }, 0);
+  });
+  document.addEventListener("focusout", function () { setTimeout(function () { if (document.activeElement === document.body) typedIn = null; }, 0); });
+  function tookShot(image) {
+    var was = camera;
+    camera = null;
+    clearTimeout(was.timer);
+    was.frame.remove();
+    silent = { version: was.version, n: was.origin || was.stopped ? 0 : (silent.version === was.version ? silent.n : 0) + 1 };
+    if (image) shots[was.url] = { image: image, version: was.version };
+    else missed[was.url + " " + was.version] = (missed[was.url + " " + was.version] || 0) + 1;
+    Object.keys(doc.parts).forEach(function (id) { if (nodes[id] && doc.parts[id].kind === "page") drawPage(id, nodes[id]); });
+    takeShots.timer = setTimeout(takeShots, 300);
+  }
+  function stopCamera() { // it wasn't the page's fault
+    if (!camera) return;
+    camera.stopped = true;
+    missed[camera.url + " " + camera.version] = (missed[camera.url + " " + camera.version] || 0) - 1;
+    tookShot("");
+  }
+  function drawPage(id, node) {
+    var url = pageURL(id), shot = shots[url], picture = node.querySelector(".cv-shot"), use = node.querySelector(".cv-use");
+    if (shot && !picture) { picture = el("img", { "class": "cv-shot", alt: "", draggable: "false" }); node.insertBefore(picture, node.querySelector(".cv-body")); }
+    if (picture && !shot) { picture.remove(); picture = null; }
+    if (picture && picture.src !== shot.image) picture.src = shot.image;
+    node.classList.toggle("shot", !!shot);
+    if (url && !use) node.appendChild(use = el("button", { type: "button", "class": "cv-use", tabindex: "-1", text: "Use it here", title: "Open the page itself, on the board", onclick: function () { enter(id); } }));
+    if (!url && use) use.remove();
+    if (inside && inside.id === id && inside.url !== url) leave();
+  }
+  // enter opens the page itself in its part, and the board goes near.
+  function enter(id) {
+    var url = pageURL(id), node = nodes[id], b = box(id);
+    if (!url || !node) return;
+    if (board.clientWidth < 760) { window.open(url, "_blank", "noopener"); return; } // no room to use it here
+    if (inside) { if (inside.id === id) return; leave(); }
+    stopCamera();
+    var k = (b.w - 4) / PAGE_W, back = { x: view.x, y: view.y, s: view.s };
+    inside = { id: id, url: url, label: where().label, frame: frameOf({ title: nameOf(id) + ", the page itself", height: Math.round((b.h - 16) / k), allow: "clipboard-write", style: "transform:scale(" + k + ")" }), back: back, on: false };
+    inside.aim = el("button", { type: "button", "aria-pressed": "false", text: "⌖ Point at something", title: "Click something on the page. It goes into what you write.", onclick: aimInside });
+    inside.box = el("div", { "class": "cv-live" }, [el("div", { "class": "cv-inbar" }, [inside.aim,
+      el("a", { "class": "button", href: url, target: "_blank", rel: "noopener", title: "Open it in a tab of its own", text: "↗ Open" }),
+      el("button", { type: "button", text: "Back to the board", title: "Esc", onclick: function () { leave(true); } })]), el("div", { "class": "cv-frame" }, [inside.frame])]);
+    inside.frame.src = url;
+    node.appendChild(inside.box);
+    node.classList.add("inside");
+    root.classList.add("cv-inside");
+    if (sel.length !== 1 || sel[0] !== id) { sel = [id]; bare = null; tab = ""; draw(); }
+    var r = room(), s = Math.min((r.w - 32) / b.w, (r.h - r.top - 26) / b.h, 6);
+    inside.s = s;
+    inside.glide = gliding + 1; // the one that starts now
+    glide({ s: s, x: r.w / 2 - b.cx * s, y: r.top + (r.h - r.top) / 2 - b.cy * s });
+  }
+  function leave(back) {
+    if (!inside) return;
+    var was = inside;
+    inside = null;
+    was.box.remove();
+    if (nodes[was.id]) nodes[was.id].classList.remove("inside");
+    root.classList.remove("cv-inside");
+    delete shots[was.url]; // what they did there can show
+    if (back) glide(was.back);
+    draw();
+    takeShots.timer = setTimeout(takeShots, 600);
+  }
+  function aimInside() {
+    if (!inside.origin) { toast("The page does not answer yet. It can still be loading, or a sign-in page can be in front of the app."); return; }
+    inside.on = !inside.on;
+    tellFrame(inside, { hi: "pick", on: inside.on });
+    inside.aim.setAttribute("aria-pressed", String(inside.on));
+  }
+  // pointed is what someone pointed at, in the words they write: the
+  // part's chat when it is open, else the box at the bottom.
+  function pointed(data) {
+    var item = null;
+    if (document.body.classList.contains("cv-open") && !document.body.classList.contains("cv-form")) item = hi.addPick(data, inside.label);
+    if (item) { given.push(item); return; }
+    item = { n: picked.reduce(function (most, one) { return Math.max(most, one.n); }, 0) + 1, name: hi.pickName(data.ref), ref: data.ref, url: String(data.url || ""), title: String(data.title || ""), shown: inside.label, frameId: data.id, image: "", where: [] };
+    picked.push(item);
+    edit.appendChild(document.createTextNode((edit.textContent && !/\s$/.test(edit.textContent) ? " " : "") + "[@" + item.n + " " + item.name + "] "));
+    edit.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  var picked = [], given = []; // what was pointed at for the box here; and for the chat
+  // withPicks adds to a message what its [@n …] are, and their pictures.
+  function withPicks(text, attached) {
+    var used = picked.filter(function (item) { return text.indexOf("[@" + item.n + " " + item.name + "]") >= 0; }).slice(0, 10);
+    if (!used.length) return { text: text, files: attached };
+    var pictures = hi.pickPictures(used);
+    return { text: text + hi.pickNotes(used), files: (attached || []).concat(pictures) };
+  }
+  window.addEventListener("message", function (event) {
+    var data = event.data, from = [camera, inside].filter(function (one) { return one && one.frame.contentWindow === event.source; })[0];
+    if (!from || !data || typeof data.hi !== "string" || event.origin !== new URL(from.url).origin) return;
+    if (data.hi === "ready") {
+      from.origin = event.origin;
+      if (from === camera) tellFrame(camera, { hi: "shot", id: camera.id, width: 960 });
+      else { tellFrame(from, { hi: "board" }); if (from.on) tellFrame(from, { hi: "pick", on: true }); }
+    } else if (from === camera) {
+      if (data.hi === "shot" && data.id === camera.id) tookShot(/^data:image\/jpeg;base64,/.test(data.image) && !/(sign|log)-?in\b/i.test(new URL(String(data.url), from.url).pathname) ? data.image : "");
+    } else if (data.hi === "key") {
+      if (data.key === "Escape") leave(true);
+    } else if (data.hi === "pick") {
+      from.on = !!data.on;
+      from.aim.setAttribute("aria-pressed", String(from.on));
+    } else if (data.hi === "picked" && data.ref && typeof data.ref.selector === "string") pointed(data);
+    else if (data.hi === "picture" && /^data:image\/(png|jpeg);base64,/.test(data.image)) picked.concat(given).forEach(function (item) { if (item.frameId === data.id && !item.image) item.image = data.image; });
+  });
 
   // ---- where the board is looked at from
   var view = { x: 0, y: 0, s: 1 }, gliding = 0;
@@ -560,13 +805,17 @@
     root.classList.toggle("cv-far", view.s < .56);
     root.classList.toggle("cv-near", view.s > 1.3);
     world.style.setProperty("--up", Math.min(2, Math.max(1, .8 / view.s)));
+    world.style.setProperty("--inv", 1 / view.s);
+    if (inside && gliding !== inside.glide && view.s < inside.s * .55) leave(); // they went away from it
+    clearTimeout(takeShots.timer);
+    takeShots.timer = setTimeout(takeShots, 900);
     setText(pct, Math.round(view.s * 100) + "%");
     clearTimeout(place.timer);
     place.timer = setTimeout(function () { try { localStorage.setItem("hi-dev-canvas-view", JSON.stringify(view)); } catch (e) { /* private window */ } }, 400);
   }
   function keptView() {
     try { var kept = JSON.parse(localStorage.getItem("hi-dev-canvas-view") || "null"); } catch (e) { return false; }
-    if (!kept || !(kept.s > .1 && kept.s < 4) || !isFinite(kept.x) || !isFinite(kept.y)) return false;
+    if (!kept || !(kept.s > .1 && kept.s <= 3) || !isFinite(kept.x) || !isFinite(kept.y)) return false;
     view = { x: kept.x, y: kept.y, s: kept.s };
     place();
     var w = board.clientWidth, h = board.clientHeight;
@@ -641,12 +890,13 @@
   function pick(ids, side) {
     ids = [].concat(ids || []);
     var same = ids.length === 1 && sel[0] === ids[0] && sel.length === 1;
+    if (inside && ids[0] !== inside.id) leave();
     sel = ids;
     bare = null;
     if (!same || side) tab = side || "";
     if (hi.codeView() !== "chat") hi.setCodeView("chat");
     draw();
-    if (ids.length === 1 && doc.parts[ids[0]]) show(ids[0]);
+    if (ids.length === 1 && doc.parts[ids[0]] && !inside) show(ids[0]);
   }
   function addPart(v, how) {
     var id = newId("p");
@@ -741,7 +991,7 @@
   }
   function over(node) { [].forEach.call(world.querySelectorAll(".over"), function (n) { n.classList.remove("over"); }); if (node) node.classList.add("over"); }
   board.addEventListener("pointerdown", function (event) {
-    if (event.target.isContentEditable || event.target.closest("#cv-mini")) return;
+    if (event.target.isContentEditable || event.target.closest("#cv-mini, .cv-live, .cv-use")) return;
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     tray.hidden = true;
     fingers[event.pointerId] = event;
@@ -751,6 +1001,7 @@
     try { board.setPointerCapture(event.pointerId); } catch (e) { /* a pointer that went */ }
     gliding++;
     var p = point(event), node = event.target.closest(".cv-part, .cv-note"), line = event.target.closest("[data-id]"), id = node ? node.dataset.id : line ? line.dataset.id : "";
+    if (inside && id === inside.id) return; // its own bar: it doesn't move now
     if (event.button === 1 || event.button === 2 || space) act = { what: "pan", x: event.clientX, y: event.clientY };
     else if (event.target.closest(".cv-grip")) act = { what: "join", from: id };
     else if (tool === "pen") act = { what: "pen", points: [[p.x, p.y]] };
@@ -885,6 +1136,7 @@
     if (event.key === "Escape") {
       if (typing) { where.blur(); return; }
       if (act) { release(); draw(); return; }
+      if (inside) { if (inside.on) aimInside(); else leave(true); return; }
       tray.hidden = true;
       if (tool !== "move") setTool("move"); else if (sel.length || bare) pick([]);
       return;
@@ -1081,7 +1333,7 @@
     return { name: "board.png", data: canvas.toDataURL("image/png").split(",")[1] };
   }
   function firstLine(text) {
-    var line = text.replace(/\[(image|file): [^\]]*\]/g, " ").split("\n").map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean)[0] || "";
+    var line = text.replace(/\[(image|file): [^\]]*\]/g, " ").replace(/\[@\d+ ([^\]\n]*)\]/g, "$1").split("\n").map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean)[0] || "";
     return line.length > 70 ? line.slice(0, 70).replace(/\s+\S*$/, "") + "…" : line;
   }
   // nameFrom is a part's name from what someone wrote: its first few words.
@@ -1262,9 +1514,9 @@
     return el("label", { text: label }, [node]);
   }
   function drawForm(id) {
-    var part = doc.parts[id], now = statusOf(id), can = buildable(id), first = needs(id), near = beside(id), own = form.dataset.id === id && form.querySelector("input[type=checkbox]:checked");
+    var page = pageURL(id), part = doc.parts[id], now = statusOf(id), can = buildable(id), first = needs(id), near = beside(id), own = form.dataset.id === id && form.querySelector("input[type=checkbox]:checked");
     var where = can ? (own ? { own: true } : planOf(first.concat(id)).filter(function (g) { return g.ids.indexOf(id) >= 0; })[0].target) : null;
-    var sig = JSON.stringify([id, part.kind, now.state, now.words, part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), part.files, near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
+    var sig = JSON.stringify([id, part.kind, now.state, now.words, page, runs[id], missing[id], part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), part.files, near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
     if (form.dataset.sig === sig) {
       // The same form: only what someone else wrote, not under the cursor.
       [].forEach.call(form.querySelectorAll("[data-key]"), function (node) { if (node !== document.activeElement && node.value !== (part[node.dataset.key] || "")) node.value = part[node.dataset.key] || ""; });
@@ -1281,6 +1533,8 @@
     if (part.kind === "page") form.appendChild(field(id, "path", "Address in the app", el("input", { type: "text", placeholder: "/prices", autocomplete: "off", spellcheck: "false" })));
     function joined(before, ids) { return ids.length ? el("p", { text: before + " " }, [el("b", { text: hi.andList(ids.map(nameOf)) }), document.createTextNode(".")]) : null; }
     [joined("Uses", uses(id)), joined("Used by", usedBy(id))].forEach(function (p) { if (p) form.appendChild(p); });
+    if (now.trouble || now.lacks || runs[id]) form.appendChild(reality(id, now));
+    if (page) form.appendChild(el("div", { class: "cv-go" }, [el("button", { type: "button", text: "Use it here", title: "Open the page itself, on the board", onclick: function () { enter(id); } }), el("a", { class: "button", href: page, target: "_blank", rel: "noopener", text: "↗ Open it" })]));
     if ((part.files || []).length) form.appendChild(el("p", { text: "Its code: " + hi.andList(part.files) + "." }));
     if (near.length && (can || now.real)) form.appendChild(el("p", { text: plural(near.length, "note or drawing", "notes and drawings") + " beside it " + (near.length === 1 ? "goes" : "go") + " to the agent too." }));
     if (can) {
@@ -1308,6 +1562,15 @@
     form.scrollTop = scroll;
     var again = focused && form.querySelector('[data-key="' + focused + '"]');
     if (again) { again.focus({ preventScroll: true }); try { if (from != null) again.setSelectionRange(from, from); } catch (e) { /* a select */ } }
+  }
+  // reality is what the part does now, when hi knows: its job's last run,
+  // the settings it lacks, its open incident.
+  function reality(id, now) {
+    var box = el("div", { class: "cv-real" }), run = runs[id], incident = F.trouble[id];
+    if (incident) box.appendChild(el("p", { class: "bad", text: incident.title + " " }, [el("button", { type: "button", class: "link", text: "See the incident", onclick: function () { hi.openIncident(incident.id); } })]));
+    if (missing[id]) box.appendChild(el("p", { class: "bad", text: "Production does not have " + (missing[id].length === 1 ? "this setting: " : "these settings: ") + hi.andList(missing[id]) + ". An owner adds it in Settings." }));
+    if (run) box.appendChild(el("p", { class: run.late || run.state === "failed" || run.state === "blocked" ? "bad" : "", text: runWords(run) + (run.slot === "preview" ? ", on Stage" : "") + "." + (run.item && run.state !== "done" ? " It was at: " + run.item + "." : "") }));
+    return box;
   }
   // The agent a new workspace gets, the same choice as the page's Start.
   function agentSelect() {
@@ -1397,8 +1660,11 @@
       return;
     }
     sendButton.disabled = true;
-    var done = say.read().then(function (attached) { return what === "change" ? changeIt(id, text, attached) : once === true ? begin(text, attached) : sketch(text, attached); });
-    done.then(function () { say.clear(); sayError.textContent = ""; }).catch(function (error) { sayError.textContent = error.message; }).then(function () { sendButton.disabled = false; ready(); });
+    var done = say.read().then(function (attached) {
+      var all = withPicks(text, attached);
+      return what === "change" ? changeIt(id, all.text, all.files) : once === true ? begin(all.text, all.files) : sketch(all.text, all.files);
+    });
+    done.then(function () { say.clear(); picked = []; sayError.textContent = ""; }).catch(function (error) { sayError.textContent = error.message; }).then(function () { sendButton.disabled = false; ready(); });
   }
   // sketch has the agent of the workspace Canvas draw what was written.
   function sketch(text, attached) {
@@ -1497,6 +1763,8 @@
       draw();
     },
     hide: function () {
+      leave();
+      stopCamera();
       shownNow = false;
       save();
       release();
@@ -1507,7 +1775,7 @@
     // work somewhere else on the page (Needs you, Workspaces, a link).
     heard: function (what, value) {
       if (!shownNow) return;
-      if (what === "state") { load(); draw(); askNamed(); return; }
+      if (what === "state") { load(); draw(); askNamed(); askThem(); return; }
       if (what === "chat") {
         if (mine) return;
         if (!loaded || !F) return;

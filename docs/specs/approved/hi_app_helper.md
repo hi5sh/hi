@@ -332,6 +332,10 @@ in them and, under them, what each part is and where its code likely is.
   `{on}` starts and stops select mode; `picked` `{id, ref, url, title}`
   is a reference as select mode makes it, and `picture` `{id, image}`
   follows once it is drawn. `peek` `{selector}` outlines a part again.
+  `shot` `{id, width}` asks for a picture of the page, for the board
+  (Canvas), and `shot` `{id, url, image}` answers once the page stands
+  still. `board` says the page is open on the board: it then sends `key`
+  for an Esc it has no use for itself (v2.6.486).
   Select mode stops the mousedown, so a click in the frame leaves the
   keyboard on the dev page: Esc, Enter, and Alt+↑/↓ there go on to the
   frame (`key`). Alt+S starts and stops pointing from either.

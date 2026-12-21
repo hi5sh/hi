@@ -4713,14 +4713,14 @@
     String(a.class || "").split(/\s+/).forEach(function (name) { if (name.length >= 4 && named.indexOf("." + name) >= 0) add("class", name); });
     return clues;
   }
-  function addPick(data) {
+  function addPick(data, label) {
     if (!chat.space) { toast("Open the chat of a workspace first. The part you point at goes in its message."); return; }
     var input = $("chat-input");
     if (usedPicks(input.value).length >= 10) { toast("You can add at most ten parts to one message."); return; }
     var n = picks.refs.reduce(function (most, r) { return Math.max(most, r.n); }, 0) + 1;
     var slot = previewSlots().filter(function (o) { return o.id === preview.slot; })[0];
     var item = { n: n, name: pickName(data.ref), ref: data.ref, url: String(data.url || ""), title: String(data.title || ""),
-      shown: slot ? slot.label : "", frameId: data.id, image: "", where: null, space: chat.space };
+      shown: label || (slot ? slot.label : ""), frameId: data.id, image: "", where: null, space: chat.space };
     picks.refs.push(item);
     // Where the cursor is, a space on each side.
     var at = input.selectionStart, end = input.selectionEnd;
@@ -4735,6 +4735,7 @@
       item.where = result.hits || [];
       saveDraft();
     }).catch(function () { item.where = []; });
+    return item;
   }
 
   // The pills: the box's words again, in a layer behind it, each pill's
@@ -7833,7 +7834,8 @@
     spaces: workSpaces, spaceFor: spaceFor, takesTasks: takesTasks, workName: workName, agentName: agentName, hookLine: hookLine,
     chatSpace: chatSpace, chooseChat: chooseChatSpace, chatEnd: function () { $("chat-log").scrollTop = $("chat-log").scrollHeight; },
     codeView: function () { return chat.view; }, setCodeView: setCodeView,
-    pictureBox: pictureBox, openTicket: openTicket, openRelease: openRelease, addToPreview: addToPreview,
+    pictureBox: pictureBox, openTicket: openTicket, openRelease: openRelease, addToPreview: addToPreview, openIncident: revealIncident,
+    previewSlots: previewSlots, addPick: addPick, pickName: pickName, pickNotes: pickNotes, pickPictures: pickPictures,
     releasing: function () { return releasing; },
   };
 

@@ -25,7 +25,8 @@ hi dev canvas apply - <<'JSON'
  "say": "Three parts to start with. Which folder do the lists come in?"}
 JSON
 hi dev canvas line prices price-lists    # prices uses price-lists
-hi dev canvas set prices --brief "…"     # change one; also --name --kind --path --files a,b --code
+hi dev canvas set prices --brief "…"     # change one; also --name --kind --path --files a,b
+                                         #   --job NAME --keys A,B --code
 hi dev canvas rm old-part prices:price-lists   # a part, and a line
 ```
 
@@ -105,6 +106,8 @@ ideas:
 - every page people open, with its `path`; what the app keeps; its jobs;
   the services it calls.
 - each with `"code": true`, and `files`: the one to five that matter most.
+- a job's `"job"`, the name it reports with, and a service's `"keys"`, the
+  names of its settings (see below).
 - Things a person sees as one are one part. A big app is 10 to 25 parts,
   not one for each file. Say what you put together.
 - Parts already on the board stay. Set their `path` and `files` instead of
@@ -117,7 +120,17 @@ The task says "part `price-lists` on the board". When its work is done:
 ```bash
 hi dev canvas set price-lists --files src/prices.ts,src/db/prices.ts
 hi dev canvas set prices --path /prices --files src/pages/prices.tsx
+hi dev canvas set read-lists --files src/jobs/read.ts --job read-lists
+hi dev canvas set shop --files src/shop.ts --keys SHOP_TOKEN
 ```
+
+- `--path` lets the board show the page itself: an address that opens, with
+  no `:id` in it.
+- `--job` is the name the job reports with in `$HI_JOBS_DIR`. The board
+  then shows its last run, and its error. A job that reports with its
+  part's id needs no `--job`.
+- `--keys` are the names of the settings it needs, never their values. The
+  board says when production lacks one.
 
 If it became something else than its words say, correct them with
 `--brief`. The next agent reads them.

@@ -162,12 +162,57 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 .real[data-state="building"] .cv-trace { opacity: .9; stroke-dasharray: 16 84; animation: cv-round 2.4s linear infinite; }
 .real:is([data-state="queued"], [data-state="idle"], [data-state="filed"]) .cv-trace { opacity: .9; stroke-dasharray: 16 84; }
 
+/* The app itself on a page: its picture under the part's bar, or the page. */
+.cv-camera { position: absolute; left: 0; top: 0; z-index: -1; border: 0; opacity: 0; pointer-events: none; transform: scale(.08); transform-origin: 0 0; }
+.cv-shot { position: absolute; left: 2px; right: 2px; top: 28px; width: calc(100% - 4px); height: calc(100% - 30px); object-fit: cover; object-position: 50% 0; border-radius: 0 0 4px 4px; pointer-events: none; animation: cv-come .5s; }
+.shot > .cv-body { padding: 4px 10px 8px 48px; }
+.shot .cv-name { font-size: calc(13.5px * var(--up, 1)); -webkit-line-clamp: 1; }
+.shot :is(.cv-brief, .cv-scrib), .shot > .cv-path { display: none; }
+.shot .cv-now { align-self: flex-start; max-width: calc(100% + 38px); margin-left: -38px; padding: 1px 8px; border-radius: 6px; background: var(--cv-card); box-shadow: 0 1px 4px var(--shadow); }
+/* In the corner: a click in the middle picks the part. */
+.cv-use { position: absolute; right: 7px; bottom: 7px; padding: 0 11px; min-height: 30px; white-space: nowrap; border-radius: 10px; background: var(--cv-ink); color: var(--cv-film); font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transform: scale(var(--inv, 1)); transform-origin: 100% 100%; transition: opacity .15s; }
+.cv-use:hover { background: var(--cv-ink); }
+.cv-part[data-kind="page"]:is(:hover, .sel) > .cv-use { opacity: 1; pointer-events: auto; }
+.cv-far .cv-part:not(.sel) > .cv-use, .inside > .cv-use, .held > .cv-use { display: none; }
+.cv-live { position: absolute; inset: 0; cursor: default; background: var(--cv-card); border-radius: calc(10px * var(--inv, 1)); box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--cv-ink), 0 calc(14px * var(--inv, 1)) calc(40px * var(--inv, 1)) var(--shadow); }
+.cv-frame { position: absolute; left: 2px; top: 14px; right: 2px; bottom: 2px; overflow: hidden; background: #fff; border-radius: calc(6px * var(--inv, 1)); }
+.cv-frame iframe { border: 0; transform-origin: 0 0; }
+.cv-inbar { position: absolute; right: 3px; top: 7px; display: flex; gap: 8px; transform: translateY(-50%) scale(var(--inv, 1)); transform-origin: 100% 50%; font-size: 13.5px; }
+.cv-inbar > * { min-height: 34px; white-space: nowrap; }
+.inside { z-index: 5; cursor: default; }
+#canvas .inside .cv-name { font-size: calc(17px * var(--inv, 1)); line-height: 14px; }
+.inside > .cv-body { z-index: 1; padding: 0 50% 0 5px; pointer-events: none; }
+.inside > svg, .inside > img { opacity: 0; }
+.inside :is(.cv-now, .cv-grip, .cv-path, .cv-brief) { display: none; }
+.cv-inside :is(.cv-part:not(.inside), .cv-note, #cv-lines, .cv-agent) { opacity: .25; }
+
+/* Something is wrong with a part that is real. */
+.trouble .cv-ring { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset .7s; }
+:is(.trouble, .lacks) .cv-now { color: var(--cv-red); font-weight: 600; }
+.cv-real p.bad, #cv-form .cv-real p.bad { color: var(--bad); }
+.cv-real { display: flex; flex-direction: column; gap: 6px; }
+
+/* An agent's question, at its part. */
+.cv-ask { position: absolute; z-index: 7; width: 300px; padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 6px; background: var(--cv-card); border: 1.5px solid var(--cv-red); border-radius: 12px; box-shadow: 0 10px 28px var(--shadow); font-size: 14px; cursor: default; transform: scale(var(--inv, 1)) translateX(22px); transform-origin: 0 0; }
+.cv-ask.left { transform: translateX(-100%) scale(var(--inv, 1)) translateX(-22px); transform-origin: 100% 0; }
+.cv-ask p { margin: 0; overflow-wrap: anywhere; }
+.cv-ask .cv-who { display: flex; align-items: center; justify-content: space-between; color: var(--cv-red); font-size: 13px; font-weight: 600; }
+.cv-ask .cv-who button { margin: -4px -6px -4px 0; }
+.cv-ask .cv-answer { display: block; width: 100%; padding: 7px 10px; text-align: left; font-weight: 400; background: var(--cv-film); border: 1px solid var(--cv-line); border-radius: 9px; }
+.cv-ask .cv-answer:hover { border-color: var(--cv-ink); }
+.cv-ask .cv-answer b { display: block; font-weight: 600; }
+.cv-ask .cv-answer span { color: var(--cv-soft); font-size: 13px; }
+.cv-ask > .link { align-self: flex-start; }
+.cv-ask.busy { opacity: .6; pointer-events: none; }
+
 /* How much shows at each distance. */
 .cv-far :is(.cv-brief, .cv-now, .cv-path, .cv-grip, .cv-scrib, .cv-note) { visibility: hidden; }
 .cv-far .cv-body { justify-content: center; padding-block: 8px; }
 .cv-far :is(.cv-brief, .cv-now) { display: none; }
 .cv-far .cv-name { -webkit-line-clamp: 3 !important; }
 .cv-far :is([data-kind=job], [data-kind=data], [data-kind=outside]) .cv-name { -webkit-line-clamp: 2 !important; }
+.cv-far .shot .cv-body { justify-content: flex-end; padding: 6px; }
+.cv-far .shot .cv-name { font-size: calc(14px * var(--up, 1)); -webkit-line-clamp: 1 !important; align-self: center; padding: 1px 9px; border-radius: 7px; background: var(--cv-card); box-shadow: 0 1px 4px var(--shadow); }
 .cv-near [data-kind="page"] .cv-brief { -webkit-line-clamp: 5; }
 
 .cv-note { position: absolute; width: 176px; min-height: 84px; padding: 12px 14px; background: var(--cv-tint); color: var(--cv-blue); font: 16px/1.3 var(--cv-hand); cursor: grab; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%); overflow-wrap: break-word; white-space: pre-wrap; }
@@ -287,6 +332,12 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
   #cv-end { justify-self: end; }
   #cv-dock .pic-edit, #cv-form :is(input[type="text"], textarea, select) { font-size: 16px; }
   #cv-tray { width: calc(100vw - 24px); }
+}
+@media (max-width: 480px) {
+  #cv-end select { max-width: 78px; }
+  #canvas.start #cv-tools { display: none; } /* a double tap makes a part */
+  #canvas.start #cv-dock #cv-say { grid-template-columns: 1fr; }
+  #canvas.start #cv-end select { max-width: 130px; margin-right: auto; }
 }
 @media (hover: none) { .cv-part.sel > .cv-grip { opacity: 1; } .cv-part:not(.sel) > .cv-grip { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {

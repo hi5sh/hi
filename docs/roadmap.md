@@ -25,7 +25,7 @@ and Pro stay as they are.
   chat in the panel; what is not on the board.
 - [x] Release 2 (v2.6.485): the agent draws. The Canvas workspace, `hi dev canvas`,
   the `hi-dev-canvas` skill, Draw this app.
-- [ ] Release 3: the app itself on the board. Pages as pictures and live,
+- [x] Release 3 (v2.6.486): the app itself on the board. Pages as pictures and live,
   questions on the part, a job's last run.
 - [ ] Release 4: build the whole drawing. Build all with the page closed,
   the agent's marker at the part whose file it edits, the board as it was

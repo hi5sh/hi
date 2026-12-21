@@ -814,6 +814,25 @@ it to see who builds what, in which order. hi makes a task of each part.
 draws on it: `hi dev canvas help` lists the commands. The agent that builds
 a part writes there which files it is in; you see them under **About**.
 
+**See the app itself.** A page that is on Stage or live shows a picture of
+itself on its part. Your browser takes the pictures, one page at a time, and
+hi keeps none of them.
+
+- **Use it here** opens the page itself in its part, to click in. Esc goes
+  back to the board.
+- **⌖ Point at something**, over the page: click a button or a table, and it
+  goes into what you write, with its picture.
+- A page with no picture has no address yet, an address with a gap
+  (`/orders/:id`), or a sign-in page in front.
+- **A job** shows its last run, or the error that stopped it, when it
+  [reports to hi](/guide/app/incidents/).
+- **A service outside** says which setting production lacks.
+- An open incident puts a red ring on the part that has its task or its job.
+
+**Answer on the board.** When an agent asks something, its question stands
+at the part, with the answers as buttons. **Answer in your own words** opens
+the chat.
+
 **Change a part.** Pick it. The box at the bottom now talks to it: what you
 write becomes a task, for the agent that has its work. While an agent
 works on the part, its chat is beside the board.

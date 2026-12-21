@@ -647,7 +647,8 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
                                     the app's board: its parts, what uses what, and what is built
   hi dev canvas apply <file|->      draw on it: parts, lines and notes, as JSON; hi places them
   hi dev canvas set <part> [--name <n>] [--brief <text|->] [--kind page|data|job|outside|part]
-                                    [--path <address>] [--files <a,b>] [--code]
+                                    [--path <address>] [--files <a,b>] [--job <name>]
+                                    [--keys <SETTING,...>] [--code]
   hi dev canvas line <part> <the part it uses>...
   hi dev canvas note <part> "<text>"
   hi dev canvas rm <part|note|user:used>...

@@ -356,6 +356,12 @@ test("in the dev page's Preview, points at parts for the dev page alone, and ask
     expect(told.some((item) => item.message.hi === "pick" && item.message.on === false)).toBe(true);
     pay.click();
     expect(appClicks).toBe(1);
+    // The board asks for a picture of the page: only the dev page gets one,
+    // and without one (happy-dom draws nothing) it hears so.
+    from("http://elsewhere.example", { hi: "shot", id: 6, width: 960 });
+    from(devPage, { hi: "shot", id: 7, width: 960 });
+    for (let i = 0; i < 90 && !told.some((item) => item.message.hi === "shot"); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(told.filter((item) => item.message.hi === "shot")).toEqual([{ message: { hi: "shot", id: 7, url: location.href, image: "" }, origin: devPage }]);
     // The service isn't asked: with the helper off, /__hi/api/ is the app's.
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(requests.filter((url) => url.includes("/__hi/api/"))).toEqual([]);
@@ -365,7 +371,7 @@ test("in the dev page's Preview, points at parts for the dev page alone, and ask
     delete document.currentScript;
     expect(window.parent).toBe(window);
   }
-});
+}, 15000);
 
 test("Escape leaves select mode", async () => {
   await start(anyone);
