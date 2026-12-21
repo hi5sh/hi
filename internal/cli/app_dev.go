@@ -451,6 +451,9 @@ var startAppDev = func(config appConfig, hi string, stdout, stderr io.Writer) er
 	if err != nil {
 		return err
 	}
+	// The dev box outlives what starts it: the app's service, or an admin
+	// page job that restarts it.
+	engine = engine.outsideService()
 	name := config.Name
 	// The service and hi app dev may start it at the same moment.
 	unlock, err := appDevLock(name)
@@ -669,6 +672,7 @@ func loadAppDevState(team string) (appDevState, bool) {
 // that, from the identity in dev/netbird. Without either, or without
 // NetBird on this machine, the box has no peer yet.
 func startAppDevNet(engine boxEngine, team, hi string, stderr io.Writer) error {
+	engine = engine.outsideService()
 	dev := appDevDir(team)
 	identityDir, keyFile := filepath.Join(dev, "netbird"), filepath.Join(dev, appDevSetupKey)
 	joined := fileExists(filepath.Join(identityDir, "default.json"))

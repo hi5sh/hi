@@ -22,6 +22,18 @@ import (
 type boxEngine struct {
 	name string // podman or docker
 	bin  string
+	// outside: the containers it runs or starts get their monitor in a
+	// systemd scope of their own (outsideService).
+	outside bool
+}
+
+// outsideService is the engine with the containers it runs or starts
+// outside the systemd unit hi runs in (appOutsideService): their monitor
+// (conmon) is in that unit's cgroup otherwise, and when the unit ends, as
+// an admin page job does, systemd stops it and the container with it.
+func (e boxEngine) outsideService() boxEngine {
+	e.outside = true
+	return e
 }
 
 // These are replaced in tests.
@@ -87,7 +99,11 @@ func boxRootGroupsWarning() string {
 // output runs the engine and returns its standard output.
 func (e boxEngine) output(args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
-	err := boxCommand(nil, &stdout, &stderr, e.bin, args...)
+	name, all := e.bin, args
+	if e.outside && len(args) > 0 && (args[0] == "run" || args[0] == "start") {
+		name, all = appOutsideService(e.bin, args)
+	}
+	err := boxCommand(nil, &stdout, &stderr, name, all...)
 	if err != nil {
 		return stdout.String(), fmt.Errorf("%s %s: %s", e.name, strings.Join(args[:min(2, len(args))], " "), qFirstLine(stderr.String(), err.Error()))
 	}

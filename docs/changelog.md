@@ -9597,3 +9597,13 @@ which a busy build machine didn't make.
 - [x] The guide said Claude Code doesn't compact a conversation left
   idle. It does, by default, from 200k tokens. The guide and the gauge's
   text say so.
+
+### v2.6.483 — dev boxes stay up after a restart from the admin page
+
+- [x] The admin page's **Restart the apps and dev boxes on the new
+  agents** left every dev box stopped about a second after it said Done.
+  The job's systemd unit held the dev boxes' container monitors, and
+  systemd stops what a unit leaves behind when it ends. The dev box, its
+  proxy and its NetBird peer now start in a systemd scope of their own,
+  as previews already did, so they outlive the job, `hi app dev
+  restart` run from a job, and the app's service.

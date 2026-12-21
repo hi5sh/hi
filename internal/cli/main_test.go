@@ -19,6 +19,9 @@ func TestMain(m *testing.M) {
 	// A slash command's answer is there when dispatch returns.
 	slackOffReaderLive = slackOffReader
 	slackOffReader = func(work func()) { work() }
+	// Not under systemd, as in CI, even when the shell that runs the tests
+	// is: hi starts its long-lived containers in scopes of their own there.
+	os.Unsetenv("INVOCATION_ID")
 	root, err := os.MkdirTemp("", "hi-test-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
