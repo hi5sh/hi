@@ -6,6 +6,8 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "^21.0.4"
+    "@happy-dom/global-registrator": "^21.0.4",
+    "acorn": "^8.19.2",
+    "eslint-scope": "^9.1.3"
   }
 }

@@ -71,7 +71,7 @@ function renderNewHome() {
     const list = el("ul", { class: "list" });
     for (const d of newHome.drafts) {
       const done = allNewSteps.filter(([key]) => d.done && d.done[key]).length;
-      list.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, d.name), " ", el("span", { class: "muted small" }, d.job_state === "running" ? "hi is making it" : d.job_state === "failed" ? "failed. See Jobs" : done + " of " + steps.length + " steps"),
+      list.append(el("li", {}, el("span", { class: "what" }, el("strong", {}, d.name), " ", el("span", { class: "muted small" }, d.job_state === "running" ? "hi is making it" : d.job_state === "failed" ? "failed. See Jobs" : done + " of " + allNewSteps.length + " steps"),
         el("span", { class: "muted small block" }, "started by " + (d.by || "?") + " " + ago(d.started) + " · " + d.folder)),
         el("span", { class: "actions" }, el("button", { onclick: () => openNew(d.name) }, "Continue"),
           el("button", { class: "danger", onclick: async () => {

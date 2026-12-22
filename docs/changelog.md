@@ -9700,3 +9700,10 @@ which a busy build machine didn't make.
 - [x] A screen reader is told when a part asks something, stops, is done,
   or is live.
   Spec: docs/specs/approved/hi_app_dev_canvas.md (release 5).
+
+### v2.6.489 — New app opens again when another one is half done
+
+- [x] **New app** on the admin page showed only "…" when an app that someone
+  started there was not finished. It opens, and lists that app under In
+  progress, to continue or discard.
+- [x] A test finds names that a page's script uses and nothing defines.
