@@ -110,6 +110,9 @@ icons to choose.
   name, what it should do, its kind, and Build. A part in work or built
   shows its conversation. That is today's Chat, with the queue, the
   questions, the model, the pictures and Rewind, in another place.
+- **Double-click** a part or a note to edit it: its words are ready to
+  write, and a part's panel opens at About. On empty paper, it makes a
+  new part.
 - **Lines:** drag from a part's round handle to another part. Dropped on
   empty paper, it makes a new part, joined.
 - **Distance:** far away, only names and marks. Near, the words. Very

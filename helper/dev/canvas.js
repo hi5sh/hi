@@ -1280,11 +1280,28 @@
   board.addEventListener("pointerup", up);
   board.addEventListener("pointercancel", up);
   board.addEventListener("contextmenu", function (event) { event.preventDefault(); });
-  board.addEventListener("dblclick", function (event) {
-    if (event.target.closest("#cv-mini, .cv-grip") || event.target.isContentEditable || tool !== "move" || earlier) return;
-    var node = event.target.closest(".cv-part, .cv-note");
-    if (node) write(node.dataset.id);
-    else if (!event.target.closest("[data-id]")) make("part", point(event));
+  // A double-click goes by what its first press hit. The board holds the
+  // pointer, so the event itself always names the board; and the first
+  // click can move the board, or open the panel, under the second.
+  var presses = [];
+  function pressed(event) {
+    var at = event.target, node = at.closest("[data-id]"), onBoard = board.contains(at);
+    return { board: onBoard, id: onBoard && node ? node.dataset.id : "", makes: onBoard && (tool === "part" || tool === "note"), free: onBoard && tool === "move" && !space && !at.isContentEditable && !at.closest("#cv-mini, .cv-grip, .cv-live, button, a") };
+  }
+  function strayed(event) { // the second click of one, on what came under it
+    return shownNow && event.detail === 2 && presses.length === 2 && presses[0].free && presses[0].id && !presses[1].board;
+  }
+  document.addEventListener("pointerdown", function (event) { if (shownNow) presses = presses.slice(-1).concat(pressed(event)); }, true);
+  ["mousedown", "click"].forEach(function (name) {
+    document.addEventListener(name, function (event) { if (strayed(event)) { event.preventDefault(); event.stopPropagation(); } }, true);
+  });
+  document.addEventListener("dblclick", function (event) {
+    var first = presses[0], second = presses[1];
+    if (!shownNow || earlier || !second || !(first.free || first.makes) || (second.board && !second.free)) return;
+    var id = first.makes ? second.id : first.id; // the first press of a tool made it
+    if (first.free && !id && second.board && !second.id) make("part", point(event));
+    if (doc.parts[id]) pick(id, "about");
+    if (doc.parts[id] || doc.notes[id]) write(id);
   });
   board.addEventListener("wheel", function (event) {
     event.preventDefault();

@@ -9733,3 +9733,14 @@ which a busy build machine didn't make.
   part that is picked or under them.
 - [x] Agents can't put links on the board.
   Spec: docs/specs/approved/hi_app_dev_canvas.md (release 7).
+
+### v2.6.492 — Canvas: double-click a part to edit it
+
+- [x] Double-click a part or a note on the board to edit it: its words are
+  ready to write, and a part's panel opens at About. It made a new part
+  on top of it before. On empty paper it still makes one.
+- [x] The second click counts for what the first one hit, also when the
+  board moves or the panel opens under the pointer. It presses nothing in
+  the panel.
+- [x] A double-click with the Part tool makes one part, not two.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md.
