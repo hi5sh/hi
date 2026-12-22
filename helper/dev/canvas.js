@@ -74,7 +74,7 @@
   var earlier = null; // the board of today, kept while an earlier one is on the page
   var outbox = [], flying = null, posts = 0, saveTimer = 0, unsaved = false;
   var past = [], future = [];
-  var EMPTY = { brief: "", path: "", from: "", branch: "", files: [], tasks: [] };
+  var EMPTY = { brief: "", path: "", from: "", branch: "", files: [], given: [], tasks: [] };
 
   function lineEnds(id) { return Object.keys(doc.lines).filter(function (l) { return doc.lines[l].from === id || doc.lines[l].to === id; }); }
   function applyOps(where, ops) {
@@ -440,20 +440,22 @@
   function at(id) { return held[id] || away[id] || thing(id); }
   function box(id) {
     var o = at(id), part = doc.parts[id], w = NOTE_W, h = 84;
-    if (part) { w = KINDS[part.kind][1]; h = KINDS[part.kind][2]; }
+    if (part) { w = sizeOf(part)[0]; h = sizeOf(part)[1]; }
     else if (doc.ink[id]) { w = doc.ink[id].w; h = doc.ink[id].h; }
     else if (nodes[id]) h = nodes[id].offsetHeight || h;
     return { x: o.x, y: o.y, w: w, h: h, cx: o.x + w / 2, cy: o.y + h / 2 };
   }
+  // sizeOf is how big a part is: one of no kind yet has room for its picture.
+  function sizeOf(part) { return KINDS[part.kind === "part" && faceOf(part) ? "page" : part.kind].slice(1); }
   function drawPart(id) {
-    var part = doc.parts[id], kind = KINDS[part.kind], node = nodes[id], w = kind[1], h = kind[2];
-    if (node && node.dataset.kind !== part.kind) { node.remove(); node = null; }
+    var part = doc.parts[id], kind = KINDS[part.kind], node = nodes[id], w = sizeOf(part)[0], h = sizeOf(part)[1];
+    if (node && (node.dataset.kind !== part.kind || node.dataset.high !== String(h))) { node.remove(); node = null; }
     if (!node) {
       var s = shape(part.kind, w, h, part.seed || 1), svg = sv("svg", { viewBox: "0 0 " + w + " " + h });
       [["cv-fill", s.out], ["cv-scrib", s.scrib], ["cv-pen", s.one], ["cv-pen two", s.two], ["cv-trace", s.out], ["cv-nib", s.out], ["cv-nib", s.extra], ["cv-ring", s.ring]].forEach(function (p) {
         if (p[1]) svg.appendChild(sv("path", { "class": p[0], d: p[1], pathLength: 100 }));
       });
-      node = el("div", { class: "cv-part", tabindex: "0", role: "button", "data-id": id, "data-kind": part.kind, style: "width:" + w + "px;height:" + h + "px" }, [svg,
+      node = el("div", { class: "cv-part", tabindex: "0", role: "button", "data-id": id, "data-kind": part.kind, "data-high": h, style: "width:" + w + "px;height:" + h + "px" }, [svg,
         part.kind === "page" ? el("span", { class: "cv-path" }) : null,
         el("div", { class: "cv-body" }, [el("div", { class: "cv-name", "data-hint": "Name it" }), el("p", { class: "cv-brief" }), el("div", { class: "cv-now" })]),
         el("span", { class: "cv-order" }), el("button", { type: "button", class: "cv-grip", tabindex: "-1", title: "Drag to the part it uses", "aria-label": "Draw a line from here" })]);
@@ -473,6 +475,7 @@
     node.classList.toggle("trouble", !!now.trouble);
     node.classList.toggle("lacks", !!now.lacks || !!now.failed);
     if (part.kind === "page") drawPage(id, node);
+    drawGiven(id, node, now);
     var name = node.querySelector(".cv-name");
     if (!name.classList.contains("editing") && (name.textContent !== (part.name || "") || !name.firstChild)) {
       name.textContent = "";
@@ -484,7 +487,7 @@
     setText(node.querySelector(".cv-now"), now.words);
     node.querySelector(".cv-now").title = now.words;
     if (part.kind === "page") setText(node.querySelector(".cv-path"), part.path || "");
-    node.setAttribute("aria-label", kind[0] + ": " + (part.name || "no name") + ". " + (now.words || "An idea, not built"));
+    node.setAttribute("aria-label", kind[0] + ": " + (part.name || "no name") + ". " + (now.words || "An idea, not built") + (part.given || []).map(function (f, i) { return (i ? ", " : ". With ") + f.name; }).join(""));
     spot(id);
   }
   function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
@@ -587,7 +590,7 @@
     hello.textContent = "";
     if (!empty() || earlier) return;
     hello.appendChild(el("h1", { text: busyNow ? "Drawing it…" : "What do you want to make?" }));
-    hello.appendChild(el("p", { text: busyNow ? "The parts appear here. Nothing is built until you press Build." : "Write it, and an agent draws it as parts. Or double-click anywhere and draw them yourself." }));
+    hello.appendChild(el("p", { text: busyNow ? "The parts appear here. Nothing is built until you press Build." : "Write it, and an agent draws it as parts. Or double-click anywhere and draw them yourself. A picture or a file you drop here, or paste, is a start too." }));
     if (has) hello.appendChild(el("p", {}, [el("button", { type: "button", class: "cv-do", text: "Draw this app", title: "An agent draws what the app has already, from its map and its code", onclick: drawApp })]));
   }
   function drawApp() {
@@ -1331,9 +1334,13 @@
   function drawMini() {
     var parts = sel.filter(function (id) { return doc.parts[id]; });
     if (mini) { mini.remove(); mini = null; }
-    if (!sel.length || (sel.length === 1 && parts.length) || (act && act.on) || root.querySelector(".cv-note.editing")) return;
+    var raw = sel.length === 1 && parts.length > 0 && !earlier && material(sel[0]) && !root.querySelector(".cv-name.editing");
+    if (!sel.length || (sel.length === 1 && parts.length && !raw) || (act && act.on) || root.querySelector(".cv-note.editing")) return;
     var words = "", buttons = [];
-    if (sel.length === 1 && doc.lines[sel[0]]) {
+    if (raw) {
+      words = "Make it a";
+      buttons = kindButtons(sel[0]);
+    } else if (sel.length === 1 && doc.lines[sel[0]]) {
       var id = sel[0], line = doc.lines[id];
       words = nameOf(line.from) + " uses " + nameOf(line.to);
       buttons.push(el("button", { type: "button", text: "Turn round", onclick: function () { change([{ op: "set", on: "lines", id: id, v: { from: line.to, to: line.from } }]); } }));
@@ -1350,6 +1357,7 @@
     });
     var x = Math.min.apply(null, all.map(function (b) { return b.x; })), y = Math.min.apply(null, all.map(function (b) { return b.y; }));
     mini = el("div", { id: "cv-mini", role: "toolbar", "aria-label": "What to do with it" }, [words ? el("span", { text: words, title: words }) : null].concat(buttons));
+    mini.classList.toggle("raw", raw);
     mini.style.left = x + "px";
     mini.style.top = y + "px";
     mini.style.transformOrigin = "0 100%";
@@ -1357,10 +1365,187 @@
     world.appendChild(mini);
   }
 
+  // ---- pictures and files on the board: dropped on it or pasted, each is
+  // a part of no kind yet, which someone makes a page, or whatever it is.
+  // On a part, they are that part's. Its task takes them to its agent.
+  var FILE_MOST = 50 << 20;
+  function fileURL(file) { return "api/canvas/file?id=" + encodeURIComponent(file.id) + "&name=" + encodeURIComponent(file.name); }
+  function isPicture(file) { return /\.(png|jpe?g|gif|webp)$/.test(file.id); }
+  function faceOf(part) { return (part.given || []).filter(isPicture)[0] || null; }
+  function refer(file) { return "[" + (isPicture(file) ? "image" : "file") + ": " + file.name + "]"; }
+  function ending(file) { return (file.name.match(/\.([a-z0-9]{1,5})$/i) || ["", "file"])[1].toUpperCase(); }
+  // ownNames is a list of files with a name of its own for each.
+  function ownNames(files) {
+    var taken = { "board.png": true };
+    return files.map(function (file) {
+      var parts = file.name.match(/^(.*?)(\.[^.]*)?$/), name = file.name;
+      for (var n = 2; taken[name.toLowerCase()]; n++) name = parts[1] + "-" + n + (parts[2] || "");
+      taken[name.toLowerCase()] = true;
+      return { id: file.id, name: name, size: file.size };
+    });
+  }
+  // givenTo is what goes to a part's agent: its own, and what is only
+  // material and joined to it.
+  function givenTo(id) {
+    return ownNames(uses(id).concat(usedBy(id)).filter(material).reduce(function (all, other) { return all.concat(doc.parts[other].given); }, (doc.parts[id].given || []).slice()));
+  }
+  // nameOfFile is a name for a part, from its file's; none from one that
+  // says nothing, as a screenshot's.
+  function nameOfFile(name) {
+    var words = name.replace(/\.[a-z0-9]{1,5}$/i, "").replace(/[-_.\s]+/g, " ").trim();
+    return /^(image|img|screen ?shots?|sk\u00e4rm(avbild|bild)|screen recording|clipboard|pasted|photo|picture|unnamed|untitled|download|dsc|pxl)\b/i.test(words) || !/[a-z\u00c0-\uffff]{2}/i.test(words) || /^[0-9a-f ]{16,}$/i.test(words) ? "" : words.slice(0, 80);
+  }
+  function drawGiven(id, node, now) {
+    var part = doc.parts[id], given = part.given || [], done = now.state === "live" || now.state === "stage";
+    var face = (part.kind === "part" || part.kind === "page") && !done && !node.classList.contains("shot") ? faceOf(part) : null;
+    var img = node.querySelector(".cv-given"), clips = node.querySelector(".cv-clips");
+    if (face && !img) node.insertBefore(img = el("img", { "class": "cv-given", alt: "", draggable: "false" }), node.querySelector(".cv-body"));
+    if (img && !face) img.remove();
+    if (face && img.getAttribute("src") !== fileURL(face)) img.src = fileURL(face);
+    node.classList.toggle("pic", !!face);
+    var words = done ? "" : face ? (given.length > 1 ? "+" + (given.length - 1) : "") : given.length === 1 ? ending(given[0]) : given.length ? given.length + " files" : "";
+    if (words && !clips) node.appendChild(clips = el("span", { "class": "cv-clips" }, [icon("clip"), el("b")]));
+    if (!words) { if (clips) clips.remove(); return; }
+    setText(clips.lastChild, words);
+    clips.title = given.map(function (f) { return f.name; }).join(", ");
+  }
+  // keep sends a file to hi, for the board.
+  function keep(file) {
+    var name = file.name || "file";
+    if (/^image\.[a-z]+$/i.test(name)) name = name.replace(/^image/i, "screenshot");
+    if (file.size > FILE_MOST) return Promise.reject(new Error(name + " is larger than " + (FILE_MOST >> 20) + " MB."));
+    return fetch("api/canvas/file?name=" + encodeURIComponent(name), { method: "POST", body: file, credentials: "same-origin", headers: { "Content-Type": "application/octet-stream" } }).catch(function () {
+      throw new Error(name + " can't be read. Drop files, not a folder, and check the connection.");
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        if (!response.ok) throw new Error(data.error || name + ": " + response.statusText);
+        return data;
+      });
+    });
+  }
+  function keepAll(files) {
+    return Promise.all([].slice.call(files).map(function (file) { return keep(file).catch(function (error) { toast(error.message); return null; }); }))
+      .then(function (kept) { return kept.filter(Boolean); });
+  }
+  // give puts files on a part. One whose task is made already gets them on
+  // the task too, where its agent reads.
+  function give(id, files) {
+    return keepAll(files).then(function (kept) {
+      var part = doc.parts[id];
+      if (!part || !kept.length) return;
+      var had = part.given || [], more = kept.filter(function (file) { return !had.some(function (h) { return h.id === file.id; }); });
+      if (!more.length) { toast("“" + nameOf(id) + "” has " + (kept.length === 1 ? "it" : "them") + " already."); return; }
+      if (had.length + more.length > 20) { toast("A part holds 20 files at most."); return; }
+      var all = ownNames(had.concat(more)), task = (part.tasks || []).filter(function (n) { return F.open[n] && !F.staged[n] && !live[n]; }).slice(-1)[0];
+      change([{ op: "set", on: "parts", id: id, v: { given: all } }]);
+      var what = more.length === 1 ? "“" + all[all.length - 1].name + "” is" : more.length + " files are";
+      if (!task) { toast(what + " on “" + nameOf(id) + "” now."); return; }
+      return api("POST", "ticket/note", { number: task, body: "More for this, from the board: " + all.slice(-more.length).map(refer).join(" "), given: all.slice(-more.length) })
+        .then(function () { toast(what + " on “" + nameOf(id) + "” and its task #" + task + " now. Tell its agent in the chat to look."); });
+    }).catch(function (error) { toast(error.message); });
+  }
+  // drop makes each file a part of its own, from p on, in rows of three.
+  function dropAt(files, p) {
+    files = [].slice.call(files);
+    var w = KINDS.page[1], h = KINDS.page[2], ghosts = files.map(function (file, i) {
+      var img = /^image\/(png|jpeg|gif|webp)$/.test(file.type), node = el("div", { "class": "cv-coming" }, [img ? el("img", { src: URL.createObjectURL(file), alt: "" }) : null, el("span", { text: "Adding " + (file.name || "it") + "…" })]);
+      node.style.left = p.x + i % 3 * (w + 36) + "px";
+      node.style.top = p.y + Math.floor(i / 3) * (h + 36) + "px";
+      world.appendChild(node);
+      return node;
+    });
+    return keepAll(files).then(function (kept) {
+      ghosts.forEach(function (node) { var img = node.querySelector("img"); if (img) URL.revokeObjectURL(img.src); node.remove(); });
+      if (!kept.length) return;
+      var ids = [];
+      change(kept.map(function (file, i) {
+        var id = newId("p");
+        ids.push(id);
+        return { op: "add", on: "parts", id: id, v: { kind: "part", name: nameOfFile(file.name), brief: "", given: ownNames([file]), seed: 1 + Math.floor(Math.random() * 100000), x: Math.round(p.x + i % 3 * (w + 36)), y: Math.round(p.y + Math.floor(i / 3) * (h + 36)) } };
+      }));
+      pick(ids, ids.length === 1 ? "about" : "");
+      if (listed) return;
+      if (ids.length === 1 && !doc.parts[ids[0]].name) setTimeout(function () { write(ids[0]); }, 30);
+    });
+  }
+  // takeFiles is where files go: onto the part under them or picked, to the
+  // box when that part is in the app already, else on the board as new.
+  function takeFiles(files, id, p) {
+    if (!files.length || earlier) return;
+    if (!id) { dropAt(files, p); return; }
+    var now = statusOf(id), open = (doc.parts[id].tasks || []).some(function (n) { return F.open[n] && !F.staged[n] && !live[n]; });
+    if (now.real && !open) { pick(id, "about"); say.add(files); toast("Write what to change, and send it with " + (files.length === 1 ? "the file." : "the files.")); return; }
+    give(id, files);
+    if (sel.length !== 1 || sel[0] !== id) pick(id, "about");
+  }
+  function placeFor() {
+    var r = board.getBoundingClientRect(), b = KINDS.page;
+    if (!mouse || listed) return free("page");
+    return { x: Math.round((mouse.x - r.left - view.x) / view.s - b[1] / 2), y: Math.round((mouse.y - r.top - view.y) / view.s - b[2] / 2) };
+  }
+  document.addEventListener("paste", function (event) {
+    var files = event.clipboardData && event.clipboardData.files, target_ = event.target.nodeType === 1 ? event.target : document.body;
+    if (!shownNow || !loaded || earlier || inside || event.defaultPrevented || !files || !files.length) return;
+    if (target_ !== document.body && !target_.closest("#cv-board, #cv-list, #cv-form, #cv-head, #cv-low, #cv-acts")) return; // another box's
+    if (/^(INPUT|TEXTAREA)$/.test(target_.tagName) && event.clipboardData.getData("text/plain")) return; // from a sheet: its words
+    event.preventDefault();
+    if (target_.isContentEditable) target_.blur(); // the name someone writes stays
+    takeFiles([].slice.call(files), sel.length === 1 && doc.parts[sel[0]] ? sel[0] : "", placeFor());
+  });
+  // under finds the part files are held over: on the board, or in the list.
+  function overPart(event) {
+    if (event.target.closest("#cv-form, #cv-head")) return sel.length === 1 && doc.parts[sel[0]] ? sel[0] : "";
+    var node = event.target.closest(".cv-part, .cv-item");
+    return node ? node.dataset.id : "";
+  }
+  function dropping(on) { root.classList.toggle("cv-dropping", !!on); if (!on) over(null); }
+  function hasFiles(event) { return shownNow && loaded && !earlier && !inside && event.dataTransfer && [].indexOf.call(event.dataTransfer.types, "Files") >= 0 && !event.target.closest("#cv-dock"); }
+  [root, form, head].forEach(function (zone) {
+    zone.addEventListener("dragover", function (event) {
+      if (!hasFiles(event)) { dropping(false); return; }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      dropping(true);
+      over(nodes[overPart(event)]);
+    });
+    zone.addEventListener("dragleave", function (event) { if (!event.relatedTarget || !zone.contains(event.relatedTarget)) dropping(false); });
+    zone.addEventListener("drop", function (event) {
+      dropping(false);
+      if (!hasFiles(event) || !event.dataTransfer.files.length) return;
+      event.preventDefault();
+      var p = point(event), inPanel = event.target.closest("#cv-list, #cv-form, #cv-head");
+      takeFiles([].slice.call(event.dataTransfer.files), overPart(event), inPanel ? free("page") : { x: Math.round(p.x - KINDS.page[1] / 2), y: Math.round(p.y - KINDS.page[2] / 2) });
+    });
+  });
+  // makeIt says what a picture or a file is: from then on it can be built.
+  function makeIt(id, kind) {
+    change([{ op: "set", on: "parts", id: id, v: { kind: kind } }]);
+    pick(id, "about");
+    if (!doc.parts[id].name) setTimeout(function () { if (listed) { var name = form.querySelector('[data-key="name"]'); if (name) name.focus(); } else write(id); }, 30);
+  }
+  function kindButtons(id) {
+    return ["page", "data", "job", "outside"].map(function (kind) { return el("button", { type: "button", text: KINDS[kind][0], onclick: function () { makeIt(id, kind); } }); });
+  }
+  // givenList is a part's pictures and files, in About.
+  function givenList(id, now) {
+    var given = doc.parts[id].given || [], done = now.state === "live" || now.state === "stage";
+    if (done && !given.length) return null;
+    var picker = el("input", { type: "file", multiple: "", hidden: "", onchange: function () { give(id, [].slice.call(picker.files)); } });
+    return el("div", { "class": "cv-files", role: "group", "aria-label": "Its pictures and files" }, given.map(function (file) {
+      return el("span", { "class": "cv-file" }, [
+        el("a", { href: fileURL(file), target: "_blank", rel: "noopener", title: "Open " + file.name }, [isPicture(file) ? el("img", { src: fileURL(file), alt: "" }) : el("i", { text: ending(file) }), el("span", { text: file.name })]),
+        done ? null : el("button", { type: "button", text: "✕", title: "Take it off", "aria-label": "Take off " + file.name, onclick: function () { change([{ op: "set", on: "parts", id: id, v: { given: given.filter(function (g) { return g.id !== file.id; }) } }]); } })]);
+    }).concat(done ? [] : [picker, el("button", { type: "button", "class": "cv-add", text: given.length ? "Add more" : "Add pictures or files", title: "What it should look like, or work with. Its agent gets them. You can also drop or paste them.", onclick: function () { picker.click(); } })]));
+  }
+
   // ---- building: joined parts share an agent, one after another; a part
   // with no line gets one of its own (hi_app_dev_canvas.md, "Which agent
   // builds what")
-  function buildable(id) { var now = statusOf(id); return !making[id] && (now.state === "idea" || now.state === "filed") && !!doc.parts[id].name; }
+  // material is a picture or a file nobody said anything of yet: it is
+  // built when someone says what it is. Till then it goes with the parts
+  // that are joined to it.
+  function material(id) { var part = doc.parts[id]; return part.kind === "part" && (part.given || []).length > 0 && !(part.brief || "").trim() && !(part.tasks || []).length && part.from !== "code"; }
+  function buildable(id) { var now = statusOf(id); return !making[id] && !material(id) && (now.state === "idea" || now.state === "filed") && !!doc.parts[id].name; }
   // groups are the parts joined to each other, directly or through others.
   function groups() {
     var left = {}, out = [];
@@ -1408,7 +1593,7 @@
     var open = ids.concat(group).map(spaceOf).filter(function (s) { return s && hi.takesTasks(s); })[0];
     if (open) return { space: open };
     var taken = Object.keys(doc.parts).some(function (id) { var s = statusOf(id).space; return group.indexOf(id) < 0 && s && s.branch === "work"; });
-    if (group.length > 1 && !taken) { var work = branchSpace("work"); return work ? { space: work } : { work: true }; }
+    if (group.filter(function (id) { return !material(id); }).length > 1 && !taken) { var work = branchSpace("work"); return work ? { space: work } : { work: true }; }
     return { own: true };
   }
   // planOf is who builds what: the parts of a group in order, where they
@@ -1433,7 +1618,9 @@
     if (part.brief) text.push((change_ ? "> " + part.brief.replace(/\n/g, "\n> ") : part.brief));
     else if (!change_) text.push(part.name);
     if (!change_ && part.kind !== "part") text.push("", "It is " + { page: "a page" + (part.path ? ", at " + part.path : ""), data: "data the app keeps", job: "a job", outside: "a service outside the app" }[part.kind] + ".");
-    if (uses(id).length) text.push("", "Uses: " + uses(id).map(about).join("; ") + ".");
+    var used = uses(id).filter(function (other) { return !material(other); }), given = change_ ? [] : givenTo(id);
+    if (given.length) text.push("", (given.length === 1 ? "This shows what it should be. Look at it first: " : "These show what it should be. Look at them first: ") + given.map(refer).join(" "));
+    if (used.length) text.push("", "Uses: " + used.map(about).join("; ") + ".");
     if (!change_ && usedBy(id).length) text.push("", "Used by: " + usedBy(id).map(about).join("; ") + ".");
     var notes = beside(id).filter(function (n) { return doc.notes[n] && doc.notes[n].text; });
     if (notes.length) text.push("", "Beside it on the board:", notes.map(function (n) { return "- " + doc.notes[n].text.replace(/\n/g, "\n  "); }).join("\n"));
@@ -1472,9 +1659,16 @@
     c.save();
     c.translate(b.x, b.y);
     var outline = shape(part.kind, b.w, b.h, part.seed || 1);
+    // What is drawn over its picture means something only with the picture.
+    var face = nodes[id] && nodes[id].querySelector(".cv-given");
+    if (face && face.complete && face.naturalWidth) {
+      var high = part.kind === "page" ? 28 : 0, wide = b.w - 4, tall = b.h - high - 2, z = Math.max(wide / face.naturalWidth, tall / face.naturalHeight);
+      c.drawImage(face, (face.naturalWidth - wide / z) / 2, 0, wide / z, tall / z, 2, high || 2, wide, tall);
+    }
     c.stroke(new Path2D(outline.out + outline.extra));
     c.fillStyle = "#15191b";
     c.font = "600 16px sans-serif";
+    if (face) c.globalAlpha = 0;
     top = wrapped(part.name, 20, top, b.w - 40, 20);
     c.font = "13px sans-serif";
     c.fillStyle = "#5b6361";
@@ -1535,7 +1729,7 @@
             var had = (doc.parts[id].tasks || []).filter(function (n) { return F.open[n] && !F.staged[n] && !live[n]; }).slice(-1)[0];
             if (had) { items.push({ part: id, task: had }); return null; }
             var drawn = picture(id);
-            return api("POST", "ticket", { title: doc.parts[id].name, body: taskText(id) + (drawn ? "\n\n[image: board.png]" : ""), files: drawn ? [drawn] : [] }).then(function (ticket) {
+            return api("POST", "ticket", { title: doc.parts[id].name, body: taskText(id) + (drawn ? "\n\n[image: board.png]" : ""), given: givenTo(id), files: drawn ? [drawn] : [] }).then(function (ticket) {
               items.push({ part: id, task: ticket.number });
               change([{ op: "task", id: id, n: ticket.number }], { quiet: true });
             });
@@ -1678,7 +1872,7 @@
   function drawForm(id) {
     var page = pageURL(id), part = doc.parts[id], now = statusOf(id), can = buildable(id), first = needs(id), near = beside(id), own = form.dataset.id === id && form.querySelector("input[type=checkbox]:checked");
     var where = can ? (own ? { own: true } : planOf(first.concat(id)).filter(function (g) { return g.ids.indexOf(id) >= 0; })[0].target) : null;
-    var sig = JSON.stringify([id, part.kind, now.state, now.words, page, runs[id], missing[id], part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), Object.keys(doc.parts).map(nameOf), part.files, near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
+    var sig = JSON.stringify([id, part.kind, now.state, now.words, page, runs[id], missing[id], part.tasks, part.from, first, uses(id).map(nameOf), usedBy(id).map(nameOf), Object.keys(doc.parts).map(nameOf), part.files, part.given, material(id), near.length, can, where && [where.own, where.work, where.space && [where.space.id, hi.workName(where.space)]], (part.tasks || []).map(function (n) { return [live[n], !!F.open[n]]; })]);
     if (form.dataset.sig === sig) {
       // The same form: only what someone else wrote, not under the cursor.
       [].forEach.call(form.querySelectorAll("[data-key]"), function (node) { if (node !== document.activeElement && node.value !== (part[node.dataset.key] || "")) node.value = part[node.dataset.key] || ""; });
@@ -1691,7 +1885,10 @@
     var kinds = el("select", {}, Object.keys(KINDS).map(function (k) { return el("option", { value: k, text: KINDS[k][0] }); }));
     form.appendChild(field(id, "name", "Name", el("input", { type: "text", maxlength: "120", autocomplete: "off" })));
     form.appendChild(field(id, "brief", now.real ? "What it does" : "What it should do", el("textarea", { rows: "4", maxlength: "20000" })));
-    form.appendChild(field(id, "kind", "Kind", kinds));
+    var given = givenList(id, now);
+    if (given) form.appendChild(given);
+    if (material(id)) form.appendChild(el("div", { class: "cv-turn", role: "group", "aria-label": "Make it a" }, [el("p", { text: "What is it? Pick one, and it can be built." })].concat(kindButtons(id))));
+    else form.appendChild(field(id, "kind", "Kind", kinds));
     if (part.kind === "page") form.appendChild(field(id, "path", "Address in the app", el("input", { type: "text", placeholder: "/prices", autocomplete: "off", spellcheck: "false" })));
     function joined(before, ids) { return ids.length ? el("p", { text: before + " " }, [el("b", { text: hi.andList(ids.map(nameOf)) }), document.createTextNode(".")]) : null; }
     form.appendChild(lineList(id));
@@ -1718,7 +1915,7 @@
       form.appendChild(el("div", { class: "cv-go" }, [
         el("button", { type: "button", class: "primary", text: "Build it now", title: "Do not wait for the others", onclick: function () { build(together(id)); } }),
         el("button", { type: "button", text: "Don't build it", onclick: function () { dontBuild(id); } })]));
-    } else if (now.state === "idea") form.appendChild(el("p", { text: "Give it a name, then build it." }));
+    } else if (now.state === "idea" && !material(id)) form.appendChild(el("p", { text: "Give it a name, then build it." }));
     else if (now.state === "live" || now.state === "stage") form.appendChild(el("p", { text: "To change it, write what in the box below. hi makes a task of it." }));
     if ((part.tasks || []).length) form.appendChild(el("ul", { class: "cv-tasks", "aria-label": "Its tasks" }, part.tasks.slice().reverse().map(function (n) {
       var ticket = F.open[n];
@@ -1784,7 +1981,6 @@
     var hint = { start: "An app that reads our price lists every morning, and tells us when a price goes up…", board: "Add a page for returns…", idea: "Add to what it should do…", change: "Say what to change…" }[what];
     edit.dataset.placeholder = hint;
     edit.setAttribute("aria-label", hint);
-    clip.hidden = what === "idea";
     agentPick.hidden = !(what === "start" || (what === "board" && !planner()));
     atOnce.hidden = what !== "start";
     ready();
@@ -1835,9 +2031,10 @@
     var text = say.value(), what = goal(), id = sel[0];
     if (sendButton.disabled) return;
     if (!text) { edit.focus(); return; }
-    if (what === "idea" && !shown.hidden) { sayError.textContent = "A part doesn't keep pictures. Build it, then send them to its agent."; return; }
     if (what === "idea") {
-      change([{ op: "set", on: "parts", id: id, v: { brief: ((doc.parts[id].brief || "") + "\n" + text).trim() } }]);
+      if (say.list().length) give(id, say.list());
+      text = text.replace(/\[(image|file): [^\]]*\]/g, " ").replace(/[ \t]+/g, " ").trim();
+      if (text) change([{ op: "set", on: "parts", id: id, v: { brief: ((doc.parts[id].brief || "") + "\n" + text).trim() } }]);
       say.clear();
       ready();
       return;
@@ -1907,7 +2104,7 @@
     });
     Object.keys(doc.notes).forEach(function (n) { if (doc.notes[n].text && !near[n]) alone.push(n); });
     function question(id) { var space = statusOf(id).space; return space && asks[space.id] && asks[space.id].view && asks[space.id].view.ask; }
-    var sig = JSON.stringify([by, near, doc.notes, sel, !!earlier, Object.keys(doc.parts).map(function (id) { var part = doc.parts[id]; return [part.name, part.brief, part.kind, part.path, statusOf(id).words, uses(id), holders(id), statusOf(id).state === "asks" && question(id)]; })]);
+    var sig = JSON.stringify([by, near, doc.notes, sel, !!earlier, Object.keys(doc.parts).map(function (id) { var part = doc.parts[id]; return [part.name, part.brief, part.kind, part.path, part.given, statusOf(id).words, uses(id), holders(id), statusOf(id).state === "asks" && question(id)]; })]);
     if (list.dataset.sig === sig) return;
     list.dataset.sig = sig;
     var focused = list.contains(document.activeElement) && document.activeElement.dataset.id, top = list.scrollTop, body = el("div", { class: "cv-inner" });
@@ -1931,7 +2128,7 @@
     if (focused) { var again = [].filter.call(list.querySelectorAll("button[data-id]"), function (b) { return b.dataset.id === focused; })[0]; if (again) again.focus({ preventScroll: true }); }
   }
   function item(id, near, ask) {
-    var part = doc.parts[id], now = statusOf(id), kind = KINDS[part.kind], used = uses(id), who = holders(id), mark = shape(part.kind, kind[1], kind[2], part.seed || 1);
+    var part = doc.parts[id], now = statusOf(id), kind = KINDS[part.kind], used = uses(id), who = holders(id), face = faceOf(part), given = (part.given || []).length, mark = shape(part.kind, kind[1], kind[2], part.seed || 1);
     var svg = sv("svg", { viewBox: "-8 -8 " + (kind[1] + 16) + " " + (kind[2] + 16), "aria-hidden": "true" });
     svg.appendChild(sv("path", { d: now.real || now.state === "ready" ? mark.out + mark.extra : mark.one }));
     var button = el("button", { type: "button", class: "cv-item", "data-id": id, "data-state": now.state, "aria-pressed": String(sel.indexOf(id) >= 0), onclick: function (event) {
@@ -1939,8 +2136,8 @@
       pick(id);
       // By the keys: on into the panel. Esc comes back.
       if (!event.detail) setTimeout(function () { var title = head.querySelector("h2"); if (title) { title.tabIndex = -1; title.focus(); } }, 30);
-    } }, [svg, el("span", { class: "cv-in" }, [
-      el("b", { text: part.name || "No name yet" }), el("span", { class: "cv-sort", text: kind[0] + (part.path ? " · " + part.path : "") + (who.length ? " · " + hi.andList(who) + (who.length === 1 ? " looks at it" : " look at it") : "") }),
+    } }, [face ? el("img", { class: "cv-thumb", src: fileURL(face), alt: "" }) : svg, el("span", { class: "cv-in" }, [
+      el("b", { text: part.name || "No name yet" }), el("span", { class: "cv-sort", text: (material(id) ? "Not a part yet" : kind[0]) + (part.path ? " · " + part.path : "") + (given ? " · " + (given === 1 ? part.given[0].name : given + " files") : "") + (who.length ? " · " + hi.andList(who) + (who.length === 1 ? " looks at it" : " look at it") : "") }),
       part.brief ? el("span", { class: "cv-does", text: short(part.brief, 160) }) : null,
       used.length ? el("span", { class: "cv-sort", text: "Uses " + hi.andList(used.map(nameOf)) }) : null]),
       now.words && now.words !== "In the app" ? el("span", { class: "cv-is" + (now.state === "asks" || now.trouble || now.lacks || now.failed ? " bad" : ""), text: now.words }) : null]);

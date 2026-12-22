@@ -788,6 +788,25 @@ and its code, and draws its pages, data, jobs and outside services.
 - A note or a pencil drawing beside a part belongs to it. It moves with
   the part, and the agent gets it: the drawing as a picture.
 
+**Start from a picture or a file** (since v2.6.490). Click an empty place
+on the board. Then paste a screenshot, or drop files there.
+
+- Each one is an idea on the board. A picture shows itself. A screenshot
+  waits for its name: write it, and press Enter.
+- **Make it a:** Page, Data, Job, or Outside service. It is then a part,
+  and you can build it. Nothing builds it before that.
+- Its agent gets the file, and looks at it first. Under **What it should
+  do**, write what the picture does not say.
+- **More for the same part:** drop files on it, or pick it and paste. **Add
+  pictures or files** in About does the same, on a phone too.
+- **A picture for a part beside it:** draw a line between them. The
+  picture goes with the part.
+- **Draw on a picture** with the pencil to show what you mean. The agent
+  sees your lines on it.
+- A part that is in the app already: the file goes into the box. Write
+  what to change, and send it.
+- One file is 50 MB at most, a part has 20 at most, and the board 500 MB.
+
 **Build.** **Build it** builds one part, and the parts it uses first.
 **Build all**, at the top right, builds every idea on the board; point at
 it to see who builds what, in which order. hi makes a task of each part.

@@ -69,6 +69,9 @@ type appCanvasPart struct {
 	Tasks  []int    `json:"tasks,omitempty"`
 	Branch string   `json:"branch,omitempty"`
 	Files  []string `json:"files,omitempty"`
+	// Given are the pictures and files people put on it, for whoever builds
+	// it (app_devcanvas_files.go).
+	Given []appCanvasFile `json:"given,omitempty"`
 	// Job is the name its job reports with ($HI_JOBS_DIR), and Keys are the
 	// settings it needs, as the agent that built it says.
 	Job  string    `json:"job,omitempty"`
@@ -346,6 +349,9 @@ func (c *appCanvas) tidy() error {
 		if err := place(part.X, part.Y); err != nil {
 			return err
 		}
+		if err := part.tidyGiven(); err != nil {
+			return err
+		}
 		if part.Job != "" && !appJobName.MatchString(part.Job) {
 			return fmt.Errorf("%q isn't a job's name: it is what the job reports with, such as read-lists", part.Job)
 		}
@@ -576,6 +582,7 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 		}
 		reply(w, http.StatusOK, past)
 	})
+	b.devCanvasFileRoutes(mux, builder, reply, failure)
 	// What someone wrote with nothing picked: the agent of the workspace
 	// Canvas draws it (app_devcanvas_box.go).
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/canvas/sketch", func(w http.ResponseWriter, r *http.Request) {

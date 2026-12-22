@@ -645,6 +645,7 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev allow [<site>]             what the owners allowed, asks waiting, and refusals; or one site
   hi dev canvas [show [<part>] [--json]]
                                     the app's board: its parts, what uses what, and what is built
+  hi dev canvas files <part>        the pictures and files people put on a part
   hi dev canvas apply <file|->      draw on it: parts, lines and notes, as JSON; hi places them
   hi dev canvas set <part> [--name <n>] [--brief <text|->] [--kind page|data|job|outside|part]
                                     [--path <address>] [--files <a,b>] [--job <name>]

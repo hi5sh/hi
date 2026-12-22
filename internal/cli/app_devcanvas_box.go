@@ -330,6 +330,14 @@ func (c *appCanvas) text(facts appCanvasFacts, only string) (string, error) {
 		line("uses", uses...)
 		line("used by", used...)
 		line("files", part.Files...)
+		if len(part.Given) > 0 {
+			var names []string
+			for _, file := range part.Given {
+				names = append(names, file.Name)
+			}
+			line("pictures and files people put on it", names...)
+			fmt.Fprintf(&out, "    (hi dev canvas files %s saves them here, to look at)\n", id)
+		}
 		line("job", strings.Fields(part.Job)...)
 		line("settings it needs", part.Keys...)
 		line("production lacks", facts.Missing[id]...)
@@ -360,6 +368,10 @@ func (b *appBroker) devBoxCanvasRoutes(mux *http.ServeMux, reply func(http.Respo
 		facts.Missing = appCanvasMissing(b.team, board)
 		text, err := board.text(facts, r.URL.Query().Get("part"))
 		reply(w, map[string]any{"text": text, "canvas": board}, err)
+	})
+	mux.HandleFunc("GET /canvas/files", func(w http.ResponseWriter, r *http.Request) {
+		files, err := b.canvasGiven(r.URL.Query().Get("part"))
+		reply(w, map[string]any{"files": files}, err)
 	})
 	mux.HandleFunc("POST /canvas", func(w http.ResponseWriter, r *http.Request) {
 		var request appCanvasRequest
@@ -453,6 +465,15 @@ func appDevCanvasClient(args []string, stdin io.Reader, stdout io.Writer, call a
 		}
 		fmt.Fprint(stdout, answer.Text)
 		return nil
+	case "files":
+		if len(rest) != 1 || !appCanvasID.MatchString(rest[0]) {
+			return usage
+		}
+		var answer struct{ Files []appAttachment }
+		if err := call("GET", "/canvas/files?part="+rest[0], nil, &answer); err != nil {
+			return err
+		}
+		return appSaveCanvasFiles(rest[0], answer.Files, stdout)
 	case "apply":
 		if len(rest) != 1 {
 			return usage

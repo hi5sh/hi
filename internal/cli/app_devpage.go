@@ -871,6 +871,13 @@ func appDevPageTickets(team string, fresh bool, closed ...bool) (appTicketResult
 // open in the browser; anything else downloads. None of it runs as a page
 // on the dev page's address: an HTML file someone attached is a download.
 func appDevServeAttachment(w http.ResponseWriter, r *http.Request, path string) {
+	appDevAttachmentHeaders(w, path, filepath.Base(path))
+	http.ServeFile(w, r, path)
+}
+
+// appDevAttachmentHeaders are an attachment's, by its path's ending; name
+// is what a download is called.
+func appDevAttachmentHeaders(w http.ResponseWriter, path, name string) {
 	kind := mime.TypeByExtension(strings.ToLower(filepath.Ext(path)))
 	switch base, _, _ := strings.Cut(kind, ";"); base {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf":
@@ -879,14 +886,13 @@ func appDevServeAttachment(w http.ResponseWriter, r *http.Request, path string) 
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	default:
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(path)}))
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if kind != "application/pdf" { // Chromium's PDF viewer doesn't open in a sandbox
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	http.ServeFile(w, r, path)
 }
 
 // appDevAddTicket files a ticket an owner wrote on the dev page, where
@@ -1335,7 +1341,7 @@ func init() {
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/knowledge/again", "GET api/knowledge/documents", "GET api/knowledge/pages", "POST api/knowledge/try", "POST api/knowledge/documents/delete", "GET api/spend", "GET api/devcost", "GET api/usage", "GET api/decisions", "POST api/decision", "GET api/presence",
 		"GET api/incidents", "POST api/incident/act", "POST api/advisory/start",
-		"GET api/canvas", "POST api/canvas", "POST api/canvas/sketch", "POST api/canvas/build", "GET api/canvas/at",
+		"GET api/canvas", "POST api/canvas", "POST api/canvas/sketch", "POST api/canvas/build", "GET api/canvas/at", "GET api/canvas/file", "POST api/canvas/file",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] = true

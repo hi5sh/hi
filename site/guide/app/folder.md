@@ -23,6 +23,7 @@ finds it by name from anywhere, through a link in `~/.local/share/hi/apps`.
 | `memory.before-<version>/` | Its copy from before a newer Hindsight; only the newest is kept |
 | `app/` | Production's data: what the app keeps in `$HI_DATA_DIR` |
 | `dev-canvas.json` | The dev page's [Canvas](/guide/app/dev/#canvas-draw-the-app): the app drawn as parts |
+| `dev-canvas-files/` | The pictures and files people put on that board |
 | `run/` | What hi keeps while the app runs: sockets, its own state, the network log, and Stage's data. No snapshot holds it |
 
 The containers are rebuilt from the folder on every start, so a copy of the

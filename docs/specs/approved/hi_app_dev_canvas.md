@@ -2,7 +2,7 @@
 
 Status: Approved (2026-12-21). An experiment: a third mode beside Vibe
 and Pro, which stay as they are. All five releases are built one after
-another.
+another. Release 6 came of its first day in use (2026-12-22).
 
 Dependencies: [hi_app_dev_lasting_work.md](hi_app_dev_lasting_work.md)
 (Work, sending tasks, `Task: #N`), [hi_app_dev_orca.md](hi_app_dev_orca.md)
@@ -266,6 +266,7 @@ the snapshots, and moves with the app.
 | 3 | The helper sends a picture of its page when asked | Nothing |
 | 4 | The hook says which file; the board kept at each release | Build all's queue goes on with the page closed |
 | 5 | Pointers over the presence socket | The socket takes one more message |
+| 6 | `app_devcanvas_files.go`: `GET` and `POST api/canvas/file` | A task can take files the board has |
 
 Build uses today's routes as they are: `ticket`, `start`, `send`,
 `chat`, `ship`, `release`.
@@ -404,6 +405,34 @@ parts in groups, by what they need from people: a question first, the live
 ones last. A phone starts with it. What a part uses can be changed under
 About, in both, so no line has to be drawn by hand. A screen reader is
 told when a part asks something, stops, is done, or is live.
+
+### Release 6: pictures and files
+
+The owner's wish: with nothing picked, drop a file or a picture on the
+board, or paste a screenshot, and it becomes an idea there. Then it is
+turned into the real thing, a page or whatever part, and the file is what
+the coder builds with.
+
+- **It is a part of no kind yet,** with the picture as its face, where the
+  pointer is. Not a new sort of thing: so lines, undo, pointers, the list
+  and the board at each release work on it as they are.
+- **Make it a** page, data, a job, or an outside service: one click, over
+  it on the board or in About. It stays where it is, with its picture.
+  Words under What it should do are enough too. Before that it is only
+  material, and Build all leaves it alone.
+- **On a part,** dropped or pasted, a file is that part's. When its task
+  is made already, the task gets it too. When the part is in the app, the
+  file goes into the box, for the change someone writes.
+- **To the agent:** the files go with the task, and its text says to look
+  at them first. Material that is joined to a part by a line goes with
+  it. What is pencilled over a picture is drawn on it, in the task's
+  `board.png`. `hi dev canvas files <part>` gets them in the dev box.
+- **Kept** in `dev-canvas-files`, in the app's folder, each named by what
+  is in it. 50 MB for one, 20 on a part, 500 MB in all. One that no board
+  names, now's or a release's, goes after a week, as Undo can bring its
+  part back.
+- An SVG or a web page someone drops is a file to download, never shown:
+  it could run on the dev page's address.
 
 ### Later, if it is liked
 

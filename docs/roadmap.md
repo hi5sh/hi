@@ -32,6 +32,8 @@ and Pro stay as they are.
   at each release.
 - [x] Release 5 (v2.6.488): together. Others' pointers and what they hold,
   live; the board as a list, for phones, the keys and screen readers.
+- [x] Release 6 (v2.6.490): pictures and files. Drop or paste one on the
+  board, make it a page or another part, and its agent builds with it.
 
 ### Now — knowledge: an app's Slack channels and documents in one memory
 

@@ -12,6 +12,7 @@ the app. People press Build on a part, and an agent builds it.
 ```bash
 hi dev canvas                 # the board: each part, its lines, what is built
 hi dev canvas show <part>     # one part
+hi dev canvas files <part>    # the pictures and files people put on it, saved here
 hi dev canvas apply - <<'JSON'
 {"parts": [
    {"id": "prices", "kind": "page", "name": "Prices", "path": "/prices",
@@ -78,6 +79,15 @@ Something the person would name when they tell a friend about the app.
   error handling, settings for one thing, an admin page nobody asked for.
   Nor login: hi has it (the hi-dev-web skill). A Slack message or an email
   is in the brief of the job that sends it.
+
+## Pictures and files on a part
+
+People drop screenshots and files on the board. `show` names a part's
+under "pictures and files people put on it": save them with
+`hi dev canvas files <part>`, and look at them before you change or build
+that part. One of kind `part` with a picture and no words is only
+material: a person says what it is. Don't redraw what a picture says as a
+brief, unless they ask.
 
 ## Lines
 

@@ -3893,6 +3893,8 @@
           });
         }));
       },
+      add: add,
+      list: function () { return pills().map(function (pill) { return files[pill.dataset.n].file; }); },
       // append adds text at the end, on a line of its own.
       append: function (text) {
         var now = value(edit).replace(/\s*$/, "");

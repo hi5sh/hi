@@ -9707,3 +9707,16 @@ which a busy build machine didn't make.
   started there was not finished. It opens, and lists that app under In
   progress, to continue or discard.
 - [x] A test finds names that a page's script uses and nothing defines.
+
+### v2.6.490 — Canvas: start from a picture or a file
+
+- [x] Paste a screenshot on the board, or drop pictures and files there.
+  Each is an idea, where the pointer is.
+- [x] **Make it a** page, data, a job, or an outside service, with one
+  click. It can be built then, and its agent gets the file and looks at it
+  first.
+- [x] Dropped or pasted on a part, files are that part's. A part that has
+  its task gets them on the task too.
+- [x] What you pencil over a picture goes to the agent on the picture.
+- [x] `hi dev canvas files <part>` gets a part's files in the dev box.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md (release 6).

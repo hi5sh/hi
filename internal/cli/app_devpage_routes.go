@@ -111,13 +111,20 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 			Title string          `json:"title"`
 			Body  string          `json:"body"`
 			Files []appAttachment `json:"files,omitempty"`
+			// Given are files that are on the board (Canvas) already.
+			Given []appCanvasFile `json:"given,omitempty"`
 		}
 		// The files come base64 in the JSON: a third more than they are.
 		if err := decodeBody(r, appMaxAttachments/3*4+64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
-		ticket, err := appDevAddTicket(b.team, person.Name, request.Title, request.Body, request.Files)
+		given, err := readAppCanvasFiles(b.team, request.Given)
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		ticket, err := appDevAddTicket(b.team, person.Name, request.Title, request.Body, append(given, request.Files...))
 		if err != nil {
 			failure(w, http.StatusBadGateway, err)
 			return
@@ -213,11 +220,18 @@ func (b *appBroker) devTicketRoutes(mux *http.ServeMux, builder func(http.Respon
 			Number int             `json:"number"`
 			Body   string          `json:"body"`
 			Files  []appAttachment `json:"files,omitempty"`
+			Given  []appCanvasFile `json:"given,omitempty"` // as for api/ticket
 		}
 		if err := decodeBody(r, appMaxAttachments/3*4+64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
+		given, err := readAppCanvasFiles(b.team, request.Given)
+		if err != nil {
+			failure(w, http.StatusBadRequest, err)
+			return
+		}
+		request.Files = append(given, request.Files...)
 		body := strings.TrimSpace(request.Body)
 		if body == "" && len(request.Files) == 0 {
 			failure(w, http.StatusBadRequest, errors.New("the note is empty"))
