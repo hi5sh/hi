@@ -36,6 +36,12 @@ type appCanvasFile struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Size int64  `json:"size"`
+	// URL is the page it was read from (app_devcanvas_links.go), and Live
+	// says a frame may show that page.
+	URL  string `json:"url,omitempty"`
+	Live bool   `json:"live,omitempty"`
+	// Says is how a text begins, for its part to show.
+	Says string `json:"says,omitempty"`
 }
 
 var (
@@ -46,9 +52,12 @@ var (
 
 func appCanvasFilesDir(team string) string { return filepath.Join(appDir(team), "dev-canvas-files") }
 
-// pictured says one of a part's files is a picture the page shows.
-func (p *appCanvasPart) pictured() bool {
-	return slices.ContainsFunc(p.Given, func(file appCanvasFile) bool { return appCanvasPicture.MatchString(file.ID) })
+// faced says a part shows one of its files: a picture, a page, or how a
+// text begins.
+func (p *appCanvasPart) faced() bool {
+	return slices.ContainsFunc(p.Given, func(file appCanvasFile) bool {
+		return appCanvasPicture.MatchString(file.ID) || file.Live || file.Says != ""
+	})
 }
 
 // tidyGiven checks a part's files, and gives each a name of its own.
@@ -62,6 +71,15 @@ func (p *appCanvasPart) tidyGiven() error {
 		if !appCanvasFileID.MatchString(file.ID) {
 			return fmt.Errorf("%q isn't a file on the board", file.ID)
 		}
+		if file.URL != "" {
+			address, err := appCanvasURL(file.URL)
+			if err != nil {
+				return err
+			}
+			file.URL = address.String()
+		}
+		file.Live = file.Live && file.URL != ""
+		file.Says = appCanvasTidySays(file.Says)
 		name := appCanvasFileName(file.Name)
 		ext := filepath.Ext(name)
 		for n, base := 2, strings.TrimSuffix(name, ext); taken[strings.ToLower(name)]; n++ {
@@ -109,6 +127,7 @@ func keepAppCanvasFile(team, name string, from io.Reader) (appCanvasFile, error)
 	file := appCanvasFile{ID: hex.EncodeToString(sum[:16]), Name: appCanvasFileName(name), Size: int64(len(data))}
 	if ext := strings.ToLower(filepath.Ext(file.Name)); appCanvasFileExt.MatchString(ext) {
 		file.ID += ext
+		file.Says = appCanvasSays(data, ext)
 	}
 	unlock, err := lockFile(appCanvasPath(team) + ".lock")
 	if err != nil {

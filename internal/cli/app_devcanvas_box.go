@@ -333,6 +333,9 @@ func (c *appCanvas) text(facts appCanvasFacts, only string) (string, error) {
 		if len(part.Given) > 0 {
 			var names []string
 			for _, file := range part.Given {
+				if file.URL != "" {
+					file.Name += " (from " + file.URL + ")"
+				}
 				names = append(names, file.Name)
 			}
 			line("pictures and files people put on it", names...)

@@ -583,6 +583,7 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 		reply(w, http.StatusOK, past)
 	})
 	b.devCanvasFileRoutes(mux, builder, reply, failure)
+	b.devCanvasLinkRoutes(mux, builder, reply, failure)
 	// What someone wrote with nothing picked: the agent of the workspace
 	// Canvas draws it (app_devcanvas_box.go).
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/canvas/sketch", func(w http.ResponseWriter, r *http.Request) {

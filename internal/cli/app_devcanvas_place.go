@@ -36,8 +36,8 @@ func (c *appCanvas) box(id string) appCanvasBox {
 	if size[0] == 0 {
 		size = appCanvasSizes["part"] // a kind hi doesn't know, which tidy refuses
 	}
-	if part.Kind == "part" && part.pictured() {
-		size = appCanvasSizes["page"] // room for the picture
+	if part.Kind == "part" && part.faced() {
+		size = appCanvasSizes["page"] // room for what it shows
 	}
 	return appCanvasBox{part.X, part.Y, size[0], size[1]}
 }

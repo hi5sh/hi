@@ -187,9 +187,7 @@ func (b *appBroker) devWeb(ctx context.Context) (appDevWebView, error) {
 		}(&view.Addresses[i])
 	}
 	wait.Wait()
-	if frames := strings.TrimPrefix(b.devPageFrames(), "frame-src "); frames != "'none'" {
-		view.Frames = strings.Fields(frames)
-	}
+	view.Frames = append(view.Frames, strings.Fields(strings.TrimPrefix(b.devPageFrames(), "frame-src 'self'"))...)
 	if block, ok := appDevFrameBlocks.Load(b.team); ok {
 		block := block.(appDevFrameBlock)
 		view.Blocked = &block

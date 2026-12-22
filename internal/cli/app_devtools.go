@@ -636,18 +636,16 @@ func (b *appBroker) devToolRoutes(mux *http.ServeMux, builder func(http.Response
 }
 
 // devPageFrames is the Content-Security-Policy's frame-src: production's
-// and Stage's addresses, for Preview.
+// and Stage's addresses, for Preview, and the page itself, for a site that
+// is live on the board (app_devcanvas_links.go).
 func (b *appBroker) devPageFrames() string {
-	frames := []string{}
+	frames := []string{"'self'"}
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
 		if state, ok := loadAppSlot(b.team, slot); ok {
 			if origin := appOrigin(state.URL); origin != "" {
 				frames = append(frames, origin)
 			}
 		}
-	}
-	if len(frames) == 0 {
-		return "frame-src 'none'"
 	}
 	return "frame-src " + strings.Join(frames, " ")
 }

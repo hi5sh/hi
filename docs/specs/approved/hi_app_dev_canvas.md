@@ -2,7 +2,7 @@
 
 Status: Approved (2026-12-21). An experiment: a third mode beside Vibe
 and Pro, which stay as they are. All five releases are built one after
-another. Release 6 came of its first day in use (2026-12-22).
+another. Releases 6 and 7 came of its first day in use (2026-12-22).
 
 Dependencies: [hi_app_dev_lasting_work.md](hi_app_dev_lasting_work.md)
 (Work, sending tasks, `Task: #N`), [hi_app_dev_orca.md](hi_app_dev_orca.md)
@@ -267,6 +267,7 @@ the snapshots, and moves with the app.
 | 4 | The hook says which file; the board kept at each release | Build all's queue goes on with the page closed |
 | 5 | Pointers over the presence socket | The socket takes one more message |
 | 6 | `app_devcanvas_files.go`: `GET` and `POST api/canvas/file` | A task can take files the board has |
+| 7 | `app_devcanvas_links.go`: `POST api/canvas/link`, `GET api/canvas/live` | The page may frame itself (`frame-src 'self'`) |
 
 Build uses today's routes as they are: `ticket`, `start`, `send`,
 `chat`, `ship`, `release`.
@@ -433,6 +434,53 @@ the coder builds with.
   part back.
 - An SVG or a web page someone drops is a file to download, never shown:
   it could run on the dev page's address.
+
+### Release 7: links and texts
+
+The owner's wish: paste an address, and the page shows in a small box, as
+a picture does, live when that can be. Paste a text, and it is context for
+the coder. Both are a part of no kind yet, as in release 6.
+
+**What a live page can do, and can't.** It loads in the person's own
+browser. So a check for robots, or a block of the server's address,
+doesn't stop it, and a page on the company's network shows too. But:
+
+- A site can say that no other page may show it (`frame-ancestors`,
+  `X-Frame-Options`), and browsers keep to that. Many large sites do. hi
+  doesn't take such a page through its own server to get round it: that is
+  a crawler again, and it would run the site's code under hi's address.
+- hi can't see into it, and so neither can the agent.
+
+So hi does both:
+
+- **hi reads the page, once,** with the machine's web box
+  (`hi_web_reader.md`): the top of it as a picture, 800 by at most 2,000
+  pixels, and its text. They are files on the part, as any other, and go
+  with its task. The rules for reading the web hold: robots.txt, no
+  address inside the network, no way round a site that refuses. Each read
+  is in the app's web log, at no credits.
+- **The page itself:** **Use it here** opens it in its card, to scroll and
+  click. When its site doesn't allow that, **Open it** opens a tab.
+- **hi couldn't take a picture,** and the site allows a frame: the card
+  shows the page itself, small, to look at only. Four at most at a time,
+  those in view.
+- **hi couldn't read it:** the text for the agent says so, and why. About
+  tells the person to paste a screenshot, which the agent can use.
+- **An address of a picture or a PDF** is that file.
+- **A text** is a `.txt` file, or `.tsv` when it is a table. Its card shows
+  how it begins. Cells copied from a sheet come as a picture and as words:
+  one part has both.
+- In a field, or the box at the bottom, what is pasted is only words.
+
+**Safety.** The live page is in a frame in a frame: the inner page of hi's
+(`api/canvas/live`) runs nothing, and only it may frame the web, so the
+dev page's own policy stays narrow. It answers a frame of the dev page
+only: opened by itself, it would show any site under hi's address. A site
+in it can't leave its frame. It can learn the dev page's address, as
+browsers tell a framed page who frames it. **Agents can't put a link on the
+board:** a live page loads in everyone's browser, which would be a way out
+of the dev box, past its sites. A page's text is marked as material for
+the agent, not as something asked of it.
 
 ### Later, if it is liked
 

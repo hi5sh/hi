@@ -1341,7 +1341,7 @@ func init() {
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/knowledge/again", "GET api/knowledge/documents", "GET api/knowledge/pages", "POST api/knowledge/try", "POST api/knowledge/documents/delete", "GET api/spend", "GET api/devcost", "GET api/usage", "GET api/decisions", "POST api/decision", "GET api/presence",
 		"GET api/incidents", "POST api/incident/act", "POST api/advisory/start",
-		"GET api/canvas", "POST api/canvas", "POST api/canvas/sketch", "POST api/canvas/build", "GET api/canvas/at", "GET api/canvas/file", "POST api/canvas/file",
+		"GET api/canvas", "POST api/canvas", "POST api/canvas/sketch", "POST api/canvas/build", "GET api/canvas/at", "GET api/canvas/file", "POST api/canvas/file", "POST api/canvas/link", "GET api/canvas/live",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] = true

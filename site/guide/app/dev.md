@@ -807,6 +807,24 @@ on the board. Then paste a screenshot, or drop files there.
   what to change, and send it.
 - One file is 50 MB at most, a part has 20 at most, and the board 500 MB.
 
+**Start from a web page or a text** (since v2.6.491). Paste a link or a
+text on the board, or drag it there from another window. It is an idea, as
+a picture is.
+
+- **A link:** hi reads the page once, in some seconds. Its card shows a
+  picture of it. The agent gets that picture and the page's text.
+- **Use it here** opens the page itself in its card. Scroll and click in
+  it. Some sites do not allow that: **Open it** opens them in a tab.
+- You are not signed in on a page in a card, on most sites.
+- **hi cannot read it?** This is so for pages inside your network, behind a
+  sign-in, or closed to robots. The card can still show the page to you,
+  but the agent sees only its address. Take a screenshot, pick the card,
+  and paste it.
+- **A text:** its card shows how it begins. The agent gets all of it. Good
+  for a mail, terms, or a list of wishes.
+- **Cells from a sheet** come as a table and a picture, on one card.
+- With a part picked, what you paste goes on that part.
+
 **Build.** **Build it** builds one part, and the parts it uses first.
 **Build all**, at the top right, builds every idea on the board; point at
 it to see who builds what, in which order. hi makes a task of each part.

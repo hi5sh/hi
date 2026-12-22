@@ -9720,3 +9720,16 @@ which a busy build machine didn't make.
 - [x] What you pencil over a picture goes to the agent on the picture.
 - [x] `hi dev canvas files <part>` gets a part's files in the dev box.
   Spec: docs/specs/approved/hi_app_dev_canvas.md (release 6).
+
+### v2.6.491 — Canvas: paste a link or a text
+
+- [x] Paste a link on the board: hi reads the page, its card shows a
+  picture of it, and its agent gets the picture and the text.
+- [x] **Use it here** opens the page itself in its card, live, when its
+  site allows that. A page hi can't read shows itself on its card.
+- [x] Paste a text: it is a card that shows how it begins, and context for
+  the agent. Cells from a sheet are a table and a picture on one card.
+- [x] Links and texts can be dragged onto the board too, and go on the
+  part that is picked or under them.
+- [x] Agents can't put links on the board.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md (release 7).

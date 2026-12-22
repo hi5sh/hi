@@ -173,6 +173,18 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 /* A picture someone put on a part: what it should be. */
 .cv-given { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: cover; object-position: 50% 0; border-radius: 4px; pointer-events: none; animation: cv-come .3s; }
 [data-kind="page"] > .cv-given { top: 29px; height: calc(100% - 32px); }
+.cv-small { position: absolute; inset: 3px; overflow: hidden; border-radius: 4px; background: #fff; pointer-events: none; animation: cv-come .3s; }
+.cv-small iframe { border: 0; transform-origin: 0 0; pointer-events: none; }
+.cv-says { position: absolute; inset: 0; margin: 0; padding: 14px 16px 44px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; font-size: 12px; line-height: 1.45; color: var(--cv-soft); pointer-events: none; -webkit-mask-image: linear-gradient(#000 58%, transparent 82%); mask-image: linear-gradient(#000 58%, transparent 82%); }
+[data-kind="page"] > .cv-small { top: 29px; }
+[data-kind="page"] > .cv-says { top: 26px; }
+.cv-site { position: absolute; right: 9px; top: 9px; max-width: calc(100% - 18px); padding: 1px 8px; border-radius: 7px; background: var(--cv-card); box-shadow: 0 1px 4px var(--shadow); color: var(--cv-blue); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+[data-kind="page"] > .cv-site { top: 36px; }
+.pic:has(> .cv-clips) > .cv-body { padding-right: 66px; }
+.pic:has(> .cv-use):is(:hover, .sel) > .cv-body { padding-right: 116px; }
+.pic.inside > .cv-body { justify-content: flex-start; padding: 0 50% 0 5px; }
+.pic.inside .cv-name { padding: 0; background: none; box-shadow: none; }
+.cv-far .cv-site, .inside > :is(.cv-site, .cv-small, .cv-says) { display: none; }
 .pic > .cv-body { justify-content: flex-end; align-items: flex-start; padding: 9px; gap: 4px; }
 .pic :is(.cv-name, .cv-now) { max-width: 100%; margin: 0; padding: 1px 9px; border-radius: 7px; background: var(--cv-card); box-shadow: 0 1px 4px var(--shadow); }
 .pic .cv-name:not([contenteditable="true"]) { -webkit-line-clamp: 1; }
@@ -181,6 +193,7 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 .cv-clips b { font-weight: 600; }
 #canvas .cv-clips svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .cv-far .cv-clips { display: none; }
+.cv-part:is(:hover, .sel):has(> .cv-use) > .cv-clips { display: none; }
 .cv-far .pic .cv-body { justify-content: flex-end; }
 .cv-coming { position: absolute; width: 252px; height: 184px; border: 1.5px dashed var(--cv-pencil); border-radius: 6px; overflow: hidden; pointer-events: none; display: grid; place-items: end start; }
 .cv-coming img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; opacity: .45; }
@@ -189,7 +202,7 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 #canvas .cv-part.over .cv-given { opacity: .55; }
 .cv-use { position: absolute; right: 7px; bottom: 7px; padding: 0 11px; min-height: 30px; white-space: nowrap; border-radius: 10px; background: var(--cv-ink); color: var(--cv-film); font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transform: scale(var(--inv, 1)); transform-origin: 100% 100%; transition: opacity .15s; }
 .cv-use:hover { background: var(--cv-ink); }
-.cv-part[data-kind="page"]:is(:hover, .sel) > .cv-use { opacity: 1; pointer-events: auto; }
+.cv-part:is(:hover, .sel) > .cv-use { opacity: 1; pointer-events: auto; }
 .cv-far .cv-part:not(.sel) > .cv-use, .inside > .cv-use, .held > .cv-use { display: none; }
 .cv-live { position: absolute; inset: 0; cursor: default; background: var(--cv-card); border-radius: calc(10px * var(--inv, 1)); box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--cv-ink), 0 calc(14px * var(--inv, 1)) calc(40px * var(--inv, 1)) var(--shadow); }
 .cv-frame { position: absolute; left: 2px; top: 14px; right: 2px; bottom: 2px; overflow: hidden; background: #fff; border-radius: calc(6px * var(--inv, 1)); }
@@ -379,6 +392,8 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 .cv-file a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 210px; }
 .cv-file :is(img, i) { flex: none; width: 52px; height: 38px; border-radius: 5px; object-fit: cover; object-position: 50% 0; }
 .cv-file i { display: grid; place-items: center; background: var(--cv-card); color: var(--cv-soft); font: 600 11px var(--sans); }
+.cv-file .cv-read { color: var(--cv-blue); padding: 5px 2px 5px 6px; }
+.cv-hint { font-size: 13.5px; color: var(--cv-soft); }
 .cv-file button { background: none; min-height: 0; height: 48px; padding: 0 10px; font-size: 12px; color: var(--cv-soft); }
 .cv-file button:hover { color: var(--cv-red); }
 .cv-turn { display: flex; flex-wrap: wrap; gap: 8px; }

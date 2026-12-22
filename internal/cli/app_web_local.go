@@ -152,7 +152,36 @@ func appWebTryLocal(ctx context.Context, path string, body map[string]any, confi
 		// Only the product: no markdown to make.
 		local["formats"] = []any{"rawHtml"}
 	}
-	data, _ := json.Marshal(local)
+	result, why := appWebAskLocal(ctx, path, local)
+	if result == nil || path != "/v2/scrape" {
+		return result, why
+	}
+	page, _ := result.body["data"].(map[string]any)
+	if product {
+		raw, _ := page["rawHtml"].(string)
+		found := appWebProductOf(raw)
+		if found == nil {
+			return nil, "the page has no price in its structured data"
+		}
+		page["product"] = found
+		if !asked["rawHtml"] {
+			delete(page, "rawHtml")
+		}
+	}
+	if meta, ok := page["metadata"].(map[string]any); ok {
+		meta["creditsUsed"] = 0
+	}
+	return result, ""
+}
+
+// appWebAskLocal asks the web box itself; nil and why when it couldn't
+// read the page, and nil and "" on a machine that has none.
+func appWebAskLocal(ctx context.Context, path string, body map[string]any) (*appWebLocalAnswer, string) {
+	base := appWebLocalURL()
+	if base == "" {
+		return nil, ""
+	}
+	data, _ := json.Marshal(body)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(data))
 	if err != nil {
 		return nil, err.Error()
@@ -189,20 +218,6 @@ func appWebTryLocal(ctx context.Context, path string, body map[string]any, confi
 	switch status := result.page(); {
 	case status == 401 || status == 403 || status == 407 || status == 429 || status >= 500:
 		return nil, "the site answered this machine " + http.StatusText(status)
-	}
-	if product {
-		raw, _ := page["rawHtml"].(string)
-		found := appWebProductOf(raw)
-		if found == nil {
-			return nil, "the page has no price in its structured data"
-		}
-		page["product"] = found
-		if !asked["rawHtml"] {
-			delete(page, "rawHtml")
-		}
-	}
-	if meta, ok := page["metadata"].(map[string]any); ok {
-		meta["creditsUsed"] = 0
 	}
 	return result, ""
 }

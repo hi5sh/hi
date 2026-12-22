@@ -445,8 +445,8 @@
     else if (nodes[id]) h = nodes[id].offsetHeight || h;
     return { x: o.x, y: o.y, w: w, h: h, cx: o.x + w / 2, cy: o.y + h / 2 };
   }
-  // sizeOf is how big a part is: one of no kind yet has room for its picture.
-  function sizeOf(part) { return KINDS[part.kind === "part" && faceOf(part) ? "page" : part.kind].slice(1); }
+  // sizeOf is how big a part is: one of no kind yet has room for what it shows.
+  function sizeOf(part) { return KINDS[part.kind === "part" && (part.given || []).some(function (f) { return isPicture(f) || f.live || f.says; }) ? "page" : part.kind].slice(1); }
   function drawPart(id) {
     var part = doc.parts[id], kind = KINDS[part.kind], node = nodes[id], w = sizeOf(part)[0], h = sizeOf(part)[1];
     if (node && (node.dataset.kind !== part.kind || node.dataset.high !== String(h))) { node.remove(); node = null; }
@@ -475,6 +475,7 @@
     node.classList.toggle("trouble", !!now.trouble);
     node.classList.toggle("lacks", !!now.lacks || !!now.failed);
     if (part.kind === "page") drawPage(id, node);
+    drawUse(id, node);
     drawGiven(id, node, now);
     var name = node.querySelector(".cv-name");
     if (!name.classList.contains("editing") && (name.textContent !== (part.name || "") || !name.firstChild)) {
@@ -579,6 +580,7 @@
     aim();
     tellOthers();
     if (!takeShots.timer) takeShots.timer = setTimeout(takeShots, 900);
+    smallPages();
   }
   // drawHello is the empty board's words: what to do, or that it is being
   // drawn.
@@ -590,7 +592,7 @@
     hello.textContent = "";
     if (!empty() || earlier) return;
     hello.appendChild(el("h1", { text: busyNow ? "Drawing it…" : "What do you want to make?" }));
-    hello.appendChild(el("p", { text: busyNow ? "The parts appear here. Nothing is built until you press Build." : "Write it, and an agent draws it as parts. Or double-click anywhere and draw them yourself. A picture or a file you drop here, or paste, is a start too." }));
+    hello.appendChild(el("p", { text: busyNow ? "The parts appear here. Nothing is built until you press Build." : "Write it, and an agent draws it as parts. Or double-click anywhere and draw them yourself. You can also start from what you have: paste a screenshot, a link or a text here, or drop a file." }));
     if (has) hello.appendChild(el("p", {}, [el("button", { type: "button", class: "cv-do", text: "Draw this app", title: "An agent draws what the app has already, from its map and its code", onclick: drawApp })]));
   }
   function drawApp() {
@@ -859,32 +861,44 @@
     tookShot("");
   }
   function drawPage(id, node) {
-    var url = pageURL(id), shot = shots[url], picture = node.querySelector(".cv-shot"), use = node.querySelector(".cv-use");
+    var url = pageURL(id), shot = shots[url], picture = node.querySelector(".cv-shot");
     if (shot && !picture) { picture = el("img", { "class": "cv-shot", alt: "", draggable: "false" }); node.insertBefore(picture, node.querySelector(".cv-body")); }
     if (picture && !shot) { picture.remove(); picture = null; }
     if (picture && picture.src !== shot.image) picture.src = shot.image;
     node.classList.toggle("shot", !!shot);
-    if (url && !use) node.appendChild(use = el("button", { type: "button", "class": "cv-use", tabindex: "-1", text: "Use it here", title: "Open the page itself, on the board", onclick: function () { enter(id); } }));
-    if (!url && use) use.remove();
-    if (inside && inside.id === id && inside.url !== url) leave();
+  }
+  // useOf is the page a part can open: its own in the app, else the one
+  // someone put on it. A site that no frame may show opens in a tab.
+  function useOf(id) {
+    var url = pageURL(id), link = url ? null : linkOf(doc.parts[id]);
+    if (url) return { url: url, open: url, label: where().label };
+    return link && !earlier ? { url: link.live ? liveURL(link) : "", open: link.url, label: siteOf(link), link: true } : null;
+  }
+  function drawUse(id, node) {
+    var use = node.querySelector(".cv-use"), page = useOf(id), words = page ? page.url ? "Use it here" : "↗ Open it" : "";
+    if (page && !use) node.appendChild(use = el("button", { type: "button", "class": "cv-use", tabindex: "-1", onclick: function () { enter(id); } }));
+    if (!page && use) use.remove();
+    if (page) { setText(use, words); use.title = page.url ? "Open the page itself, on the board" : siteOf(page) + " lets no other page show it. It opens in a tab."; }
+    if (inside && inside.id === id && inside.url !== (page && page.url)) leave();
   }
   // enter opens the page itself in its part, and the board goes near.
   function enter(id) {
-    var url = pageURL(id), node = nodes[id], b = box(id);
-    if (!url || !node) return;
-    if (listed || board.clientWidth < 760) { window.open(url, "_blank", "noopener"); return; } // no room to use it here
+    var page = useOf(id), url = page && page.url, node = nodes[id], b = box(id);
+    if (!page || !node) return;
+    if (!url || listed || board.clientWidth < 760) { window.open(page.open, "_blank", "noopener"); return; } // no room to use it here
     if (inside) { if (inside.id === id) return; leave(); }
     stopCamera();
     var k = (b.w - 4) / PAGE_W, back = { x: view.x, y: view.y, s: view.s };
-    inside = { id: id, url: url, label: where().label, frame: frameOf({ title: nameOf(id) + ", the page itself", height: Math.round((b.h - 16) / k), allow: "clipboard-write", style: "transform:scale(" + k + ")" }), back: back, on: false };
+    inside = { id: id, url: url, label: page.label, frame: frameOf({ title: nameOf(id) + ", the page itself", height: Math.round((b.h - 16) / k), allow: "clipboard-write", style: "transform:scale(" + k + ")" }), back: back, on: false };
     inside.aim = el("button", { type: "button", "aria-pressed": "false", text: "⌖ Point at something", title: "Click something on the page. It goes into what you write.", onclick: aimInside });
-    inside.box = el("div", { "class": "cv-live" }, [el("div", { "class": "cv-inbar" }, [inside.aim,
-      el("a", { "class": "button", href: url, target: "_blank", rel: "noopener", title: "Open it in a tab of its own", text: "↗ Open" }),
+    inside.box = el("div", { "class": "cv-live" }, [el("div", { "class": "cv-inbar" }, [page.link ? null : inside.aim,
+      el("a", { "class": "button", href: page.open, target: "_blank", rel: "noopener", title: "Open it in a tab of its own", text: "↗ Open" }),
       el("button", { type: "button", text: "Back to the board", title: "Esc", onclick: function () { leave(true); } })]), el("div", { "class": "cv-frame" }, [inside.frame])]);
     inside.frame.src = url;
     node.appendChild(inside.box);
     node.classList.add("inside");
     root.classList.add("cv-inside");
+    drawMini();
     if (sel.length !== 1 || sel[0] !== id) { sel = [id]; bare = null; tab = ""; draw(); }
     var r = room(), s = Math.min((r.w - 32) / b.w, (r.h - r.top - 26) / b.h, 6);
     inside.s = s;
@@ -961,6 +975,7 @@
     tellOthers();
     clearTimeout(takeShots.timer);
     takeShots.timer = setTimeout(takeShots, 900);
+    smallPages();
     setText(pct, Math.round(view.s * 100) + "%");
     clearTimeout(place.timer);
     place.timer = setTimeout(function () { try { localStorage.setItem("hi-dev-canvas-view", JSON.stringify(view)); } catch (e) { /* private window */ } }, 400);
@@ -1335,7 +1350,7 @@
     var parts = sel.filter(function (id) { return doc.parts[id]; });
     if (mini) { mini.remove(); mini = null; }
     var raw = sel.length === 1 && parts.length > 0 && !earlier && material(sel[0]) && !root.querySelector(".cv-name.editing");
-    if (!sel.length || (sel.length === 1 && parts.length && !raw) || (act && act.on) || root.querySelector(".cv-note.editing")) return;
+    if (inside || !sel.length || (sel.length === 1 && parts.length && !raw) || (act && act.on) || root.querySelector(".cv-note.editing")) return;
     var words = "", buttons = [];
     if (raw) {
       words = "Make it a";
@@ -1381,7 +1396,7 @@
       var parts = file.name.match(/^(.*?)(\.[^.]*)?$/), name = file.name;
       for (var n = 2; taken[name.toLowerCase()]; n++) name = parts[1] + "-" + n + (parts[2] || "");
       taken[name.toLowerCase()] = true;
-      return { id: file.id, name: name, size: file.size };
+      return Object.assign({}, file, { name: name });
     });
   }
   // givenTo is what goes to a part's agent: its own, and what is only
@@ -1395,19 +1410,65 @@
     var words = name.replace(/\.[a-z0-9]{1,5}$/i, "").replace(/[-_.\s]+/g, " ").trim();
     return /^(image|img|screen ?shots?|sk\u00e4rm(avbild|bild)|screen recording|clipboard|pasted|photo|picture|unnamed|untitled|download|dsc|pxl)\b/i.test(words) || !/[a-z\u00c0-\uffff]{2}/i.test(words) || /^[0-9a-f ]{16,}$/i.test(words) ? "" : words.slice(0, 80);
   }
+  // ---- a web page on the board: files hi read from it, with its address
+  function siteOf(link) { try { return new URL(link.url || link.open).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+  function linkOf(part) { return part ? (part.given || []).filter(function (file) { return file.url; })[0] || null : null; }
+  function liveURL(link) { return new URL("api/canvas/live?url=" + encodeURIComponent(link.url), location.href).href; }
+  // stacksOf are a part's files as a person sees them: a web page is one,
+  // whatever hi made of it.
+  function stacksOf(part) {
+    var out = [];
+    (part.given || []).forEach(function (file) {
+      var same = file.url && out.filter(function (one) { return one[0].url === file.url; })[0];
+      if (same) same.push(file); else out.push([file]);
+    });
+    return out;
+  }
+  function stackName(stack) { return stack[0].url ? siteOf(stack[0]) : stack[0].name; }
+  // drawGiven draws what a part has: its picture, else the page itself,
+  // small, else how its text begins.
   function drawGiven(id, node, now) {
-    var part = doc.parts[id], given = part.given || [], done = now.state === "live" || now.state === "stage";
-    var face = (part.kind === "part" || part.kind === "page") && !done && !node.classList.contains("shot") ? faceOf(part) : null;
-    var img = node.querySelector(".cv-given"), clips = node.querySelector(".cv-clips");
-    if (face && !img) node.insertBefore(img = el("img", { "class": "cv-given", alt: "", draggable: "false" }), node.querySelector(".cv-body"));
-    if (img && !face) img.remove();
-    if (face && img.getAttribute("src") !== fileURL(face)) img.src = fileURL(face);
-    node.classList.toggle("pic", !!face);
-    var words = done ? "" : face ? (given.length > 1 ? "+" + (given.length - 1) : "") : given.length === 1 ? ending(given[0]) : given.length ? given.length + " files" : "";
+    var part = doc.parts[id], stacks = stacksOf(part), done = now.state === "live" || now.state === "stage", bare_ = part.kind === "part" || part.kind === "page";
+    var shows = bare_ && !done && !node.classList.contains("shot"), face = shows ? faceOf(part) : null, link = done ? null : linkOf(part);
+    var small = shows && !face && link && link.live && !earlier, text = shows && !face && !small && !(part.brief || "").trim() ? (part.given || []).filter(function (f) { return f.says; })[0] : null;
+    function piece(cls, on, make) {
+      var has = node.querySelector("." + cls);
+      if (on && !has) node.insertBefore(has = make(), node.querySelector(".cv-body"));
+      if (!on && has) has.remove();
+      return on ? has : null;
+    }
+    var img = piece("cv-given", face, function () { return el("img", { "class": "cv-given", alt: "", draggable: "false" }); });
+    if (img && img.getAttribute("src") !== fileURL(face)) img.src = fileURL(face);
+    var tiny = piece("cv-small", small, function () { return el("div", { "class": "cv-small", inert: "", "aria-hidden": "true" }); });
+    if (tiny && tiny.dataset.url !== link.url) { tiny.textContent = ""; tiny.dataset.url = link.url; }
+    var says = piece("cv-says", text, function () { return el("p", { "class": "cv-says" }); });
+    if (says) setText(says, text.says);
+    var site = piece("cv-site", link, function () { return el("span", { "class": "cv-site" }); });
+    if (site) { setText(site, siteOf(link)); site.title = link.url; }
+    node.classList.toggle("pic", !!(face || small || text));
+    var more = stacks.length - (face || small || text || link ? 1 : 0), first = (stacks[0] || [])[0], clips = node.querySelector(".cv-clips");
+    var words = done || !stacks.length ? "" : face || small || link ? (more ? "+" + more : "") : text ? (/\.txt$/.test(text.id) ? "" : ending(text)) + (more ? " +" + more : "") : more === 1 ? ending(first) : more + " files";
     if (words && !clips) node.appendChild(clips = el("span", { "class": "cv-clips" }, [icon("clip"), el("b")]));
     if (!words) { if (clips) clips.remove(); return; }
     setText(clips.lastChild, words);
-    clips.title = given.map(function (f) { return f.name; }).join(", ");
+    clips.title = stacks.map(stackName).join(", ");
+  }
+  // smallPages puts the page itself in the parts that have no picture of
+  // it, a few at a time: those that are in view. They can be looked at
+  // only, and are gone when they are out of view.
+  function smallPages() {
+    clearTimeout(smallPages.timer);
+    smallPages.timer = setTimeout(function () {
+      var room_ = 4;
+      [].forEach.call(world.querySelectorAll(".cv-small"), function (piece) {
+        var id = piece.parentNode.dataset.id, b = box(id), x = b.x * view.s + view.x, y = b.y * view.s + view.y, frame = piece.firstChild;
+        var on = shownNow && !listed && !document.hidden && !(inside && inside.id === id) && view.s > .25 && room_ > 0 &&
+          x < board.clientWidth && y < board.clientHeight && x + b.w * view.s > 0 && y + b.h * view.s > 0;
+        if (on) room_--;
+        if (on && !frame) piece.appendChild(frameOf({ tabindex: "-1", src: liveURL({ url: piece.dataset.url }), height: Math.ceil(piece.clientHeight * PAGE_W / (b.w - 6)), sandbox: "allow-scripts allow-same-origin", style: "transform:scale(" + (b.w - 6) / PAGE_W + ")" }));
+        if (!on && frame) frame.remove();
+      });
+    }, 250);
   }
   // keep sends a file to hi, for the board.
   function keep(file) {
@@ -1429,8 +1490,9 @@
   }
   // give puts files on a part. One whose task is made already gets them on
   // the task too, where its agent reads.
-  function give(id, files) {
-    return keepAll(files).then(function (kept) {
+  function give(id, files) { return keepAll(files).then(function (kept) { return put(id, kept); }).catch(function (error) { toast(error.message); }); }
+  function put(id, kept) {
+    return Promise.resolve().then(function () {
       var part = doc.parts[id];
       if (!part || !kept.length) return;
       var had = part.given || [], more = kept.filter(function (file) { return !had.some(function (h) { return h.id === file.id; }); });
@@ -1438,43 +1500,100 @@
       if (had.length + more.length > 20) { toast("A part holds 20 files at most."); return; }
       var all = ownNames(had.concat(more)), task = (part.tasks || []).filter(function (n) { return F.open[n] && !F.staged[n] && !live[n]; }).slice(-1)[0];
       change([{ op: "set", on: "parts", id: id, v: { given: all } }]);
-      var what = more.length === 1 ? "“" + all[all.length - 1].name + "” is" : more.length + " files are";
+      var one = stacksOf({ given: all.slice(-more.length) }), what = one.length === 1 ? "“" + stackName(one[0]) + "” is" : one.length + " files are";
       if (!task) { toast(what + " on “" + nameOf(id) + "” now."); return; }
       return api("POST", "ticket/note", { number: task, body: "More for this, from the board: " + all.slice(-more.length).map(refer).join(" "), given: all.slice(-more.length) })
         .then(function () { toast(what + " on “" + nameOf(id) + "” and its task #" + task + " now. Tell its agent in the chat to look."); });
     }).catch(function (error) { toast(error.message); });
   }
-  // drop makes each file a part of its own, from p on, in rows of three.
-  function dropAt(files, p) {
+  // coming shows where things will be, while hi takes them in: in rows of
+  // three, from p on.
+  function spotOf(i, p) { return { x: Math.round(p.x + i % 3 * (KINDS.page[1] + 36)), y: Math.round(p.y + Math.floor(i / 3) * (KINDS.page[2] + 36)) }; }
+  function coming(words, i, p, file) {
+    var img = file && /^image\/(png|jpeg|gif|webp)$/.test(file.type) ? el("img", { src: URL.createObjectURL(file), alt: "" }) : null;
+    var node = el("div", { "class": "cv-coming" }, [img, el("span", { text: words })]), at_ = spotOf(i, p);
+    node.style.left = at_.x + "px";
+    node.style.top = at_.y + "px";
+    world.appendChild(node);
+    if (listed) toast(words);
+    return function () { if (img) URL.revokeObjectURL(img.src); node.remove(); };
+  }
+  // setDown makes parts of no kind yet: each of some files, with a name.
+  function setDown(things, p) {
+    if (!things.length) return;
+    var ids = [];
+    change(things.map(function (one, i) {
+      var id = newId("p");
+      ids.push(id);
+      return { op: "add", on: "parts", id: id, v: Object.assign({ kind: "part", name: one.name, brief: "", given: ownNames(one.files), seed: 1 + Math.floor(Math.random() * 100000) }, spotOf(one.at === undefined ? i : one.at, p)) };
+    }));
+    // Someone who writes meanwhile isn't taken from it.
+    var typing = document.activeElement && (document.activeElement.isContentEditable || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+    if (typing) return;
+    pick(ids, ids.length === 1 ? "about" : "");
+    if (!listed && ids.length === 1 && !doc.parts[ids[0]].name) setTimeout(function () { write(ids[0]); }, 30);
+  }
+  // dropAt makes each file a part of its own; together, one of them all.
+  function dropAt(files, p, together) {
     files = [].slice.call(files);
-    var w = KINDS.page[1], h = KINDS.page[2], ghosts = files.map(function (file, i) {
-      var img = /^image\/(png|jpeg|gif|webp)$/.test(file.type), node = el("div", { "class": "cv-coming" }, [img ? el("img", { src: URL.createObjectURL(file), alt: "" }) : null, el("span", { text: "Adding " + (file.name || "it") + "…" })]);
-      node.style.left = p.x + i % 3 * (w + 36) + "px";
-      node.style.top = p.y + Math.floor(i / 3) * (h + 36) + "px";
-      world.appendChild(node);
-      return node;
-    });
+    var gone = (together ? files.slice(0, 1) : files).map(function (file, i) { return coming("Adding " + (file.name || "it") + "…", i, p, file); });
     return keepAll(files).then(function (kept) {
-      ghosts.forEach(function (node) { var img = node.querySelector("img"); if (img) URL.revokeObjectURL(img.src); node.remove(); });
-      if (!kept.length) return;
-      var ids = [];
-      change(kept.map(function (file, i) {
-        var id = newId("p");
-        ids.push(id);
-        return { op: "add", on: "parts", id: id, v: { kind: "part", name: nameOfFile(file.name), brief: "", given: ownNames([file]), seed: 1 + Math.floor(Math.random() * 100000), x: Math.round(p.x + i % 3 * (w + 36)), y: Math.round(p.y + Math.floor(i / 3) * (h + 36)) } };
-      }));
-      pick(ids, ids.length === 1 ? "about" : "");
-      if (listed) return;
-      if (ids.length === 1 && !doc.parts[ids[0]].name) setTimeout(function () { write(ids[0]); }, 30);
+      gone.forEach(function (go) { go(); });
+      setDown(together && kept.length ? [{ name: kept.map(function (file) { return nameOfFile(file.name); }).filter(Boolean)[0] || "", files: kept }] : kept.map(function (file) { return { name: nameOfFile(file.name), files: [file] }; }), p);
     });
   }
+  // readLink has hi read a page: a picture of it, and its text.
+  function readLink(url) { return api("POST", "canvas/link", { url: url, page: location.origin }); }
+  function site(url) { return siteOf({ url: url }) || url; }
+  function unread(link, url) { if (link.why) toast("hi could not read all of " + site(url) + ": " + link.why + "."); }
+  // takeLinks puts web pages on the board, or on the part that is picked.
+  // Each comes when hi has read it, which takes some seconds.
+  function takeLinks(urls, id, p) {
+    var now = id && statusOf(id);
+    if (now && now.real && !openTask(id)) { // for the change someone writes
+      pick(id, "about");
+      edit.focus();
+      document.getSelection().selectAllChildren(edit);
+      document.getSelection().collapseToEnd();
+      document.execCommand("insertText", false, (edit.textContent.trim() ? " " : "") + urls.join(" ") + " ");
+      return;
+    }
+    if (id) toast("hi reads " + (urls.length === 1 ? site(urls[0]) : "the " + urls.length + " pages") + "…");
+    urls.forEach(function (url, i) {
+      var had = id && (doc.parts[id].given || []).some(function (file) { return file.url === url; });
+      if (had) { toast("“" + nameOf(id) + "” has " + site(url) + " already."); return; }
+      var gone = id ? function () {} : coming("Reading " + site(url) + "…", i, p);
+      readLink(url).then(function (link) {
+        gone();
+        if (id && doc.parts[id]) return put(id, link.files).then(function () { unread(link, url); });
+        setDown([{ name: short(link.title || site(url), 80), files: link.files, at: i }], p);
+        unread(link, url);
+      }).catch(function (error) { gone(); toast(error.message); });
+    });
+  }
+  // linksIn are the addresses in a text that is nothing but addresses.
+  function linksIn(text) {
+    var rows = text.split(/\s+/).filter(Boolean), links = rows.map(function (row) { return /^www\.[^\s.]+\.\S+$/i.test(row) ? "https://" + row : row; });
+    return rows.length <= 9 && links.every(function (row) { return /^https?:\/\/[^\s/]+\S*$/i.test(row); }) ? links.filter(function (row, i) { return links.indexOf(row) === i; }) : [];
+  }
+  // textFile is a text as a file, called by its first words.
+  function textFile(text) {
+    var table = text.split("\n").filter(Boolean).every(function (row) { return row.indexOf("\t") > 0; });
+    return new File([text], (nameFrom(text.replace(/^[#>*\-\s]+/, "")).replace(/[/\\[\]…]/g, " ").replace(/\./g, " ").replace(/\s+/g, " ").trim() || "text") + (table ? ".tsv" : ".txt"), { type: "text/plain" });
+  }
+  function takeText(text, id, p) {
+    text = text.replace(/\r\n?/g, "\n").trim();
+    var links = text ? linksIn(text) : [];
+    if (links.length) takeLinks(links, id, p);
+    else if (text) takeFiles([textFile(text)], id, p);
+  }
+  function openTask(id) { return (doc.parts[id].tasks || []).some(function (n) { return F.open[n] && !F.staged[n] && !live[n]; }); }
   // takeFiles is where files go: onto the part under them or picked, to the
   // box when that part is in the app already, else on the board as new.
-  function takeFiles(files, id, p) {
+  function takeFiles(files, id, p, together) {
     if (!files.length || earlier) return;
-    if (!id) { dropAt(files, p); return; }
-    var now = statusOf(id), open = (doc.parts[id].tasks || []).some(function (n) { return F.open[n] && !F.staged[n] && !live[n]; });
-    if (now.real && !open) { pick(id, "about"); say.add(files); toast("Write what to change, and send it with " + (files.length === 1 ? "the file." : "the files.")); return; }
+    if (!id) { dropAt(files, p, together); return; }
+    if (statusOf(id).real && !openTask(id)) { pick(id, "about"); say.add(files); toast("Write what to change, and send it with " + (files.length === 1 ? "the file." : "the files.")); return; }
     give(id, files);
     if (sel.length !== 1 || sel[0] !== id) pick(id, "about");
   }
@@ -1484,13 +1603,18 @@
     return { x: Math.round((mouse.x - r.left - view.x) / view.s - b[1] / 2), y: Math.round((mouse.y - r.top - view.y) / view.s - b[2] / 2) };
   }
   document.addEventListener("paste", function (event) {
-    var files = event.clipboardData && event.clipboardData.files, target_ = event.target.nodeType === 1 ? event.target : document.body;
-    if (!shownNow || !loaded || earlier || inside || event.defaultPrevented || !files || !files.length) return;
+    var files = [].slice.call((event.clipboardData && event.clipboardData.files) || []), target_ = event.target.nodeType === 1 ? event.target : document.body;
+    if (!shownNow || !loaded || earlier || inside || event.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (target_ !== document.body && !target_.closest("#cv-board, #cv-list, #cv-form, #cv-head, #cv-low, #cv-acts")) return; // another box's
-    if (/^(INPUT|TEXTAREA)$/.test(target_.tagName) && event.clipboardData.getData("text/plain")) return; // from a sheet: its words
+    var text = event.clipboardData.getData("text/plain"), id = sel.length === 1 && doc.parts[sel[0]] ? sel[0] : "";
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(target_.tagName) && text) return; // from a sheet: its words
+    if (!files.length && (target_.isContentEditable || !text.trim())) return;
     event.preventDefault();
     if (target_.isContentEditable) target_.blur(); // the name someone writes stays
-    takeFiles([].slice.call(files), sel.length === 1 && doc.parts[sel[0]] ? sel[0] : "", placeFor());
+    if (!files.length) { takeText(text, id, placeFor()); return; }
+    // Cells of a sheet come as a picture and as words: one part has both.
+    if (files.length === 1 && /^image\.png$/.test(files[0].name) && /[\t\n]./.test(text.trim())) takeFiles([files[0], textFile(text.trim())], id, placeFor(), true);
+    else takeFiles(files, id, placeFor());
   });
   // under finds the part files are held over: on the board, or in the list.
   function overPart(event) {
@@ -1499,7 +1623,17 @@
     return node ? node.dataset.id : "";
   }
   function dropping(on) { root.classList.toggle("cv-dropping", !!on); if (!on) over(null); }
-  function hasFiles(event) { return shownNow && loaded && !earlier && !inside && event.dataTransfer && [].indexOf.call(event.dataTransfer.types, "Files") >= 0 && !event.target.closest("#cv-dock"); }
+  // hasFiles says a drag has something for the board: files, a link, or
+  // words from another page. What is dragged on this page is its own.
+  var ours = false;
+  document.addEventListener("dragstart", function () { ours = true; });
+  document.addEventListener("dragend", function () { ours = false; });
+  function hasFiles(event) {
+    var types = event.dataTransfer ? [].slice.call(event.dataTransfer.types) : [];
+    if (!shownNow || !loaded || earlier || inside || event.target.closest("#cv-dock")) return false;
+    if (types.indexOf("Files") >= 0) return true;
+    return !ours && (types.indexOf("text/uri-list") >= 0 || types.indexOf("text/plain") >= 0) && !event.target.isContentEditable && !/^(INPUT|TEXTAREA)$/.test(event.target.tagName);
+  }
   [root, form, head].forEach(function (zone) {
     zone.addEventListener("dragover", function (event) {
       if (!hasFiles(event)) { dropping(false); return; }
@@ -1511,10 +1645,12 @@
     zone.addEventListener("dragleave", function (event) { if (!event.relatedTarget || !zone.contains(event.relatedTarget)) dropping(false); });
     zone.addEventListener("drop", function (event) {
       dropping(false);
-      if (!hasFiles(event) || !event.dataTransfer.files.length) return;
+      if (!hasFiles(event)) return;
       event.preventDefault();
-      var p = point(event), inPanel = event.target.closest("#cv-list, #cv-form, #cv-head");
-      takeFiles([].slice.call(event.dataTransfer.files), overPart(event), inPanel ? free("page") : { x: Math.round(p.x - KINDS.page[1] / 2), y: Math.round(p.y - KINDS.page[2] / 2) });
+      var p = point(event), inPanel = event.target.closest("#cv-list, #cv-form, #cv-head"), moved = event.dataTransfer;
+      p = inPanel ? free("page") : { x: Math.round(p.x - KINDS.page[1] / 2), y: Math.round(p.y - KINDS.page[2] / 2) };
+      if (moved.files.length) takeFiles([].slice.call(moved.files), overPart(event), p);
+      else takeText((moved.getData("text/uri-list") || "").split("\n").filter(function (row) { return row && row[0] !== "#"; }).join("\n") || moved.getData("text/plain"), overPart(event), p);
     });
   });
   // makeIt says what a picture or a file is: from then on it can be built.
@@ -1531,11 +1667,13 @@
     var given = doc.parts[id].given || [], done = now.state === "live" || now.state === "stage";
     if (done && !given.length) return null;
     var picker = el("input", { type: "file", multiple: "", hidden: "", onchange: function () { give(id, [].slice.call(picker.files)); } });
-    return el("div", { "class": "cv-files", role: "group", "aria-label": "Its pictures and files" }, given.map(function (file) {
+    return el("div", { "class": "cv-files", role: "group", "aria-label": "Its pictures and files" }, stacksOf(doc.parts[id]).map(function (stack) {
+      var file = stack[0], face = stack.filter(isPicture)[0], name = file.url ? short(file.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), 60) : file.name, words = file.url && stack.filter(function (f) { return /\.md$/.test(f.id); })[0];
       return el("span", { "class": "cv-file" }, [
-        el("a", { href: fileURL(file), target: "_blank", rel: "noopener", title: "Open " + file.name }, [isPicture(file) ? el("img", { src: fileURL(file), alt: "" }) : el("i", { text: ending(file) }), el("span", { text: file.name })]),
-        done ? null : el("button", { type: "button", text: "✕", title: "Take it off", "aria-label": "Take off " + file.name, onclick: function () { change([{ op: "set", on: "parts", id: id, v: { given: given.filter(function (g) { return g.id !== file.id; }) } }]); } })]);
-    }).concat(done ? [] : [picker, el("button", { type: "button", "class": "cv-add", text: given.length ? "Add more" : "Add pictures or files", title: "What it should look like, or work with. Its agent gets them. You can also drop or paste them.", onclick: function () { picker.click(); } })]));
+        el("a", { href: file.url || fileURL(file), target: "_blank", rel: "noopener noreferrer", title: "Open " + (file.url || file.name) }, [face ? el("img", { src: fileURL(face), alt: "" }) : el("i", { text: file.url ? "WEB" : ending(file) }), el("span", { text: name })]),
+        words ? el("a", { "class": "cv-read", href: fileURL(words), target: "_blank", rel: "noopener", text: "Text", title: "What hi read there, for its agent" }) : null,
+        done ? null : el("button", { type: "button", text: "✕", title: "Take it off", "aria-label": "Take off " + name, onclick: function () { change([{ op: "set", on: "parts", id: id, v: { given: given.filter(function (g) { return stack.indexOf(g) < 0; }) } }]); } })]);
+    }).concat(done ? [] : [picker, el("button", { type: "button", "class": "cv-add", text: given.length ? "Add more" : "Add pictures or files", title: "What it should look like, or work with. Its agent gets them. You can also drop or paste them, and paste a link or a text.", onclick: function () { picker.click(); } })]));
   }
 
   // ---- building: joined parts share an agent, one after another; a part
@@ -1619,7 +1757,9 @@
     else if (!change_) text.push(part.name);
     if (!change_ && part.kind !== "part") text.push("", "It is " + { page: "a page" + (part.path ? ", at " + part.path : ""), data: "data the app keeps", job: "a job", outside: "a service outside the app" }[part.kind] + ".");
     var used = uses(id).filter(function (other) { return !material(other); }), given = change_ ? [] : givenTo(id);
-    if (given.length) text.push("", (given.length === 1 ? "This shows what it should be. Look at it first: " : "These show what it should be. Look at them first: ") + given.map(refer).join(" "));
+    var seen = given.some(isPicture), pages = given.map(function (f) { return f.url; }).filter(function (url, i, all) { return url && all.indexOf(url) === i; });
+    if (given.length) text.push("", (given.length === 1 ? (seen ? "This shows what it should be. Look at it first: " : "This goes with it. Read it first: ") : (seen ? "These show what it should be. Look at them first: " : "These go with it. Read them first: ")) + given.map(refer).join(" "));
+    if (pages.length) text.push("", (pages.length === 1 ? "A web page is among them, as a picture and a text: " : "Web pages are among them, each as a picture and a text: ") + pages.join(" "));
     if (used.length) text.push("", "Uses: " + used.map(about).join("; ") + ".");
     if (!change_ && usedBy(id).length) text.push("", "Used by: " + usedBy(id).map(about).join("; ") + ".");
     var notes = beside(id).filter(function (n) { return doc.notes[n] && doc.notes[n].text; });
@@ -1887,6 +2027,8 @@
     form.appendChild(field(id, "brief", now.real ? "What it does" : "What it should do", el("textarea", { rows: "4", maxlength: "20000" })));
     var given = givenList(id, now);
     if (given) form.appendChild(given);
+    var link = linkOf(part);
+    if (link && !faceOf(part) && !now.real) form.appendChild(el("p", { "class": "cv-hint", text: "hi has no picture of " + siteOf(link) + ", so its agent sees only words. Open it, take a screenshot, and paste it here." }));
     if (material(id)) form.appendChild(el("div", { class: "cv-turn", role: "group", "aria-label": "Make it a" }, [el("p", { text: "What is it? Pick one, and it can be built." })].concat(kindButtons(id))));
     else form.appendChild(field(id, "kind", "Kind", kinds));
     if (part.kind === "page") form.appendChild(field(id, "path", "Address in the app", el("input", { type: "text", placeholder: "/prices", autocomplete: "off", spellcheck: "false" })));
@@ -2128,7 +2270,7 @@
     if (focused) { var again = [].filter.call(list.querySelectorAll("button[data-id]"), function (b) { return b.dataset.id === focused; })[0]; if (again) again.focus({ preventScroll: true }); }
   }
   function item(id, near, ask) {
-    var part = doc.parts[id], now = statusOf(id), kind = KINDS[part.kind], used = uses(id), who = holders(id), face = faceOf(part), given = (part.given || []).length, mark = shape(part.kind, kind[1], kind[2], part.seed || 1);
+    var part = doc.parts[id], now = statusOf(id), kind = KINDS[part.kind], used = uses(id), who = holders(id), face = faceOf(part), given = stacksOf(part), mark = shape(part.kind, kind[1], kind[2], part.seed || 1);
     var svg = sv("svg", { viewBox: "-8 -8 " + (kind[1] + 16) + " " + (kind[2] + 16), "aria-hidden": "true" });
     svg.appendChild(sv("path", { d: now.real || now.state === "ready" ? mark.out + mark.extra : mark.one }));
     var button = el("button", { type: "button", class: "cv-item", "data-id": id, "data-state": now.state, "aria-pressed": String(sel.indexOf(id) >= 0), onclick: function (event) {
@@ -2137,7 +2279,7 @@
       // By the keys: on into the panel. Esc comes back.
       if (!event.detail) setTimeout(function () { var title = head.querySelector("h2"); if (title) { title.tabIndex = -1; title.focus(); } }, 30);
     } }, [face ? el("img", { class: "cv-thumb", src: fileURL(face), alt: "" }) : svg, el("span", { class: "cv-in" }, [
-      el("b", { text: part.name || "No name yet" }), el("span", { class: "cv-sort", text: (material(id) ? "Not a part yet" : kind[0]) + (part.path ? " · " + part.path : "") + (given ? " · " + (given === 1 ? part.given[0].name : given + " files") : "") + (who.length ? " · " + hi.andList(who) + (who.length === 1 ? " looks at it" : " look at it") : "") }),
+      el("b", { text: part.name || "No name yet" }), el("span", { class: "cv-sort", text: (material(id) ? "Not a part yet" : kind[0]) + (part.path ? " · " + part.path : "") + (given.length ? " · " + (given.length === 1 ? stackName(given[0]) : given.length + " files") : "") + (who.length ? " · " + hi.andList(who) + (who.length === 1 ? " looks at it" : " look at it") : "") }),
       part.brief ? el("span", { class: "cv-does", text: short(part.brief, 160) }) : null,
       used.length ? el("span", { class: "cv-sort", text: "Uses " + hi.andList(used.map(nameOf)) }) : null]),
       now.words && now.words !== "In the app" ? el("span", { class: "cv-is" + (now.state === "asks" || now.trouble || now.lacks || now.failed ? " bad" : ""), text: now.words }) : null]);
