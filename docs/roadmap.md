@@ -52,6 +52,8 @@ app's pages.
   choose, changes to a model, and design by chat, each with checks.
 - [x] Chat with an uploaded model (v2.6.498): click on a feature and say
   what to change, with what changed measured, and undo.
+- [x] Pictures before and after each change, and any model that reads them
+  (v2.6.500).
 - [x] Release 3 (v2.6.497): edit by hand. SolidCraft's own editor in the
   app's page, one copy per machine.
 

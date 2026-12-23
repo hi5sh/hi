@@ -227,7 +227,44 @@ Qwen4 35B.
   sliver on the Ethernet port becomes an open surface, without a volume. So
   changes are compared body by body (v2.6.499), and an app that saves parts
   by their place in the file must match them again after a change.
-- Not tried: other models.
+
+#### Pictures before and after (v2.6.500)
+
+The user's decision, 2026-12-23: the skill prefers no model. The model must
+read pictures, and it looks at the part before and after a change.
+
+- The model gets one picture from where the person looks, and one from the
+  same view after a change, with what was measured. Two views at once made
+  a model take "left" from the wrong one.
+- The page also says which way left and right are in the file. "Close the
+  narrow slot furthest to the left", asked from the back of a case, closed
+  the slot on the other side before that. With it, Qwen4 35B was right in 2
+  of 3 tries, so it is better and not certain.
+- In Chromium, the picture and the page showed the same view.
+- `list_openings` gives the slots, vents and windows of a part with all
+  their walls. It stops after 5 seconds: a part of 1,867 faces took 40.
+
+Tried with 21 models, 3 runs each, on a Raspberry Pi 5 case with 99 bodies.
+Two requests in one chat: "remove vent holes on the top lid", then "add
+honey comb vent holes on the top lid where the fan is". A run stopped after
+6 minutes for one request. The scores are measured, not the model's words.
+
+| Model | Vents | Honeycomb | Cost of both |
+|---|---|---|---|
+| Claude Haiku 5.5 | 3 of 3 | 3 of 3 | $0.03 |
+| DeepSeek V4.1 Flash | 3 of 3 | 3 of 3 | $0.07 |
+| GPT-6.1 Terra | 3 of 3 | 3 of 3 | $0.19 |
+| Gemini 3.8 Flash | 3 of 3 | 3 of 3 | $0.23 |
+| Claude Sonnet 5.6 | 3 of 3 | 3 of 3 | $0.33 |
+| Gemini Helium | 3 of 3 | 3 of 3 | $0.34 |
+| GPT-6.2 Sol | 3 of 3 | 3 of 3 | $0.36 |
+| GLM 5.4 | 3 of 3 | 3 of 3 | $0.80 |
+| GPT-6.3 Astra | 3 of 3 | 3 of 3 | $1.05 |
+| 12 others | 27 of 36 | 23 of 36 | $0.01 to $1.04 |
+
+- Most failures were time: 10 of the 13 wrong honeycombs were not done after
+  6 minutes. 5 of the 9 wrong vents closed every opening in the lid.
+- Three runs on one part don't show which of the nine is best.
 
 ### Editing by hand (release 3)
 

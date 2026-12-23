@@ -9831,3 +9831,18 @@ which a busy build machine didn't make.
   after a hole was removed.
 - [x] The 3D skill says to match an assembly's parts again after a change.
   Spec: docs/specs/approved/hi_3d.md (Chatting with an uploaded model).
+
+### v2.6.500 — 3D models: the AI looks before and after a change
+
+- [x] The chat about a part sends the AI a picture from where the person
+  looks, and one from the same view after a change. The AI compares the two
+  with what was asked before it answers. Measuring stays beside it.
+- [x] "Left", "behind" and "on top" mean what the person sees. Before, a
+  request from the back of a part changed the slot on the other side.
+- [x] The AI can list the slots, vents and windows of a part, with all walls
+  of each. So "remove the vents" works without a click.
+- [x] The 3D skill prefers no model. It asks for one that reads pictures and
+  calls tools, and leaves the choice to the user.
+- [x] A busy model service is asked again, so a long answer isn't lost.
+  Repeated text is paid at the lower price where the service has one.
+  Spec: docs/specs/approved/hi_3d.md (Pictures before and after).

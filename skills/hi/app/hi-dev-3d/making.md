@@ -79,9 +79,13 @@ folder after each answer.
   only read and write there. Never give two people's chats one folder.
 - An answer takes 10 seconds to some minutes. Show what `onStep` says, and
   let people leave the page: run it on the server, and save the answer.
+- **The model must read pictures and call tools.** A text-only model can't
+  see what a person means, or what it made. Which model it is, is the
+  user's choice: this skill prefers none. Keep its name in one setting, so
+  that it can change. Before people use it, try two or three on the app's
+  own parts, a few times each: one right answer can be luck.
 - It calls models through `$OPENROUTER_BASE_URL`, so it costs what the
-  model costs: `cost` has it. One of the org's own models costs nothing
-  (the hi-dev-models skill), and made simple plates right in our test.
+  model costs: `cost` has it.
 - Three chats are open at once, each a few hundred MB. An unused one
   closes after ten minutes, and `open` goes on from what was kept.
 - `chat.undo()` takes back the last answer, also the next day.
@@ -89,24 +93,49 @@ folder after each answer.
 - Test it with a model of your own that answers from a list, and once with
   a real one.
 
+### Pictures before and after
+
+The model gets a picture of the part with each message. When it changed
+something, it gets one from the same view, with what was measured, and
+compares the two before it answers. It can take more pictures itself.
+
+- **Pictures show which feature, and where. Measuring shows whether it is
+  right.** Keep both: a hole 0.2 mm too small looks the same.
+- **Send where the person looks from**, `look`: `close.look()` of
+  `showModel` gives it. Then the picture is what they see, and "left" and
+  "behind" mean the same to both.
+- Only the newest message's pictures are sent. None are kept in the
+  conversation.
+- The pictures go to the model's provider, as the words do. Tell the user
+  when their parts are secret.
+- When you build another chat or an agent for 3D, do the same: a picture
+  before, one after from the same view, and a comparison with what was
+  asked.
+
 ### Chat with a model people uploaded
 
 People click on a hole, a rounding or a boss, and say "remove this" or
 "make it 2 mm wider". It works on a STEP file, which has no history.
 
 ```ts
-// In the page: remember the click, and send it with the message.
+// In the page: remember the click, and send it with the message, with
+// where the person looks from.
 let at: Pick["ray"] | undefined;
-await showModel(element, glb, (pick) => { at = pick?.ray; });
+const shown = await showModel(element, glb, (pick) => { at = pick?.ray; });
+const look = shown.look(); // when they press Send
 
 // On the server.
 const chat = await DesignChat.open(folder, { from: "/data/uploads/rail.step" });
-const answer = await chat.ask("Remove this", { model, at });
+const answer = await chat.ask("Remove this", { model, at, look });
 ```
 
 - **Send the click.** `pointing.ts` finds the face, and all faces of its
-  hole, and tells the model. In our test a small model without this
-  searched for 40 steps and failed. With it, it took 4 steps and 16 s.
+  hole, and tells the model. Without this a model can search for minutes
+  and take the wrong one.
+- **Without a click**, the model has `list_openings`: the slots, vents,
+  windows and pockets of a part, each with its size, its place on the
+  person's screen, and all its walls. "Remove the vents" needs all walls
+  at once.
 - **Show `answer.changes` beside the model's text.** They are measured: "1
   hole gone: 3.5 mm wide", "The volume is 151.29 mm³ more". A model can
   say "done" and be wrong.
@@ -117,7 +146,8 @@ const answer = await chat.ask("Remove this", { model, at });
 - **With another viewer**, give the ray yourself: where the click goes in,
   just outside the surface, and its direction, in the file's millimetres
   with Z up. In an exploded view, first take off how far the part moved.
-  The ray must be where the part is in the file.
+  The ray must be where the part is in the file. Give `look` in the same
+  millimetres.
 - Keep the uploaded file. Each answer gives a new `step` and `glb`: copy
   them when the app keeps versions, because the next answer writes over
   them.

@@ -74,6 +74,20 @@ file took 1 to 4 seconds. So:
   the upload at once, convert after it, and report it as a job ($HI_JOBS_DIR).
 - The app's box has a memory limit, 4 GB unless an admin changed it.
 
+## Look before and after a change
+
+Whenever a model is changed, by you or by the app's own AI:
+
+1. **Before:** take a picture, from where the person looks if you know it.
+   It shows what they mean by "the vents" or "on the left".
+2. Make the change, and measure it.
+3. **After:** take a picture from the same view. Compare the two with what
+   was asked: the right feature, in the right place, and nothing else.
+
+`snapshot` takes them. A picture shows the wrong feature at once; only
+measuring shows a wrong size. So do both. The app's AI must be a model that
+reads pictures and calls tools. Which one is the user's choice.
+
 ## Commands
 
 ```bash

@@ -4,6 +4,9 @@
 //   const close = await showModel(element, "/models/<id>.glb");
 //   close(); // when the element goes
 //
+// close.look() is where the person looks from now: send it with a message
+// to design-chat.ts, whose model then sees what the person sees.
+//
 // onPick hears a click on the model: which part, and the ray that
 // design-chat.ts takes, so that people can say "remove this". A dot shows
 // the place. A click beside the model gives null.
@@ -34,6 +37,14 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
+// Look is where the person looks from, in the file's millimetres, Z up.
+export type Look = {
+  eye: [number, number, number];
+  target: [number, number, number];
+  up: [number, number, number];
+  fov: number;
+};
+
 export type Pick = {
   // The part's name in the file.
   part: string;
@@ -45,7 +56,7 @@ export async function showModel(
   element: HTMLElement,
   url: string,
   onPick?: (pick: Pick | null) => void,
-): Promise<() => void> {
+): Promise<(() => void) & { look: () => Look }> {
   const model = (await new GLTFLoader().loadAsync(url)).scene;
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -162,7 +173,20 @@ export async function showModel(
   const resized = new ResizeObserver(fit);
   resized.observe(element);
 
-  return () => {
+  // From the GLB's metres with Y up.
+  const inFile = (v: Vector3, scale: number): [number, number, number] => [
+    v.x * scale,
+    -v.z * scale,
+    v.y * scale,
+  ];
+  const look = (): Look => ({
+    eye: inFile(camera.position, 1000),
+    target: inFile(controls.target, 1000),
+    up: inFile(camera.up, 1),
+    fov: (camera.fov * Math.PI) / 180,
+  });
+
+  const close = () => {
     resized.disconnect();
     controls.dispose();
     dot.geometry.dispose();
@@ -180,4 +204,5 @@ export async function showModel(
     renderer.forceContextLoss();
     renderer.domElement.remove();
   };
+  return Object.assign(close, { look });
 }

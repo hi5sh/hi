@@ -14,11 +14,23 @@
 
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { type Command, changesOf, pointedAt, type Ray, type State, stateOf } from "./pointing";
+import {
+  type Command,
+  changesOf,
+  type Look,
+  lookWords,
+  openingsOf,
+  openingWords,
+  pointedAt,
+  type Ray,
+  type State,
+  sameState,
+  stateOf,
+} from "./pointing";
 import { type Measure, ModelError, runSolidcraft, solidcraft, solidcraftEnv } from "./solidcraft";
 
-// A model gets what builds and checks, and no pictures: the page shows the
-// part. The full list costs about 8,000 tokens in each call.
+// A model gets what builds, checks, and takes pictures. The full list costs
+// about 8,000 tokens in each call.
 const given = new Set([
   "find_commands",
   "call_command",
@@ -26,10 +38,25 @@ const given = new Set([
   "inspect_design",
   "measure",
   "body_topology",
+  "screenshot",
   "skill_reference",
 ]);
 
 const mostOpen = 3;
+const openingsTool: Tool = {
+  name: "list_openings",
+  description:
+    "Lists the openings in a body's flat faces (slots, vents, windows, pockets, holes), each with its place, its size and all its wall faces. Give all the walls of each opening to face.delete to close it; several openings can go in one call.",
+  inputSchema: {
+    type: "object",
+    properties: { body: { type: "string", description: "The body's name" } },
+    required: ["body"],
+  },
+};
+
+// placeIn in pointing.ts counts on this shape, 4 to 3.
+const pictureSize = { width: 800, height: 600 };
+
 const mostSteps = 40; // calls to the model for one answer
 const idleMinutes = 10;
 const open = new Map<string, DesignChat>();
@@ -47,20 +74,33 @@ export type Answer = {
   cost: number;
 };
 
+// A picture for the model, as a data: address, and what it shows.
+type Picture = { shows: string; url: string };
+
 type Message = {
   role: "system" | "user" | "assistant" | "tool";
   content: string | null;
   tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
   tool_call_id?: string;
+  // What the model thought before its tool calls. It needs this back, as it
+  // was, to go on from there.
+  reasoning_details?: unknown[];
 };
 
 type Tool = { name: string; description?: string; inputSchema: unknown };
-type ToolAnswer = { content: { type: string; text?: string }[]; isError?: boolean };
+type ToolAnswer = {
+  content: { type: string; text?: string; data?: string; mimeType?: string }[];
+  isError?: boolean;
+};
 
 export class DesignChat {
   private messages: Message[] = [];
   private tools: Tool[] = [];
   private busy = false;
+  // Where the person looks from, during an answer.
+  private look: Look | undefined;
+  // Pictures for the model during an answer. They aren't kept with what was said.
+  private pictures = new Map<Message, Picture[]>();
   // The part as the last answer left it.
   private state: State | undefined;
   private idle: Timer | undefined;
@@ -131,7 +171,7 @@ export class DesignChat {
       })) as { instructions?: string };
       chat.write({ jsonrpc: "2.0", method: "notifications/initialized" });
       const { tools } = (await chat.request("tools/list", {})) as { tools: Tool[] };
-      chat.tools = tools.filter((tool) => given.has(tool.name));
+      chat.tools = [...tools.filter((tool) => given.has(tool.name)), openingsTool];
       chat.messages = await chat.kept(hello.instructions ?? "");
       chat.rest();
       return chat;
@@ -146,7 +186,12 @@ export class DesignChat {
   // can take a minute or more. When it fails, the part is as it was.
   async ask(
     text: string,
-    { model, at, onStep }: { model: string; at?: Ray; onStep?: (what: string) => void },
+    {
+      model,
+      at,
+      look,
+      onStep,
+    }: { model: string; at?: Ray; look?: Look; onStep?: (what: string) => void },
   ): Promise<Answer> {
     return this.alone(async () => {
       const before = this.messages.length;
@@ -157,9 +202,16 @@ export class DesignChat {
         if (at && !pointed) {
           throw new ModelError("There is no part there. Click on the part.");
         }
-        this.messages.push({ role: "user", content: pointed ? `${text}\n\n${pointed}` : text });
-        const { said, cost } = await this.work(model, onStep);
-        const now = await stateOf(this.command);
+        const about = [pointed, look && lookWords(look)].filter(Boolean).join("\n");
+        const asked: Message = {
+          role: "user",
+          content: about ? `${text}\n\n[From the page] ${about}` : text,
+        };
+        this.messages.push(asked);
+        this.look = look;
+        this.pictures.set(asked, state.measure ? await this.view("before", look) : []);
+        const { said, cost, now } = await this.work(model, state, look, onStep);
+        this.tidy(before);
         const files = await this.keep(now);
         this.state = now;
         return { ...files, text: said, changes: changesOf(state, now), cost };
@@ -169,8 +221,22 @@ export class DesignChat {
         this.messages.length = before;
         await this.restore().catch(() => this.close());
         throw error;
+      } finally {
+        // The next message has new ones, and old ones cost in each call.
+        this.pictures.clear();
       }
     });
+  }
+
+  // tidy leaves of an answer only what the next one needs: not what the page
+  // said to the model, nor what the model thought.
+  private tidy(from: number) {
+    const kept = this.messages.splice(from).filter((message, i, all) => {
+      const next = all[i + 1];
+      const early = message.role === "assistant" && !message.tool_calls && next !== undefined;
+      return i === 0 || !(early || message.role === "user");
+    });
+    this.messages.push(...kept.map(({ reasoning_details: _, ...message }) => message));
   }
 
   // undo takes back the last answer: the part, its files, and what was
@@ -199,18 +265,70 @@ export class DesignChat {
     });
   }
 
-  private async work(model: string, onStep?: (what: string) => void) {
+  // view is the picture of the part as it is, from where the person looks.
+  // Only one: with a second view beside it, a model took "left" from that.
+  private async view(when: "before" | "after", look?: Look): Promise<Picture[]> {
+    const { failed, pictures } = await this.tool("screenshot", {
+      ...pictureSize,
+      grid: false,
+      ...(look ? { camera: look } : { view: "iso" }),
+    });
+    const shows = look ? "what the person sees" : "the whole part from a corner above";
+    return failed ? [] : pictures.map((url) => ({ shows: `${shows}, ${when}`, url }));
+  }
+
+  private async work(model: string, before: State, look?: Look, onStep?: (what: string) => void) {
     let cost = 0;
+    // The part as it was last measured, until a tool is used again.
+    let now: State | undefined;
+    let compared = false;
+    let reminded = false;
     for (let step = 0; step < mostSteps; step++) {
       const { message, spent } = await this.think(model);
       cost += spent;
       this.messages.push(message);
-      if (!message.tool_calls?.length) {
-        return { said: message.content ?? "", cost };
+      if (!message.tool_calls?.length && !message.content?.trim() && !reminded) {
+        // Some models stop without a word, often in the middle of the work.
+        reminded = true;
+        this.messages.push({
+          role: "user",
+          content:
+            "[From the page] Your last answer was empty. Go on with the work when it isn't finished. Then say in a few sentences what you changed, or why you couldn't.",
+        });
+        continue;
       }
+      if (!message.tool_calls?.length) {
+        now ??= await stateOf(this.command);
+        if (compared || !now.measure || sameState(before, now)) {
+          return { said: message.content ?? "", cost, now };
+        }
+        // It changed the part: it looks at what it made before it answers.
+        compared = true;
+        onStep?.("look");
+        const check: Message = {
+          role: "user",
+          content: `[From the page, not the person] The part after your change, in the same view. Measured: ${changesOf(before, now).join(" ")}\nCompare it with the pictures before and with what the person asked: the right feature, in the right place, and nothing else. A picture can't show a small error in size: go by the measurements for that. When something is wrong, correct it now. Then give the person your answer, complete, without mentioning this check.`,
+        };
+        this.messages.push(check);
+        this.pictures.set(check, await this.view("after", look));
+        continue;
+      }
+      now = undefined;
+      const looked: Picture[] = [];
       for (const call of message.tool_calls) {
-        const said = await this.use(call.function.name, call.function.arguments, onStep);
+        const { said, pictures } = await this.use(
+          call.function.name,
+          call.function.arguments,
+          onStep,
+        );
         this.messages.push({ role: "tool", tool_call_id: call.id, content: said });
+        looked.push(...pictures.map((url) => ({ shows: "the picture you took", url })));
+      }
+      if (looked.length > 0) {
+        // Not every model takes a picture in a tool's answer.
+        const shown: Message = { role: "user", content: "[From the page] Your pictures:" };
+        this.messages.push(shown);
+        this.pictures.set(shown, looked);
       }
     }
     throw new ModelError(
@@ -248,66 +366,99 @@ export class DesignChat {
     this.idle.unref();
   }
 
-  private async think(model: string): Promise<{ message: Message; spent: number }> {
-    const response = await fetch(`${process.env.OPENROUTER_BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        messages: this.messages,
-        tools: this.tools.map((tool) => ({
-          type: "function",
-          function: {
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.inputSchema,
-          },
-        })),
-        usage: { include: true },
-      }),
-      signal: AbortSignal.timeout(300_000),
-    });
-    if (!response.ok) {
-      console.error(`design chat: ${response.status} ${(await response.text()).slice(0, 500)}`);
-      throw new ModelError("The model doesn't answer now. Try again in a moment.");
-    }
-    const answer = (await response.json()) as {
-      choices?: { message: Message }[];
-      usage?: { cost?: number };
-    };
-    const message = answer.choices?.[0]?.message;
-    if (!message) {
-      throw new ModelError("The model doesn't answer now. Try again in a moment.");
-    }
-    return {
-      message: {
-        role: "assistant",
-        content: message.content ?? null,
-        ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
-      },
-      spent: answer.usage?.cost ?? 0,
-    };
+  private withPictures(message: Message) {
+    const pictures = this.pictures.get(message) ?? [];
+    return pictures.length === 0
+      ? message
+      : {
+          ...message,
+          content: [
+            { type: "text", text: message.content ?? "" },
+            ...pictures.flatMap(({ shows, url }) => [
+              { type: "text", text: `Picture: ${shows}.` },
+              { type: "image_url", image_url: { url } },
+            ]),
+          ],
+        };
   }
 
-  private async use(name: string, input: string, onStep?: (what: string) => void) {
-    if (!given.has(name)) {
-      return `There is no tool ${name}.`;
+  private async think(model: string): Promise<{ message: Message; spent: number }> {
+    const body = JSON.stringify({
+      model,
+      messages: this.messages.map((message) => this.withPictures(message)),
+      tools: this.tools.map((tool) => ({
+        type: "function",
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.inputSchema,
+        },
+      })),
+      usage: { include: true },
+      // Each call sends everything again. Most services keep what they have
+      // read, for a tenth of the price; some only when asked.
+      cache_control: { type: "ephemeral" },
+    });
+    // A busy service often answers a moment later: a long answer isn't lost.
+    for (const wait of [2_000, 8_000, 0]) {
+      const response = await fetch(`${process.env.OPENROUTER_BASE_URL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body,
+        signal: AbortSignal.timeout(300_000),
+      });
+      const text = await response.text();
+      const answer = response.ok
+        ? (JSON.parse(text) as { choices?: { message?: Message }[]; usage?: { cost?: number } })
+        : null;
+      const message = answer?.choices?.[0]?.message;
+      if (message) {
+        return {
+          message: {
+            role: "assistant",
+            content: message.content ?? null,
+            ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
+            ...(message.reasoning_details ? { reasoning_details: message.reasoning_details } : {}),
+          },
+          spent: answer?.usage?.cost ?? 0,
+        };
+      }
+      console.error(`design chat: ${response.status} ${text.slice(0, 500)}`);
+      if (wait === 0 || (!response.ok && response.status !== 429 && response.status < 500)) {
+        break;
+      }
+      await Bun.sleep(wait);
+    }
+    throw new ModelError("The model doesn't answer now. Try again in a moment.");
+  }
+
+  private async use(
+    name: string,
+    input: string,
+    onStep?: (what: string) => void,
+  ): Promise<{ said: string; pictures: string[] }> {
+    const only = (said: string) => ({ said, pictures: [] });
+    if (!given.has(name) && name !== openingsTool.name) {
+      return only(`There is no tool ${name}.`);
     }
     let args: Record<string, unknown>;
     try {
       args = JSON.parse(input || "{}");
     } catch {
-      return "The arguments aren't JSON.";
+      return only("The arguments aren't JSON.");
     }
     onStep?.(typeof args.id === "string" ? args.id : name);
     try {
+      if (name === openingsTool.name) {
+        return only(openingWords(await openingsOf(this.command, String(args.body)), this.look));
+      }
       const answer = await this.tool(name, args);
-      return answer.text.slice(0, 30_000);
+      return { said: answer.text.slice(0, 30_000), pictures: answer.pictures };
     } catch (error) {
-      return `It failed: ${error instanceof Error ? error.message : error}`;
+      return only(`It failed: ${error instanceof Error ? error.message : error}`);
     }
   }
 
@@ -315,6 +466,11 @@ export class DesignChat {
     const answer = (await this.request("tools/call", { name, arguments: args })) as ToolAnswer;
     return {
       text: answer.content.map((part) => part.text ?? "").join("\n"),
+      pictures: answer.content.flatMap((part) =>
+        part.type === "image" && part.data
+          ? [`data:${part.mimeType ?? "image/png"};base64,${part.data}`]
+          : [],
+      ),
       failed: answer.isError === true,
     };
   }
@@ -386,6 +542,9 @@ You work in a web page, for a person who sees the part beside this chat and does
 - Change only what they ask for. A hole you weren't asked about must be the same after.
 - An imported part has its shape and no history. To remove a feature of it (a hole, a rounding, a boss, a pocket), give all the feature's faces to one face.delete, which closes the gap. To change a size, use solid.offset_face or solid.press_pull. Don't fill or cover a feature with a new body.
 - When the message says what the person points at, that is what "this" means. Its face names are exact: use them, and don't search for others.
+- For vents, slots, windows and other openings that aren't round, call list_openings first. A round end of a slot looks like a small hole and isn't one. When it isn't clear which openings they mean, say which you took, or ask.
+- Look before you change: the pictures show what the part is and what the person means. "Left", "behind" and "on top" mean in the picture of what the person sees. When a picture doesn't show the place, take one with screenshot, from another side or closer.
+- Pictures show which feature and where. For names and sizes, use the tools: never measure in a picture.
 - When a change is wrong or doesn't work, take it back with edit.undo before you try another.
 - Before you answer, check the part by measuring it: the size, the holes, that each body is closed, that nothing overlaps.
 - Answer in a few short sentences, in their language: what you made, its main sizes in millimetres, and what you checked. Say plainly what you couldn't do.
