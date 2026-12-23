@@ -119,7 +119,8 @@ A layer's `team/` folder is for a hi app made from the template, never
 for the project: `team/roles/<role>/ROLE.md` (and `LEARNED.md`) give the
 team's roles their standing instructions (v0.77.0,
 [hi_app_roles.md](hi_app_roles.md#5-roles-come-from-the-template)).
-`hi init` and `--update` leave it out of the project.
+`hi init` and `--update` leave it out of the project. Since v2.6.501 hi
+reads nothing in it.
 
 Built-in layers today are `base` (hidden: never chosen on its own), `python`,
 and `web`.

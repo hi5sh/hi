@@ -73,7 +73,7 @@ func createAppFolder(config *appConfig, secrets appSecrets, clone string, empty 
 	} else if err := newAppRepo(*config, repo, empty); err != nil {
 		return err
 	}
-	// A cloned or empty project still takes a template's roles.
+	// A cloned or empty project still needs a template that exists.
 	if config.Template != "" && (clone != "" || empty) {
 		if _, _, err := appComposeTemplate(*config); err != nil {
 			return err
@@ -92,7 +92,7 @@ func createAppFolder(config *appConfig, secrets appSecrets, clone string, empty 
 }
 
 // appComposeTemplate composes the team's template, team-app or one that
-// extends it, and keeps its roles in the team's folder.
+// extends it.
 func appComposeTemplate(config appConfig) (*composedTemplate, *templateCatalog, error) {
 	catalog := &templateCatalog{}
 	var err error
@@ -186,8 +186,7 @@ const hiAppTemplate = "hi-app"
 // hiAppEntries are the files of a new team's project: the template's,
 // with the team's purpose in README.md, the team's rules in AGENTS.md, and
 // the lead's specs folder. The template's skills are left out: they are
-// about hi, which the members' boxes don't have. Its team/ folder gives
-// the team's roles.
+// about hi, which the members' boxes don't have.
 func hiAppEntries(config appConfig) ([]initEntry, error) {
 	composed, catalog, err := appComposeTemplate(config)
 	if err != nil {

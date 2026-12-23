@@ -134,10 +134,6 @@ or when the owner asks.
       checked line by line against the code.
 - [x] The guide after v2.6.416–418: read the Slack parts once more for
       text that still means an app's own Slack app.
-- [ ] `templates/hi-app/team/roles/` (coder, devops, researcher,
-      reviewer): `templates.go` loads the files and nothing reads them,
-      so no agent gets them. Delete them with the code that loads them,
-      or give their rules to the dev box's agents. The owner decides.
 
 ## Security
 

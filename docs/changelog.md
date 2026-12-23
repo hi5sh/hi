@@ -9846,3 +9846,19 @@ which a busy build machine didn't make.
 - [x] A busy model service is asked again, so a long answer isn't lost.
   Repeated text is paid at the lower price where the service has one.
   Spec: docs/specs/approved/hi_3d.md (Pictures before and after).
+
+### v2.6.501 — The docs, the help, and the skills say what hi does today
+
+- [x] The agents' skills are corrected where they were behind hi. One told
+  agents to close a task when it ships; the task closes when its version is
+  published. New in them: `hi dev patch`, who sets production's settings,
+  and the three modes of the dev page.
+- [x] The 3D skill has a table of 21 AI models that made the same change to
+  a part: cost, time, and what went wrong. It prefers none.
+- [x] hi's help and messages are corrected: `/hi <app>` commands, who
+  matches the advisories, `hi app limit`, and `hi dev knowledge`.
+- [x] The dev page no longer shows "Slack tokens: Missing". An app has no
+  Slack tokens of its own. It also no longer promises a message in the
+  channel that hi doesn't send.
+- [x] The app template's role files are gone. No agent read them.
+- [x] The roadmap has only what is left to do.

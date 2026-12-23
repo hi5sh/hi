@@ -362,7 +362,7 @@
         <li><b>The stack</b><span>Your database of choice, your frameworks, your UI kit, and the way your apps connect to them.</span></li>
         <li><b>The toolchain</b><span>Setup commands, CI, and one <code>make check</code> every agent must pass before its work counts.</span></li>
         <li><b>The rules</b><span>What agents are told in <code>AGENTS.md</code>, and the files and commands they may not touch.</span></li>
-        <li><b>Skills and roles</b><span>Agent skills and team roles that already know your systems.</span></li>
+        <li><b>Skills</b><span>Agent skills that already know your systems.</span></li>
         <li><b>Kept current</b><span><code>hi init --update</code> brings a project up to the latest template, so apps don't drift apart.</span></li>
       </ul>
       <div class="term" role="region" aria-label="An example template">
@@ -374,7 +374,7 @@
    ├─ .claude/settings.json  <span class="d"># what they may not touch</span>
    ├─ Makefile               <span class="d"># make check: lint, tests</span>
    ├─ src/db.ts              <span class="d"># MongoDB, your way</span>
-   └─ team/roles/            <span class="d"># roles that know it</span>
+   └─ docs/map.md            <span class="d"># what exists, and where</span>
 
 <span class="m">$</span> hi server templates add acme \
     https://git.example.com/platform/templates
