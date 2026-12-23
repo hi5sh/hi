@@ -317,7 +317,12 @@ test("points at part of the page without the app seeing the click", async () => 
 
 test("in the dev page's Preview, points at parts for the dev page alone, and asks the app nothing", async () => {
   const devPage = "http://dev.example";
-  const framed = script.replace("const DEV_PAGES = [];", `const DEV_PAGES = ["${devPage}"];`);
+  // What draws pictures can't load here, and says so at once: an older Bun
+  // never answers an import() of what isn't there.
+  const drawing = 'import(new URL("/__hi/snap.js", location.href).href)';
+  expect(script).toContain(drawing);
+  const framed = script.replace("const DEV_PAGES = [];", `const DEV_PAGES = ["${devPage}"];`)
+    .replace(drawing, 'Promise.reject(new Error("no pictures here"))');
   requests = [];
   appClicks = 0;
   document.body.innerHTML = '<main><h1>Orders</h1><button id="pay">Pay</button></main>';
