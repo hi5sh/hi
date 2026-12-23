@@ -585,6 +585,7 @@ One S3-compatible bucket for every app's snapshots, set once on the server. Each
 | `hi server firecrawl` | The apps' web reads: the keys and what Firecrawl says is left, the warnings, each app's month, and the web box |
 | `hi server firecrawl [--country <code>\|off] [--monthly-credits <n>\|off] [--app-warn <percent>] [--warn-credits <n>\|off] [--warn-left <n>\|off]` | A country and a month's credits for every app; when an app's ops channel hears (a percent of its credits), and when the server's does (all apps past a number, a key with few credits left) |
 | `hi server firecrawl [--local on\|off] [--local-countries <code>,...]` | Firecrawl Local in a web box on this machine reads first, at no credits, as a visitor from these countries |
+| `hi server solidcraft [on\|off]` | SolidCraft, which reads STEP and other CAD files, in every app's boxes on this machine; `on` downloads it once. See [Show 3D models](/guide/app/3d/) |
 | `hi server endpoint` | The org's own model servers (a DGX farm's gateway, vLLM, llama.cpp): their models, which read pictures, the OpenRouter model each is, how many calls this machine sends at once, and where the Pages part reads |
 | `hi server endpoint add <name> --url <url> --key shared/<name> [--at-once N]` | Add an endpoint, or change one; its key is a shared key in the vault |
 | `hi server endpoint test\|remove <name>` | Read its models again and send each a test page; or send it nothing more |

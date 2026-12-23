@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -215,6 +216,7 @@ func appDevEnv(team, proxyIP string) map[string]string {
 	for key, value := range appFirecrawlEnv() {
 		env[key] = value
 	}
+	maps.Copy(env, appSolidcraftEnv())
 	return env
 }
 
@@ -565,6 +567,7 @@ var startAppDev = func(config appConfig, hi string, stdout, stderr io.Writer) er
 	if codex, err := boxHostBinary("codex"); err == nil {
 		run = append(run, "-v", filepath.Dir(filepath.Dir(codex))+":/opt/codex:ro")
 	}
+	run = append(run, appSolidcraftMount()...)
 	keys := make([]string, 0, len(env))
 	for key := range env {
 		keys = append(keys, key)
@@ -1286,13 +1289,15 @@ func installAppDevKit(config appConfig, home string) error {
 	if err != nil {
 		return err
 	}
-	write := func(name string, data []byte) error {
+	write := func(name string, files map[string][]byte) error {
 		dir := filepath.Join(home, ".agents", "skills", name)
 		if err := boxedMkdirAll(home, dir, 0o700); err != nil {
 			return err
 		}
-		if err := boxedWriteFile(home, filepath.Join(dir, "SKILL.md"), data, 0o600); err != nil {
-			return err
+		for _, file := range sortedKeys(files) {
+			if err := boxedWriteFile(home, filepath.Join(dir, file), files[file], 0o600); err != nil {
+				return err
+			}
 		}
 		// Claude Code reads .claude/skills: a link to the same folder, as
 		// hi skill makes.
@@ -1312,17 +1317,28 @@ func installAppDevKit(config appConfig, home string) error {
 		boxedRemoveAll(home, filepath.Join(home, ".claude", "skills", retired))
 	}
 	for _, entry := range entries {
-		data, err := fs.ReadFile(skills, entry.Name()+"/SKILL.md")
+		// Its SKILL.md, and the files beside it that the skill names, such
+		// as code to copy into the app.
+		inside, err := fs.ReadDir(skills, entry.Name())
 		if err != nil {
 			continue
 		}
-		if err := write(entry.Name(), data); err != nil {
+		files := map[string][]byte{}
+		for _, file := range inside {
+			if data, err := fs.ReadFile(skills, entry.Name()+"/"+file.Name()); err == nil {
+				files[file.Name()] = data
+			}
+		}
+		if files["SKILL.md"] == nil {
+			continue
+		}
+		if err := write(entry.Name(), files); err != nil {
 			return err
 		}
 	}
 	if herdr, err := boxHostBinary("herdr"); err == nil {
 		if out, err := appDevHerdrSkill(herdr); err == nil && strings.HasPrefix(out, "---") {
-			write("herdr", []byte(out))
+			write("herdr", map[string][]byte{"SKILL.md": []byte(out)})
 		}
 	}
 	block := fmt.Sprintf(appDevInstructions, config.Name, config.Branch)

@@ -101,6 +101,7 @@ settings.
 | [Help and feedback in the app](/guide/app/helper/) | The button on every page: help from the app's docs, feedback for the channel, and bug reports filed as tasks |
 | [Keys and settings](/guide/app/keys/) | The app's model key, sign-ins, Slack tokens, and the app's settings, none of them in Slack or the code |
 | [Read web pages](/guide/app/web/) | Prices, pages and search results through Firecrawl, with a key no box holds and rules hi keeps |
+| [Show 3D models](/guide/app/3d/) | STEP and other CAD files in the app: people turn a part on the page, and the app reads its size and volume |
 | [Record Slack channels](/guide/app/slack-channels/) | Channels the app only listens in: hi keeps them, and the app reads and searches them without a Slack token |
 | [Dev and production](/guide/app/releases/) | Versions, releases from the dev page, and going back |
 | [Stage and production data](/guide/app/data/) | Production owns the data; Stage runs on a fork of it. Step by step, with pictures |

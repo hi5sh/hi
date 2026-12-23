@@ -62,6 +62,7 @@ func orgCommands() []subcommand {
 		{names: []string{"vault"}, run: func(c commandCall) error { return vaultCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"backups"}, run: func(c commandCall) error { return serverBackupsCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"firecrawl"}, run: func(c commandCall) error { return serverFirecrawlCommand(c.rest, c.stdout) }},
+		{names: []string{"solidcraft"}, run: func(c commandCall) error { return serverSolidcraftCommand(c.rest, c.stdout) }},
 		{names: []string{"endpoint", "endpoints"}, run: func(c commandCall) error { return serverEndpointCommand(c.rest, c.stdout) }},
 		{names: []string{"devcost"}, run: func(c commandCall) error { return serverDevCostCommand(c.rest, c.stdout) }},
 		{names: []string{"restore"}, run: func(c commandCall) error { return serverRestoreCommand(c.rest, c.stdin, c.stdout) }},
@@ -164,6 +165,8 @@ On the server box:
                                        Firecrawl Local on this machine reads first, for visitors from these countries
   hi server firecrawl --local update   Build the newest Firecrawl Local from crates.io, with Chromium's newest, and
                                        move the web box to it; the apps read through the old one until it starts
+  hi server solidcraft [on|off]        3D models in the apps: SolidCraft, which reads STEP and other CAD files, in every
+                                       app's boxes on this machine; on downloads it once (160 MB)
   hi server endpoint [add <name> --url <url> --key shared/<name> [--at-once N] | test|remove <name>]
                                        The org's own model servers, as a DGX farm: their models, which read pictures,
                                        how many calls this machine sends at once; pages <name>/<model> | openrouter

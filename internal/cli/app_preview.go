@@ -877,8 +877,9 @@ func (b *appBroker) startApp(slot, name, src, data, address, command string, por
 		"-v", settings+":"+appBoxSettingsMount+":ro",
 		"-v", filepath.Join(settings, "files")+":"+appBoxFilesDir+":ro",
 		"-v", b.hi+":"+appBoxRelay+":ro",
-		"-v", b.hi+":"+appBoxHiEnv+":ro",
-		"--env-file", envFile,
+		"-v", b.hi+":"+appBoxHiEnv+":ro")
+	run = append(run, appSolidcraftMount()...)
+	run = append(run, "--env-file", envFile,
 		image, appBoxRelay, "app", "__app", "--workers", appBoxWorkersDir, "--box", name,
 		appBoxModelsDir+"/"+appModelsSocket, strconv.Itoa(appBoxModelsPort), command)
 	name, args := appOutsideService(engine.bin, run)

@@ -37,6 +37,22 @@ and Pro stay as they are.
 - [x] Release 7 (v2.6.491): links and texts. Paste an address, and the page
   is on the board, live when its site allows it. Paste a text as context.
 
+### Now — 3D models in apps, with SolidCraft
+
+Spec: [hi_3d.md](specs/approved/hi_3d.md). A capability any app can use,
+on a machine where an admin turned it on: STEP and other CAD files in the
+app's pages.
+
+- [x] Release 1 (v2.6.493): read, show and measure. `hi server solidcraft on`,
+  one pinned copy in every app's boxes, the `hi-dev-3d` skill with its
+  code, the bill of materials, the guide.
+- [ ] A large assembly, for its time and memory, when there is one.
+- [ ] A switch on the admin page, beside the command.
+- [ ] Release 2: make and change parts. Parts in sizes people choose, and
+  agents that model, with checks; MCP for apps with AI modelling.
+- [ ] Release 3: edit by hand. SolidCraft's own editor in the app's page,
+  one copy per machine.
+
 ### Now — knowledge: an app's Slack channels and documents in one memory
 
 Spec: [hi_knowledge.md](specs/approved/hi_knowledge.md). What an app

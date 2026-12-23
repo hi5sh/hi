@@ -473,6 +473,15 @@ func appBomKernel(kernel appKernel) cdxComponent {
 	return component
 }
 
+// appBomSolidcraft is the machine's CAD program in the app's box
+// (app_solidcraft.go). OSV has no name for it, so no advisory is matched:
+// moving to a fixed version is a hi release.
+func appBomSolidcraft(version string) cdxComponent {
+	purl := "pkg:github/tangency-labs/solidcraft@v" + version
+	return cdxComponent{Type: "application", Ref: purl, Name: "solidcraft", Version: version, Purl: purl,
+		Properties: []cdxProperty{{bomPart, "solidcraft"}}}
+}
+
 // appToolsKernel is the machine's kernel, or zero.
 func appToolsKernel(tools appBomMachine) appKernel {
 	if tools.kernel == nil {
@@ -516,6 +525,9 @@ func appMakeBom(team, version, commit string, tools appBomMachine) (cdxBom, erro
 		if list, err := tools.image(appHindsightImage()); err == nil {
 			bom.Components = append(bom.Components, appBomImage("image:memory", appHindsightImage(), list)...)
 		}
+	}
+	if version := solidcraftInUse(); version != "" {
+		bom.Components = append(bom.Components, appBomSolidcraft(version))
 	}
 	bom.Components = append(bom.Components, appBomPackage("hi", "Go", "golang", "github.com/hi5sh/hi", version_()))
 	for _, agent := range []struct{ command, npm string }{{"claude", "@anthropic-ai/claude-code"}, {"codex", "@openai/codex"}} {
@@ -646,6 +658,16 @@ func appBomMoved(team, path string, tools appBomMachine) bool {
 		}
 	}
 	if kernel.Version != "" && !listed {
+		return true
+	}
+	// SolidCraft was turned on or off, or moved with hi.
+	cad := ""
+	for _, component := range bom.Components {
+		if component.property(bomPart) == "solidcraft" {
+			cad = component.Version
+		}
+	}
+	if cad != solidcraftInUse() {
 		return true
 	}
 	base, image := appBomBaseImage(team, tools)

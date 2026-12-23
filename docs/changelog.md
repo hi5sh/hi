@@ -9744,3 +9744,19 @@ which a busy build machine didn't make.
   the panel.
 - [x] A double-click with the Part tool makes one part, not two.
   Spec: docs/specs/approved/hi_app_dev_canvas.md.
+
+### v2.6.493 — 3D models in apps: show and measure CAD files
+
+- [x] `hi server solidcraft on` gives every app on the machine SolidCraft,
+  a CAD program that reads STEP, IGES, FreeCAD and Rhino files. hi
+  downloads one copy, at the version it pins, and checks its SHA-256.
+- [x] Running apps get it without a new release. A dev box gets it at its
+  next restart; the command prints the line for each app.
+- [x] A new skill for the dev box's agents, `hi-dev-3d`: show a part in
+  the page, and read its size, volume and bodies. It brings the code for
+  both.
+- [x] SolidWorks and Fusion files can't be read. The app says so and asks
+  for a STEP file.
+- [x] An app's bill of materials lists SolidCraft while it is on.
+- [x] A guide: Show 3D models.
+  Spec: docs/specs/approved/hi_3d.md (release 1).

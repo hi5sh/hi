@@ -147,6 +147,10 @@ func TestAppDevStart(t *testing.T) {
 	}
 	t.Cleanup(func() { boxCommand, boxLookPath = previousCommand, previousLook })
 
+	setupSolidcraftTest(t)
+	if err := serverSolidcraftCommand([]string{"on"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	hi := filepath.Join(t.TempDir(), "hi")
 	os.WriteFile(hi, []byte("hi one"), 0o755)
 	if err := startAppDev(config, hi, io.Discard, io.Discard); err != nil {
@@ -171,7 +175,9 @@ func TestAppDevStart(t *testing.T) {
 		"-e CLAUDE_CODE_OAUTH_TOKEN=" + boxClaudePlacehold, "-e ANTHROPIC_BASE_URL=http://" + state.ProxyIP, "herdr server", "/usr/sbin/sshd -f /box/dev/ssh/sshd_config",
 		// Its DNS is the proxy's; its own settings are files in memory,
 		// which herdr gets through hi-env, never the engine.
-		"--dns " + state.ProxyIP + " ", "/hi/app-settings/payments/dev:/run/hi:ro", "/hi/app-settings/payments/dev/files:/hi-files:ro", "exec hi-env herdr server"} {
+		"--dns " + state.ProxyIP + " ", "/hi/app-settings/payments/dev:/run/hi:ro", "/hi/app-settings/payments/dev/files:/hi-files:ro", "exec hi-env herdr server",
+		// The machine's CAD program, while it is on.
+		"/solidcraft/" + solidcraftVersion + ":/opt/solidcraft:ro", "-e SOLIDCRAFT_CLI=/opt/solidcraft/solidcraft-cli"} {
 		if !strings.Contains(box, want) {
 			t.Errorf("the box lacks %q: %s", want, box)
 		}

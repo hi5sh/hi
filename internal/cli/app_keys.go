@@ -69,6 +69,7 @@ func appSlotFilesDir(team, slot string) string {
 var appBoxEnvReserved = map[string]bool{"HOME": true, "PORT": true, "HOST": true, "PATH": true,
 	"HI_PUBLIC_URL_FILE": true, "HI_DATA_DIR": true, "HI_SLOT": true, "HI_WORKERS_FILE": true, "OPENROUTER_BASE_URL": true, "OPENROUTER_API_KEY": true, "HI_SAY_URL": true, "HI_SLACK_URL": true, "HI_KNOWLEDGE_URL": true,
 	"FIRECRAWL_API_URL": true, "FIRECRAWL_API_KEY": true, "FIRECRAWL_NO_TELEMETRY": true,
+	"SOLIDCRAFT_CLI": true, "SOLIDCRAFT_NO_DOWNLOAD": true,
 	appSettingsDirEnv: true, appSettingsFileEnv: true}
 
 // appModelsDir holds the broker's models socket; app boxes mount it.
@@ -212,13 +213,17 @@ func appAskOpenRouterKey(stdin io.Reader, stdout io.Writer, question string) (st
 
 // appSettingsStamp changes when an app's box must start again: hi itself,
 // which the box runs from a copy made when it started (hi app __app, the
-// models' relay), so an update reaches the app boxes too; how hi gives the
-// settings; and the settings, for an app that asked to restart on a change
-// (on_settings_change). Otherwise a change only rewrites the box's
+// models' relay), so an update reaches the app boxes too; the machine's
+// SolidCraft, which a box is given as it starts; how hi gives the
+// settings; and the settings, for an app that asked to restart on a
+// change (on_settings_change). Otherwise a change only rewrites the box's
 // settings files (app_settings_live.go).
 func appSettingsStamp(name string) string {
 	hash := sha256.New()
 	fmt.Fprintf(hash, "hi=%s\n", appStampVersion)
+	if version := solidcraftInUse(); version != "" {
+		fmt.Fprintf(hash, "solidcraft=%s\n", version)
+	}
 	if config, err := loadApp(name); err != nil || !appSettingsRestart(config) {
 		return "v2:" + hex.EncodeToString(hash.Sum(nil))[:16]
 	}
@@ -284,6 +289,7 @@ func appBoxOwnEnv(name, slot string, port int) map[string]string {
 	for key, value := range appFirecrawlEnv() {
 		env[key] = value
 	}
+	maps.Copy(env, appSolidcraftEnv())
 	return env
 }
 

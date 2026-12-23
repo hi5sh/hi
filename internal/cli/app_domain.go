@@ -25,6 +25,9 @@ type appsSettings struct {
 	// Firecrawl is the apps' web reads' defaults and warnings
 	// (server_firecrawl.go).
 	Firecrawl *appsFirecrawl `json:"firecrawl,omitempty"`
+	// SolidCraft gives every app's boxes the machine's CAD program
+	// (app_solidcraft.go).
+	SolidCraft bool `json:"solidcraft,omitempty"`
 	// DevCost is the hourly cost of the people who build the apps, and
 	// the rules that count their time (app_devcost.go).
 	DevCost *appsDevCost `json:"dev_cost,omitempty"`

@@ -123,6 +123,7 @@ func appServe(name string, stdout, stderr io.Writer) error {
 	if meta.Image, err = engine.ensureBaseImage(stdout, stderr); err != nil {
 		return err
 	}
+	appKeepSolidcraft(stderr)
 	if err := writeAppKeys(name, secrets); err != nil {
 		return err
 	}

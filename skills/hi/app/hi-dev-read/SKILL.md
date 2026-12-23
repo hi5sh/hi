@@ -16,7 +16,7 @@ file into Markdown pages:
   slides with notes and chart data, sheets as tables), and each picture
   in them through the page model.
 - **CAD**: a STEP or IGES file's header, parts and assemblies; other CAD
-  by name.
+  by name. To show, measure or change the model itself, use `hi-dev-3d`.
 - **HTML and text**: as they are, in parts.
 
 Where the pages are read (on OpenRouter, or on a model the org serves
