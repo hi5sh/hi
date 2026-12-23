@@ -218,7 +218,16 @@ Qwen4 35B.
   refused 2, between curved faces. 4 clicks met another face first.
 - The part is measured before and after each answer, since the model's own
   report was wrong once.
-- Not tried: pockets, bosses and ribs, and other models.
+- A boss, a pocket, a height and a rounding on a plate of our own: each
+  right, in about 20 s.
+- A Pi 5 case with 99 bodies: a screw hole in the case and one in the board
+  went in 20 to 23 s. A blind hole that `inspect.holes` doesn't list took 78
+  s once, and wasn't done after 150 s in a second try.
+- SolidCraft writes that case back with one more level at the top. A
+  sliver on the Ethernet port becomes an open surface, without a volume. So
+  changes are compared body by body (v2.6.499), and an app that saves parts
+  by their place in the file must match them again after a change.
+- Not tried: other models.
 
 ### Editing by hand (release 3)
 

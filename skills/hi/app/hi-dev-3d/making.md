@@ -111,6 +111,9 @@ const answer = await chat.ask("Remove this", { model, at });
   hole gone: 3.5 mm wide", "The volume is 151.29 mm³ more". A model can
   say "done" and be wrong.
 - Show the new GLB after each answer, and an Undo button.
+- **Match an assembly's parts again after a change**, by name and place.
+  SolidCraft adds a level at the top, and can split a part in two, so a
+  part's number in the file changes.
 - **With another viewer**, give the ray yourself: where the click goes in,
   just outside the surface, and its direction, in the file's millimetres
   with Z up. In an exploded view, first take off how far the part moved.

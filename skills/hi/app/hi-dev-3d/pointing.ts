@@ -166,9 +166,6 @@ export function changesOf(before: State, after: State): string[] {
       `The outer size is ${is.size.map(round).join(" × ")} mm. It was ${was.size.map(round).join(" × ")} mm.`,
     );
   }
-  if (was.parts.length !== is.parts.length) {
-    said.push(`There are ${is.parts.length} bodies. There were ${was.parts.length}.`);
-  }
   for (const [what, count] of tally(before.holes)) {
     const now = tally(after.holes).get(what) ?? 0;
     if (now < count) {
@@ -181,15 +178,49 @@ export function changesOf(before: State, after: State): string[] {
       said.push(`${count - old === 1 ? "1 new hole" : `${count - old} new holes`}: ${what}.`);
     }
   }
-  if (was.volume !== null && is.volume !== null) {
-    const more = is.volume - was.volume;
-    if (Math.abs(more) > 0.005) {
-      said.push(`The volume is ${round(Math.abs(more))} mm³ ${more > 0 ? "more" : "less"}.`);
-    }
-  } else if (was.volume !== null) {
-    said.push("The part isn't closed any more, so it has no volume.");
+  const parts = partChanges(was.parts, is.parts);
+  said.push(...parts.slice(0, 8));
+  if (parts.length > 8) {
+    said.push(`${parts.length - 8} more changes to other parts.`);
   }
-  return said.length > 0 ? said : ["Nothing changed in its size, holes or volume."];
+  return said.length > 0 ? said : ["Nothing changed in its size, holes, volume or surface."];
+}
+
+// partChanges compares part by part. A total would hide a change: one open
+// surface in an assembly, and the whole has no volume.
+function partChanges(before: Measure["parts"], after: Measure["parts"]): string[] {
+  const said: string[] = [];
+  const one = before.length === 1 && after.length === 1;
+  const left = [...after];
+  for (const was of before) {
+    const at = one ? 0 : left.findIndex((part) => part.name === was.name);
+    const is = left[at];
+    if (!is) {
+      said.push(`The part "${was.name}" is gone.`);
+      continue;
+    }
+    left.splice(at, 1);
+    const [The, of] = one ? ["The part", ""] : [`The part "${was.name}"`, ` of "${was.name}"`];
+    if (was.volume !== null && is.volume !== null) {
+      const more = is.volume - was.volume;
+      if (Math.abs(more) > 0.005) {
+        said.push(`The volume${of} is ${round(Math.abs(more))} mm³ ${more > 0 ? "more" : "less"}.`);
+        continue;
+      }
+    } else if (was.volume !== null) {
+      said.push(`${The} isn't closed any more, so it has no volume.`);
+      continue;
+    } else if (is.volume !== null) {
+      said.push(`${The} is closed now: its volume is ${round(is.volume)} mm³.`);
+      continue;
+    }
+    // The same volume, or none to compare.
+    const area = (is.area ?? 0) - (was.area ?? 0);
+    if (Math.abs(area) > 0.005) {
+      said.push(`The surface${of} is ${round(Math.abs(area))} mm² ${area > 0 ? "more" : "less"}.`);
+    }
+  }
+  return [...said, ...left.map((part) => `A new part: "${part.name}".`)];
 }
 
 function tally(holes: Hole[]): Map<string, number> {

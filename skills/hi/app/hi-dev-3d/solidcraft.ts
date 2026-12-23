@@ -123,6 +123,7 @@ export type Measured = {
     name: string;
     closed?: boolean;
     volume_mm3?: number;
+    area_mm2?: number;
     bbox?: { min: number[]; max: number[] };
   }[];
 };
@@ -133,7 +134,7 @@ export type Measure = {
   // In cubic millimetres; null when a part is only a surface, or can't be
   // measured: a total without it would be wrong.
   volume: number | null;
-  parts: { name: string; volume: number | null }[];
+  parts: { name: string; volume: number | null; area: number | null }[];
 };
 
 export function measureOf(measured: Measured): Measure | null {
@@ -147,6 +148,7 @@ export function measureOf(measured: Measured): Measure | null {
   const parts = measured.bodies.map((body) => ({
     name: body.name,
     volume: body.closed && body.volume_mm3 !== undefined ? body.volume_mm3 : null,
+    area: body.area_mm2 ?? null,
   }));
   return {
     size: [side(0), side(1), side(2)],

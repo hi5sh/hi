@@ -9823,3 +9823,11 @@ which a busy build machine didn't make.
   it was; before, half a change could stay.
 - [x] The viewer gives the place people click on.
   Spec: docs/specs/approved/hi_3d.md (Chatting with an uploaded model).
+
+### v2.6.499 — 3D models: a change in an assembly is always told
+
+- [x] What changed is measured part by part, and names the part. In an
+  assembly with one open surface, an answer could say "Nothing changed"
+  after a hole was removed.
+- [x] The 3D skill says to match an assembly's parts again after a change.
+  Spec: docs/specs/approved/hi_3d.md (Chatting with an uploaded model).
