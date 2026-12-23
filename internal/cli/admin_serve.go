@@ -689,6 +689,8 @@ type adminStateView struct {
 	// Agents are this machine's agents and their newest versions
 	// (agent_versions.go); empty until first read.
 	Agents []agentVersion `json:"agents"`
+	// SolidCraft is the CAD program in the apps' boxes.
+	SolidCraft solidcraftView `json:"solidcraft"`
 }
 
 func (s *adminServer) state(admin adminPerson) adminStateView {
@@ -696,7 +698,7 @@ func (s *adminServer) state(admin adminPerson) adminStateView {
 	view := adminStateView{Machine: adminMachineName(), Version: version, Latest: s.latestVersion(), Me: admin, Address: adminURL(config),
 		Reach: config.Reach, Line: adminReachLine(config), Apps: adminApps(), Admins: config.Admins, Lingers: s.lingering(), User: currentUserName(),
 		Org: adminOrgSummaryOf(), Usage: s.usage(), OrgApart: config.apart(), Moved: appsMovedAway(), MoveName: appMoveThisMachine(), Vault: adminVaultBriefOf(),
-		Agents: cachedAgentVersions(false)}
+		Agents: cachedAgentVersions(false), SolidCraft: solidcraftViewOf()}
 	if config.Reach == adminReachPeer {
 		view.Peer, view.Joined = adminPeerHostname(), adminPeerJoined()
 		view.NeedsKey = !view.Joined && !fileExists(adminSetupKeyPath()) && adminServerPeer(config) == ""

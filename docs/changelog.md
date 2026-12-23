@@ -9775,3 +9775,14 @@ which a busy build machine didn't make.
   while the app restarts.
 - [x] The words on **Use it here** stay when you point at it.
   Spec: docs/specs/approved/hi_app_dev_canvas.md.
+
+### v2.6.495 — 3D models: a switch on the admin page
+
+- [x] **3D models** on the admin page's Machine turns SolidCraft on or off
+  for the apps, and gets the version a new hi has.
+- [x] The 3D skill's agents explode, pick and hide by part, not by each
+  loose body: the pins of one connector stay together.
+- [x] The skill's code says when SolidCraft left faces out of a model.
+- [x] A large assembly was measured, and SolidCraft is hi's main way to
+  read 3D files.
+  Spec: docs/specs/approved/hi_3d.md.

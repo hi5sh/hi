@@ -78,6 +78,18 @@ func solidcraftInUse() string {
 	return ""
 }
 
+// solidcraftView is SolidCraft on the admin page: whether it is on, the
+// version new boxes get, and the one this hi has.
+type solidcraftView struct {
+	On      bool   `json:"on"`
+	Version string `json:"version,omitempty"`
+	Pinned  string `json:"pinned"`
+}
+
+func solidcraftViewOf() solidcraftView {
+	return solidcraftView{On: loadAppsSettings().SolidCraft, Version: solidcraftInUse(), Pinned: solidcraftVersion}
+}
+
 // solidcraftKept are the copies here, the last downloaded first.
 func solidcraftKept() []string {
 	entries, _ := os.ReadDir(solidcraftHome())

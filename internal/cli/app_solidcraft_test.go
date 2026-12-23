@@ -114,6 +114,28 @@ func TestServerSolidcraft(t *testing.T) {
 	}
 }
 
+func TestAdminSolidcraft(t *testing.T) {
+	a := setupAdminTest(t)
+	setupSolidcraftTest(t)
+	cookie := a.signIn(t, "Olga")
+	var state adminStateView
+	if a.get(t, cookie, "/api/state", &state); state.SolidCraft != (solidcraftView{Pinned: solidcraftVersion}) {
+		t.Fatalf("before it is on: %+v", state.SolidCraft)
+	}
+	for on, word := range map[bool]string{true: "on", false: "off"} {
+		var job adminJob
+		if code := a.post(t, cookie, "/api/solidcraft", map[string]bool{"on": on}, &job); code != http.StatusOK || strings.Join(job.Args, " ") != "server solidcraft "+word || job.By != "Olga" {
+			t.Fatalf("turn it %s: %d %+v", word, code, job)
+		}
+	}
+	if err := serverSolidcraftCommand([]string{"on"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if a.get(t, cookie, "/api/state", &state); state.SolidCraft != (solidcraftView{On: true, Version: solidcraftVersion, Pinned: solidcraftVersion}) {
+		t.Fatalf("when it is on: %+v", state.SolidCraft)
+	}
+}
+
 func TestSolidcraftRefusesAnotherFile(t *testing.T) {
 	setupAppTest(t)
 	setupSolidcraftTest(t)

@@ -211,6 +211,26 @@ func (s *adminServer) machineRoutes(mux *http.ServeMux, reply func(http.Response
 		}
 		reply(w, http.StatusOK, job)
 	}))
+	// The CAD program in the apps' boxes (app_solidcraft.go). Turning it on
+	// downloads it, so it is a job.
+	mux.HandleFunc("POST /api/solidcraft", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
+		var request struct {
+			On bool `json:"on"`
+		}
+		if !decode(w, r, &request) {
+			return
+		}
+		job := adminJob{By: admin.Name, Title: "Turn off SolidCraft", Args: []string{"server", "solidcraft", "off"}}
+		if request.On {
+			job.Title, job.Args[2] = "Turn on SolidCraft", "on"
+		}
+		job, err := s.startJob(job)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err)
+			return
+		}
+		reply(w, http.StatusOK, job)
+	}))
 	mux.HandleFunc("POST /api/admins", signedIn(func(w http.ResponseWriter, r *http.Request, admin adminPerson) {
 		var request struct {
 			Action string `json:"action"` // add, remove, link, or slack

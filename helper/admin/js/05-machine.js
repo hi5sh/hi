@@ -4,7 +4,7 @@
 let machineShown = "";
 function renderMachine(force) {
   if (!state) return;
-  const shown = JSON.stringify([state.version, state.latest, state.address, state.line, state.policy, state.lingers, state.needs_key, state.admins, state.me, !!state.org]);
+  const shown = JSON.stringify([state.version, state.latest, state.address, state.line, state.policy, state.lingers, state.needs_key, state.admins, state.me, !!state.org, state.solidcraft, cadJob]);
   if (shown === machineShown && !force) return;
   machineShown = shown;
   const version = $("machine-version");
@@ -12,6 +12,8 @@ function renderMachine(force) {
   version.append(el("button", { class: state.latest ? "primary" : "", onclick: update }, state.latest ? "Update to " + state.latest : "Update hi"));
   version.append(el("p", { class: "muted small" }, (state.org ? "After an update, the server, the apps and this page restart." : "After an update, the apps and this page restart.") + " Each app lead stops for about 30 seconds. This page stops for about one second."));
   badge("machine-badge", state.latest ? 1 : 0);
+
+  $("machine-3d").replaceChildren(...solidcraftBlock());
 
   const reach = $("machine-reach");
   reach.replaceChildren(
@@ -25,6 +27,48 @@ function renderMachine(force) {
   $("machine-user").textContent = state.user;
 
   renderAdmins();
+}
+
+// solidcraftBlock is the switch for the CAD program in the apps' boxes
+// (app_solidcraft.go). cadJob is the job that turns it on or off.
+let cadJob = "";
+function solidcraftBlock() {
+  const cad = state.solidcraft || {}, old = cad.on && cad.version !== cad.pinned;
+  const line = el("p", {}, el("strong", {}, "SolidCraft"), cad.on ? " " + (cad.version || "is not here yet") : "",
+    el("span", { class: old ? "warn" : "muted" }, old ? " · this hi has " + cad.pinned : cad.on ? " · on for all apps" : " · off"));
+  const acts = [];
+  if (cadJob) acts.push(el("span", { class: "muted small" }, "Working… See the output in Jobs."));
+  else if (state.me.machine) {
+    if (!cad.on || old) acts.push(el("button", { class: old ? "primary" : "", onclick: () => setSolidcraft(true) }, old ? "Get " + cad.pinned : "Turn on"));
+    if (cad.on) acts.push(el("button", { onclick: () => setSolidcraft(false) }, "Turn off"));
+  }
+  return [line, ...acts, el("ul", { class: "bullets small muted" },
+    el("li", {}, "SolidCraft is a CAD program. With it, apps show, measure and change STEP and other CAD files."),
+    el("li", {}, "All apps on this machine get it. An app that does not use it runs nothing more."),
+    el("li", {}, "The live app and Stage get it in a few minutes. A dev box gets it when it restarts."))];
+}
+
+async function setSolidcraft(on) {
+  const ok = await ask(on
+    ? { title: "Turn on SolidCraft?", text: "hi downloads one copy for this machine: about 160 MB, 450 MB on the disk. Then each running app moves to a new box, on the same version and address.", ok: "Turn on" }
+    : { title: "Turn off SolidCraft?", text: "Apps on this machine can't read or change CAD files after this. Models that they converted already still show. Each running app moves to a new box, on the same version and address.", ok: "Turn off" });
+  if (!ok) return;
+  try {
+    const job = await api("/api/solidcraft", { on });
+    cadJob = job.id;
+    renderMachine(true);
+    followJob(job);
+    let now = job;
+    while (now.state === "running") {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      try { now = (await api("/api/job?id=" + encodeURIComponent(job.id) + "&from=" + Number.MAX_SAFE_INTEGER)).job; } catch (e) { if (e instanceof SignIn) return; }
+    }
+    if (now.state === "failed") toast("SolidCraft did not change. See the job's output in Jobs.", true);
+    else {
+      state.solidcraft = Object.assign({}, state.solidcraft, { on, version: on ? state.solidcraft.pinned : "" });
+      toast(on ? "SolidCraft is on. A dev box gets it when it restarts." : "SolidCraft is off.");
+    }
+  } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); } finally { cadJob = ""; renderMachine(true); }
 }
 
 // The admins: the server's owner and admins, or the machine's own, in

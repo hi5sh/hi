@@ -46,8 +46,8 @@ app's pages.
 - [x] Release 1 (v2.6.493): read, show and measure. `hi server solidcraft on`,
   one pinned copy in every app's boxes, the `hi-dev-3d` skill with its
   code, the bill of materials, the guide.
-- [ ] A large assembly, for its time and memory, when there is one.
-- [ ] A switch on the admin page, beside the command.
+- [x] A large assembly, for its time and memory, and a switch on the admin
+  page, beside the command (v2.6.495).
 - [ ] Release 2: make and change parts. Parts in sizes people choose, and
   agents that model, with checks; MCP for apps with AI modelling.
 - [ ] Release 3: edit by hand. SolidCraft's own editor in the app's page,

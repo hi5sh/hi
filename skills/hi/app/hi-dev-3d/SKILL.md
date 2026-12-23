@@ -45,11 +45,25 @@ it needs; they have no other dependency than three.js (`bun add three` and
 - `viewer.ts`, in the page: `showModel(element, url)` draws the GLB, fits
   it, and lets people turn it. Call what it returns when the element goes.
 
+**An assembly keeps its structure in the GLB:** a group for each
+subassembly and part, by its name in the file, with its bodies inside. One
+part can have many loose bodies: a pin header has one for each pin. So an
+exploded view, a part list, a click on a part and hiding one work on the
+**groups that hold meshes, not on the meshes**. Else the pins fly apart
+one by one. The same part used twice is two groups.
+
+**Tell people when something was left out.** SolidCraft can leave out a
+face or a body it can't read, and still make the model. `convertModel`
+gives these as `warnings`: show the page's own short sentence, such as "5
+faces could not be read, so the model has gaps", near the model.
+
 Keep the folder in `$HI_DATA_DIR`, and keep the original file: it is the
 truth, and the GLB can be made again.
 
 A small part takes about a second and 50 MB; a 3 MB one took 7 seconds and
-460 MB. So:
+460 MB; an assembly of 17 MB with 93 bodies took 26 seconds and 2.3 GB.
+SolidCraft keeps what it read, in its home: the next command on the same
+file took 1 to 4 seconds. So:
 
 - Never convert while a page loads. Convert at upload, and show that it is
   working.

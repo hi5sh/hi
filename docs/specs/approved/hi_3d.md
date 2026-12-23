@@ -177,8 +177,33 @@ request named no tool and no skill.
 - Two things it did better went back into the skill: the viewer gives its
   graphics context back, and a file with no shape is refused.
 
-**Not tested:** large assemblies, IGES, FreeCAD and Rhino files from a real
-supplier, a phone, and an app on a real machine with it turned on.
+**Not tested:** IGES, FreeCAD and Rhino files from a real supplier, a phone,
+and an app on a real machine with it turned on.
+
+### A large assembly
+
+A case for a Raspberry Pi 5, from the owner: a STEP file of 17.5 MB, 43
+placements and 93 solid bodies. Tried on 2026-12-23, on the machine itself.
+
+| | SolidCraft | OpenCascade (`occt-wasm`) |
+|---|---|---|
+| STEP to GLB | 26 s, 2.3 GB | 6 s, 1.2 GB |
+| Triangles, each at the settings used | 270,000 | 132,000 |
+| Parts | 99 bodies, in groups by part | 36 parts |
+| Names, structure and colours | Kept | Kept |
+
+- The times don't compare the same work: SolidCraft's mesh is finer.
+- 26 s is the first read. SolidCraft keeps what it read, by the file's
+  contents, in its home: the next command on that file took 1 to 4 s. On
+  4 CPUs the first read took 23 s and 1.9 GB.
+- SolidCraft gives each loose body a mesh of its own, inside its part's
+  group: 37 pins for one pin header. The skill says to explode, pick and
+  hide by group.
+- SolidCraft left out 5 faces of one connector, and said so. Their outline
+  encloses no area, so nothing visible is missing, but the connector is
+  then a surface with no known volume. `convertModel` gives a warning.
+- An app box has 4 GB. A file about twice this size may not fit: the app
+  needs a time limit and a clear message, as the skill has.
 
 ## Risks
 
@@ -206,8 +231,8 @@ stays. `occt-import-js` is 7 MB, but only reads files; it cannot model.
 
 1. **Read, show and measure.** The pinned copy, the mount, the settings,
    the `hi-dev-3d` skill with its viewer, and SolidCraft in the app's bill
-   of materials. Built. Turned on by command only: the admin page has no
-   switch yet.
+   of materials. Built (v2.6.493); the switch on the admin page's Machine
+   came with v2.6.495.
 2. **Make and change parts.** Parametric designs and agent modelling in
    the skill, with checks; MCP for apps with an AI modelling feature.
 3. **Edit by hand.** For any app whose developers want it. hi keeps
@@ -224,7 +249,7 @@ stays. `occt-import-js` is 7 MB, but only reads files; it cannot model.
    the conversion.
 2. **Done:** an agent with only the skill added a STEP viewer to a test
    app (above).
-3. **When there is one:** a large assembly, for the time and memory.
+3. **Done:** a large assembly, for the time and memory (above).
 
 ## Decisions (2026-12-23)
 
@@ -236,3 +261,7 @@ stays. `occt-import-js` is 7 MB, but only reads files; it cannot model.
 3. **One version per machine**, as proposed, with the copy before it kept.
    Boxes that run keep the copy they started with; when a new one can't be
    downloaded, new boxes get the one that is here.
+4. **SolidCraft is hi's 3D solution for the long term**, for reading as
+   for the rest, so that apps get what it learns. `occt-wasm` is an
+   exception: for an app that must read files in the browser, or a file
+   SolidCraft can't read.

@@ -19,6 +19,8 @@ export type Model = {
   size: [number, number, number];
   volume: number | null;
   parts: ModelPart[];
+  // What was left out, in words for people. Show it near the model.
+  warnings: string[];
 };
 
 // ModelError's message is for the person who uploaded the file.
@@ -119,6 +121,7 @@ async function convert(bytes: Uint8Array, name: string, folder: string): Promise
       );
     }
     const model = readReport(await Bun.file(join(work, "report.json")).json(), id, home, original);
+    model.warnings = leftOut(said);
     await Bun.write(join(work, "model.json"), JSON.stringify(model));
     await rename(work, home);
     return model;
@@ -162,5 +165,19 @@ function readReport(report: Report, id: string, home: string, original: string):
     size: [side(0), side(1), side(2)],
     volume: known ? parts.reduce((sum, part) => sum + (part.volume ?? 0), 0) : null,
     parts,
+    warnings: [],
   };
+}
+
+// leftOut reads what SolidCraft says of a file it could only partly read.
+// Most of its lines are about tolerances, and nothing is missing then.
+export function leftOut(said: string): string[] {
+  const faces = new Set([...said.matchAll(/face (#\d+) not imported/g)].map((found) => found[1]))
+    .size;
+  if (faces === 0) {
+    return [];
+  }
+  return [
+    `${faces === 1 ? "1 face" : `${faces} faces`} could not be read, so the model can have small gaps.`,
+  ];
 }
