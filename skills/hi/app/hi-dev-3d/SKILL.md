@@ -26,6 +26,7 @@ it on with `hi server solidcraft on`, on the app's machine.
 | A part in sizes people choose | `makePart`: read [making.md](making.md) |
 | A model changed in a fixed way | `changeModel`: read [making.md](making.md) |
 | People click on a model and say what to change, or make a part by chat | `DesignChat`: read [making.md](making.md) |
+| To choose the AI model for that chat | What 21 models did, with cost and time: read [models.md](models.md) |
 | People to edit CAD by hand in the page | SolidCraft's editor: read [editing.md](editing.md) |
 
 **SolidWorks (`.SLDPRT`, `.SLDASM`) and Fusion (`.f3d`) files can't be

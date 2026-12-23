@@ -81,9 +81,10 @@ folder after each answer.
   let people leave the page: run it on the server, and save the answer.
 - **The model must read pictures and call tools.** A text-only model can't
   see what a person means, or what it made. Which model it is, is the
-  user's choice: this skill prefers none. Keep its name in one setting, so
-  that it can change. Before people use it, try two or three on the app's
-  own parts, a few times each: one right answer can be luck.
+  user's choice: this skill prefers none. [models.md](models.md) has what
+  21 models did with the same part, with cost and time. Keep the name in one
+  setting, so that it can change. Before people use it, try two or three on
+  the app's own parts, a few times each: one right answer can be luck.
 - It calls models through `$OPENROUTER_BASE_URL`, so it costs what the
   model costs: `cost` has it.
 - Three chats are open at once, each a few hundred MB. An unused one

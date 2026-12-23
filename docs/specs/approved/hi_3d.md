@@ -265,6 +265,9 @@ honey comb vent holes on the top lid where the fan is". A run stopped after
 - Most failures were time: 10 of the 13 wrong honeycombs were not done after
   6 minutes. 5 of the 9 wrong vents closed every opening in the lid.
 - Three runs on one part don't show which of the nine is best.
+- All 21, with the time of each, are in the guide (`site/guide/app/3d.md`,
+  "Choose an AI model") and, with their OpenRouter names, in the skill
+  (`models.md`). They show what was measured and prefer none.
 
 ### Editing by hand (release 3)
 
