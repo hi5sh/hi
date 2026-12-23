@@ -159,6 +159,8 @@ func appExposeHelperArgs(team, slot string) []string {
 		// the helper on or not (net_expose_inject.go's framed).
 		"--route-always", appHelperPrefix + "helper.js=unix:" + appWebSocket(team, slot),
 		"--route-always", appHelperPrefix + "snap.js=unix:" + appWebSocket(team, slot),
+		// SolidCraft's editor for the app's own pages (app_solidcraft_web.go).
+		"--route-always", solidcraftWebPrefix + "=unix:" + appWebSocket(team, slot),
 		"--inject", appHelperPrefix + "helper.js",
 		"--inject-if", appHelperFile(team, slot),
 		"--sso", appSSOFile(team),
@@ -534,6 +536,7 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 		}
 		w.Write(appSnapSource)
 	})
+	mux.HandleFunc("GET "+solidcraftWebPrefix, solidcraftWeb)
 	mux.HandleFunc("GET "+appHelperPrefix+"api/status", func(w http.ResponseWriter, r *http.Request) {
 		status := appWebStatus{Team: b.team, Lead: appBotName(b.team) + " lead", Slot: slot}
 		if config, err := loadApp(b.team); err == nil && config.Members["lead"].Name != "" {

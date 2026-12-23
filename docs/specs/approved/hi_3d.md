@@ -70,7 +70,7 @@ package downloads it on first run, which no lockfile checks.
 | Offer a part in sizes people choose | A `.sc` design with parameters, and `run --param width=80mm` |
 | Have an agent model or change a part | A command script and `run`, checked by measuring |
 | Let people model by chat in the app | `solidcraft-cli mcp --headless`, one process per session |
-| Let people edit CAD by hand in the app | SolidCraft's web app in a frame (release 3) |
+| Let people edit CAD by hand in the app | SolidCraft's web app in a frame |
 
 SolidWorks files (`.SLDPRT`) can't be read, by SolidCraft or by
 OpenCascade, and Fusion files are not in its list of formats. The app
@@ -200,6 +200,28 @@ Tried on 2026-12-23 with the skill's own code.
 - The chat's tools were refused a file outside its folder. SolidCraft gets
   none of the app's keys.
 
+### Editing by hand (release 3)
+
+Tried on 2026-12-23: SolidCraft's editor from its release, hi's own relay,
+a small Bun app with the skill's code, and Chromium with software drawing.
+
+| Part | Opened in | Volume after adding a 24 mm³ block and saving |
+|---|---|---|
+| A plate with its history, 2 KB | 3.8 s | 24 mm³ more |
+| Small clip, 0.2 MB of STEP | 3.0 s | 24 mm³ more |
+| Connector box, 3.4 MB, 1,557 faces | 9.8 s | 24 mm³ more |
+| Raspberry Pi 5, 17 MB | Refused: too large | |
+
+- **A design can link other files by path.** Opening one with a planted
+  link read another file on the server, and one more command showed its
+  shapes. `saveDesign` refuses every design with a link.
+- **With `--allow-errors`, SolidCraft says nothing of a step that failed.**
+  `saveDesign` and `changeModel` ask without it first, and name the step.
+- The editor asked nothing of any other address. hi's policy for the page
+  (`connect-src 'self'`) keeps it so.
+- A save the server refuses leaves the design marked as changed.
+- Not tried: a graphics card, Firefox, Safari, and long sessions.
+
 ### A large assembly
 
 A case for a Raspberry Pi 5, from the owner: a STEP file of 17.5 MB, 43
@@ -263,6 +285,9 @@ stays. `occt-import-js` is 7 MB, but only reads files; it cannot model.
    It loads only when someone opens the editor. The skill says to show
    that it is loading: the first visit downloads 77-97 MB, and a design
    with 124 features is reported to freeze the page for about 50 s.
+   Built (v2.6.497): `/__hi/cad/` on each app's address, and `designs.ts`
+   and `editor.ts` in the skill. On disk it is 113 MB: hi keeps the
+   release's own compressed data, and sends it as it is.
 
 ## Verify before building
 

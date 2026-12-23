@@ -65,6 +65,22 @@ export async function runSolidcraft(
   }
 }
 
+// runDesign runs SolidCraft on a file that can have something wrong in it,
+// and makes what it can. SolidCraft names a step that doesn't work only
+// when it may refuse the file for it, so that is asked first.
+export async function runDesign(
+  args: string[],
+  options: Parameters<typeof runSolidcraft>[1],
+): Promise<Run & { broken: string[] }> {
+  const run = await runSolidcraft(args, options);
+  if (run.ok || run.tooLong) {
+    return { ...run, broken: [] };
+  }
+  const [, steps = ""] = run.said.split(/timeline feature\(s\) failed.*\n/);
+  const broken = [...steps.matchAll(/^ {2}(\S.*)$/gm)].map((step) => step[1] ?? "");
+  return { ...(await runSolidcraft([...args, "--allow-errors"], options)), broken };
+}
+
 // keepWork makes files in a folder of their own and moves it into place
 // when they are all there, so nothing half-made is found. What someone else
 // made meanwhile stays: it came from the same input.

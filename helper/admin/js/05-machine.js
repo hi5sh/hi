@@ -43,14 +43,14 @@ function solidcraftBlock() {
     if (cad.on) acts.push(el("button", { onclick: () => setSolidcraft(false) }, "Turn off"));
   }
   return [line, ...acts, el("ul", { class: "bullets small muted" },
-    el("li", {}, "SolidCraft is a CAD program. With it, apps show, measure and change STEP and other CAD files."),
+    el("li", {}, "SolidCraft is a CAD program. With it, apps show, measure and change STEP and other CAD files, and people edit them in the page."),
     el("li", {}, "All apps on this machine get it. An app that does not use it runs nothing more."),
     el("li", {}, "The live app and Stage get it in a few minutes. A dev box gets it when it restarts."))];
 }
 
 async function setSolidcraft(on) {
   const ok = await ask(on
-    ? { title: "Turn on SolidCraft?", text: "hi downloads one copy for this machine: about 160 MB, 450 MB on the disk. Then each running app moves to a new box, on the same version and address.", ok: "Turn on" }
+    ? { title: "Turn on SolidCraft?", text: "hi downloads one copy for this machine: about 280 MB, 570 MB on the disk. Then each running app moves to a new box, on the same version and address.", ok: "Turn on" }
     : { title: "Turn off SolidCraft?", text: "Apps on this machine can't read or change CAD files after this. Models that they converted already still show. Each running app moves to a new box, on the same version and address.", ok: "Turn off" });
   if (!ok) return;
   try {

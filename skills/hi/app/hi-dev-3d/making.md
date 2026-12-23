@@ -62,7 +62,8 @@ gives the new files with the size, volume and holes before and after.
 
 - In a STEP file the bodies are in a component of their own. A cut names
   its body: `"targets": ["Plate"]`, a name from `convertModel`'s `parts`.
-- A step that changes nothing is an error.
+- A step that changes nothing is an error. So is one that breaks an
+  earlier step.
 - **Compare before and after with a number you worked out.** A 4 mm hole
   through 8 mm takes away π × 2² × 8 = 100.5 mm³.
 - STEP keeps the shape. `.sc` also keeps the history and sizes: save it

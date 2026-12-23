@@ -246,6 +246,7 @@ func appInternalHelper(team, address string) *netExposeHelper {
 			// Preview, the helper on or not.
 			{Prefix: appHelperPrefix + "helper.js", Socket: appWebSocket(team, address), Always: true},
 			{Prefix: appHelperPrefix + "snap.js", Socket: appWebSocket(team, address), Always: true},
+			{Prefix: solidcraftWebPrefix, Socket: appWebSocket(team, address), Always: true},
 		},
 		Inject: appHelperPrefix + "helper.js", InjectIf: appHelperFile(team, address), Plain: true,
 	}

@@ -50,8 +50,8 @@ app's pages.
   page, beside the command (v2.6.495).
 - [x] Release 2 (v2.6.496): make and change parts. Parts in sizes people
   choose, changes to a model, and design by chat, each with checks.
-- [ ] Release 3: edit by hand. SolidCraft's own editor in the app's page,
-  one copy per machine.
+- [x] Release 3 (v2.6.497): edit by hand. SolidCraft's own editor in the
+  app's page, one copy per machine.
 
 ### Now — knowledge: an app's Slack channels and documents in one memory
 

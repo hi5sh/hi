@@ -5,7 +5,7 @@ description: Show, read, measure, make, or change 3D models and CAD files in thi
 
 # 3D models in the app
 
-Two parts, and most apps need only the first:
+Two parts:
 
 - **three.js in the page** shows a model. It reads GLB, STL and OBJ.
 - **SolidCraft on the server** (`$SOLIDCRAFT_CLI`, one program, no window)
@@ -25,7 +25,7 @@ it on with `hi server solidcraft on`, on the app's machine.
 | A picture (a list, an email, Slack) | `snapshot` |
 | A part in sizes people choose | `makePart`: read [making.md](making.md) |
 | A model changed, or a part made by chat | `changeModel` or `DesignChat`: read [making.md](making.md) |
-| People to edit CAD by hand in the page | Not here yet: say so |
+| People to edit CAD by hand in the page | SolidCraft's editor: read [editing.md](editing.md) |
 
 **SolidWorks (`.SLDPRT`, `.SLDASM`) and Fusion (`.f3d`) files can't be
 read**, by this or by other open libraries. Refuse them at upload, and ask

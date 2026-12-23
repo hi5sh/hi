@@ -2,6 +2,7 @@ package cli
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -35,22 +36,42 @@ func setupSolidcraftTest(t *testing.T) *int {
 	files.WriteHeader(&tar.Header{Name: folder + "link", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"})
 	files.Close()
 	zipped.Close()
+	var editor bytes.Buffer
+	web := zip.NewWriter(&editor)
+	web.Create("solidcraft-web-x/fonts/")
+	for name, text := range solidcraftTestWeb {
+		file, _ := web.Create("solidcraft-web-x/" + name)
+		io.WriteString(file, text)
+	}
+	web.Close()
 	downloads := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		downloads++
-		if r.URL.Path != "/v"+solidcraftVersion+"/solidcraft-cli-"+solidcraftVersion+"-linux-x.tar.gz" {
+		switch r.URL.Path {
+		case "/v" + solidcraftVersion + "/solidcraft-cli-" + solidcraftVersion + "-linux-x.tar.gz":
+			w.Write(archive.Bytes())
+		case "/v" + solidcraftVersion + "/solidcraft-web-" + solidcraftVersion + ".zip":
+			w.Write(editor.Bytes())
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		w.Write(archive.Bytes())
 	}))
 	t.Cleanup(server.Close)
-	sum := sha256.Sum256(archive.Bytes())
-	archives, releases := solidcraftArchives, solidcraftReleases
+	sum, webSum := sha256.Sum256(archive.Bytes()), sha256.Sum256(editor.Bytes())
+	archives, releases, editorSum := solidcraftArchives, solidcraftReleases, solidcraftWebSum
+	solidcraftWebSum = hex.EncodeToString(webSum[:])
 	solidcraftArchives = map[string]solidcraftArchive{runtime.GOARCH: {"x", hex.EncodeToString(sum[:])}}
 	solidcraftReleases = server.URL
-	t.Cleanup(func() { solidcraftArchives, solidcraftReleases = archives, releases })
+	t.Cleanup(func() { solidcraftArchives, solidcraftReleases, solidcraftWebSum = archives, releases, editorSum })
 	return &downloads
+}
+
+// solidcraftTestWeb is a small web app, in the shape of SolidCraft's.
+var solidcraftTestWeb = map[string]string{
+	"index.html": "<head></head>" + strings.Repeat("the editor ", 100),
+	"sw.js":      "// the worker",
+	"solidcraft-web-0123456789abcdef_bg.wasm": strings.Repeat("wasm", 5000),
+	"fonts/noto/a.ttf":                        "a font",
 }
 
 func TestServerSolidcraft(t *testing.T) {
@@ -72,7 +93,7 @@ func TestServerSolidcraft(t *testing.T) {
 	if err := serverSolidcraftCommand([]string{"on"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"SolidCraft is on: " + solidcraftVersion, "hi app dev payments restart"} {
+	for _, want := range []string{"SolidCraft is on: " + solidcraftVersion, "hi app dev payments restart", "Its editor is at /__hi/cad/"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in %s", want, out.String())
 		}
@@ -81,8 +102,8 @@ func TestServerSolidcraft(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(home, "solidcraft-cli")); err != nil || info.Mode().Perm()&0o111 == 0 {
 		t.Fatal("the program can't be run:", err)
 	}
-	if entries, _ := os.ReadDir(home); len(entries) != 2 {
-		t.Fatalf("more than the program and its licence: %v", entries)
+	if entries, _ := os.ReadDir(home); len(entries) != 3 {
+		t.Fatalf("more than the program, its licence, and the editor: %v", entries)
 	}
 	if got := strings.Join(appSolidcraftMount(), " "); got != "-v "+home+":/opt/solidcraft:ro" {
 		t.Fatal(got)
@@ -103,7 +124,7 @@ func TestServerSolidcraft(t *testing.T) {
 	}
 	// Once on, nothing is downloaded or said again.
 	out.Reset()
-	if err := serverSolidcraftCommand([]string{"on"}, &out); err != nil || *downloads != 1 || strings.Contains(out.String(), "restart") {
+	if err := serverSolidcraftCommand([]string{"on"}, &out); err != nil || *downloads != 2 || strings.Contains(out.String(), "restart") {
 		t.Fatal(err, *downloads, out.String())
 	}
 	if err := serverSolidcraftCommand([]string{"off"}, io.Discard); err != nil || appSolidcraftMount() != nil || appSettingsStamp("payments") != stamp {
@@ -250,11 +271,79 @@ func TestAppDevKitWritesASkillsFiles(t *testing.T) {
 	if err := installAppDevKit(testAppConfig(), home); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"SKILL.md", "making.md", "solidcraft.ts", "convert.ts", "parts.ts", "design-chat.ts", "viewer.ts"} {
+	for _, name := range []string{"SKILL.md", "making.md", "solidcraft.ts", "convert.ts", "parts.ts", "design-chat.ts", "viewer.ts", "editing.md", "designs.ts", "editor.ts"} {
 		want, _ := appDevSkills.ReadFile("skills/hi/app/hi-dev-3d/" + name)
 		got, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "hi-dev-3d", name))
 		if err != nil || len(want) == 0 || !bytes.Equal(got, want) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A machine that had SolidCraft before hi served its editor gets only the
+// editor, and an app's address serves it as it came, the helper on or off.
+func TestSolidcraftEditorOnTheAppsAddress(t *testing.T) {
+	setupAppTest(t)
+	downloads := setupSolidcraftTest(t)
+	place := filepath.Join(solidcraftHome(), solidcraftVersion)
+	os.MkdirAll(place, 0o755)
+	os.WriteFile(filepath.Join(place, solidcraftProgram), []byte("kept"), 0o755)
+	handler := (&appBroker{team: "payments"}).webHandler(appSlotProduction)
+	get := func(path string, header ...string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest("GET", path, nil)
+		for i := 0; i+1 < len(header); i += 2 {
+			request.Header.Set(header[i], header[i+1])
+		}
+		answer := httptest.NewRecorder()
+		handler.ServeHTTP(answer, request)
+		return answer
+	}
+	if answer := get("/__hi/cad/"); answer.Code != http.StatusNotFound {
+		t.Fatal("served while off:", answer.Code)
+	}
+	settings := loadAppsSettings()
+	settings.SolidCraft = true
+	saveAppsSettings(settings)
+	if answer := get("/__hi/cad/"); answer.Code != http.StatusNotFound {
+		t.Fatal("served before it is here:", answer.Code)
+	}
+	appKeepSolidcraft(io.Discard)
+	if program, _ := os.ReadFile(filepath.Join(place, solidcraftProgram)); *downloads != 1 || string(program) != "kept" {
+		t.Fatal(*downloads, "downloads, and the program is", string(program))
+	}
+	for name, text := range solidcraftTestWeb {
+		if answer := get("/__hi/cad/" + name); answer.Code != http.StatusOK || answer.Body.String() != text || answer.Header().Get("Content-Encoding") != "" {
+			t.Errorf("%s: %d %q", name, answer.Code, answer.Header())
+		}
+		answer := get("/__hi/cad/"+name, "Accept-Encoding", "gzip, br")
+		unzipped, err := gzip.NewReader(answer.Body)
+		if err != nil || answer.Header().Get("Content-Encoding") != "gzip" || answer.Header().Get("Content-Length") == "" {
+			t.Fatal(name, err, answer.Header())
+		}
+		// The reader checks the CRC-32 and size hi wrote.
+		if got, err := io.ReadAll(unzipped); err != nil || string(got) != text {
+			t.Errorf("%s compressed: %v", name, err)
+		}
+	}
+	page, program := get("/__hi/cad/"), get("/__hi/cad/solidcraft-web-0123456789abcdef_bg.wasm")
+	if page.Header().Get("Content-Type") != "text/html; charset=utf-8" || page.Header().Get("Cache-Control") != "no-cache" || !strings.Contains(page.Header().Get("Content-Security-Policy"), "connect-src 'self' ") {
+		t.Error(page.Header())
+	}
+	if program.Header().Get("Content-Type") != "application/wasm" || !strings.Contains(program.Header().Get("Cache-Control"), "immutable") {
+		t.Error(program.Header())
+	}
+	if again := get("/__hi/cad/sw.js", "If-None-Match", page.Header().Get("ETag")); again.Code != http.StatusNotModified {
+		t.Error(again.Code)
+	}
+	for _, path := range []string{"/__hi/cad/../../../" + solidcraftProgram, "/__hi/cad/%2e%2e/" + solidcraftProgram, "/__hi/cad/none.js", "/__hi/cad/fonts"} {
+		if answer := get(path); answer.Code == http.StatusOK {
+			t.Errorf("%s: %s", path, answer.Body.String())
+		}
+	}
+	if !strings.Contains(strings.Join(appExposeHelperArgs("payments", appSlotProduction), " "), "--route-always /__hi/cad/=unix:") {
+		t.Error("the public relay doesn't route it with the helper off")
+	}
+	if appInternalHelper("payments", appSlotProduction).route("/__hi/cad/sw.js", false) == nil {
+		t.Error("the internal relay doesn't route it with the helper off")
 	}
 }

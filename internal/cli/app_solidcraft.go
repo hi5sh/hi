@@ -136,15 +136,17 @@ func appSolidcraftEnv() map[string]string {
 	}
 }
 
-// solidcraftInstall downloads the pinned version unless it is here. The
-// apps start at once after an update: one downloads, the others wait.
+// solidcraftReady says the pinned version is here, its editor too.
+func solidcraftReady() bool {
+	return solidcraftInstalled(solidcraftVersion) && solidcraftWebInstalled(solidcraftVersion)
+}
+
+// solidcraftInstall downloads what isn't here of the pinned version: the
+// program, and its editor for the apps' pages. The apps start at once
+// after an update: one downloads, the others wait.
 func solidcraftInstall(ctx context.Context, stdout io.Writer) error {
-	if solidcraftInstalled(solidcraftVersion) {
+	if solidcraftReady() {
 		return nil
-	}
-	archive, ok := solidcraftArchives[runtime.GOARCH]
-	if !ok || runtime.GOOS != "linux" {
-		return fmt.Errorf("SolidCraft has no build hi can use for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 	if err := os.MkdirAll(solidcraftHome(), 0o700); err != nil {
 		return err
@@ -154,8 +156,23 @@ func solidcraftInstall(ctx context.Context, stdout io.Writer) error {
 		return err
 	}
 	defer unlock()
-	if solidcraftInstalled(solidcraftVersion) {
-		return nil
+	if !solidcraftInstalled(solidcraftVersion) {
+		if err := solidcraftInstallProgram(ctx, stdout); err != nil {
+			return err
+		}
+	}
+	if !solidcraftWebInstalled(solidcraftVersion) {
+		return solidcraftInstallWeb(ctx, stdout)
+	}
+	return nil
+}
+
+// solidcraftInstallProgram is solidcraftInstall's first part, with the
+// lock.
+func solidcraftInstallProgram(ctx context.Context, stdout io.Writer) error {
+	archive, ok := solidcraftArchives[runtime.GOARCH]
+	if !ok || runtime.GOOS != "linux" {
+		return fmt.Errorf("SolidCraft has no build hi can use for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 	fmt.Fprintf(stdout, "Downloading SolidCraft %s (about 160 MB, 450 MB unpacked)...\n", solidcraftVersion)
 	partial := filepath.Join(solidcraftHome(), ".part")
@@ -269,10 +286,10 @@ func solidcraftUnpack(file, dir string) error {
 }
 
 // appKeepSolidcraft downloads the pinned version as an app starts, when
-// hi was updated to one that pins another. Without it the boxes keep the
-// copy that is here.
+// hi was updated to one that pins another, or that has the editor too.
+// Without it the boxes keep the copy that is here.
 func appKeepSolidcraft(stderr io.Writer) {
-	if !loadAppsSettings().SolidCraft || solidcraftInstalled(solidcraftVersion) {
+	if !loadAppsSettings().SolidCraft || solidcraftReady() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -318,6 +335,11 @@ func serverSolidcraftCommand(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "SolidCraft is on: %s. This hi has %s, which hi server solidcraft on downloads.\n", version, solidcraftVersion)
 	default:
 		fmt.Fprintf(stdout, "SolidCraft is on: %s, in every app's boxes at $SOLIDCRAFT_CLI.\n", version)
+		if solidcraftWebInstalled(version) {
+			fmt.Fprintf(stdout, "Its editor is at %s on each app's address.\n", solidcraftWebPrefix)
+		} else {
+			fmt.Fprintln(stdout, "Its editor for the apps' pages isn't downloaded. hi server solidcraft on downloads it.")
+		}
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ import {
   type Measured,
   ModelError,
   measureOf,
+  runDesign,
   runSolidcraft,
 } from "./solidcraft";
 
@@ -187,7 +188,7 @@ export async function changeModel(
   return keepWork(folder, id, async (work, home) => {
     const script = [{ command: "inspect.measure", params: {} }, ...steps, ...checks(1)];
     await Bun.write(join(work, "change.json"), JSON.stringify(script));
-    const run = await runSolidcraft(
+    const run = await runDesign(
       [
         "run",
         "change.json",
@@ -195,7 +196,6 @@ export async function changeModel(
         original,
         "--param-check",
         "strict",
-        "--allow-errors",
         "--quiet",
         "--results",
         "--json-out",
@@ -214,6 +214,9 @@ export async function changeModel(
       throw new ModelError(
         `The change can't be made: ${report && "error" in report ? report.error.error : run.said}`,
       );
+    }
+    if (run.broken.length > 0) {
+      throw new ModelError(`The change breaks a step of the design: ${run.broken.join("; ")}`);
     }
     const idle = report
       .slice(1, 1 + steps.length)

@@ -9799,3 +9799,16 @@ which a busy build machine didn't make.
 - [x] SolidCraft gets none of the app's keys.
 - [x] The code for all of it is in the dev box's 3D skill.
   Spec: docs/specs/approved/hi_3d.md (release 2).
+
+### v2.6.497 — 3D models: edit a part by hand
+
+- [x] People edit a part in the app's page, with SolidCraft's own editor. hi
+  serves it at `/__hi/cad/` on each app's address while SolidCraft is on.
+- [x] hi downloads the editor (120 MB) with SolidCraft. A machine where it is
+  on already gets the editor when hi is updated.
+- [x] Each save makes a new version with its STEP file, size and volume. A
+  design that links other files on the server is refused.
+- [x] A step of a design that doesn't work is named. SolidCraft said nothing
+  of it, so `changeModel` could give a part without it.
+- [x] The editor can only reach the app's own address.
+  Spec: docs/specs/approved/hi_3d.md (release 3).
