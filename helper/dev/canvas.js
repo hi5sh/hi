@@ -796,7 +796,7 @@
   // where is the app to look at: Stage when there is one, else production.
   function where() {
     var s = (hi.state() || {}).status || {}, slot = hi.previewSlots()[0];
-    return slot ? { url: slot.url, label: slot.label, stage: slot.id === "preview", version: slot.id === "preview" ? "stage " + (s.preview_commit || s.preview) : "v" + s.production } : null;
+    return slot ? { url: slot.url, slot: slot.id, label: slot.label, stage: slot.id === "preview", version: slot.id === "preview" ? "stage " + (s.preview_commit || s.preview) : "v" + s.production } : null;
   }
   // pageURL is a page part's address, when it has one page to show.
   function pageURL(id) {
@@ -871,7 +871,7 @@
   // someone put on it. A site that no frame may show opens in a tab.
   function useOf(id) {
     var url = pageURL(id), link = url ? null : linkOf(doc.parts[id]);
-    if (url) return { url: url, open: url, label: where().label };
+    if (url) return { url: url, open: url, slot: where().slot, label: where().label };
     return link && !earlier ? { url: link.live ? liveURL(link) : "", open: link.url, label: siteOf(link), link: true } : null;
   }
   function drawUse(id, node) {
@@ -889,12 +889,15 @@
     if (inside) { if (inside.id === id) return; leave(); }
     stopCamera();
     var k = (b.w - 4) / PAGE_W, back = { x: view.x, y: view.y, s: view.s };
-    inside = { id: id, url: url, label: page.label, frame: frameOf({ title: nameOf(id) + ", the page itself", height: Math.round((b.h - 16) / k), allow: "clipboard-write", style: "transform:scale(" + k + ")" }), back: back, on: false };
+    inside = { id: id, url: url, slot: page.slot, tries: 0, label: page.label, frame: frameOf({ title: nameOf(id) + ", the page itself", height: Math.round((b.h - 16) / k), allow: "clipboard-write", style: "transform:scale(" + k + ")" }), back: back, on: false };
     inside.aim = el("button", { type: "button", "aria-pressed": "false", text: "⌖ Point at something", title: "Click something on the page. It goes into what you write.", onclick: aimInside });
+    inside.wait = el("div", { "class": "cv-wait", role: "status", hidden: "" });
     inside.box = el("div", { "class": "cv-live" }, [el("div", { "class": "cv-inbar" }, [page.link ? null : inside.aim,
+      el("button", { type: "button", text: "↻ Refresh", title: "Load the page again", onclick: function () { inside.tries = 0; loadInside(); } }),
       el("a", { "class": "button", href: page.open, target: "_blank", rel: "noopener", title: "Open it in a tab of its own", text: "↗ Open" }),
-      el("button", { type: "button", text: "Back to the board", title: "Esc", onclick: function () { leave(true); } })]), el("div", { "class": "cv-frame" }, [inside.frame])]);
+      el("button", { type: "button", text: "Back to the board", title: "Esc", onclick: function () { leave(true); } })]), el("div", { "class": "cv-frame" }, [inside.frame, inside.wait])]);
     inside.frame.src = url;
+    if (page.slot) watchInside(inside);
     node.appendChild(inside.box);
     node.classList.add("inside");
     root.classList.add("cv-inside");
@@ -905,10 +908,76 @@
     inside.glide = gliding + 1; // the one that starts now
     glide({ s: s, x: r.w / 2 - b.cx * s, y: r.top + (r.h - r.top) / 2 - b.cy * s });
   }
+  // watchInside waits for the page's word each time the frame has loaded.
+  // Without it, the page never came and the browser shows a grey one of its
+  // own, as while the app restarts; or it has no script of hi's, as an
+  // error of the app or a sign-in page. The frame does not say which.
+  function watchInside(one) {
+    one.frame.addEventListener("load", function () {
+      clearTimeout(one.timer);
+      one.timer = setTimeout(function () {
+        var said = one.said;
+        one.said = false;
+        if (inside === one && !said && !one.blocked) { one.origin = ""; checkInside(one); }
+      }, one.said ? 0 : 2500);
+    });
+  }
+  // checkInside asks hi whether the app answers, and loads the page again
+  // when it does. No answer from hi itself is a restart too.
+  function checkInside(one) {
+    clearTimeout(one.timer);
+    function down() {
+      if (inside !== one) return;
+      one.down = true;
+      waitInside("The app does not answer now. It can be restarting. hi loads the page when it answers.");
+      one.timer = setTimeout(function () { checkInside(one); }, 2000);
+    }
+    var at = new URL(one.url);
+    api("GET", "canvas/answers?slot=" + one.slot + "&path=" + encodeURIComponent(at.pathname + at.search)).then(function (app) {
+      if (inside !== one) return;
+      if (one.said) { one.said = false; return; } // it came after all
+      if (!app.up) { down(); return; }
+      // Once for any page. More only for one that says when it is there,
+      // and never under someone who writes in it: a sign-in page.
+      var again = one.down || document.activeElement !== one.frame && one.tries < (app.page && at.protocol === "https:" ? 3 : 1);
+      if (again) { one.tries++; loadInside(); return; }
+      waitInside("");
+      if (app.page && at.protocol === "https:") toast("hi cannot tell if the page loaded. If it is empty or grey, click ↻ Refresh.");
+    }, function (error) { if (!(error.data && error.data.error)) down(); });
+  }
+  // loadInside loads the page again. Out of the document and in: the same
+  // address with a # in it would load nothing.
+  function loadInside() {
+    var one = inside, home = one.frame.parentNode;
+    clearTimeout(one.timer);
+    one.said = one.down = one.blocked = false;
+    one.origin = "";
+    waitInside("");
+    one.frame.remove();
+    home.insertBefore(one.frame, home.firstChild);
+  }
+  function waitInside(words, button) {
+    inside.wait.hidden = !words;
+    inside.wait.textContent = "";
+    if (words) inside.wait.appendChild(el("div", {}, [el("p", { text: words }), button || null]));
+  }
+  // The dev page's policy stopped the frame. It names the addresses the app
+  // had when this page loaded, and no sign-in page in front of them.
+  document.addEventListener("securitypolicyviolation", function (event) {
+    if (!inside || !inside.slot || !/^(frame|child)-src/.test(event.violatedDirective)) return;
+    var to;
+    try { to = new URL(event.blockedURI); } catch (e) { return; }
+    inside.blocked = true;
+    if (to.origin === new URL(inside.url).origin) {
+      waitInside("This dev page is older than the app's address. Load the dev page again to use the app here.",
+        el("button", { type: "button", "class": "primary", text: "Load the dev page again", onclick: function () { location.reload(); } }));
+    } else waitInside("A sign-in page at " + to.host + " is in front of the app. Click ↗ Open and sign in there. Then click ↻ Refresh here.");
+  });
   function leave(back) {
     if (!inside) return;
     var was = inside;
     inside = null;
+    clearTimeout(was.timer);
     was.box.remove();
     if (nodes[was.id]) nodes[was.id].classList.remove("inside");
     root.classList.remove("cv-inside");
@@ -918,7 +987,7 @@
     takeShots.timer = setTimeout(takeShots, 600);
   }
   function aimInside() {
-    if (!inside.origin) { toast("The page does not answer yet. It can still be loading, or a sign-in page can be in front of the app."); return; }
+    if (!inside.origin) { toast("The page does not answer yet. It can still be loading, or a sign-in page can be in front of the app. Click ↻ Refresh to load it again."); return; }
     inside.on = !inside.on;
     tellFrame(inside, { hi: "pick", on: inside.on });
     inside.aim.setAttribute("aria-pressed", String(inside.on));
@@ -948,7 +1017,7 @@
     if (data.hi === "ready") {
       from.origin = event.origin;
       if (from === camera) tellFrame(camera, { hi: "shot", id: camera.id, width: 960 });
-      else { tellFrame(from, { hi: "board" }); if (from.on) tellFrame(from, { hi: "pick", on: true }); }
+      else { from.said = true; from.tries = 0; from.down = false; waitInside(""); tellFrame(from, { hi: "board" }); if (from.on) tellFrame(from, { hi: "pick", on: true }); }
     } else if (from === camera) {
       if (data.hi === "shot" && data.id === camera.id) tookShot(/^data:image\/jpeg;base64,/.test(data.image) && !/(sign|log)-?in\b/i.test(new URL(String(data.url), from.url).pathname) ? data.image : "");
     } else if (data.hi === "key") {

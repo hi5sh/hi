@@ -9760,3 +9760,18 @@ which a busy build machine didn't make.
 - [x] An app's bill of materials lists SolidCraft while it is on.
 - [x] A guide: Show 3D models.
   Spec: docs/specs/approved/hi_3d.md (release 1).
+
+### v2.6.494 — Canvas: a page on the board loads again by itself
+
+- [x] **Use it here** opened a grey page with a browser error when the app
+  was restarting. The board says that the app does not answer, and loads
+  the page as soon as it does.
+- [x] **↻ Refresh** over the page loads it again.
+- [x] A dev page open since before the app's first release can show the
+  app: its address is allowed from the start. If the address is new in
+  another way, the board says so, with a button.
+- [x] A sign-in page in front of the app is named, with what to do.
+- [x] The Preview's frame gets the page that tries again by itself too,
+  while the app restarts.
+- [x] The words on **Use it here** stay when you point at it.
+  Spec: docs/specs/approved/hi_app_dev_canvas.md.

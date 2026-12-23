@@ -201,14 +201,20 @@ body.mode-canvas.cv-open { --cv-side: 432px; }
 .cv-dropping::after { content: ""; position: absolute; inset: 5px; z-index: 50; border: 2px dashed var(--cv-pencil); border-radius: 12px; pointer-events: none; }
 #canvas .cv-part.over .cv-given { opacity: .55; }
 .cv-use { position: absolute; right: 7px; bottom: 7px; padding: 0 11px; min-height: 30px; white-space: nowrap; border-radius: 10px; background: var(--cv-ink); color: var(--cv-film); font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transform: scale(var(--inv, 1)); transform-origin: 100% 100%; transition: opacity .15s; }
-.cv-use:hover { background: var(--cv-ink); }
+.cv-use:hover { background: var(--cv-ink); color: var(--cv-film); }
 .cv-part:is(:hover, .sel) > .cv-use { opacity: 1; pointer-events: auto; }
 .cv-far .cv-part:not(.sel) > .cv-use, .inside > .cv-use, .held > .cv-use { display: none; }
 .cv-live { position: absolute; inset: 0; cursor: default; background: var(--cv-card); border-radius: calc(10px * var(--inv, 1)); box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--cv-ink), 0 calc(14px * var(--inv, 1)) calc(40px * var(--inv, 1)) var(--shadow); }
 .cv-frame { position: absolute; left: 2px; top: 14px; right: 2px; bottom: 2px; overflow: hidden; background: #fff; border-radius: calc(6px * var(--inv, 1)); }
 .cv-frame iframe { border: 0; transform-origin: 0 0; }
+/* Over the browser's own grey page, while the app does not answer. */
+.cv-wait { position: absolute; inset: 0; background: var(--cv-card); }
+.cv-wait > div { position: absolute; left: 50%; top: 50%; width: min(380px, 70vw); transform: translate(-50%, -50%) scale(var(--inv, 1)); text-align: center; font-size: 15px; line-height: 1.45; color: var(--cv-soft); }
+.cv-wait p { margin: 0; }
+.cv-wait button { margin-top: 14px; }
 .cv-inbar { position: absolute; right: 3px; top: 7px; display: flex; gap: 8px; transform: translateY(-50%) scale(var(--inv, 1)); transform-origin: 100% 50%; font-size: 13.5px; }
 .cv-inbar > * { min-height: 34px; white-space: nowrap; }
+.cv-inbar > a { display: inline-flex; align-items: center; }
 .inside { z-index: 5; cursor: default; }
 #canvas .inside .cv-name { font-size: calc(17px * var(--inv, 1)); line-height: 14px; }
 .inside > .cv-body { z-index: 1; padding: 0 50% 0 5px; pointer-events: none; }

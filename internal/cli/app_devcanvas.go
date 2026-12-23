@@ -582,6 +582,7 @@ func (b *appBroker) devCanvasRoutes(mux *http.ServeMux, builder func(http.Respon
 		}
 		reply(w, http.StatusOK, past)
 	})
+	b.devCanvasAnswersRoute(mux, builder, reply, failure)
 	b.devCanvasFileRoutes(mux, builder, reply, failure)
 	b.devCanvasLinkRoutes(mux, builder, reply, failure)
 	// What someone wrote with nothing picked: the agent of the workspace

@@ -641,10 +641,15 @@ func (b *appBroker) devToolRoutes(mux *http.ServeMux, builder func(http.Response
 func (b *appBroker) devPageFrames() string {
 	frames := []string{"'self'"}
 	for _, slot := range []string{appSlotProduction, appSlotPreview} {
-		if state, ok := loadAppSlot(b.team, slot); ok {
-			if origin := appOrigin(state.URL); origin != "" {
-				frames = append(frames, origin)
-			}
+		state, ok := loadAppSlot(b.team, slot)
+		if !ok {
+			// Not there yet: where it will be. The page keeps the policy it
+			// came with, so one open since before the first release would
+			// show the browser's grey page in place of the app.
+			state.URL = appInternalURL(b.team, slot)
+		}
+		if origin := appOrigin(state.URL); origin != "" {
+			frames = append(frames, origin)
 		}
 	}
 	return "frame-src " + strings.Join(frames, " ")

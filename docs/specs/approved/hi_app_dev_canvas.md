@@ -360,7 +360,10 @@ what someone else's sign-in shows, and hi stores no page. A page that
 doesn't answer is given up after 2.5 seconds, and three in a row end it
 until the next version. The live page opens with a click (**Use it here**),
 not by coming near: a page under the pointer would take the wheel, and
-nobody could zoom out again. A part says the name its job reports with and
+nobody could zoom out again. A frame can't tell that its page never came
+(the browser shows a grey page of its own), so the board waits for the
+word of hi's script in it. Without that word it asks hi whether the app
+answers, and loads the page again when it does (v2.6.494). A part says the name its job reports with and
 the names of its settings (`--job`, `--keys`), never a value.
 
 ### Release 4: build the whole drawing

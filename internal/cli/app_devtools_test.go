@@ -301,6 +301,11 @@ func TestAppDevPageFrames(t *testing.T) {
 	if got := b.devPageFrames(); got != "frame-src 'self' https://payments-preview.example.com" {
 		t.Fatal(got)
 	}
+	// Before its first release, production's address is in it already.
+	os.Remove(appSlotPath("payments", "production"))
+	if got, want := b.devPageFrames(), "frame-src 'self' "+appOrigin(appInternalURL("payments", appSlotProduction))+" https://payments-preview.example.com"; got != want {
+		t.Fatalf("%s, not %s", got, want)
+	}
 	for raw, want := range map[string]string{"http://h:8080/x": "http://h:8080", "https://a.b?c": "https://a.b", "ftp://x": "", "https://a b": "", "https://x;script-src *": ""} {
 		if got := appOrigin(raw); got != want {
 			t.Errorf("%s: %q", raw, got)

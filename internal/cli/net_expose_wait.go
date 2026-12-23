@@ -13,7 +13,8 @@ import (
 // does on hi update --restart, for a few seconds. The relay waits for it
 // rather than showing an error: a connection that never opened sent
 // nothing, so trying again is safe for any request. If it still doesn't
-// answer, a page load gets a page that says so and reloads itself.
+// answer, a page load gets a page that says so and reloads itself, in a
+// frame too: nobody can reload the dev page's Preview or board from inside.
 
 // netExposeDialWait is how long the relay keeps trying to reach a service,
 // every netExposeDialEvery; tests shorten it.
@@ -62,7 +63,7 @@ func netExposeDown(w http.ResponseWriter, r *http.Request, what string) {
 	}
 	w.Header().Set("Retry-After", "5")
 	w.Header().Set("Cache-Control", "no-store")
-	if !netExposePageLoad(r) {
+	if !netExposePageLoad(r) && !netExposeFrameLoad(r) {
 		http.Error(w, "The app isn't answering right now, probably restarting; try again in a few seconds.", http.StatusServiceUnavailable)
 		return
 	}

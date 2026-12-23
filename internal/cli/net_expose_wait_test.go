@@ -75,6 +75,18 @@ func TestNetExposeWaitsForARestart(t *testing.T) {
 	if status, body := get(false, false); status != http.StatusServiceUnavailable || !strings.Contains(body, "probably restarting") {
 		t.Fatal(status, body)
 	}
+	// A page in a frame reloads itself too: the dev page's Preview and board.
+	framed, _ := http.NewRequest("GET", relay.URL+"/orders", nil)
+	framed.Header.Set("Sec-Fetch-Dest", "iframe")
+	response, err := http.DefaultClient.Do(framed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(body), `<meta http-equiv="refresh" content="5">`) {
+		t.Fatal("in a frame: ", response.StatusCode, string(body))
+	}
 	// A visitor who sends the header with a value of their own is a
 	// visitor: any value passed for hi's check, and kept them out of the
 	// log of requests.

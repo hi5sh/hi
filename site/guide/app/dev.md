@@ -862,6 +862,8 @@ hi keeps none of them.
 
 - **Use it here** opens the page itself in its part, to click in. Esc goes
   back to the board.
+- **↻ Refresh**, over the page, loads it again. When the app restarts, hi
+  says so and loads the page by itself as soon as the app answers.
 - **⌖ Point at something**, over the page: click a button or a table, and it
   goes into what you write, with its picture.
 - A page with no picture has no address yet, an address with a gap
