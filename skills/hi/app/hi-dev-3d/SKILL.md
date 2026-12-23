@@ -1,6 +1,6 @@
 ---
 name: hi-dev-3d
-description: Show, read, measure, make, or change 3D models and CAD files in this hi app - STEP, STP, IGES, FreeCAD, Rhino, STL, OBJ, 3MF, GLB, and glTF - with SolidCraft, a CAD program hi puts in the app's boxes, and three.js in the page. Use when the user wants a 3D viewer, a part, assembly, enclosure, or drawing file shown or uploaded, a model's size or volume, a picture of a part, a file converted for 3D printing or the web, a part in sizes people choose, or a model edited, when someone mentions CAD, STEP, STL, GLB, SolidWorks, Fusion, or 3D, and before installing a CAD or 3D library (OpenCascade, occt-import-js, CadQuery, build123d, trimesh, Blender) or a viewer package.
+description: Show, read, measure, make, or change 3D models and CAD files in this hi app - STEP, STP, IGES, FreeCAD, Rhino, STL, OBJ, 3MF, GLB, and glTF - with SolidCraft, a CAD program hi puts in the app's boxes, and three.js in the page. Use when the user wants a 3D viewer, a part, assembly, enclosure, or drawing file shown or uploaded, a model's size or volume, a picture of a part, a file converted for 3D printing or the web, a part in sizes people choose, a feature removed from a model, or a model edited or chatted with, when someone mentions CAD, STEP, STL, GLB, SolidWorks, Fusion, or 3D, and before installing a CAD or 3D library (OpenCascade, occt-import-js, CadQuery, build123d, trimesh, Blender) or a viewer package.
 ---
 
 # 3D models in the app
@@ -24,7 +24,8 @@ it on with `hi server solidcraft on`, on the app's machine.
 | Size, volume, number of parts | The report the same run gives |
 | A picture (a list, an email, Slack) | `snapshot` |
 | A part in sizes people choose | `makePart`: read [making.md](making.md) |
-| A model changed, or a part made by chat | `changeModel` or `DesignChat`: read [making.md](making.md) |
+| A model changed in a fixed way | `changeModel`: read [making.md](making.md) |
+| People click on a model and say what to change, or make a part by chat | `DesignChat`: read [making.md](making.md) |
 | People to edit CAD by hand in the page | SolidCraft's editor: read [editing.md](editing.md) |
 
 **SolidWorks (`.SLDPRT`, `.SLDASM`) and Fusion (`.f3d`) files can't be
@@ -44,7 +45,7 @@ it needs; they have no other dependency than three.js (`bun add three` and
   the GLB's path, the outer size, the volume and the parts. It keeps each
   file once by its contents, and throws `ModelError` with a sentence for
   people.
-- `viewer.ts`, in the page: `showModel(element, url)` draws the GLB, fits
+- `viewer.ts`, in the page: `showModel(element, url, onPick)` draws the GLB, fits
   it, and lets people turn it. Call what it returns when the element goes.
 
 **An assembly keeps its structure in the GLB:** a group for each

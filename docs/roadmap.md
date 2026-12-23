@@ -50,6 +50,8 @@ app's pages.
   page, beside the command (v2.6.495).
 - [x] Release 2 (v2.6.496): make and change parts. Parts in sizes people
   choose, changes to a model, and design by chat, each with checks.
+- [x] Chat with an uploaded model (v2.6.498): click on a feature and say
+  what to change, with what changed measured, and undo.
 - [x] Release 3 (v2.6.497): edit by hand. SolidCraft's own editor in the
   app's page, one copy per machine.
 

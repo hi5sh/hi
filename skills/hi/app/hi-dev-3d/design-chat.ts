@@ -3,6 +3,8 @@
 //
 //   const chat = await DesignChat.open(folder, { from: "/data/part.step" });
 //   const answer = await chat.ask("Add a 4 mm hole in the middle", { model });
+//   const next = await chat.ask("Remove this", { model, at: ray });
+//   await chat.undo();
 //   await chat.close();
 //
 // A chat is one process with one design in memory, a few hundred MB, so
@@ -10,17 +12,10 @@
 // answer, and open() goes on from there. The folder is the only place the
 // process may read or write: give each chat its own.
 
-import { mkdir } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  type Measure,
-  type Measured,
-  ModelError,
-  measureOf,
-  runSolidcraft,
-  solidcraft,
-  solidcraftEnv,
-} from "./solidcraft";
+import { type Command, changesOf, pointedAt, type Ray, type State, stateOf } from "./pointing";
+import { type Measure, ModelError, runSolidcraft, solidcraft, solidcraftEnv } from "./solidcraft";
 
 // A model gets what builds and checks, and no pictures: the page shows the
 // part. The full list costs about 8,000 tokens in each call.
@@ -45,6 +40,9 @@ export type Answer = {
   step: string;
   // null while there is nothing in the design.
   measure: Measure | null;
+  // What the answer did to the part, measured, in words for people. The
+  // text is what the model says it did, which can be wrong.
+  changes: string[];
   // US dollars, when the models' service says it.
   cost: number;
 };
@@ -63,6 +61,8 @@ export class DesignChat {
   private messages: Message[] = [];
   private tools: Tool[] = [];
   private busy = false;
+  // The part as the last answer left it.
+  private state: State | undefined;
   private idle: Timer | undefined;
   private calls = new Map<
     number,
@@ -141,46 +141,96 @@ export class DesignChat {
     }
   }
 
-  // ask answers one message. onStep hears what it does meanwhile: show it,
-  // since an answer can take a minute or more.
+  // ask answers one message. at is where the person points: a click on the
+  // model. onStep hears what it does meanwhile: show it, since an answer
+  // can take a minute or more. When it fails, the part is as it was.
   async ask(
     text: string,
-    { model, onStep }: { model: string; onStep?: (what: string) => void },
+    { model, at, onStep }: { model: string; at?: Ray; onStep?: (what: string) => void },
   ): Promise<Answer> {
+    return this.alone(async () => {
+      const before = this.messages.length;
+      try {
+        this.state ??= await stateOf(this.command);
+        const state = this.state;
+        const pointed = at ? await pointedAt(this.command, at, state.holes) : null;
+        if (at && !pointed) {
+          throw new ModelError("There is no part there. Click on the part.");
+        }
+        this.messages.push({ role: "user", content: pointed ? `${text}\n\n${pointed}` : text });
+        const { said, cost } = await this.work(model, onStep);
+        const now = await stateOf(this.command);
+        const files = await this.keep(now);
+        this.state = now;
+        return { ...files, text: said, changes: changesOf(state, now), cost };
+      } catch (error) {
+        // Half an exchange would break the next message, and half a change
+        // the part.
+        this.messages.length = before;
+        await this.restore().catch(() => this.close());
+        throw error;
+      }
+    });
+  }
+
+  // undo takes back the last answer: the part, its files, and what was
+  // said. It is false when there is none.
+  async undo(): Promise<boolean> {
+    return this.alone(async () => {
+      const last = await this.answers();
+      if (last === 0) {
+        return false;
+      }
+      const old = this.before(last);
+      const design = join(this.folder, "design.sc");
+      await copyFile(`${old}.json`, join(this.folder, "chat.json"));
+      if (await Bun.file(`${old}.sc`).exists()) {
+        await copyFile(`${old}.sc`, design);
+      } else {
+        await rm(design, { force: true });
+      }
+      await this.restore();
+      this.messages.splice(1, Infinity, ...((await Bun.file(`${old}.json`).json()) as Message[]));
+      this.state = await stateOf(this.command);
+      await this.files(this.state);
+      await rm(`${old}.json`);
+      await rm(`${old}.sc`, { force: true });
+      return true;
+    });
+  }
+
+  private async work(model: string, onStep?: (what: string) => void) {
+    let cost = 0;
+    for (let step = 0; step < mostSteps; step++) {
+      const { message, spent } = await this.think(model);
+      cost += spent;
+      this.messages.push(message);
+      if (!message.tool_calls?.length) {
+        return { said: message.content ?? "", cost };
+      }
+      for (const call of message.tool_calls) {
+        const said = await this.use(call.function.name, call.function.arguments, onStep);
+        this.messages.push({ role: "tool", tool_call_id: call.id, content: said });
+      }
+    }
+    throw new ModelError(
+      "I couldn't do this, so I changed nothing. Ask for less at a time, or click on the place you mean.",
+    );
+  }
+
+  private async alone<T>(what: () => Promise<T>): Promise<T> {
     if (this.busy) {
       throw new ModelError("It is still working on your last message.");
     }
     this.busy = true;
     clearTimeout(this.idle);
-    const before = this.messages.length;
-    let cost = 0;
     try {
-      this.messages.push({ role: "user", content: text });
-      for (let step = 0; step < mostSteps; step++) {
-        const { message, spent } = await this.think(model);
-        cost += spent;
-        this.messages.push(message);
-        if (!message.tool_calls?.length) {
-          return { ...(await this.keep()), text: message.content ?? "", cost };
-        }
-        for (const call of message.tool_calls) {
-          const said = await this.use(call.function.name, call.function.arguments, onStep);
-          this.messages.push({ role: "tool", tool_call_id: call.id, content: said });
-        }
-      }
-      this.messages.push({ role: "assistant", content: "I stopped: this took too many steps." });
-      return {
-        ...(await this.keep()),
-        text: "I stopped: this took too many steps. Look at the part, and ask for less at a time.",
-        cost,
-      };
-    } catch (error) {
-      // Half an exchange would break the next message.
-      this.messages.length = before;
-      throw error;
+      return await what();
     } finally {
       this.busy = false;
-      this.rest();
+      if (open.has(this.folder)) {
+        this.rest();
+      }
     }
   }
 
@@ -269,28 +319,61 @@ export class DesignChat {
     };
   }
 
-  // keep writes the design, its files and the conversation, after each
-  // answer.
-  private async keep(): Promise<Omit<Answer, "text" | "cost">> {
-    const at = (name: string) => join(this.folder, name);
-    const files = { glb: at("part.glb"), step: at("part.step") };
-    await Bun.write(at("chat.json"), JSON.stringify(this.messages.slice(1)));
-    const measured = await this.tool("measure", {});
-    const measure = measured.failed ? null : measureOf(JSON.parse(measured.text) as Measured);
-    if (!measure) {
-      return { ...files, measure: null };
+  private command: Command = async (id, params) => {
+    const answer = await this.tool("call_command", { id, params });
+    if (answer.failed) {
+      throw new Error(`${id}: ${answer.text}`);
     }
-    for (const [id, path] of [
-      ["file.save", at("design.sc")],
-      ["file.export", files.glb],
-      ["file.export", files.step],
-    ] as const) {
-      const saved = await this.tool("call_command", { id, params: { path } });
-      if (saved.failed) {
-        throw new Error(`${id} ${path}: ${saved.text}`);
-      }
+    return JSON.parse(answer.text);
+  };
+
+  // keep writes the design, its files and the conversation, after each
+  // answer. What was there goes to before/, for undo.
+  private async keep(now: State) {
+    await mkdir(join(this.folder, "before"), { recursive: true });
+    const old = this.before((await this.answers()) + 1);
+    const chat = Bun.file(join(this.folder, "chat.json"));
+    const design = Bun.file(join(this.folder, "design.sc"));
+    if (await design.exists()) {
+      await Bun.write(`${old}.sc`, design);
+    }
+    await Bun.write(`${old}.json`, (await chat.exists()) ? await chat.text() : "[]");
+    await Bun.write(chat, JSON.stringify(this.messages.slice(1)));
+    return this.files(now);
+  }
+
+  private async files({ measure }: State) {
+    const files = { glb: join(this.folder, "part.glb"), step: join(this.folder, "part.step") };
+    if (measure) {
+      await this.command("file.save", { path: join(this.folder, "design.sc") });
+      await this.command("file.export", { path: files.glb });
+      await this.command("file.export", { path: files.step });
     }
     return { ...files, measure };
+  }
+
+  private before(answer: number): string {
+    return join(this.folder, "before", String(answer));
+  }
+
+  // answers is how many undo can take back.
+  private async answers(): Promise<number> {
+    let count = 0;
+    while (await Bun.file(`${this.before(count + 1)}.json`).exists()) {
+      count++;
+    }
+    return count;
+  }
+
+  // restore puts the design back as it was kept.
+  private async restore() {
+    this.state = undefined;
+    const design = join(this.folder, "design.sc");
+    if (await Bun.file(design).exists()) {
+      await this.command("doc.open", { path: design });
+    } else {
+      await this.command("file.new", {});
+    }
   }
 
   private async kept(instructions: string): Promise<Message[]> {
@@ -300,7 +383,10 @@ export class DesignChat {
 
 You work in a web page, for a person who sees the part beside this chat and doesn't know SolidCraft. The page saves and exports the part after each answer: don't save, export or open files.
 - When a size that matters is missing, ask, or choose one and say which.
-- Change only what they ask for.
+- Change only what they ask for. A hole you weren't asked about must be the same after.
+- An imported part has its shape and no history. To remove a feature of it (a hole, a rounding, a boss, a pocket), give all the feature's faces to one face.delete, which closes the gap. To change a size, use solid.offset_face or solid.press_pull. Don't fill or cover a feature with a new body.
+- When the message says what the person points at, that is what "this" means. Its face names are exact: use them, and don't search for others.
+- When a change is wrong or doesn't work, take it back with edit.undo before you try another.
 - Before you answer, check the part by measuring it: the size, the holes, that each body is closed, that nothing overlaps.
 - Answer in a few short sentences, in their language: what you made, its main sizes in millimetres, and what you checked. Say plainly what you couldn't do.
 - Never say that a part is safe, strong enough, or ready to be made. A person checks that.`;
@@ -313,6 +399,9 @@ You work in a web page, for a person who sees the part beside this chat and does
   }
 
   private request(method: string, params: unknown): Promise<unknown> {
+    if (!open.has(this.folder)) {
+      return Promise.reject(new ModelError("This chat was closed. Open it again."));
+    }
     const id = ++this.last;
     return new Promise((done, failed) => {
       const late = setTimeout(() => {

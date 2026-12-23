@@ -4,6 +4,10 @@
 //   const close = await showModel(element, "/models/<id>.glb");
 //   close(); // when the element goes
 //
+// onPick hears a click on the model: which part, and the ray that
+// design-chat.ts takes, so that people can say "remove this". A dot shows
+// the place. A click beside the model gives null.
+//
 // The element needs a height of its own. It throws when the file doesn't
 // load or the browser has no WebGL: show people a sentence then.
 
@@ -17,16 +21,31 @@ import {
   LineSegments,
   type Material,
   Mesh,
+  MeshBasicMaterial,
   PerspectiveCamera,
+  Raycaster,
   Scene,
   Sphere,
+  SphereGeometry,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-export async function showModel(element: HTMLElement, url: string): Promise<() => void> {
+export type Pick = {
+  // The part's name in the file.
+  part: string;
+  // In the file's millimetres, Z up: a GLB has metres, and Y up.
+  ray: { origin: [number, number, number]; direction: [number, number, number] };
+};
+
+export async function showModel(
+  element: HTMLElement,
+  url: string,
+  onPick?: (pick: Pick | null) => void,
+): Promise<() => void> {
   const model = (await new GLTFLoader().loadAsync(url)).scene;
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -83,6 +102,61 @@ export async function showModel(element: HTMLElement, url: string): Promise<() =
   controls.update();
   draw();
 
+  const dot = new Mesh(
+    new SphereGeometry(radius / 80),
+    new MeshBasicMaterial({ color: 0xff5a1f, depthTest: false }),
+  );
+  dot.renderOrder = 1;
+  dot.visible = false;
+  scene.add(dot);
+  let pressed = { x: 0, y: 0 };
+  const press = (event: PointerEvent) => {
+    pressed = { x: event.clientX, y: event.clientY };
+  };
+  const release = (event: PointerEvent) => {
+    // A drag turns the model.
+    if (
+      event.button !== 0 ||
+      Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 4
+    ) {
+      return;
+    }
+    const box = renderer.domElement.getBoundingClientRect();
+    const ray = new Raycaster();
+    ray.setFromCamera(
+      new Vector2(
+        ((event.clientX - box.left) / box.width) * 2 - 1,
+        1 - ((event.clientY - box.top) / box.height) * 2,
+      ),
+      camera,
+    );
+    const [hit] = ray.intersectObjects(meshes, false);
+    dot.visible = hit !== undefined;
+    if (hit) {
+      dot.position.copy(hit.point);
+    }
+    draw();
+    if (!hit) {
+      onPick?.(null);
+      return;
+    }
+    // From just outside the surface: what is in front of it may be hidden
+    // in the page, and is still there in the file.
+    const way = ray.ray.direction;
+    const from = hit.point.clone().addScaledVector(way, -radius / 500);
+    onPick?.({
+      part: hit.object.name || hit.object.parent?.name || "",
+      ray: {
+        origin: [from.x * 1000, -from.z * 1000, from.y * 1000],
+        direction: [way.x, -way.z, way.y],
+      },
+    });
+  };
+  if (onPick) {
+    renderer.domElement.addEventListener("pointerdown", press);
+    renderer.domElement.addEventListener("pointerup", release);
+  }
+
   // Drawn when something changes, not all the time.
   controls.addEventListener("change", draw);
   const resized = new ResizeObserver(fit);
@@ -91,6 +165,8 @@ export async function showModel(element: HTMLElement, url: string): Promise<() =
   return () => {
     resized.disconnect();
     controls.dispose();
+    dot.geometry.dispose();
+    dot.material.dispose();
     model.traverse((node) => {
       if (node instanceof Mesh || node instanceof LineSegments) {
         node.geometry.dispose();

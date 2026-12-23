@@ -200,6 +200,26 @@ Tried on 2026-12-23 with the skill's own code.
 - The chat's tools were refused a file outside its folder. SolidCraft gets
   none of the app's keys.
 
+### Chatting with an uploaded model
+
+Tried on 2026-12-23 (v2.6.498), on supplier STEP files, with the org's own
+Qwen4 35B.
+
+| Asked, of a rail with three stepped holes | Before | With `pointing.ts` |
+|---|---|---|
+| "Remove the middle hole", in words | Right, 71 s | Right, 26 s |
+| "Remove this", with a click in the hole | Gave up after 42 steps | Right, 16 s, 4 steps |
+| Make the outer holes' wide part 1 mm less deep | Wrong: it plugged them, and said it was done | Right, 34 s |
+
+- `view.pick` names the exact face on a ray. `inspect.holes` gives a hole's
+  axis and size, and the faces on that axis are the hole's.
+- A click in each hole of three parts, and `face.delete` with the faces
+  hi names: 13 holes went, each with nothing else changed. SolidCraft
+  refused 2, between curved faces. 4 clicks met another face first.
+- The part is measured before and after each answer, since the model's own
+  report was wrong once.
+- Not tried: pockets, bosses and ribs, and other models.
+
 ### Editing by hand (release 3)
 
 Tried on 2026-12-23: SolidCraft's editor from its release, hi's own relay,

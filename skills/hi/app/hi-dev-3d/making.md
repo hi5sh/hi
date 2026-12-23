@@ -1,7 +1,7 @@
 # Make and change parts
 
 `parts.ts` and `design-chat.ts` do the three things below. Both need
-`solidcraft.ts`. SolidCraft works in millimetres and degrees, with Z up.
+`solidcraft.ts`, and the chat needs `pointing.ts` too. SolidCraft works in millimetres and degrees, with Z up.
 
 | The user wants | Use |
 |---|---|
@@ -84,9 +84,45 @@ folder after each answer.
   (the hi-dev-models skill), and made simple plates right in our test.
 - Three chats are open at once, each a few hundred MB. An unused one
   closes after ten minutes, and `open` goes on from what was kept.
-- To let people undo, copy `design.sc` and `chat.json` before each answer.
+- `chat.undo()` takes back the last answer, also the next day.
+- When an answer fails or takes too many steps, the part is as it was.
 - Test it with a model of your own that answers from a list, and once with
   a real one.
+
+### Chat with a model people uploaded
+
+People click on a hole, a rounding or a boss, and say "remove this" or
+"make it 2 mm wider". It works on a STEP file, which has no history.
+
+```ts
+// In the page: remember the click, and send it with the message.
+let at: Pick["ray"] | undefined;
+await showModel(element, glb, (pick) => { at = pick?.ray; });
+
+// On the server.
+const chat = await DesignChat.open(folder, { from: "/data/uploads/rail.step" });
+const answer = await chat.ask("Remove this", { model, at });
+```
+
+- **Send the click.** `pointing.ts` finds the face, and all faces of its
+  hole, and tells the model. In our test a small model without this
+  searched for 40 steps and failed. With it, it took 4 steps and 16 s.
+- **Show `answer.changes` beside the model's text.** They are measured: "1
+  hole gone: 3.5 mm wide", "The volume is 151.29 mm³ more". A model can
+  say "done" and be wrong.
+- Show the new GLB after each answer, and an Undo button.
+- **With another viewer**, give the ray yourself: where the click goes in,
+  just outside the surface, and its direction, in the file's millimetres
+  with Z up. In an exploded view, first take off how far the part moved.
+  The ray must be where the part is in the file.
+- Keep the uploaded file. Each answer gives a new `step` and `glb`: copy
+  them when the app keeps versions, because the next answer writes over
+  them.
+- SolidCraft can't close every gap. A hole between curved faces, or a
+  rounding that runs into a free-form face, can be refused. The chat says
+  so, and the part stays as it was.
+- A part of 1,900 faces needs about 11 seconds more for each answer, to
+  measure its holes.
 
 ## What to say to people
 

@@ -271,7 +271,7 @@ func TestAppDevKitWritesASkillsFiles(t *testing.T) {
 	if err := installAppDevKit(testAppConfig(), home); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"SKILL.md", "making.md", "solidcraft.ts", "convert.ts", "parts.ts", "design-chat.ts", "viewer.ts", "editing.md", "designs.ts", "editor.ts"} {
+	for _, name := range []string{"SKILL.md", "making.md", "solidcraft.ts", "convert.ts", "parts.ts", "design-chat.ts", "pointing.ts", "viewer.ts", "editing.md", "designs.ts", "editor.ts"} {
 		want, _ := appDevSkills.ReadFile("skills/hi/app/hi-dev-3d/" + name)
 		got, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "hi-dev-3d", name))
 		if err != nil || len(want) == 0 || !bytes.Equal(got, want) {

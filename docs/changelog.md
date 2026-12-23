@@ -9812,3 +9812,14 @@ which a busy build machine didn't make.
   of it, so `changeModel` could give a part without it.
 - [x] The editor can only reach the app's own address.
   Spec: docs/specs/approved/hi_3d.md (release 3).
+
+### v2.6.498 — 3D models: click on a part and say what to change
+
+- [x] People click on a hole in an uploaded STEP file and say "remove this".
+  hi finds the exact faces, so the model doesn't search for them.
+- [x] Each answer says what really changed, measured: the size, the holes
+  and the volume. A model said "done" once when it was wrong.
+- [x] `undo` takes back an answer. When an answer fails, the part stays as
+  it was; before, half a change could stay.
+- [x] The viewer gives the place people click on.
+  Spec: docs/specs/approved/hi_3d.md (Chatting with an uploaded model).
