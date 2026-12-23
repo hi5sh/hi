@@ -8,7 +8,7 @@ the **vault**, encrypted on disk:
 
 - the server's provider keys, model key, template and data tokens, and its
   Slack tokens;
-- each app's settings (`hi app env`), its Slack tokens and OpenRouter key,
+- each app's settings (`hi app env`), its OpenRouter key and sign-ins,
   its offsite bucket's keys, and the key its snapshots are encrypted with;
 - the machine's mail settings, its NetBird API token, and its DNS
   provider's settings (`hi net domain`).
@@ -153,8 +153,8 @@ On the admin page, the Vault tab opens a path's versions and the names it
 holds now. An app's settings paths (`hi/app/<app>/shared`, `production`,
 `stage`, `dev`) are changed there name by name, as `hi app env` would:
 a new name, a new value, or one removed. Every other path says where it
-is changed, since hi keeps those itself (an app's Slack tokens and
-OpenRouter key, the server's keys, DNS).
+is changed, since hi keeps those itself (an app's
+OpenRouter key and sign-ins, the server's keys, DNS).
 
 ## Shared keys
 
@@ -181,7 +181,7 @@ reaches every app that uses it within a minute, as any change does.
 Taken back (`give … --take`), the app's boxes no longer get it. It can't
 be removed while an app uses it. The admin page's Vault tab lists each
 one under **Shared keys**, with the apps it's shared to and the apps that
-use it, and **New Share**, **Shared to**, **Change value**, and
+use it, and **New shared key**, **Shared with**, **Change value**, and
 **Remove**; the left panel's Keys says which key each app uses. `hi app move` takes the
 shared keys an app uses along: a machine that doesn't have one gets it,
 given to that app alone. A machine with a shared key of the same name
@@ -259,7 +259,7 @@ paths the apps take, with their versions and what's left out.
 | `hi/app/<app>/shared` | Settings for Stage and production |
 | `hi/app/<app>/production`, `.../stage` | One slot's own |
 | `hi/app/<app>/dev` | The dev box's own |
-| `hi/app/<app>/hi` | Its Slack tokens, OpenRouter key, and sign-ins |
+| `hi/app/<app>/hi` | Its OpenRouter key and sign-ins |
 | `hi/app/<app>/offsite` | Its offsite bucket's keys |
 | `hi/app/<app>/snapshots` | The key its snapshots are encrypted with; restic gets it from hi through a command, never a file |
 

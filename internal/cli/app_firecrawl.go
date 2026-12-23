@@ -8,7 +8,7 @@ package cli
 // paces it per site, stops it at the app's monthly credits, adds the key,
 // the app's country, and a short cache for prices, and logs it.
 //
-// Spec: docs/specs/ideas/hi_web_reader.md.
+// Spec: docs/specs/approved/hi_web_reader.md.
 
 import (
 	"bufio"

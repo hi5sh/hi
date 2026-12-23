@@ -62,7 +62,8 @@ hi agent best-of 2 --rounds 5 --budget 5 --score "make bench" --lower \
 hi agent best-of watch b-4
 ```
 
-Five rounds of two boxes, at most $5. Each round starts from the best so
+Five rounds of two boxes. No round starts once the agents have used $5 at
+API prices, so the run can end a little over it. Each round starts from the best so
 far and is told what the earlier rounds tried. q leaves the view; the run
 goes on. In the morning:
 

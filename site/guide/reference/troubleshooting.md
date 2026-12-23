@@ -119,7 +119,7 @@ unreachable; devices keep the last good commit, and the next sync retries.
 | "Just a moment: the app isn't answering right now" (in the browser) | The relay waited ten seconds and the service still didn't answer: it stopped, is restarting slowly, or listens elsewhere (`--host` points at another address). The page tries again by itself. A service that comes back within ten seconds, as a hi app's does on `hi update --restart`, is waited for and never shows it. |
 | A webhook or script gets 401                                | Password, PIN, and SSO are login pages for browsers. Use `--public`, and have the service check its own token or signature. |
 | `doesn't answer yet; NetBird may be slow`                   | NetBird's proxy took too long to publish the name. Try again. |
-| `--max is at most 24h`                                      | Exposures always end; start a new one when it does.          |
+| `--max is at most 24h`                                      | Exposures always end; start a new one when it does. On a name of your own (`--domain`), up to 30 days (`720h`). |
 | `choose one of --link, --password, --pin, --groups, and --public` | Pass at most one lock.                                       |
 | `nothing named "…" is exposed`                              | `hi net expose ls` shows the names.                          |
 | `NetBird's service for … was gone; it's back`               | The service was deleted in NetBird's dashboard, and hi made it again on the same name and key. Nothing to do; the address may not open for a minute while NetBird sets it up. |

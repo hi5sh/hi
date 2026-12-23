@@ -66,7 +66,7 @@ fallback: |
     <p class="sub">Devices sign every request with a key of their own. The server checks it, asks a person when the policy says so, and only then calls the provider with the team's key.</p>
     {% include diagram.html name="managed" %}
     <div class="prose">
-      <p><strong>It listens only on its NetBird address.</strong> A forged, altered, or replayed request is refused, even from inside the VPN. Taking someone's access away is one command: <code>hi server user remove</code>.</p>
+      <p><strong>It listens only on NetBird, and on 127.0.0.1 for hi on its own machine.</strong> A forged, altered, or replayed request is refused, even from inside the VPN. Taking someone's access away is one command: <code>hi server user remove</code>.</p>
       <p><strong>The server stops every machine at its <code>--max</code></strong>, even when the laptop that asked for it is off. Stopping never needs approval, and people can stop only their own machines.</p>
       <p><strong>Connections to a machine go straight to it</strong>, with the SSH key from the person's own <code>~/.ssh</code>, not through the server. Colab is never managed: it always runs under your own Google sign-in.</p>
     </div>

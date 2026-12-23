@@ -18,6 +18,7 @@ hi skill add hi
 Wrote /home/you/my-project/.agents/skills/hi/SKILL.md
 Wrote /home/you/my-project/.claude/skills/hi -> ../../.agents/skills/hi
 Agents started in this folder now know how to use hi. Commit the files to share them.
+Rerun `hi skill` after updating hi to refresh them.
 ```
 
 Commit both paths so everyone's agents get the skill. For every project on

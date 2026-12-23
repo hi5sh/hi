@@ -10,6 +10,11 @@ question researched on the web. The app's agents can ask Google's
 machine, with the machine's Google sign-in and Gemini API key, which
 never enter the app's boxes.
 
+An app can also have Antigravity as an agent in its dev box, beside Claude
+Code and Codex. Then the box does hold a Google sign-in: the app's own, or
+the machine's if an admin says so. See
+[Keys and settings](/guide/app/keys/).
+
 | It can | For example |
 |---|---|
 | Make images | sprites and backgrounds for a game, a logo, icons, an illustration, an edit of a picture |

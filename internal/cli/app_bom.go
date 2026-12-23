@@ -728,10 +728,10 @@ func saveAppAdvisoriesIgnored(team string, ignored []appAdvisoryIgnore) error {
 // ---------------------------------------------------------------------------
 // the commands
 
-// appBomCommand is hi app bom <name> [version|preview].
+// appBomCommand is hi app bom <name> [version|stage].
 func appBomCommand(args []string, stdout io.Writer) error {
 	if len(args) < 1 || len(args) > 2 {
-		return usageError{"usage: hi app bom <name> [v<n>|preview]"}
+		return usageError{"usage: hi app bom <name> [v<n>|stage]"}
 	}
 	team := args[0]
 	if _, err := loadApp(team); err != nil {

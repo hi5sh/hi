@@ -350,7 +350,7 @@ func runNetDomain(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	if keyFile != "" {
 		fmt.Fprintf(stdout, "hi keeps the key in the vault, so you may delete %s now.\n", keyFile)
 	}
-	fmt.Fprintf(stdout, "Within a few minutes each app's production is on https://<app>.%[1]s/, its Stage on https://<app>-stage.%[1]s/, and its dev page on https://<app>-dev.%[1]s/, with their names in the zone pointing at the app's NetBird address and a certificate for *.%[1]s from Let's Encrypt. Then ask for the dev page's new link in Slack (/hi-<app> dev).\n", domain)
+	fmt.Fprintf(stdout, "Within a few minutes each app's production is on https://<app>.%[1]s/, its Stage on https://<app>-stage.%[1]s/, and its dev page on https://<app>-dev.%[1]s/, with their names in the zone pointing at the app's NetBird address and a certificate for *.%[1]s from Let's Encrypt. Then ask for the dev page's new link in Slack (/hi <app> dev).\n", domain)
 	fmt.Fprintln(stdout, "In NetBird's Access Control, let the people and the owners reach the apps' peers on TCP 443 too. Each app's peer starts again once for it, which ends SSH sessions to the dev box; the agents and production keep running.")
 	return nil
 }

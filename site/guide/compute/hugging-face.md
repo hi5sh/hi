@@ -39,8 +39,8 @@ hi compute billing
 ```text
 Hugging Face:
 ACCOUNT    TYPE  CAN PAY  PLAN  BILLED
-quantbert  user  no
-acme    org   yes      team  <- hi bills this
+anna       user  no
+acme       org   yes      team  <- hi bills this
 ```
 
 If no account can pay, add credits at

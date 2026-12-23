@@ -123,8 +123,8 @@ You do these once.
    Hover over the row to see the commit message and the files.
 
 6. **Try it on Stage.** **Try on Stage** puts only your branch on Stage. When the
-   branch is new there, Stage first gets a fresh copy of production's
-   data. Stage is one address for the whole team: while your branch is
+   branch is new there, and Stage's copy of production's data is over an
+   hour old, Stage first gets a fresh one. Stage is one address for the whole team: while your branch is
    on it, nobody sees the next version there. **Restore**, under Preview
    in the same panel, puts the preview back as it was.
 

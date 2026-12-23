@@ -1,6 +1,6 @@
 package cli
 
-// An app's settings in its boxes (docs/specs/ideas/hi_server_vault.md,
+// An app's settings in its boxes (docs/specs/approved/hi_server_vault.md,
 // release 0). They never go to the engine: podman keeps a container's
 // environment in its config.json, on disk, and shows it in podman
 // inspect. Instead each slot's settings are files in a folder on tmpfs

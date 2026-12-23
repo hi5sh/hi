@@ -102,7 +102,10 @@ Stopped first.
 No instances are running.
 ```
 
-Even if you forget, the machine stops itself at `--max` (30 minutes here).
+Even if you forget, hi stops the machine at `--max` (30 minutes here). On
+Colab, a small process on your own computer does that, so leave the
+computer on. See
+[Every machine stops by itself](/guide/compute/billing/#every-machine-stops-by-itself).
 
 ## Next steps
 

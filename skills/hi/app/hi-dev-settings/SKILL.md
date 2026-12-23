@@ -23,17 +23,19 @@ with its private key: its variable holds the file's path in the box
 (`/hi-files/<NAME>`, read-only). Hand the path to the library
 (`tlsCertificateKeyFile` for MongoDB); never copy or print the file.
 
-This dev box gets only its own settings, which an owner gives it
-(`hi app env <app> --dev`), never the preview's or production's: a
-test database's address and certificate, say. They are in your
-environment already; `env` shows their names. When the work needs one it
-lacks, tell the user which, and that an owner sets it for the dev box.
+This dev box gets only its own settings, never the preview's or
+production's: a test database's address and certificate, say. An owner
+sets them on the dev page (Keys, Env variables, "Dev box only"). A new one
+is in `/run/hi/settings/<NAME>` within a minute, and in each new shell.
+You have it in your own environment after the dev box restarts. When the
+work needs one it lacks, tell the user which.
 
 - Within a minute of a change the preview has it as a file,
   `/run/hi/settings/<NAME>`; its environment has it from its next start:
   run `hi dev preview` again for that now.
 - No value is ever shown, here or anywhere: don't ask for one back.
-- Production's settings are an admin's, on the machine
-  (`hi app env <app> KEY=VALUE`, or `--file KEY=<path>` for a file). When production needs a new key, tell
-  the user which one, and that an admin sets it.
+- Production's settings are the owners': they set them on the dev page
+  (Keys, Env variables), a file such as a certificate too. An admin can
+  also do it on the machine (`hi app env <app> KEY=VALUE`). When production
+  needs a new key, tell the user which one, and that an owner sets it.
 - Don't put secrets in the code, the tasks, or Slack.

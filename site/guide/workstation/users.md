@@ -18,9 +18,11 @@ underscores, starting with a letter, at most 32 characters.
 
 ## What new users can use
 
-System packages such as Docker, the GitHub CLI, NetBird, and ROCm work for
-every user. The AI coding tools, Bun, and the compute CLIs are installed per
-user, so a new user installs `hi` and picks theirs from the menu:
+The GitHub CLI, NetBird, and ROCm work for every user. Docker needs
+`sudo`, which `hi adduser` doesn't give. uv and most AI coding tools
+install without a password, so a new user installs `hi` and picks theirs
+from the menu. Hermes, Bun, and the compute CLIs ask for `sudo` when they
+install:
 
 ```sh
 curl -fsSL https://hi5.sh/install.sh | sh -s -- install

@@ -36,9 +36,11 @@ second as the slack the validation gate allows (`--validate-slack`).
 **Run it.** Edit the `loop` target, or pass the flags yourself:
 
 ```sh
-hi agent best-of 3 --agents claude,codex --for 9h --budget 60 --patience 15 \
-  --min-gain 0.005 --max 30m --score "make score" --lower --edit train.py \
-  --validate "make validate" --validate-data ../charlm-validation --validate-slack 0.005 program.md
+hi agent best-of 3 --agents claude,codex --rounds forever --for 9h \
+  --budget 60 --patience 15 --min-gain 0.005 --max 30m \
+  --score "make score" --lower --edit train.py \
+  --validate "make validate" --validate-data ../charlm-validation \
+  --validate-slack 0.005 program.md
 ```
 
 - Three agents work at once; then hi scores the three boxes one after
@@ -49,8 +51,11 @@ hi agent best-of 3 --agents claude,codex --for 9h --budget 60 --patience 15 \
   within the slack ([how it works](/guide/autoresearch/validation/)).
 - A round takes the agents' time plus about 18 minutes of scoring and up to
   as much again for validation; nine hours is about 10 to 15 rounds.
-- `--patience 15` ends a run that has stopped improving; `--budget 60`
-  caps the spend.
+- `--rounds forever` lets the other limits end the run. Without `--rounds`,
+  a run has one round.
+- `--patience 15` ends a run that has stopped improving. `--budget 60`
+  starts no round once Claude Code has reported $60 at API prices. Codex
+  reports no dollars, so its use doesn't count.
 
 ```sh
 hi agent best-of watch b-1    # q leaves; the run goes on through the night

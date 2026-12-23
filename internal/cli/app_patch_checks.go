@@ -511,7 +511,7 @@ func appDevPatchClient(args []string, stdout io.Writer, call func(method, path s
 			return err
 		}
 		fmt.Fprintf(stdout, "hi checks %s now: only package files changed, the version, the advisory gone, make test, and Stage. It takes a few minutes; hi dev patch says how it went, and hi says so in the incident.\n", answer.Patch.title())
-		fmt.Fprintln(stdout, "Production moves only when an owner releases the patch. Next: the same update on dev, in its own branch, with hi dev ship.")
+		fmt.Fprintln(stdout, "hi releases it when its checks pass, or an owner does, as the app's setting says. Next: the same update on dev, in its own branch, with hi dev ship.")
 		return nil
 	}
 	return usageError{"usage: hi dev patch [ship [<branch>]]"}

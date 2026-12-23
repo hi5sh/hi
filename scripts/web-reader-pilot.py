@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pilot for docs/specs/ideas/hi_web_reader.md.
+"""Pilot for docs/specs/approved/hi_web_reader.md.
 
 Reads each page the way the web reader would: robots.txt first, then a
 plain request, then Firecrawl with a product schema. Writes a table of

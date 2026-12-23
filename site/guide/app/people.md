@@ -6,8 +6,9 @@ description: "One list of the people on a machine with hi apps, by email: their 
 A machine with apps keeps one list of its people. A person is an email:
 their name, their Slack accounts (one for each workspace), and one SSH
 key. Their level in each app stays the app's own
-([owner, developer, or contributor](/guide/app/dev/#owners-developers-and-contributors)),
-so each change is still said in that app's channel. Someone without
+([owner, developer, or contributor](/guide/app/dev/#owners-developers-and-contributors)).
+The app's ops channel hears of a new owner made on the admin page or the
+dev page. Someone without
 Slack can be on the list too, at any level.
 
 The machine's admins keep the list, on the
@@ -36,9 +37,10 @@ level in each app, and whether to email them their way in.
 
 hi finds a person's Slack account by their email, in each app's
 workspace. That is how someone in two workspaces is one person on the
-list. It needs the `users:read.email` scope in the app's Slack app;
-`hi app up` says when an app's Slack app lacks it. `hi people` lists
-anyone who has a level but no email yet.
+list. It needs the `users:read.email` scope in the server's Slack app,
+which the newest manifest asks for. Server → Slack on the admin page says
+when a scope is missing. `hi people` lists anyone who has a level but no
+email yet.
 
 When Slack has another email for someone, link them by hand:
 
@@ -88,13 +90,13 @@ offer only the link in Slack: no email button.
    the tab that asked, when you read the email on a phone. Five wrong
    codes end the request.
 
-On the dev page and in the helper, **Send it to my Slack** sends the
-same link and code in a DM from the app's Slack app instead, to the
-Slack account that email has in the app's workspace. It works without
+On the dev page, in the helper, and on the admin page, **Send it to my
+Slack** sends the same link and code in a DM from `@hi` instead, to the
+Slack account with that email. It works without
 email set up on the machine; someone with no Slack account there gets
 nothing.
 
-Both find you by your email, so the app's Slack app needs
+Both find you by your email, so the server's Slack app needs
 `users:read.email` for people the machine doesn't know by email yet.
 Without it, every answer on the page says so, and points at
 `/hi <app> dev` in the channel for a link instead.

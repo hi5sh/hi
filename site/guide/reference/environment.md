@@ -61,6 +61,11 @@ reads them; it does not set them, except `HI_WORKERS_GRACE`.
 | Variable                | Holds                                                             |
 |-------------------------|-------------------------------------------------------------------|
 | `HI_SLOT`               | Which copy this is: `production`, or `preview` (Stage)            |
+| `PORT`, `HOST`          | Where the app listens: the port, and `0.0.0.0`                    |
+| `OPENROUTER_BASE_URL`, `OPENROUTER_API_KEY` | The [models](/guide/app/keys/): hi's address for OpenRouter, and a placeholder key |
+| `FIRECRAWL_API_URL`, `FIRECRAWL_API_KEY` | [Web pages](/guide/app/web/): hi's relay to Firecrawl, and a placeholder key; the dev box has them too |
+| `SOLIDCRAFT_CLI`        | The CAD program, when [3D models](/guide/app/3d/) are on; the dev box has it too |
+| `HI`                    | hi in the box, for `"$HI" app job …`                             |
 | `HI_DATA_DIR`           | The folder for the data the app keeps; see [data](/guide/app/data/) |
 | `HI_PUBLIC_URL_FILE`    | A file that holds the app's own address                           |
 | `HI_SETTINGS_DIR`, `HI_SETTINGS_FILE` | The app's [settings](/guide/app/keys/): one file per setting (`/run/hi/settings`), and all of them as `NAME='value'` lines (`/run/hi/settings.env`); the dev box has them too |

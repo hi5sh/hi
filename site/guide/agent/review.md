@@ -238,8 +238,7 @@ and how each agent is paid, and asks (`--yes` skips the question).
 - `--parallel 3` runs at once (the default).
 - `--budget 20` starts no run once the agents have reported $20. Claude
   Code reports its cost when a run ends, and Codex reports only tokens,
-  so runs already going can take it over; on a metered Claude Code
-  sign-in each run also gets Claude Code's own limit of what's left.
+  so runs already going can take it over.
 
 ## Commands
 

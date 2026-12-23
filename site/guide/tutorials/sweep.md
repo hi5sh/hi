@@ -65,5 +65,5 @@ done
 
 ```sh
 hi compute stop sweep-e400    # one
-hi compute stop --all         # everything, after asking
+hi compute stop --all         # everything in hi compute ls, after asking
 ```

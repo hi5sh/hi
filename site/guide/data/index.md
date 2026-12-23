@@ -115,6 +115,9 @@ hi agent claude --data "train the ranker on acme/bars-1d"
 The box gets a placeholder token; hi's proxy outside the box adds the real
 one on the way to the server, and allows Hugging Face's download hosts.
 
+`--data` doesn't go with `--network open`: a page the agent reads could
+tell it to send the data out. Use a separate box for the data work.
+
 ## On a rented GPU
 
 `hi compute run --data` downloads your team's data into `data/<name>` on
@@ -166,7 +169,9 @@ permissions.
 - `--no-wait` can't be used: hi hands the machine its token once it is up.
   Through a team server that manages the provider, the start still needs
   its approval.
-- With `--max none`, the token lasts 24 hours.
+- With `--max none`, the token lasts 24 hours. No token lasts longer than
+  7 days. `hi compute extend` gives the machine more time, but not its
+  token: the data stops at the first `--max`.
 
 ## What the server does
 
@@ -176,17 +181,19 @@ hi data get ──── asks for a ─────▶ checks your group
                  hi data token     
 hf download ──── with the token ─▶ swaps in your team's token ──────▶ the Hub's API
             ◀──────────────────── answers and redirects
-            ◀──────────────────────── file contents, straight from the CDN
+            ◀──────────────────────── large files, straight from the CDN
 ```
 
 - The server passes on only calls that read one repository or bucket:
   nothing that uploads, deletes, or changes settings.
-- The hi data token works only against your server and from your machine,
-  for a day; `hi data get` asks for one limited to a single repository.
-  Removing your machine or user ends it at once.
-- File contents come straight from Hugging Face's storage, so large
-  downloads don't go through the server.
-- The server records who downloaded what. It never sees the files.
+- The hi data token works only against your server, for a day. It is not
+  tied to your machine: whoever has it and reaches the server can use it,
+  so don't share it. `hi data get` asks for one limited to a single
+  repository. Removing your machine or user ends it at once.
+- Large files come straight from Hugging Face's storage, so big downloads
+  don't go through the server. Small files that a repository keeps in git,
+  such as a `config.json`, pass through it, and it doesn't keep them.
+- The server records who downloaded what.
 
 ## For admins
 

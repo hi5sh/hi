@@ -11,7 +11,7 @@ package cli
 // app's country is one the admin says this machine reads (hi server
 // firecrawl --local-countries).
 //
-// Spec: docs/specs/ideas/hi_web_reader.md.
+// Spec: docs/specs/approved/hi_web_reader.md.
 
 import (
 	"bytes"

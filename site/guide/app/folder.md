@@ -9,7 +9,7 @@ finds it by name from anywhere, through a link in `~/.local/share/hi/apps`.
 
 | Path | What |
 |---|---|
-| `app.json` | Purpose, channel, owners, members, and the heartbeat's URL. The app's settings, Slack tokens, and keys are in the server's [vault](/guide/reference/vault/), encrypted, at `hi/app/<name>/` (on a machine without one, in `secrets.json` here, readable only by you) |
+| `app.json` | Purpose, channel, owners, members, and the heartbeat's URL. The app's settings and keys are in the server's [vault](/guide/reference/vault/), encrypted, at `hi/app/<name>/` (on a machine without one, in `secrets.json` here, readable only by you) |
 | `lead/` | The lead's Hermes home: `SOUL.md`, its memory, its sessions |
 | `repo/` | The project's git repository, which dev and production are branches of; `repo/docs/specs/` holds the specs, one file per feature |
 | `dev/` | The dev box: its home (the agents' conversations, herdr's sessions, the worktrees), its clone of the project, the owners' SSH keys, and its NetBird identity |
@@ -18,18 +18,20 @@ finds it by name from anywhere, through a link in `~/.local/share/hi/apps`.
 | `tickets/` | The app's tasks, when its repository is on neither GitHub nor GitLab |
 | `reviews/`, `brainstorms/` | Deep reviews and brainstorms, with their reports |
 | `incidents/` | What went wrong while nobody looked, and what the lead did about it, one file each; `rules.json`, the owners' decisions about the app's jobs. See [When something goes wrong](/guide/app/incidents/) |
+| `knowledge/` | The documents in the app's Knowledge |
 | `channel/` | The channel's log, a file per day, and the files people shared |
 | `memory/` | The lead's long-term memory: Hindsight's database |
 | `memory.before-<version>/` | Its copy from before a newer Hindsight; only the newest is kept |
 | `app/` | Production's data: what the app keeps in `$HI_DATA_DIR` |
 | `dev-canvas.json` | The dev page's [Canvas](/guide/app/dev/#canvas-draw-the-app): the app drawn as parts |
 | `dev-canvas-files/` | The pictures and files people put on that board |
-| `run/` | What hi keeps while the app runs: sockets, its own state, the network log, and Stage's data. No snapshot holds it |
+| `run/` | What hi keeps while the app runs: sockets, its own state, the network log, and Stage's data. Snapshots hold only the network log |
 
-The containers are rebuilt from the folder on every start, so a copy of the
-folder is a copy of the app. To move it, stop the app, move the folder,
-and start it by its new folder: `hi app up ~/projects/app-payments`. The
-same works for a folder copied from another machine.
+The containers are rebuilt from the folder on every start. To move the
+app to another folder on this machine, stop it, move the folder, and start
+it by its new folder: `hi app up ~/projects/app-payments`. To move it to
+another machine, use `hi app move`: the app's settings and keys are in this
+server's vault, so a folder you copy yourself doesn't have them.
 
 `hi app move` takes a running app to another machine with hi:
 
@@ -51,8 +53,8 @@ want it.
 listed in the folder's `.gitignore`, in case the folder sits inside a
 repository. `lead/SOUL.md`
 is the lead's identity: edit it to change how the lead works, then
-`hi app up payments` to restart it. Conversations already going, a DM
-with the lead too, follow the new SOUL.md from their next message.
+`hi app up payments` to restart it. Conversations already going follow
+the new SOUL.md from their next message.
 
 ## Snapshots and restore
 
@@ -97,7 +99,7 @@ production's data, and `dev/`: the dev box is rewound too, its home, its
 clone, the worktrees, and the agents' conversations. Work there since the
 snapshot is only in the snapshot taken first. The code in `repo/` stays
 as it is unless you add `--code`, and so do the app's settings
-(`app.json`, `secrets.json`). The channel hears what happened, with the
+(`app.json`, `secrets.json`). The ops channel hears what happened, with the
 snapshot that undoes it.
 
 Snapshots live in `~/.local/share/hi/app-snapshots/<name>/`, outside the
@@ -105,7 +107,7 @@ app's folder; the key they are encrypted with is in the server's vault
 (`hi/app/<name>/snapshots`). They stay when the app is removed, until
 `hi app rm --purge`. hi keeps the last 7 days, 4 weeks, and 6 months, every
 snapshot from the last week, and every snapshot taken before a release.
-When a snapshot fails, the owners hear about it in the channel, and
+When a snapshot fails, the owners hear about it in the ops channel, and
 `hi app status` says so until one works.
 
 ## Rollback

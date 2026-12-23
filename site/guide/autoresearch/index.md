@@ -43,9 +43,11 @@ the judging moved from the agent to hi.
   beats the best so far. Nothing is merged into your branch or pushed;
   `git merge` is your step.
 - **Boxes contain the work.** Every attempt runs in its own rootless
-  container with only the project, a network limited to what you allow, and
-  no credentials. `--edit` limits which files a result may change, and hi
-  discards results that touch anything else, such as the evaluation.
+  container with only the project and a network limited to what you allow.
+  Your Claude Code and OpenRouter sign-ins stay outside it; Codex and
+  Antigravity get a copy of their own sign-in. `--edit` limits which files
+  a result may change, and hi discards results that touch anything else,
+  such as the evaluation.
 - **Limits are yours.** You confirm the cost before anything starts, and a
   run ends at `--rounds`, `--for`, `--budget`, or `--patience`, or when you
   stop it.

@@ -38,7 +38,7 @@ infrastructure management, or exclude CPU work.
 
 ## Lessons from colab-runner
 
-[quantbert/colab-runner](https://github.com/quantbert/colab-runner) took a
+[anna/colab-runner](https://github.com/anna/colab-runner) took a
 fresh Colab G4 to an OpenAI-compatible Qwen3.8-Flash-Next API on `localhost`
 in about seven minutes. It is the prototype for this command, and it shaped
 the design:

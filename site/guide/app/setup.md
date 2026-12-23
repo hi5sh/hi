@@ -151,9 +151,10 @@ hi app slack shared payments                # move it to @hi
 - The server's Slack app must be set up (Server → Slack on the admin
   page), from its newest manifest: `hi app slack shared` says when Slack
   lacks a scope.
-- The app has two channels: its own, and the server's ops channel,
-  which every app on `@hi` shares. `@hi` must be in both: type
-  `/invite @hi` in the app's channel first.
+- The app's own channel is **App Dev**: people talk to `@hi` there. Its
+  incidents and warnings go to the server's ops channel, or to an **App
+  Ops** channel of its own: `hi app ops payments new` makes one. `@hi`
+  must be in each: type `/invite @hi` in the app's channel first.
 - People write to `@hi` in the app's channels; the server hands the
   lead what is said there. Nobody DMs the lead. hi's own DMs (links,
   sign-ins) come from `@hi`, and start with the app's name.
@@ -166,7 +167,7 @@ hi app slack shared payments                # move it to @hi
   **Slack** section. Its own Slack tokens go from its secrets. Delete
   its Slack app at api.slack.com when you like.
 - The lead's box never holds the server's token. Its proxy puts it in,
-  and only for the app's two channels.
+  and only for the app's own channels and its ops channel.
 
 ## Create an app from Slack
 
@@ -226,11 +227,9 @@ start at boot, run `sudo loginctl enable-linger $USER` once.
 every app on the machine: `hi server init` starts it and prints its
 link; `hi server link` gives a new one.
 
-An app made before hi v2.6.67 keeps running after `hi update`, under its
-old names. Its next `hi app up <name>` moves it to the new ones: the
-service, the boxes, the folder (`app-<name>`), and `app.json`. Stage's,
-production's, and the dev page's addresses change then, unless they are on
-a domain of yours; the lead posts the new links, and the links' keys stay.
+hi no longer moves an app made before hi v2.6.67 to its new names. Update
+such a machine to hi 2.6.408 first, run `hi app up <name>` there, and then
+update to the newest hi.
 
 `hi app rm` asks first, then removes everything hi made for the app: the
 service, its name in `~/.local/share/hi/apps`, the lead's box, the dev

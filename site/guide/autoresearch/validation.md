@@ -195,7 +195,7 @@ Best: 1.31 (validation 1.39) from round 4, baseline 1.42 (validation 1.45) · on
   ROUND  RESULT     SCORE  VALID.  BOX            IDEA
   4      kept       1.31   1.39    chars-b9-r4-1  warmup, then cosine decay
   5      rejected   1.27   1.47    chars-b9-r5-3  dropout tuned to the eval text
-  6      discarded  1.33   –       chars-b9-r6-2  a wider embedding
+  6      discarded  1.33   1.41    chars-b9-r6-2  a wider embedding
 
 Now: round 7: validating 2 boxes
 ```

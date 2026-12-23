@@ -8,7 +8,7 @@ package cli
 // Local and moves the service to it; --local off stops it. Nothing goes
 // from it to Firecrawl Cloud: hi does the fallback.
 //
-// Spec: docs/specs/ideas/hi_web_reader.md (release 3).
+// Spec: docs/specs/approved/hi_web_reader.md (release 3).
 
 import (
 	"crypto/sha256"

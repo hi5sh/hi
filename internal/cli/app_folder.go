@@ -228,8 +228,9 @@ read code, so the code, its tests, and its docs must explain themselves.
   building beside it, and keep it current in the same work as a change.
   A technical choice someone shouldn't undo by accident gets a short file
   in docs/decisions/.
-- Keep each branch to one piece of work. If something else needs doing,
-  file it as a task (hi dev task add) rather than fixing it on the way.
+- Do one piece of work at a time. End each commit message with a line that
+  names its task, such as Task: #13. If something else needs doing, file it
+  as a task (hi dev task add) rather than fixing it on the way.
 - Every change comes with tests for what it must do. Run them before you
   ship, and say whether they pass.
 - Data the app must keep (the people's entries, uploads, a database) goes

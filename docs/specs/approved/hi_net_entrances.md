@@ -1,6 +1,6 @@
 # Entrances and DNS views: more than one way to reach a machine's apps
 
-Status: Approved (2026-12-11). Releases 1 and 2 built; see [As built (release 1)](#as-built-release-1) and [As built (release 2)](#as-built-release-2).
+Status: Approved (2026-12-11). Releases 1 and 2 built in v2.6.438, release 3 (the admin page) is not; see [As built (release 1)](#as-built-release-1) and [As built (release 2)](#as-built-release-2).
 
 Dependencies: [hi_app_internal.md](hi_app_internal.md) (each
 app's NetBird peer and its relays' sockets),

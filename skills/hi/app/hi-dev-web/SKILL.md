@@ -25,10 +25,15 @@ browser (an address of its own, `/__hi/dev/`):
 
 - **Chat** is this session, as a conversation; **Terminal** is the same
   session as a terminal. What they type there reaches you as typed.
-- A panel on each side. The left: **Tasks**, **Workspaces**, **Files**,
-  **Search**, **Checks**, **Decisions**, **Users**, **Keys**. The right:
-  **Source control**, **Logs**, **Preview**, **Publish**, **Data**,
-  **System**.
+- A panel on each side. The left: **Tasks**, **Incidents**,
+  **Workspaces**, **Files**, **Search**, **Checks**, **Decisions**,
+  **Users** and **Sign-in** (owners only), **Keys**, **Knowledge**. The
+  right: **Source control**, **Logs**, **Preview**, **Publish**, **Data**
+  (owners only), **Cost**, **Developer cost**, **Usage**, **System**.
+- The page has three modes, each person's own choice. **Vibe**, the
+  first, shows the chat, Tasks, Incidents, Workspaces, Preview, and
+  Publish. **Pro** shows all. **Canvas** is the app's board. Someone who
+  can't find a panel may be in Vibe: tell them to switch to Pro.
 - **Rewind** is on each of their messages in Chat (the ↶ under it, by
   Copy and the time): back to before that message, the code and the
   chat, the chat, or the code (Claude Code's `/rewind`).

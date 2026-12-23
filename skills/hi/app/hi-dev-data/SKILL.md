@@ -15,11 +15,13 @@ Production's is the people's. The preview runs on a **fork** of it: it
 reads production's data as it was when forked, and what it writes stays
 its own, so trying things on the preview never changes production.
 
-- `hi dev preview` forks again by itself when new work goes on the
-  preview. Use `hi dev data fork` when the preview's data is stale or a
-  test messed it up.
+- When new work goes on the preview, `hi dev preview` forks again if the
+  fork is more than 1 hour old. It doesn't when the preview has data of its
+  own that production lacks, or when the owners let it start empty. Use
+  `hi dev data fork` when the data is stale or a test messed it up. It
+  replaces what people tried on the preview.
 - Production pauses for a few seconds while it is forked.
-- The box can't change production's data: copying the preview's data to
-  production is an admin's, on the machine.
+- The box can't change production's data. An owner copies the preview's
+  data to production, on the dev page (Data).
 - To see the data, use the app on the preview, or its API: the data
   isn't in the box.

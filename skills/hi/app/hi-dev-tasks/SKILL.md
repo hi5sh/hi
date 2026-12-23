@@ -16,9 +16,9 @@ hi dev task list --closed     # all of them
 hi dev task show 12           # one, with its comments
 hi dev task add "Chart misses the last day" "What happens, and how to see it"
 echo "Long text" | hi dev task add "Title" -
-hi dev task comment 12 "Fixed on branch chart-last-day; on the preview now"
+hi dev task comment 12 "Fixed; on the preview now"
 echo "The whole new text" | hi dev task edit 12 [--title "..."] -
-hi dev task close 12 "Shipped in t-31"
+hi dev task close 12 "Not needed any more"
 hi dev task files 12          # its attachments, into ~/hi/tasks/12/
 hi dev task comment 12 "Before and after" --attach before.png --attach after.png
 ```
@@ -32,11 +32,15 @@ of those files.
 
 ## How to use them
 
-- **Starting work:** read the task, and name the branch after it, such
-  as `12-chart-last-day`.
+- **Starting work:** read the task. Stay in the workspace you are in: Work
+  (branch `work`) takes one task after another, so don't make a branch for
+  each task. End each commit message with a line that names the task:
+  `Task: #12`.
 - **While working:** comment when there is something the reporter should
   know, such as a link to the preview.
-- **When it ships:** close it with what shipped (`hi dev ship` prints the
-  change's id, such as t-31). Don't close what isn't in dev.
+- **When it ships:** don't close it. `hi dev ship` says which tasks the
+  change finishes, and hi notes it on each. They close when an owner or a
+  developer publishes a version with the change. Close a task yourself
+  only when the user asks, such as one nobody needs any more.
 - **Found something on the way** that isn't this work: file it instead of
   fixing it now, unless the user asks.

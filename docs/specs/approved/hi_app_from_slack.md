@@ -1,6 +1,7 @@
 # A new app from Slack, and apps that sleep
 
-Status: Approved (2026-12-02). Release 1 built in v2.6.343.
+Status: Approved (2026-12-02). Release 1 built in v2.6.343. Releases
+2 and 3 are not built.
 
 Dependencies: [hi_slack_one_app.md](hi_slack_one_app.md)
 (`@hi`, the router, the Home tab), [hi_slack_one_ops_channel.md](hi_slack_one_ops_channel.md)

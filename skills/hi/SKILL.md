@@ -28,8 +28,9 @@ on Colab). Follow these rules every time:
    terminal for hi's own confirmation prompt. Never add `--yes` on your own
    judgement.
 2. **Always set `--max`.** Choose the shortest lifetime that fits the task
-   (for example `--max 30m` for a quick test; a bare number is hours). Every
-   machine stops itself at `--max`; the defaults are 4h for instances and 1h
+   (for example `--max 30m` for a quick test; a bare number is hours). hi
+   stops every machine at `--max` (on Colab, from a process on this
+   computer, which must stay on); the defaults are 4h for instances and 1h
    for runs. Never use `--max none` (no limit) unless the user asks for it
    explicitly.
 3. **Clean up.** When you are done with a machine you started, stop it with
@@ -266,8 +267,9 @@ so:
    `hi net expose ls` shows nothing you started.
 5. When only colleagues need it, prefer `--vpn` (no public address, only
    devices on the NetBird network) or `--allow-ip <their address>`.
-   Never stop all exposures (`hi net expose stop --all`) on a shared machine:
-   it also stops apps' addresses.
+   Stop what you started by its name. `hi net expose stop --all` also stops
+   what the user or another agent put up; an app's own addresses keep
+   running.
 
 ```sh
 hi net expose 3000 --max 30m --detach --json
@@ -365,6 +367,11 @@ hi runs the check in each box after its agent ends; `best` is the first
 box that passed, changed something, and whose agent finished. Read its
 diff (`hi box diff <box>`) and let the user choose before
 `hi agent best-of keep <run> <box> --yes`, which removes the other boxes.
+
+`hi agent review` has agents read a whole repository and checks each
+finding; it changes nothing. `hi agent brainstorm "<question>"` asks
+several agents the same question and compiles one proposal. Both run
+several agents, so agree on the cost (`--budget`) with the user first.
 
 The report's `status` is `done` or `failed` (exit 1), `text` is the agent's
 final message, `report` its own summary (`complete`, `partial`, or
@@ -464,8 +471,10 @@ it only when the user asks, and say what it changes first.
 Inside an app's dev box, use `hi dev` instead (`hi dev help`), and the
 box's own `hi-dev-*` skills: `hi dev preview`, `hi dev ship`, `hi dev
 task`, and `hi dev allow <site> --why "<what for>"` for a site the proxy
-refuses. Production moves only when an owner or a developer clicks Publish on
-the dev page; tell them that, rather than looking for another way.
+refuses. Production moves when an owner or a developer clicks Publish on
+the dev page. The one exception is a security patch: hi may release it
+itself when attackers already use the flaw, or an owner clicks Release
+patch. Tell them that, rather than looking for another way.
 
 ## Workstation and network
 

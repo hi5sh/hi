@@ -16,11 +16,13 @@ build the app with coding agents and decide what reaches production.
   [box](/guide/box/) with the project, Claude Code, Codex, and herdr,
   reached over SSH on the app's NetBird network or from the **dev page**
   in a browser. Work leaves it for Stage and dev with `hi dev`.
-- **Production** moves only when an owner or a developer clicks
-  Publish on the dev page, as the next version, with a snapshot first.
+- **Production** moves when an owner or a developer clicks Publish on
+  the dev page, as the next version, with a snapshot first. Only an urgent
+  [security patch](/guide/app/incidents/#security-patches) goes out by
+  itself.
 
-One app has one channel, one Slack app, and one machine. A new project is a
-new app.
+One app has one channel and one machine. All apps on a server share its
+Slack app, `@hi`. A new project is a new app.
 
 ## The app's boxes
 
@@ -59,7 +61,7 @@ app sets its own.
 
 The lead's box and the dev box are the boundary: they hold no keys or
 sign-ins (hi's proxy adds the model keys on the way out; the one
-exception is an [Antigravity](/guide/app/agy/) sign-in, which the dev
+exception is an [Antigravity](/guide/app/keys/) sign-in, which the dev
 box holds when the app has one), and the lead
 sees only the app's folder, with the project read-only. The dev box's
 agents work without asking before commands, but its connection to the
@@ -68,8 +70,8 @@ settings.
 
 ## What people do
 
-- **Ask** in the channel, by @-mentioning the lead (`@payments`), or in
-  a DM with its bot. Anyone in the channel may ask questions. For its
+- **Ask** in the channel, by @-mentioning the lead (`@hi`). Anyone in the
+  channel may ask questions. For its
   contributors, developers, and owners, the lead talks a request
   through and files it as a task for the owners.
 - **Try** each change on Stage's link, on their phones too, and say
@@ -80,9 +82,9 @@ settings.
 
 ## What owners do
 
-- **Build** in the dev box, from a task: Start on the dev page gives it
-  a branch and an agent, they talk with the agent in the page's chat or
-  over SSH, and the agent puts the work on Stage and ships it into dev.
+- **Build** in the dev box, from a task: Start on the dev page sends it
+  to Work, whose agent stays from task to task. They talk with the agent
+  in the page's chat or over SSH, and the agent puts the work on Stage and ships it into dev.
 - **Release** dev to production from the dev page, and roll back from
   there when a release goes wrong.
 - **Decide** what the lead can't: a second restart in an incident, a rule

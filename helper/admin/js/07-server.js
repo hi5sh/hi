@@ -341,7 +341,7 @@ function orgServerBlock(s) {
       if (ok) orgDo({ what: "restart" }, "The server restarted.");
     } }, o.up ? "Restart" : "Start"));
   } else if (o.service === "system") {
-    block.append(el("p", { class: "warn small" }, "The server runs as a system service, so this page cannot restart it. Run hi update on the machine to make it a user service. This needs sudo one time."));
+    block.append(el("p", { class: "warn small" }, "The server runs as a system service, so this page cannot restart it. The guide (Manage compute, A server from before hi 2.6.203) says how to make it a user service."));
   } else {
     block.append(el("p", { class: "warn small" }, "No service runs the server. To make one, run ", el("code", {}, "hi server init"), " on the machine."));
   }

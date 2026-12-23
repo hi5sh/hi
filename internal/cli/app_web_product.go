@@ -6,7 +6,7 @@ package cli
 // and answers in the shape Firecrawl's product format has. A page
 // without it goes to Firecrawl Cloud.
 //
-// Spec: docs/specs/ideas/hi_web_reader.md.
+// Spec: docs/specs/approved/hi_web_reader.md.
 
 import (
 	"encoding/json"

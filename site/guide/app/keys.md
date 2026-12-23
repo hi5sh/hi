@@ -56,18 +56,19 @@ The sign-in is the app's own, apart from Codex's on the machine, so
 neither ever spends the other's single-use refresh token. Only the app's
 service refreshes it, and no box holds it: the app's proxy puts the
 token on the lead's calls to ChatGPT. `hi app signin payments chatgpt
---machine` uses the machine's sign-in (Codex's) instead, which Codex
-keeps fresh.
+--machine` uses the machine's sign-in (Codex's) instead. Codex renews it,
+and so does hi, three days before it runs out.
 
 When ChatGPT refuses the lead (the sign-in stopped working, or the plan
 reached its usage limit), the lead carries on with the same model on
-OpenRouter, billed per token, and the channel hears it once, with what to
-do. It goes back to ChatGPT on its own when it can. `hi app status` shows
+OpenRouter, billed per token. The server's ops channel hears it once, with
+the apps on that sign-in and what to do. It goes back to ChatGPT on its own when it can. `hi app status` shows
 a role on its fallback. A model the plan has and OpenRouter hasn't gets a
 fallback of your choice: `--fallback <model on OpenRouter>`. The lead's
-memory (Hindsight) keeps using OpenRouter, with this machine's Hermes model,
-a cheap one, unless app.json names one (`"memory_model":
-"google/gemini-3.8-flash"`); the helper's answers use the lead's model, through OpenRouter.
+memory (Hindsight) uses OpenRouter, with the model set in Server → Models
+on the admin page (`z-ai/glm-5.3-flash` by default), unless app.json names
+one (`"memory_model": "google/gemini-3.8-flash"`); the helper's answers use
+the lead's model, through OpenRouter.
 hi counts what each of these calls cost from OpenRouter's answer, asking
 for it when the caller didn't.
 
@@ -86,7 +87,7 @@ When Claude refuses (the sign-in stopped working, or the plan reached its
 limit), the box's proxy sends the same call to OpenRouter,
 with the model's name there (`claude-opus-5-5` is `anthropic/claude-opus-5.5`),
 and keeps to OpenRouter for 15 minutes before it tries Claude again. The
-channel hears it once, as for the lead. A short rate limit isn't a
+server's ops channel hears it once, as for the lead. A short rate limit isn't a
 refusal: Claude Code waits and retries itself.
 
 **Codex on the app's ChatGPT plan.** Codex in the dev box uses the
@@ -94,8 +95,8 @@ app's ChatGPT sign-in (`hi app signin <name> chatgpt`), or this machine's
 Codex sign-in when the app has none, and the box holds neither: Codex
 there calls ChatGPT through its proxy with a placeholder for a key, and
 nothing in the box refreshes a token. When ChatGPT refuses it, the proxy
-sends the call to the same model on OpenRouter and the channel hears it
-once. A machine whose Codex is on an API key keeps it, as before.
+sends the call to the same model on OpenRouter, and the server's ops
+channel hears it once. A machine whose Codex is on an API key keeps it, as before.
 
 **Antigravity (agy) on the app's own Google account.** agy can work in
 the dev box beside Claude Code and Codex, but differently from them the
@@ -127,11 +128,12 @@ and Start and **+ New** on the dev page offer **Antigravity**. agy keeps
 its sign-in fresh in the box itself. `hi app signin payments agy --unset`
 takes it away again, and `--machine` uses this machine's own agy
 sign-in instead, after a warning: only where everyone with SSH into the
-box may have it. The dev page's Security view says which the app has.
+box may have it. The dev page's Keys view, **Keys and sign-ins**, says
+which the app has.
 
 **Signing in again from Slack.** When a sign-in stops working, the
-channel hears it once, and an owner signs the app in again from the
-channel or the bot's DM, without the machine:
+server's ops channel hears it once. An owner signs the app in again with a
+command in any Slack channel, without the machine:
 
 - `/hi payments signin chatgpt` sends that owner, and nobody else, a code
   in a DM to type at OpenAI on any device. The app's service waits for
@@ -166,7 +168,7 @@ of public certificates to add the CA to, hi says so when the app starts,
 and the box holds the real tokens.
 
 **Settings.** Other keys and settings the app needs reach its boxes, and
-nothing else: not the lead, not the dev box. The lead and the dev box's
+nothing else: not the lead, and not the dev box unless you say so. The lead and the dev box's
 agents see their names, so the code reads the right variable.
 
 ```sh
@@ -190,7 +192,8 @@ or vault. Like a value, it can be for Stage or production only
 (`--stage`, `--production`), and `--unset` removes it. It never reaches
 the dev box or the repository, and snapshots don't copy it.
 
-The dev box gets none of these: its agents could read them. It gets
+Set with a command, these don't reach the dev box: its agents could read
+them. (The dev page's first choice does include it.) The dev box gets
 settings of its own, such as a test database's address and certificate;
 its agents have them from its next start:
 
@@ -249,11 +252,12 @@ A file setting is at most 1 MiB; bigger files belong in the app's data.
 The dev box gets the same files, at the same paths. A new shell has the
 new values; herdr's agents have them from the dev box's next start.
 
-Owners set them on the [dev page](/guide/app/dev/#the-dev-page) too,
-under Security, **The app's settings**: a name, a value that is never shown again (or a file), and where it
-goes: **The preview and production**, **The preview only** (Stage),
-**production only**, or **the dev box only**. In the dev box,
-`hi dev settings KEY=VALUE` sets only Stage's own value.
+Owners set them on the [dev page](/guide/app/dev/#the-dev-page) too, in
+the **Keys** view, **Env variables**: a name, a value that is never shown
+again (or a file, at most 32 KB there), and where it goes: **Dev box,
+preview, and production** (the default), **Preview and production**,
+**Preview only** (Stage), **Production only**, or **Dev box only**. In the
+dev box, `hi dev settings KEY=VALUE` sets only Stage's own value.
 
 The lead itself never joins your NetBird network: the machine runs the
 app and its addresses. The dev box does, as a peer of its own that only

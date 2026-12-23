@@ -92,6 +92,7 @@ to install the one it needs.
 hi update            # install the latest release
 hi update --check    # only say whether a newer release exists
 hi update --version v2.6.65
+hi update --back        # put back the hi from before the last update
 hi update --restart     # and restart a server or app that runs the old version, without asking
 hi update --no-restart  # never restart one; print the command instead
 ```
@@ -99,6 +100,8 @@ hi update --no-restart  # never restart one; print the command instead
 `hi update` downloads the release for your machine, checks its SHA-256
 checksum, and replaces the binary in one step; if anything fails, the old
 binary stays as it was. `--version` can also go back to an older release.
+hi keeps the one it replaces, so `--back` needs no network; a second
+`--back` undoes the first.
 If a server or a [hi app](/guide/app/) on the machine still runs the
 old binary, `hi update` offers to restart its service; a busy app is left
 until it's done, with the command to run then.
@@ -110,7 +113,7 @@ with `hi skill update`.
 Delete the binary and its local state:
 
 ```sh
-rm ~/.local/bin/hi
+rm -f ~/.local/bin/hi ~/.local/bin/.hi.previous
 rm -r ~/.local/state/hi ~/.config/hi ~/.cache/hi
 ```
 

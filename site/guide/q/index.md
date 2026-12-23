@@ -148,9 +148,13 @@ With each question, `hi q` sends a short description of where you are:
 - anything piped into `hi q`.
 
 Values that look like keys, tokens, or passwords are removed first, and
-history lines that mention a password or secret are left out. File contents
-are never sent. Run `hi q --context` to see exactly what goes out, or add
-`--no-context` to send only your question.
+history lines that mention a password or secret are left out. hi adds no
+file's contents by itself, except the project notes you allowed (below).
+The model gets a file's lines only when it uses `read` or `run` (above).
+
+Run `hi q --context` to see this description. Add `--no-context` to leave
+it out: your question and anything you pipe in still go, and the model can
+still look around.
 
 Without shell integration, history comes from the history file, which
 bash writes only when a shell exits, so the commands of the shell you are

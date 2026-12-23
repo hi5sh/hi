@@ -1224,7 +1224,7 @@ func appSignin(args []string, stdin io.Reader, stdout io.Writer) error {
 		if _, err := readCodexChatGPT(); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "App %s uses this machine's ChatGPT sign-in (Codex's) from now on. hi never refreshes it: Codex does.\n", name)
+		fmt.Fprintf(stdout, "App %s uses this machine's ChatGPT sign-in (Codex's) from now on. Codex renews it, and so does hi before it runs out.\n", name)
 	} else {
 		fmt.Fprintf(stdout, "Signing app %s in to ChatGPT. Its roles on ChatGPT use this sign-in; only the app's server refreshes it, and no box holds it.\n", name)
 		signedIn, err := appChatGPTSignIn(stdout)

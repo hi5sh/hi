@@ -1,6 +1,8 @@
 # `hi app sso` specification
 
-Status: Approved (2026-10-27), built in v2.7.0. Drafted 2026-10-16 for
+Status: Approved (2026-10-27), built before v2.6.18, and
+in every release since (its own number, v2.7.0, was never tagged). No real
+provider has been tried yet: see the roadmap. Drafted 2026-10-16 for
 Google only and deferred; any OIDC provider since 2026-10-27. The ideas
 under Later are not built.
 

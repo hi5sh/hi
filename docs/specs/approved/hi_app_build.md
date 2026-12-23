@@ -1,6 +1,6 @@
 # Build once per release
 
-Status: Approved (2026-11-30). Next up on the roadmap.
+Status: Approved (2026-11-30). Not built yet: next up on the roadmap.
 
 Dependencies: [hi_app.md](hi_app.md) (previews, production, releases),
 [hi_watch.md](hi_watch.md) (bills of materials, the weekly look),

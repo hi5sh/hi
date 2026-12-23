@@ -410,7 +410,7 @@ func appDevKitClient(command string, args []string, stdin io.Reader, stdout io.W
 			} else {
 				fmt.Fprintf(stdout, "The app gets these settings as environment variables: %s\n", strings.Join(names, ", "))
 			}
-			fmt.Fprintln(stdout, "The box sets the preview's own values (hi dev settings KEY=VALUE); production's are an admin's, on the machine. No value is shown.")
+			fmt.Fprintln(stdout, "The box sets the preview's own values (hi dev settings KEY=VALUE); production's are the owners', on the dev page (Keys, Env variables). No value is shown.")
 			return true, nil
 		case len(args) == 2 && args[0] == "--unset":
 			return true, appDevPostSetting(call, stdout, appDevSettingRequest{Key: args[1], Unset: true})

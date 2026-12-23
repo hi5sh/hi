@@ -46,8 +46,8 @@ hi dev task list          # the app's tasks
 ```
 
 - **Preview** puts a branch on Stage, the app's address for trying
-  work. When it is new work there, Stage first gets a fresh copy of
-  production's data.
+  work. When it is new work there, and Stage's copy of production's data
+  is over an hour old, Stage first gets a fresh one.
 - **Ship** merges the branch into dev, records it as work, and puts dev
   on Stage. It finishes the tasks its new commits name in a
   `Task: #13` line (`--task 13,14` says them instead); they close when a
@@ -55,8 +55,9 @@ hi dev task list          # the app's tasks
   branch that conflicts with dev says how to rebase it.
   A change that adds an install script to `trustedDependencies`, or a
   package with an exploited advisory, can't be shipped from the box.
-- **Production** moves only when an owner or a developer releases dev
-  from the dev page. The box can't release, roll back, restore, or change production's settings: those
+- **Production** moves when an owner or a developer releases dev from the
+  dev page, or when hi releases an urgent
+  [security patch](/guide/app/incidents/#security-patches). The box can't release, roll back, restore, or change production's settings: those
   aren't on its connection to the app's service at all.
 
 ### Work from your own machine
@@ -157,8 +158,8 @@ hi dev incidents                    # what failed, and what hi recorded
 
 ### What Stage and production are doing
 
-The box reaches neither app's sign-in, and production moves only on
-Publish, but its agents can see what's running, read-only, through the
+The box reaches neither app's sign-in, and it can't
+publish, but its agents can see what's running, read-only, through the
 app's service:
 
 ```bash
@@ -189,7 +190,10 @@ The box's agents get skills made for hi's apps, kept current by each new
 hi: `hi-dev-ship` (Stage and ship), `hi-dev-tasks`, `hi-dev-say`,
 `hi-dev-status`, `hi-dev-web` (the dev page, the addresses, and what is in front of them), `hi-dev-review`, `hi-dev-canvas`, `hi-dev-brainstorm`, `hi-dev-data`,
 `hi-dev-settings`, `hi-dev-incidents`, `hi-dev-agents` (the app's MCP
-server, for agents), `hi-dev-agy` (Antigravity), and herdr's own. For a project the
+server, for agents), `hi-dev-agy` (Antigravity), `hi-dev-knowledge` (what the app
+learns from Slack and documents), `hi-dev-read` (documents into text),
+`hi-dev-models` (the organisation's own models), `hi-dev-firecrawl` (web
+pages), `hi-dev-3d` (3D models), and herdr's own. For a project the
 app [adopted](/guide/app/adopt/), `hi-dev-survey` makes it run and maps
 it, and `hi-dev-upstream` brings in the original's new versions
 (`hi dev upstream`) and offers work back (`hi dev propose`). Their instructions (`~/.claude/CLAUDE.md`
@@ -216,7 +220,7 @@ hi dev allow query1.finance.yahoo.com --why "daily price history for the game" -
 ```
 
 The ask shows as a card in the chat of the work that asked (in every
-chat, for work without a workspace), with a count on **Security**, and in
+chat, for work without a workspace), with a count on **Keys**, and in
 the ops channel (the app's channel, without one) with **Allow** and
 **Say no** buttons that answer for an owner who clicks them, and a link.
 Asks from one piece of work a moment apart share one post, with **Allow
@@ -225,11 +229,10 @@ all** and a pair of buttons for each.
 its next start; **Say no** tells the agent, which carries on without it.
 Whichever answers, the channel's post then says who did, and an agent
 that stopped waiting hears the answer in its session, so nobody has to
-tell it. **Security** lists the sites the owners
+tell it. **Keys**, Sites, lists the sites the owners
 allowed (**Remove** takes one off) and the ones the box was refused in
-the last week that nobody asked for, to allow or dismiss. Each site added
-is also an incident in the ops channel, from the app's
-[watcher](/guide/app/incidents/#the-apps-watcher).
+the last week that nobody asked for, to allow or dismiss. The app's
+record keeps each site added.
 
 #### hi's check
 
@@ -247,7 +250,7 @@ runs a site writes both.
 A site hi allowed is the box's for 7 days, and the agent hears so at
 once. The ops channel hears of them in one post a day, "hi allowed 2
 sites for the dev box by itself today", with **Keep** (an owner's allow,
-for good) and **Undo** (off, and a no) for each; Security on the dev page
+for good) and **Undo** (off, and a no) for each; Keys, Sites on the dev page
 has the same, with the days left. hi allows ten a day at most, and stands
 aside while the app is frozen or paused, or an incident about the dev box
 is open. A site a threat list names goes to the owners with a warning,
@@ -316,7 +319,7 @@ site for what the work needs, and say no to one nobody can explain.
 `/hi <app> dev` in the app's Slack channel sends an owner or a developer
 a private link to the app's **dev page**, in a DM; their links from
 `/hi <app>` have it too. They work for 14 days, and asking again ends the
-old ones. A developer's page has no Data view and none of the owners'
+old ones. A developer's page has no Data, Users, or Sign-in view, and none of the owners'
 buttons ([below](#owners-developers-and-contributors)). When the machine
 sends email (`hi server mail`), a page whose link has ended also takes
 their email: hi sends a link and a six-digit code, each good once, for
@@ -334,16 +337,17 @@ address; a NetBird address on plain http stays a page in the browser.
 
 The page is the work, Chat or the terminal, with a panel on each side
 of it, as an editor's side bars, their views by the icons along their
-tops. The left has what goes into the app: **Tasks**,
+tops. The left has what goes into the app: **Tasks**, **Incidents**,
 **Workspaces**, **Files**, **Search**, **Checks**, **Decisions**,
-**Users**, and **Keys**. The right has what comes out of it: **Source
-control**, **Logs**, **Preview**, **Publish**, **Data**, and
-**System**. Each panel's inner edge drags it wider (a double click puts
+**Users** and **Sign-in** (owners), **Keys**, and **Knowledge**. The right
+has what comes out of it: **Source control**, **Logs**, **Preview**,
+**Publish**, **Data** (owners), **Cost**, **Developer cost**, **Usage**,
+and **System**. Each panel's inner edge drags it wider (a double click puts
 it back), its ✕ hides it, and the buttons at either end of the bar
 show and hide them; the page remembers each one's view, width, and
 whether it's shown. On a narrow screen they lie over the work, one at a
 time. An icon has a number for what's waiting: the open tasks, the
-workspaces, the files changed (Source control), the changes to
+open incidents, the workspaces, the files changed (Source control), the changes to
 publish, and the sites the dev box asked for; Checks and Logs have a
 dot.
 
@@ -354,7 +358,8 @@ dot.
   number, or who asked for it (the one who asked the lead in the
   channel, or filed it on the page, not the account the forge shows); a
   dot shows a task with a workspace, and its agent's state. **Start**
-  sends the task to the workspace open in the chat, or to **Work**, as
+  sends the task to the workspace open in the chat, if it takes tasks and
+  isn't one task's own, or to **Work**, as
   a message to its agent (since v2.6.480). The agent keeps what it
   learned from the tasks before. A busy agent gets it when its turn
   ends; a stopped one starts again on its last session. The first time,
@@ -410,9 +415,9 @@ dot.
   question"); the chat's top bar says the same.
 - **Needs you** (the bell in the top bar): the workspaces whose agent
   waits for someone, with what for and how long, then those done since
-  you last looked; a click opens its chat. For an owner, a site an agent
-  asked the dev box to reach comes first, with **Allow** and **Say no**
-  right there. **Notify me** there turns on
+  you last looked; a click opens its chat. First come the incidents
+  where the lead asks the people, then, for an owner, the sites an agent
+  asked the dev box to reach, with **Allow** and **Say no** right there. **Notify me** there turns on
   the browser's notifications while the page is open. An agent that has
   waited ten minutes while nobody's active on the page sends one Slack
   DM, to whoever started its work, or else to the app's owners, with a
@@ -427,13 +432,14 @@ dot.
   page](/guide/app/admin/).
 - **Vibe mode, Pro mode, and Canvas** (the sparkle in the top bar, beside
   the theme): how much of the page shows, each person's own choice, kept in
-  their browser. Everyone starts in **Vibe**: Tasks and Workspaces on
-  the left, Chat or the terminal in the middle, and Preview and
-  Publish on the right. **Pro** shows everything: Files, Search, Checks,
-  Decisions, Users, Keys, Source control, Logs, Data, System, and
+  their browser. Everyone starts in **Vibe**: Tasks, Incidents, and
+  Workspaces on the left, Chat or the terminal in the middle, and Preview
+  and Publish on the right. **Pro** shows everything: also Files, Search,
+  Checks, Decisions, Users, Sign-in, Keys, Knowledge, Source control, Logs,
+  Data, Cost, Developer cost, Usage, System, and
   **Editor ↗**. **Customize Vibe mode…** picks what Vibe shows, a box
   each. Something on the page that opens a view Vibe hides (a site's ask
-  opens Security) shows it, until another is picked. It's a view, not a
+  opens Keys) shows it, until another is picked. It's a view, not a
   right: every developer has the terminal and SSH. **Canvas** is another
   way to work, an experiment ([below](#canvas-draw-the-app)).
 - **Panels** (the columns icon, before the sparkle): **Three panels**,
@@ -520,7 +526,7 @@ dot.
   the terminal it follows the workspace you open in
   Workspaces ([below](#beside-the-chat)).
   Under each response of the agent: **Copy** (the whole response),
-  **Fork**, ↑ to the start of the response, and the time. **Fork**
+  **Fork** (Claude Code only), ↑ to the start of the response, and the time. **Fork**
   starts a new chat from that response: hi copies the conversation up
   to the end of its turn into a new Claude Code session and resumes it
   in the workspace. The chat before stays in the session menu.
@@ -647,7 +653,7 @@ dot.
   them together on the preview, then **Publish** them at once.
   **Try on Stage**, beside it in Publish (or **Preview only this
   change** in its **⋯**), shows that one alone on the preview, with a
-  fresh copy of production's data, and adds nothing (`hi dev preview`);
+  copy of production's data at most an hour old, and adds nothing (`hi dev preview`);
   **Try on Stage again** once it has commits since. **Restore** puts
   the preview back as it was.
 
@@ -696,8 +702,9 @@ dot.
   or "Shows only …" with
   **Restore**), and **Publish v16**; and **Production**,
   the version everyone uses. Under it:
-  - **Publish v16** puts the next version in production, with notes for
-    the channel drafted from its changes. It also offers to close the
+  - **Publish v16** puts the next version in production, with notes
+    drafted from its changes. **Notify in Slack** posts it in the app's
+    channel (off by default). It also offers to close the
     tasks in the version ("Released in v16"), checked by default. The
     workspaces stay, for the next work (since v2.6.479).
     Owners and developers publish; at the first, only an owner may
@@ -709,7 +716,8 @@ dot.
   - **Addresses** (owners): each address's internal link and whether
     its NetBird peer has joined; **Make public** puts one on the
     internet too, with its link's key, and **Internal only** takes it
-    off again. Both are an owner's click, said in the channel.
+    off again. Both are an owner's click. The ops channel hears when
+    one is made public.
 - **Data:** production's data and Stage's side by side: how much
   each holds, when it was last written, and what Stage's is a copy
   of. Then what you can do with them:
@@ -724,22 +732,34 @@ dot.
     people's data Stage shouldn't show.
 - **System:** what production runs, what dev has, Stage, backups,
   incidents, and jobs, and what an owner decides:
-  - **Incidents**, each open one with **Restart** and **Close** (see
-    [When something goes wrong](/guide/app/incidents/)).
   - **The helper**, **On the preview** and **In production**.
   - **Rules for the app's jobs**, added and removed.
 
   Each click is the yes, logged with your name.
-- **Security:** what reaches what, and the keys:
-  - **Sites the dev box reaches**, beyond what development needs: the
-    agents' asks, what the owners allowed, and what the box was refused
-    lately (see [Sites the box reaches](#sites-the-box-reaches)).
-  - **The app's settings**, its API keys among them, by name: set one for
-    Stage and production, Stage only, production only, or the dev box
-    only (from its next restart); nobody sees a value.
-  - **The app's keys and sign-ins**: whether the OpenRouter key, the
-    Claude and ChatGPT sign-ins, and the Slack tokens are the app's own
-    or the machine's, and the command an admin runs to change each.
+- **Incidents:** what went wrong in production, and the advisories in its
+  packages (see [When something goes wrong](/guide/app/incidents/)):
+  - **Incidents:** each open one has **Start work** (a task, and an agent
+    on it), **Make a task**, **Note**, and **Close**. Its **⋯** has
+    **Same as another incident…** and, for owners, **Restart production**
+    or **Restart the preview**.
+  - **Advisories:** **Start work** makes a task to update the package.
+    Owners also have **Ignore…**, **Security patches** (**On their own**,
+    **Ask first**, or **Off**), and **Release patch**.
+- **Keys:** the keys, the settings, and what the dev box reaches:
+  - **SSH key**: yours, for the dev box.
+  - **Env variables**: the app's settings, its API keys among them, by
+    name. An owner sets one for the dev box, preview, and production, for
+    the preview and production, or for one of the three. The value is
+    typed, a file (32 KB at most), or a shared key an admin gave the app.
+    Nobody sees a value after that. The dev box's agents get a change at
+    its next restart.
+  - **Keys and sign-ins** (owners): whose OpenRouter key and Claude,
+    ChatGPT, and Antigravity sign-ins the app uses, and the command an
+    admin runs to change each.
+  - **Sites**: the agents' asks, what the owners allowed, and what the box
+    was refused lately (see
+    [Sites the box reaches](#sites-the-box-reaches)); and **Web reads**,
+    what the app reads through [Firecrawl](/guide/app/web/).
 
 In the terminal, **Ctrl+Shift+F** (⌘F on a Mac), or the ⌕ at its
 corner, finds a word in the scrollback: Enter for the next, Shift+Enter
@@ -847,7 +867,7 @@ it to see who builds what, in which order. hi makes a task of each part.
 | Blue pencil, "Waits: …" | The same agent does another part first. |
 | Blue pencil, "Waits for its turn" | Three agents work already. |
 | A red ring | The agent asks you something. Click it. |
-| Drawn in ink | Done, not on Stage yet. **Add to Preview** puts it there. |
+| Drawn in ink | Done, not on Stage yet. **Add … to Preview**, with the work's name, puts it there. |
 | Yellow over the name | On Stage, to try. |
 | Solid | Live, with its version. |
 | Solid, with pencil going round it | Live, and being changed. |
@@ -966,7 +986,7 @@ box's work (`/hi payments dev here` in any channel). It is for the
 app's owners and developers, and only you see it.
 
 - **Work:** pick the work to follow: Work, each workspace of its own,
-  and each agent at work, as the dev page's Code tab lists them. It opens on the
+  and each agent at work, as the dev page's Workspaces lists them. It opens on the
   work that runs now.
 - **＋ Start something new**, at the end of the Work list: write what
   to do, pick the agent, and **Start**. hi files it as a task and sends
@@ -1021,17 +1041,17 @@ it, and the top bar opens that:
   which Orca hides until **Non-Orca worktrees, Show**.
 - **Anything else over SSH** (a terminal, JetBrains Gateway, another
   editor): the `ssh` line for the workspace, and its host, port, user,
-  and folder, each with Copy. The Security view has the plain
+  and folder, each with Copy. The Keys view has the plain
   `ssh box@<peer>` line with Copy too.
 
 These four bring their server to the dev box from your computer when
 the box can't download it, so they need no site added. Another editor
-may need its own sites in the box (Security, Sites the dev box reaches).
+may need its own sites in the box (Keys, Sites).
 
 **Set up once**, in the same dialog:
 
 1. Your SSH key in the dev box ([below](#owners-and-their-keys); developers
-   paste theirs on the dev page's Security view).
+   paste theirs on the dev page's Keys view).
 2. Your computer on the app's NetBird network, in a group that reaches
    the app's peer on port 22: your IT team's.
 3. For an editor that lists the hosts in your SSH config (Orca, VS
@@ -1245,8 +1265,8 @@ hi net dns                   # the views, and the apps that wait for records
 | Who | Set by | What they do |
 |---|---|---|
 | **Owners** | An admin of the machine (`hi app owners`) | Everything on the dev page and in the dev box, and production: releases, rollbacks, its data and settings, keys, sites, addresses, and who is a developer |
-| **Developers** | An owner, on the dev page's People table, or `hi app access <app> <ID> developer` | Build as owners do: the dev box, its agents' Chat, the terminal, files, SSH, the preview, adding to it, and publishing to production. Rollbacks and production's data and settings stay the owners'. How much of the dev page they see is their own choice: Vibe mode or Pro mode (below). Pro Devs and Vibe Devs, the two levels until v2.6.202, are both developers now |
-| **Contributors** | An owner, on the dev page's People table, or `hi app access` | Report bugs as tasks: to the lead in Slack, or from the app's [helper](/guide/app/helper/) signed in with their own link. They never reach the dev page or the dev box |
+| **Developers** | An owner, on the dev page's Users view, or `hi app access <app> <ID> developer` | Build as owners do: the dev box, its agents' Chat, the terminal, files, SSH, the preview, adding to it, and publishing to production. Rollbacks and production's data and settings stay the owners'. How much of the dev page they see is their own choice: Vibe mode or Pro mode (below). Pro Devs and Vibe Devs, the two levels until v2.6.202, are both developers now |
+| **Contributors** | An owner, on the dev page's Users view, or `hi app access` | Report bugs as tasks: to the lead in Slack, or from the app's [helper](/guide/app/helper/) signed in with their own link. They never reach the dev page or the dev box |
 | **Viewers** | Whoever can open the app | Use it, with the helper's Ask and Feedback |
 
 Terminal, an agent's chat, starting a task, uploading files, and SSH
@@ -1254,19 +1274,19 @@ are one level, not separate switches: they all run in the same dev box. A develo
 box's broker role, so **a developer can read production's data** through
 Stage, with their own work on it, since Stage runs on a copy of it,
 unless Stage starts empty (`hi app data <app> stage empty`).
-The page says so when an owner makes someone a developer, and the channel
-hears every change ("Olga made Bo a developer").
+The page says so when an owner makes someone a developer.
 
-Nobody has a level for being in the app's channel. The dev page's
-Security view has a **People** table: everyone with a level and everyone
-in the channel, owners first, with a radio per level and a search box.
-Without a level, someone can use the app and ask the lead questions, but
-the lead files no tasks for them, doesn't answer their DMs, and
-`/hi <app>` gives them no link.
+Nobody has a level for being in the app's channel. The dev page's **Users**
+view (owners) lists everyone with a level and everyone in the channel,
+owners first, with a radio per level and a search box. An admin changes
+the owners. Without a level, someone can use the app and ask the lead
+questions in the channel, but the lead files no tasks for them, and
+`/hi <app>` gives them no link, unless the app's sign-in lets them in
+(`hi app users`).
 
 ```bash
 hi app access orbit                            # who is which, and their SSH keys
-hi app access orbit U07ANNA001 developer      # a developer (pro and vibe say it too); also on the dev page: Security, People
+hi app access orbit U07ANNA001 developer      # a developer (pro and vibe say it too); also on the dev page: Users
 hi app access orbit U07ANNA001 contributor    # no longer a developer: key and links end
 hi app access orbit U07CLEO001 contributor     # may report bugs as tasks
 hi app access orbit U07CLEO001 none            # no level: their links end
@@ -1275,7 +1295,7 @@ hi app access orbit key U07ANNA001 "$(cat ~/.ssh/id_ed25519.pub)"
 
 Taking away someone's level counts at once: their next click is refused,
 and an open terminal closes within seconds. Developers paste
-their own SSH key on the dev page's Security view; NetBird's policy for the
+their own SSH key on the dev page's Keys view; NetBird's policy for the
 dev box has to let them reach it, as for the owners.
 
 ### Owners and their keys
@@ -1309,7 +1329,7 @@ ssh then warns once that it changed.
 | `hi app owners <app> key <member ID> <public key>\|--remove` | An owner's SSH key for the dev box |
 | `hi app task <app> [list\|show\|add\|comment\|close]` | The app's tasks, on the machine |
 | `hi dev preview [<branch>\|--dev]` | In the box: a branch on Stage; `--dev` puts dev back on it |
-| `hi dev ship [<branch>] [-m <title>]` | In the box: a branch into dev |
+| `hi dev ship [<branch>] [-m <title>] [--task <n>]` | In the box: a branch into dev |
 | `hi dev branches [--fetch]` | In the box: the branches people pushed to GitHub or GitLab from their own machines (`origin/pushed/<branch>` after `git fetch origin`) |
 | `hi dev preview --pushed <branch>`, `hi dev ship --pushed <branch>` | In the box: a pushed branch on Stage, or into dev as its author's work |
 | `hi app branches <app> [--fetch]` | On the machine: the branches pushed to the app's project |
@@ -1326,6 +1346,11 @@ ssh then warns once that it changed.
 | `hi dev data [fork]` | In the box: the app's data; a new fork for Stage |
 | `hi dev settings [KEY=VALUE\|KEY\|--unset KEY]` | In the box: the settings' names; Stage's own values (`KEY` alone takes the value from stdin) |
 | `hi dev incidents [<id>]` | In the box: incidents and what hi recorded |
+| `hi dev incidents note\|close\|same <id>` | In the box: add a note, close one that is fixed, or join two |
+| `hi dev advisories` | In the box: the advisories in production's packages |
+| `hi dev patch [ship]` | In the box: hi's security patches; `ship` hands one to hi to check |
+| `hi dev knowledge [messages\|file\|search\|recall\|ask\|docs\|read]` | In the box: the app's knowledge, and reading a document into text |
+| `hi dev canvas [show\|files\|apply\|set\|line\|note\|rm]` | In the box: the app's board |
 | `hi dev logs [stage\|production] [--lines N] [--since 30m] [--grep text]` | In the box: the app's own output, production by default, its settings' values masked |
 | `hi dev jobs [stage\|production]` | In the box: the app's jobs and workers |
 | `hi dev tools stage\|production [<tool> [<json>\|-]]` | In the box: the app's MCP tools (production: only those that read), or one tool's answer; `hi dev mcp` is the same over stdio |

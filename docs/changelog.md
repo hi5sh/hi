@@ -9074,7 +9074,7 @@ which a busy build machine didn't make.
 ### v2.6.450 — The page reader for agents
 
 - [x] A dev box skill, `hi-dev-read`
-  ([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md), release 1):
+  ([hi_model_endpoints.md](specs/approved/hi_model_endpoints.md), release 1):
   to read a document (OCR of a PDF or a scan, a photo, a drawing, a
   form, Office or CAD), agents use hi's page reader, `hi dev knowledge
   read <file>` or `POST $HI_KNOWLEDGE_URL/read`, and don't install an OCR
@@ -9088,7 +9088,7 @@ which a busy build machine didn't make.
 - [x] hi's default model for the memory (Hindsight) is
   `z-ai/glm-5.3-flash` at medium thinking, in place of
   `google/gemini-4-hydrogen`. On the same 64 report pages and Slack
-  conversations ([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md),
+  conversations ([hi_model_endpoints.md](specs/approved/hi_model_endpoints.md),
   Tested) it answered all 17 questions right, kept Swedish facts in
   Swedish, said so when the data had no answer, and stored them in a
   third of the time for about a 30th of the cost ($0.15 against $4.56).
@@ -9101,7 +9101,7 @@ which a busy build machine didn't make.
 
 ### v2.6.452 — Endpoints: the Pages part on the org's own model server
 
-([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md), release 2, first part)
+([hi_model_endpoints.md](specs/approved/hi_model_endpoints.md), release 2, first part)
 
 - [x] Server → Models has an Endpoints card: a model server the org
   runs (a DGX farm's gateway, vLLM, llama.cpp), with its URL, a shared
@@ -9139,7 +9139,7 @@ which a busy build machine didn't make.
 
 ### v2.6.453 — The org's own models for the apps and their agents
 
-([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md), release 2, second part)
+([hi_model_endpoints.md](specs/approved/hi_model_endpoints.md), release 2, second part)
 
 - [x] `GET $OPENROUTER_BASE_URL/models` lists the endpoints' models
   first, those Test found answering, at no cost, each with its limits in
@@ -9157,7 +9157,7 @@ which a busy build machine didn't make.
 
 ### v2.6.454 — An endpoint's moment of failure is quiet
 
-([hi_model_endpoints.md](specs/ideas/hi_model_endpoints.md))
+([hi_model_endpoints.md](specs/approved/hi_model_endpoints.md))
 
 - [x] The DGX farm's gateway (uvicorn) closes an idle connection after 5
   seconds. hi kept its own for 90, so now and then a page went out on a

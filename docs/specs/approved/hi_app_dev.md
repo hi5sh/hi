@@ -1,6 +1,7 @@
 # `hi app dev` specification
 
-Status: Approved (2026-10-24). Release 1 ships as v2.0.0.
+Status: Approved (2026-10-24). Built in v2.0.0 to v2.4.0: see
+[As built](#as-built). Later changes have specs of their own.
 
 Dependencies: the private links of `/hi-<team>` (team_people.go,
 `hi_app_helper_signin.md`), the relay's key cookie in `hi net expose`,

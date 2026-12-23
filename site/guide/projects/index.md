@@ -64,7 +64,9 @@ then to delete the old file.
 
 Each adds its own checks to `make check`: `service` checks that the health
 endpoints answer and that migrations match the models, `pipeline` that a
-rerun loads nothing new, and `ml` trains for two steps on the CPU. In `ml`,
+rerun loads nothing new, and `ml` trains for two steps on the CPU. `web`
+and `webapp` also build the app, and fail when a package has a known
+advisory rated high or worse, so their check needs the network. In `ml`,
 `make` picks the PyTorch build for the machine: `rocm` on a Strix Halo
 (AMD's build for gfx1151), `cuda` with an NVIDIA GPU, `cpu` otherwise.
 `make sync` installs it and `make train` trains on the GPU; `make help`

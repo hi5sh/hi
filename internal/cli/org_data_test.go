@@ -695,14 +695,14 @@ func TestPrepareDataRunWrapsTheScript(t *testing.T) {
 }
 
 func TestOAuthDataTokensAreNamed(t *testing.T) {
-	who := hubWhoami{Name: "quantbert"}
+	who := hubWhoami{Name: "anna"}
 	who.Auth.Type = "oauth"
 	if who.role() != "oauth" || describeHubRole(who.role()) != "a sign-in" {
 		t.Fatalf("role %q", who.role())
 	}
 	var out strings.Builder
-	printDataOrgs([]apiDataOrgStatus{{Org: "acme", Account: "quantbert", Role: "oauth", Datasets: 1}}, &out)
-	if !strings.Contains(out.String(), "(token of quantbert, a sign-in)") || !strings.Contains(out.String(), "hf auth login") {
+	printDataOrgs([]apiDataOrgStatus{{Org: "acme", Account: "anna", Role: "oauth", Datasets: 1}}, &out)
+	if !strings.Contains(out.String(), "(token of anna, a sign-in)") || !strings.Contains(out.String(), "hf auth login") {
 		t.Fatal(out.String())
 	}
 }

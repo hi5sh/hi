@@ -110,7 +110,7 @@ shows one machine in detail.
 ```sh
 hi compute stop              # pick from what is running, then confirm
 hi compute stop box
-hi compute stop --all        # asks first; add --yes in scripts
+hi compute stop --all        # all that ls shows; asks first; add --yes in scripts
 ```
 
 Without a name, `stop` lists everything running with its hardware and time

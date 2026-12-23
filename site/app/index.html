@@ -6,7 +6,7 @@ tool: hi app
 demo: app
 guide: /guide/app/
 headline: Your business's software factory.
-lede: "Colleagues say what they need in Slack; the lead, an AI, files it as a task. Developers build it with Claude Code and Codex from your template, in the app's dev box, and production changes only when one of them clicks Publish. When the app becomes critical, IT takes it over as it is."
+lede: "Colleagues say what they need in Slack; the lead, an AI, files it as a task. Developers build it with Claude Code and Codex from your template, in the app's dev box, and production changes when one of them clicks Publish. When the app becomes critical, IT takes it over as it is."
 description: hi app is hi5's software factory for businesses. One app is one internal tool for the people in one Slack channel, started from your developers' template. Its developers build it with coding agents in a dev box they reach over SSH or in a browser; a Hermes lead helps the people, files their ideas and bug reports as tasks, and watches the app.
 demo_caption: The Slack scene is an example. The admin page and the dev page are drawn by their own stylesheets, with their own words; the terminal scenes keep hi app's own output; the app, its people, and its work are made up.
 fallback: |
@@ -28,7 +28,7 @@ fallback: |
       <div class="use">
         <h3>A tool nobody would build for you</h3>
         <p>HR's onboarding checklist, a sales team's price calculator, the report someone makes by hand every Monday. Ask for it in the channel.</p>
-        <div class="snip"><span class="c">@onboarding</span> Late steps get missed.
+        <div class="snip"><span class="c">@hi</span> Late steps get missed.
 Can they show in red?</div>
       </div>
       <div class="use">
@@ -56,13 +56,15 @@ Can they show in red?</div>
   <section id="try" class="wrap" aria-labelledby="try-h">
     <div class="eyebrow"><span class="lvl">2</span>Try it</div>
     <h2 id="try-h">An app of your own, one question at a time.</h2>
-    <p class="sub">On the Ubuntu machine that will run the app, with a Slack workspace where you may create an app. The keys stay on that machine.</p>
+    <p class="sub">On the Ubuntu machine that will run the app. The keys stay on that machine.</p>
     <ol class="try">
       <li><div><p><b>Install hi</b>, if you haven't.</p>
         <div class="cmdline"><span class="ps">$</span><code>curl -fsSL https://hi5.sh/install.sh | sh</code><button class="copy" type="button" data-copy="curl -fsSL https://hi5.sh/install.sh | sh">copy</button></div></div></li>
       <li><div><p><b>Install what an app needs.</b> Then give Hermes an OpenRouter key with <code>hermes setup</code>, and sign in to Claude Code and Codex.</p>
         <div class="cmdline"><span class="ps">$</span><code>hi install hermes claude codex podman restic</code><button class="copy" type="button" data-copy="hi install hermes claude codex podman restic">copy</button></div></div></li>
-      <li><div><p><b>Set it up.</b> Ten questions, one at a time: the lead's name, purpose, the Slack app (from a manifest hi prints), channel, owners, the agents and their sign-ins, the models' key, and code, from a blank app or one of your templates; then the NetBird key and addresses, and heartbeats.</p>
+      <li><div><p><b>Start the machine's hi server</b>, then set up its Slack app once: <code>hi server slack setup</code>. All apps use it.</p>
+        <div class="cmdline"><span class="ps">$</span><code>hi server init --owner &lt;Slack member ID&gt; --email &lt;address&gt;</code></div></div></li>
+      <li><div><p><b>Set it up.</b> Seven steps, one at a time: the channel, the owners, the agents and their sign-ins, the models' key, the code (a blank app or one of your templates), the network and the addresses, and heartbeats.</p>
         <div class="cmdline"><span class="ps">$</span><code>hi app new onboarding</code><button class="copy" type="button" data-copy="hi app new onboarding">copy</button></div></div></li>
       <li><div><p><b>Start it</b>, now and at every boot. It answers in its channel in a minute or so.</p>
         <div class="cmdline"><span class="ps">$</span><code>hi app up onboarding</code><button class="copy" type="button" data-copy="hi app up onboarding">copy</button></div></div></li>
@@ -74,12 +76,12 @@ Can they show in red?</div>
   <section id="how" class="wrap" aria-labelledby="how-h">
     <div class="eyebrow"><span class="lvl">3</span>How it works</div>
     <h2 id="how-h">A lead that helps, owners who build, and hi in between.</h2>
-    <p class="sub">The lead is the only agent that runs all the time, in the channel. The owners build in the dev box, whose only way out is hi's service on the machine, which never moves production.</p>
+    <p class="sub">The lead is the only agent that runs all the time, in the channel. The owners build in the dev box, whose only way out is hi's service on the machine. The box can't publish.</p>
     {% include diagram.html name="app" %}
     <div class="prose">
-      <p><strong>Ideas become tasks.</strong> The lead helps people use the app and turns what the app's contributors, developers, and owners ask for, in the channel, a DM, or a bug report from the app's helper, into tasks in GitHub, GitLab, or hi's own: it looks at the code and the docs first, talks it through, and files it once they agree. It answers how far something is from the tasks and the versions.</p>
-      <p><strong>Owners build in the dev box.</strong> Start on a task gives it a branch, a worktree, and an agent. herdr keeps a workspace and an agent per piece of work, there whether you attach from a terminal over NetBird or from the dev page in a browser, where the agent's session is a chat, with its questions as cards to tap, and the terminal a click away. Agents ask for a second opinion from each other with <code>hi dev review</code>, put a branch on Stage with production's data, and ship it into dev.</p>
-      <p><strong>Dev and production.</strong> People try dev on Stage, a link that opens on their phones. Production moves only when an owner or a developer clicks Publish on the dev page, as numbered releases, v1, v2, and so on, each with a snapshot first, and an owner can roll each one back.</p>
+      <p><strong>Ideas become tasks.</strong> The lead helps people use the app and turns what the app's contributors, developers, and owners ask for, in the channel or a bug report from the app's helper, into tasks in GitHub, GitLab, or hi's own: it looks at the code and the docs first, talks it through, and files it once they agree. It answers how far something is from the tasks and the versions.</p>
+      <p><strong>Owners build in the dev box.</strong> Start on a task sends it to Work, a workspace whose agent stays and takes one task after another; work that must stay apart gets a workspace of its own. They are there whether you attach from a terminal over NetBird or from the dev page in a browser, where the agent's session is a chat, with its questions as cards to tap, and the terminal a click away. Agents ask for a second opinion from each other with <code>hi dev review</code>, put a branch on Stage with production's data, and ship it into dev.</p>
+      <p><strong>Dev and production.</strong> People try dev on Stage, a link that opens on their phones. Production moves when an owner or a developer clicks Publish on the dev page, as numbered releases, v1, v2, and so on, each with a snapshot first, and an owner can roll each one back. Only an urgent security patch goes out by itself.</p>
       <p><strong>Handing it over.</strong> An app that becomes critical changes hands, not code. An admin of the machine makes IT's people its owners, and the people who built it stay on as developers or step back. The project is an ordinary git repository from your template, with its history, its specs in <code>docs/specs/</code>, and its tasks in GitHub, GitLab, or hi's own; the whole app is one folder that moves to another machine.</p>
     </div>
   </section>
@@ -119,7 +121,7 @@ Can they show in red?</div>
         <h3>Who does what</h3>
         <div class="snip"><span class="c">$ hi app owners onboarding add U07ANNA</span>
 <span class="c">$ hi app owners onboarding key U07ANNA ~/anna.pub</span></div>
-        <p>Owners, whom an admin of the machine adds, keep production's data, settings, and rollbacks. On the dev page's People table they make others developers (Chat, terminal, and SSH, in Vibe mode or Pro mode as each likes), who build and publish but don't roll back or change production's data and settings, and contributors, who file bugs as tasks with their name on them.</p>
+        <p>Owners, whom an admin of the machine adds, keep production's data, settings, and rollbacks. In the dev page's Users view they make others developers (Chat, terminal, and SSH, in Vibe mode or Pro mode as each likes), who build and publish but don't roll back or change production's data and settings, and contributors, who file bugs as tasks with their name on them.</p>
       </div>
       <div class="detail">
         <h3>What the box can't do</h3>
@@ -129,8 +131,8 @@ Can they show in red?</div>
     <details class="deep">
       <summary>Under the hood: the app's folder</summary>
       <div class="prose">
-        <p>Everything an app knows and has made is in one folder, <code>app-&lt;name&gt;</code>. The containers are rebuilt from it on every start, so a copy of the folder is a copy of the app: stop it, move the folder, and <code>hi app up ~/app-onboarding</code>.</p>
-        <p><code>app.json</code> holds the purpose, channel, owners, and members; the Slack tokens, keys, and settings are in the server's vault, encrypted. <code>lead/</code> is the lead's Hermes home, with <code>SOUL.md</code>, its identity: edit it to change how the lead works. <code>repo/</code> is the project's git repository, with its specs in <code>docs/specs/</code>, and <code>dev/</code> the dev box's home and clone.</p>
+        <p>Everything an app knows and has made is in one folder, <code>app-&lt;name&gt;</code>. The containers are rebuilt from it on every start. The app's settings and keys are in the server's vault, so <code>hi app move</code> takes the app to another machine with both.</p>
+        <p><code>app.json</code> holds the purpose, channel, owners, and members; the keys and settings are in the server's vault, encrypted. <code>lead/</code> is the lead's Hermes home, with <code>SOUL.md</code>, its identity: edit it to change how the lead works. <code>repo/</code> is the project's git repository, with its specs in <code>docs/specs/</code>, and <code>dev/</code> the dev box's home and clone.</p>
         <p><code>tasks/</code> has a record of each piece of work shipped into dev, <code>tickets/</code> hi's own tasks, <code>incidents/</code> what went wrong and what the lead did, <code>channel/</code> the channel's log and the files people shared, <code>memory/</code> the lead's long-term memory, and <code>app/</code> production's data.</p>
         <p><code>hi app up</code> installs a systemd user service, <code>hi-app-&lt;name&gt;</code>, which restarts the app if it stops.</p>
       </div>

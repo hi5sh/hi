@@ -55,9 +55,10 @@ How the limit is enforced differs by provider:
   It stops even if your laptop is off.
 - **Colab** cannot stop a runtime from inside it, so `hi compute up` starts a
   small background process on your laptop that stops the machine at `--max`.
-  It survives closed terminals and sleep. It does not survive a reboot, so
-  every `hi compute ls` also stops machines past their limit, and Colab ends
-  sessions after 24 hours regardless.
+  It survives closed terminals and sleep, but not a reboot. The next
+  `hi compute` command, such as `hi compute ls`, starts it again; until
+  then, nothing on your laptop stops the machine. Colab ends sessions
+  after 24 hours regardless.
 - **Colab runs** pass `--max` to the Colab CLI as the run's timeout, and the
   runtime is released when the run ends.
 - **RunPod** has no built-in limit either. `hi` installs a watchdog on the pod
@@ -78,6 +79,7 @@ it, so `hi` shows a warning and asks you to confirm; in scripts, add `--yes`.
 - On Hugging Face, the job gets a one-year timeout.
 - On Colab, no watcher runs, and Colab still ends the session after 24 hours.
 - On Shadeform, the machine has no delete time.
+- Through a server, `--max none` is refused: every machine needs a limit.
 - `hi compute ls` shows `no limit` in the STOPS IN column.
 
 ## Check what is running
@@ -94,7 +96,10 @@ sweep  hf        a10g-small  5m   55m
 Colab balance: 1795.89 compute units, currently using 8.90 units/h
 ```
 
-Stop everything you started with `hi compute stop --all`.
+`hi compute stop --all` stops every machine in `hi compute ls`. That
+includes machines hi did not start, and on Hugging Face every job of the
+account that pays, a teammate's too. It shows the list and asks first. To
+stop only your own, name them one by one.
 
 ## Who pays on Hugging Face
 
@@ -116,8 +121,8 @@ hi compute billing
 ```text
 Hugging Face:
 ACCOUNT    TYPE  CAN PAY  PLAN  BILLED
-quantbert  user  no
-acme    org   yes      team  <- hi bills this
+anna       user  no
+acme       org   yes      team  <- hi bills this
 
 Chosen by: automatic: your own account if it can pay, else your only organization that can
 Change with `hi compute billing ACCOUNT`; `--clear` makes it automatic again.

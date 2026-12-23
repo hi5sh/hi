@@ -47,16 +47,14 @@ wider. It has help and feedback, for anyone with the app's link:
   that changes each day it lasts until the address does (see
   [Public addresses that stay](/guide/app/try/#public-addresses-that-stay)).
 
-To talk with the lead, people use the app's Slack channel or the bot's
-DM: the helper has no chat with the lead.
-
-**Talk to the lead in the app's channel.** Nobody DMs the lead: the bot,
+**Talk to the lead in the app's channel.** The helper has no chat with the
+lead. Nobody DMs the lead: the bot,
 `@hi`, is every app's on the server, and its DMs are hi's own (links
 and sign-ins). Something private goes in a private channel.
 
 **Your own links.** A contributor, developer, or owner types the app's
-command, `/hi <app>` (such as `/hi payments`), in the channel or the
-bot's DM, and hi sends them private links to the app in a DM. Signed in
+command, `/hi <app>` (such as `/hi payments`), in any Slack
+channel, and hi sends them private links to the app in a DM. Signed in
 with them, the helper has Report. Owners and developers get the app's
 [dev page](/guide/app/dev/#the-dev-page) with them too, also with
 `/hi <app> dev`. Anyone else hears that an owner adds contributors on

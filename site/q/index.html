@@ -67,7 +67,7 @@ fallback: |
     <p class="sub">The model proposes; hi decides how careful to be. Nothing runs until you press Enter.</p>
     {% include diagram.html name="q" %}
     <div class="prose">
-      <p><strong>With each question goes a short description of where you are:</strong> your system and shell, the folder's first 50 names and its git state, which useful tools are installed, and your last 20 commands. Values that look like keys, tokens, or passwords are removed first. File contents are never sent.</p>
+      <p><strong>With each question goes a short description of where you are:</strong> your system and shell, the folder's first 50 names and its git state, which useful tools are installed, and your last 20 commands. Values that look like keys, tokens, or passwords are removed first. hi adds no file's contents by itself; the model gets a file's lines only when it reads one with the tools below.</p>
       <p><strong>The model can look before it proposes</strong>, with five read-only tools that hi runs itself: list a folder, read a file, read a command's help, check what's installed, and run a read-only command for 10 seconds at most. Anything else is refused, and the model has to propose it to you instead.</p>
       <p><strong>hi parses every command it shows</strong>, pipes and <code>$(...)</code> included, and sorts it as read-only, changes files, or dangerous. The model's own label can make that stricter, never looser.</p>
     </div>
@@ -116,7 +116,7 @@ command -v hi >/dev/null 2>&amp;1 &amp;&amp; eval "$(hi shell-init bash)"</div>
       </div>
       <div class="detail">
         <h3>What stays on your machine</h3>
-        <p><code>--no-context</code> sends only your question. <code>read</code> never opens credential files such as <code>.env</code>, <code>~/.ssh</code>, or <code>.netrc</code>.</p>
+        <p><code>--no-context</code> leaves out the description of where you are; your question and what you pipe in still go. <code>read</code> never opens credential files such as <code>.env</code>, <code>~/.ssh</code>, or <code>.netrc</code>.</p>
         <p>Every command that runs is logged in <code>~/.local/state/hi/q/log.jsonl</code> with its folder, prompt, class, and exit status, never its output. Commands run as you, with your environment, not in a sandbox.</p>
       </div>
     </div>

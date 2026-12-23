@@ -21,8 +21,9 @@ the app's repository is `origin`, read-only.
    to know which tasks the change finishes.
 2. **Preview:** `hi dev preview` (the current branch) or `hi dev preview <branch>`.
    It puts the branch on the app's preview address, and prints the link.
-   When it is new work there, the preview first gets a fresh copy of
-   production's data, so the change is tried on real data. Give the user
+   When it is new work there and the preview's data is over 1 hour old, the
+   preview first gets a fresh copy of production's data, so the change is
+   tried on real data (the hi-dev-data skill says when not). Give the user
    the link and say what to look at. The preview is one address: while it
    shows the branch it doesn't show dev, and trying it changes nothing in
    dev. `hi dev preview --dev` puts dev back on it, as Show dev on the
@@ -32,8 +33,9 @@ the app's repository is `origin`, read-only.
    commits name (`--task 13` says them instead), and puts dev on the
    preview. Ship only when the user says so. The people usually press
    **Add to Preview** on the dev page instead.
-4. **Production** moves only when an owner or a developer releases dev,
-   on the dev page. You can't release,
+4. **Production** moves when an owner or a developer releases dev, on the
+   dev page. (hi also releases a security patch of its own: the
+   hi-dev-incidents skill.) You can't release,
    roll back, or restore from here, and shouldn't try another way.
 
 After a ship, hi brings the branch up to dev when nothing else is in it.

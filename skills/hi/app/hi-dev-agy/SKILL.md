@@ -56,8 +56,9 @@ hi dev agy show a-3             # one run: what it made and its summary
 
 ## Not for the app itself
 
-This is for building the app. When the app itself should read PDFs,
-search, or make pictures for its users, it calls a model at run time:
+This is for building the app. When the app itself should read PDFs or
+pictures, it uses hi's reader (the hi-dev-read skill). When it should
+search or make pictures for its users, it calls a model at run time:
 `$OPENROUTER_BASE_URL` with `$OPENROUTER_API_KEY` (Gemini is there too;
 see hi dev settings), not `hi dev agy`.
 

@@ -95,7 +95,9 @@ In the API, `GET $HI_KNOWLEDGE_URL/channels` gives `slack_done`,
 A document's `state` is `reading` (the pages), `storing` (the memory),
 `done`, `failed` (with `error`), `waiting` (a kind a later hi reads),
 `unpacking` (a zip), or `deleting`. A zip's `inside` is how many files
-came out of it. A collection is `done` when each of its documents is.
+came out of it. A collection is `done` when hi is finished with each of its
+documents, also those that `failed` or are `waiting`: look at each
+document's `state`.
 `GET /sources` gives the channels and the collections together.
 
 ## The API
@@ -117,13 +119,13 @@ calls the app's own server, which calls hi.
 | `POST /ask` | an answer written from the memory: `{"text": "...", "sources": [...]}`. Slower, and one model call. `/reflect` is the same |
 | `GET /sources` | the channels and the collections, with their state |
 | `GET /collections` | the collections: `name`, `description`, `documents`, `pages`, `done`, `cost` |
-| `POST /collections` | `{"name": "lamp-tests", "description": "...", "app_only": false}`: makes one, or changes it. An upload makes its collection too. `app_only: true`: only the app's code reads it (below) |
+| `POST /collections` | `{"name": "lamp-tests", "description": "..."}`: makes one, or changes it. An upload makes its collection too. `app_only: true`: only the app's code reads it (below) |
 | `DELETE /collections/<name>` | the collection, and its documents leave the memory (unless they are in another collection or a channel) |
 | `POST /documents` | a form with `file`, `collection`, and optional `name` and `date` (YYYY-MM-DD, the document's own date): `{"id", "name", "state", ...}`. At most 100 MB |
-| `POST /estimate` | a form with `file`: `{"pages", "read_usd", "memory_usd", "usd", "words"}`. Nothing is read or kept |
+| `POST /estimate` | a form with `file`: `{"pages", "read_usd", "memory_usd", "usd", "words"}`. Nothing is read or kept. For a zip only `words` is filled: estimate its files one by one |
 | `GET /documents?collection=<c>&q=<name>` | the documents, newest first: `id`, `name`, `kind`, `collections`, `state`, `error`, `pages`, `cost`, `preview` |
 | `GET /documents/<id>` | one document |
-| `GET /documents/<id>/pages[/<n>]` | its pages as the memory got them (Markdown), and a PDF page's text layer |
+| `GET /documents/<id>/pages[/<n>]` | its pages as the memory got them (Markdown); one page (`/<n>`) also has a PDF page's text layer |
 | `GET /documents/<id>/file` | the file as uploaded |
 | `DELETE /documents/<id>[?collection=<c>]` | out of one collection, or out of all: then out of the memory |
 | `POST /read` | the page reader on one file, `{"name": "drawing.pdf", "data": "<base64>", "first": 1, "last": 3}`: `{"pages", "read": [{"n", "how", "text", "layer"}], "cost"}`. Nothing is stored; it costs about $0.001 a page |
@@ -212,7 +214,7 @@ records before showing results.
   bytes is a new version: the old one leaves that collection when the
   new one is stored.
 - **The cost first.** Reading costs about $0.001 a page, and the memory
-  about $0.07 a page. Before a large upload, `POST /estimate` the file
+  about $0.002 a page with hi's own choice of model. Before a large upload, `POST /estimate` the file
   and show the user `words`, or `usd`, and let them choose. Nothing
   waits for hi to say yes.
 - **Preview and dev box.** They write to the same knowledge as
@@ -262,6 +264,10 @@ lead, `hi dev knowledge` in the dev box, and developers in the dev page
 don't see it: use it when the app shows its documents only to some
 people (by its own rules), so nobody gets round them. Owners still see
 it in the dev page. The preview reads it, as it is the app's code.
+
+In the dev box a call with `app_only` is refused, and such a collection
+isn't seen, also by the app's code when you run it here. Try that part on
+the preview.
 
 ### For a person: private channels
 

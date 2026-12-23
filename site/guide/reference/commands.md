@@ -242,7 +242,7 @@ question, so `hi q status of the log file` asks the model. hi's own options
 go before it; put `--` before a question that starts with a dash.
 
 Options: `--provider org|openai|openrouter|anthropic|claude` and `--model <name>`
-for one question or chat, `--no-context` to send only the question, and
+for one question or chat, `--no-context` to leave out where you are, and
 `--yes` to run read-only commands without asking. Dangerous commands always
 need `yes` typed. See [Ask for a command](/guide/q/).
 
@@ -352,7 +352,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app move <name> <machine> [--check] [--now] [--dir <folder>] [--yes]` | Move it to another machine with hi: a stop of about a minute, the same addresses, its snapshots with it; `--check` only says what the machine has and lacks for it; `--now` doesn't wait for running tasks; `--dir` is its folder there (the same path by default) |
 | `hi app machines [add <machine> <key> \| rm <machine>]` | This machine's key for moving apps, and the machines it takes them from; take apps from a machine (its key runs only hi's receiving end), or no longer |
 | `hi app rebuild <name>`                  | Build hi's base image again with Ubuntu's current packages; every app on the machine moves to it within a few minutes (dev boxes at their next restart); what fixes the image's advisories |
-| `hi app rename <name> <new> [--yes]`     | Another name, after its Slack app's: its bot, `/hi <name>` command, and service; memory and snapshots stay |
+| `hi app rename <name> <new> [--yes]`     | Another name for the app: in `/hi <name>`, its addresses, and its service; memory and snapshots stay |
 | `hi app rm [<name>] [--keep-folder] [--purge] [--yes]` | Stop it and remove it from this machine: its service, its boxes, and its folder; `--keep-folder` keeps the folder. Its settings stay in the server's vault, and its snapshots stay; `--purge` deletes them too; `--yes` doesn't ask first |
 | `hi app ls`                              | Apps on this machine |
 | `hi app status <name>`                   | Up or down, its members, production's version and what dev has on top of it, backups, and the helper |
@@ -406,21 +406,25 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi heartbeat [<url> [--every 5m] \| off \| test]` | This machine's heartbeat, from a systemd user timer (1m to 1h), for a machine that runs apps or a server |
 | `hi app watch <name> [--auto-freeze on\|off]` | The app's own watcher, on its machine: health, network, and advisory rules each minute, and what it has open; whether it freezes the app on its own for an exploited advisory in the app or a burst to a watched host |
 | `hi app freeze\|unfreeze\|pause\|unpause <name> --why "…"` | Cut the app's boxes off from the internet and pause it, or pause every box, within a minute; and undo it. Said in the ops channel |
-| `hi app slack <name>`, `hi app slack shared <name>` | Which Slack app the app's bot is; move it to the server's, `@hi`, with two channels and no DMs to the lead |
-| `hi app ops <name> [feed]` | Where the app's incidents, warnings, security, keys, access, and the dev box's site asks go: the server's ops channel. `feed` moves an app from before v2.6.310 there |
+| `hi app slack <name>`, `hi app slack shared <name>` | Which Slack app the app's bot is; move it to the server's, `@hi`, with no DMs to the lead |
+| `hi app slack channel <name> <channel ID>` | Move the app's channel (App Dev), where people talk to `@hi` |
+| `hi app ops <name> [<channel ID> \| new [<channel name>] \| feed]` | App Ops: where the app's incidents, warnings, security, keys, access, and the dev box's site asks go. A channel of the app's own (`new` makes a private one), with its owners and developers invited; or, with `feed` and unless you choose, the server's ops channel |
 | `hi app dev <name> allow [<site> [--why <what for>] \| --remove <site>]` | The sites the dev box reaches, a database's name too, as the owners allow them on the dev page; with no site, the list and the asks waiting |
 | `hi app dev <name> view [production on\|off]` | Whether the dev box sees production's logs, jobs, and the app's tools that read (`hi dev logs`, `jobs`, `tools`); on by default. Stage stays |
 | `hi app dev <name> sites check [off\|rules\|watch]` | hi's check of the sites the dev box asks for: `rules` (the default) allows a site it vouches for by itself, for 7 days; `off` sends every ask to the owners; `watch` is the rules, with Gemini Decision 1 judging what they send to the owners and hi recording how it compares, allowing nothing. `rules` also turns it on again after a pause |
 | `hi app owners <name> [add\|remove <member ID>\|<email>]` | The app's owners, who build in the dev box; removing one ends their SSH key and links. Someone outside the app's Slack workspace is their email |
 | `hi app owners <name> key <member ID>\|<email> <public key>\|--remove` | An owner's SSH key for the dev box; a new one replaces the old |
 | `hi app access <name>` | Who reaches what: owners, developers, and contributors; anyone else has no level |
-| `hi app access <name> <member ID>\|<email> developer\|contributor\|none` | An owner's change, also on the dev page's People table: a developer builds with Chat, terminal, and SSH, and publishes (`pro` and `vibe` say developer too); a contributor reports bugs as tasks; none takes the level away |
+| `hi app access <name> <member ID>\|<email> developer\|contributor\|none` | An owner's change, also on the dev page's Users view: a developer builds with Chat, terminal, and SSH, and publishes (`pro` and `vibe` say developer too); a contributor reports bugs as tasks; none takes the level away |
 | `hi app access <name> key <member ID>\|<email> <public key>\|--remove` | A developer's or owner's SSH key for the dev box |
 | `hi app task <name> [list [--closed]\|show <n>\|add <title> [<body\|->]\|comment <n> <text\|->\|edit <n> [--title <t>] <body\|->\|close <n> [<comment>]\|files <n>]` | The app's tasks: GitHub Issues (`gh`), GitLab issues (`glab`), where its repository is, or hi's own; `--attach <file>` with `add` or `comment` |
 | `hi dev preview\|ship\|branches\|status\|say\|task\|allow` | In an app's dev box: put a branch on the preview, ship it into dev, list the branches pushed from people's own machines, see what runs where, post in the channel, the tasks, and ask the owners for a site the proxy refused; see [Build in the dev box](/guide/app/dev/) |
+| `hi dev canvas [show [<part>] [--json] \| files <part> \| apply <file\|-> \| set <part> … \| line <part> <used>… \| note <part> "<text>" \| rm <part>…]` | In an app's dev box: the app's board in Canvas: its parts, what uses what, what is built, and the files people put on a part; and drawing on it |
 | `hi dev web` | In an app's dev box: the dev page the people see the agent on, the app's addresses, what is in front of each, as the machine sees it, and what the dev page's Preview couldn't show |
-| `hi dev review\|deep-review\|brainstorm` | In an app's dev box: a second opinion from the other agent, a multi-agent review of the project, or several agents' ideas |
-| `hi dev data\|settings\|incidents` | In an app's dev box: the app's data and a new fork for the preview, the settings' names and the preview's own values, what hi recorded about incidents |
+| `hi dev review\|deep-review\|brainstorm` | In an app's dev box: a second opinion from the other agent (`review [--with claude\|codex] [--base <ref>]`), a multi-agent review of the project, or several agents' ideas |
+| `hi dev data\|settings` | In an app's dev box: the app's data and a new fork for the preview, the settings' names and the preview's own values |
+| `hi dev incidents [<id> \| note <id> "<text>" \| close <id> --because "<why>" \| same <id> --as <id>]` | In an app's dev box: the incidents hi recorded, a note in one, closing one that is fixed, and closing one raised again into the open one |
+| `hi dev advisories`, `hi dev patch [ship [<branch>]]` | In an app's dev box: the advisories that match production's packages; hi's security patches and how their checks went, and handing a patch's branch to hi, which puts it on Stage for an owner to release |
 | `hi dev note "<a line>" \| --clear` | In an app's dev box: where this workspace's work stands, on the dev page and in Needs you, until the next |
 | `hi dev logs\|jobs\|tools\|mcp` | In an app's dev box: the app's own output (`logs [stage\|production] [--lines N] [--since 30m] [--grep text]`, production by default, its settings masked), its jobs and workers, its MCP tools (`tools stage\|production [<tool> [<json>\|-]]`; on production, those that only read), and the same as an MCP server over stdio (`mcp stage\|production`) |
 | `hi dev knowledge [search <words> \| recall "<question>" \| ask "<question>" \| messages <channel> [--since 7d] [--json] \| file <id> <path>]` | In an app's dev box: the app's knowledge, its Slack channels and collections; exact words (`search`, instant and free), a search of the memory, an answer, each with its sources (`--channel`, `--label`, `--collection`, `--source docs\|slack`, `--since`, `--until`, `--json`); the messages, and a shared file or canvas. `hi app knowledge` is the same for the lead, on production, read-only. `hi dev slack` is the same |
@@ -439,7 +443,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app rollback <name> v3 [--code-only] [--yes]` | Put production back on v3 with its data as v3 left it (or `--code-only`); what was entered since is kept in a snapshot. Owners do the same with Roll back on the dev page |
 | `hi app backups <name> [--offsite server \| off \| s3:https://<host>/<bucket> [--region <r>]] [--keep d,w,m \| default] [--show-key]` | Where snapshots are kept and for how long. `server` (the default for an app that hasn't chosen) copies them to the server's bucket (`hi server backups`); an `s3:` address is a bucket of this app's own (for Backblaze, `s3:https://s3.<region>.backblazeb2.com/<bucket>/<app>`: hi reads the region from the host); `--show-key` prints the key they are encrypted with |
 | `hi app bom <name> [v<n>|stage]`         | Production's bill of materials (CycloneDX), or a release's, or Stage's |
-| `hi app advisories <name>`               | Known advisories for what production runs, as the server last matched them; the lead has it too |
+| `hi app advisories <name>`               | Known advisories for what production runs, as the app's own watcher last matched them (every night); the lead has it too |
 | `hi app advisory <name> ignore <id> --because "<why>" [--package <p>]` | An owner's word that an advisory doesn't apply, until the advisory changes; `unignore <id>` takes it back |
 | `hi app github <name> <owner/repo>`      | Put the project on GitHub (a new private repository, or an empty one); the app pushes every merge there |
 | `hi app gitlab <name> <group/project>`   | The same on GitLab, gitlab.com or `host/group/project` on your own, with `glab` |

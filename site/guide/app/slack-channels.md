@@ -85,6 +85,10 @@ time. Each fact then knows its file and page.
 | CAD | A STEP or IGES file's header (description, author, program) and the names of its parts and assemblies. Other CAD files by name, kind and size |
 | Sound, video | The media model writes them out |
 
+The memory leaves out text and data files over 512 KB, pictures, sound and
+video over 20 MB, other files over 100 MB (CAD: 2 GB), logs, and kinds not
+in the table. hi still keeps them with the channel.
+
 The page model is the admin page's Server → Models → Pages
 (`qwen/qwen4-35b-a3b`, thinking high, on DeepInfra by default). It costs
 about $0.001 a page, in the app's Spend as `knowledge-pages`. The memory

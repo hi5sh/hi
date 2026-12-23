@@ -1,5 +1,5 @@
 {
-  "caption": "How a hi app works. People talk to the lead in the app's Slack channel or a DM, and send feedback from the helper on the app's pages; the lead, Hermes, helps them and files what the app's contributors, developers, and owners ask for as tasks. The owners build in the dev box, a long-lived box with the project, Claude Code, Codex, and herdr, reached over SSH or from the dev page in a browser. Work leaves the box through the app's service, part of hi on the machine: hi dev preview puts a branch on Stage, and hi dev ship merges it into dev. Production moves only when an owner or a developer releases dev from the dev page, with a snapshot first. Everything lives in the app's folder.",
+  "caption": "How a hi app works. People talk to the lead in the app's Slack channel, and send feedback from the helper on the app's pages; the lead, Hermes, helps them and files what the app's contributors, developers, and owners ask for as tasks. The owners build in the dev box, a long-lived box with the project, Claude Code, Codex, and herdr, reached over SSH or from the dev page in a browser. Work leaves the box through the app's service, part of hi on the machine: hi dev preview puts a branch on Stage, and hi dev ship merges it into dev. Production moves when an owner or a developer releases dev from the dev page, with a snapshot first; only an urgent security patch goes out by itself. Everything lives in the app's folder.",
   "you": "People and owners",
   "via": "the Slack channel · the helper · the dev page",
   "frame": "the app's machine",
@@ -12,7 +12,7 @@
       "summary": "Helps the people, files their ideas and bug reports as tasks, and watches the app.",
       "items": [
         {
-          "title": "@payments",
+          "title": "@hi",
           "role": "lead",
           "does": "Hermes, with its SOUL.md, long-term memory, and a channel watch every 15 minutes. It never writes code.",
           "chip": "Hermes",
@@ -31,7 +31,7 @@
         {
           "title": "herdr",
           "role": "workspaces",
-          "does": "A branch, a worktree, and an agent per piece of work; owners attach from any terminal or the browser.",
+          "does": "Work, a workspace whose agent takes one task after another, and others for work that stays apart; owners attach from any terminal or the browser.",
           "chip": "Claude Code · Codex",
           "tone": "amber",
           "entry": "Owners build here"
@@ -88,7 +88,7 @@
         {
           "title": "app.json · repo/ · dev/ · tickets/ · memory/ · app/",
           "role": "on disk",
-          "does": "Containers are rebuilt from it; a copy of the folder is a copy of the app, snapshotted daily.",
+          "does": "Containers are rebuilt from it; hi app move takes it to another machine, with its keys; snapshotted daily.",
           "chip": "restic",
           "tone": "dim"
         }
@@ -119,7 +119,7 @@
     {
       "mark": 5,
       "term": "Dev and production",
-      "text": "What the people try, and what they use. Only an owner's or a developer's click moves production."
+      "text": "What the people try, and what they use. An owner's or a developer's click moves production; only an urgent security patch goes out by itself."
     },
     {
       "mark": 6,

@@ -80,8 +80,10 @@ Besides its jobs, the app watches itself, on its machine, every minute,
 with plain rules and no model: parts that are down, an app that keeps
 restarting, boxes killed for memory, a disk filling up, snapshots that
 stopped, model spend that runs away, the app's key used outside hi.
-Each is an incident in the ops channel (or the main one, without it),
-which closes when it clears. `hi app watch payments` shows the watcher
+Each is an incident in the app's App Ops channel (or the server's ops
+channel, without one), which closes when it clears. One that only an admin
+of the machine can fix, such as snapshots that stopped, goes to the
+server's ops channel, with a line in the app's. `hi app watch payments` shows the watcher
 and what it has open.
 
 It also matches what production runs against known advisories once a
@@ -183,7 +185,9 @@ exploited advisory in a package production runs, or malware in the app's
 packages freezes it on its own (`hi app watch payments --auto-freeze off`
 makes them wait for an owner). A package only the build uses, one in
 devDependencies that no process in production runs from, doesn't: its
-incident says so, and the app keeps running. Owners do it from the machine, and undo it there:
+incident says so, and the app keeps running. An admin does it, and undoes
+it, on the admin page (**Freeze…**, **Unfreeze**, **Pause…**, **Unpause**)
+or on the machine:
 
 ```sh
 hi app freeze payments --why "looking into the paste site"
@@ -197,7 +201,7 @@ trusts a new package's install script.
 
 An app can't say that it stopped, or that its machine did: its
 **heartbeat** does, to an outside service (see
-[Set up an app](/guide/app/setup/), step 10).
+[Set up an app](/guide/app/setup/), step 7).
 
 ## What hi watches
 
@@ -218,8 +222,8 @@ Every minute hi reads production's jobs, and Stage's. It opens an
   app answers again;
 - the lead raised one.
 
-An incident is one thread. hi posts it once, in the ops channel (or the
-main one, without it), and wakes the lead there with
+An incident is one thread. hi posts it once, in the app's App Ops channel
+(or the server's ops channel, without one), and wakes the lead there with
 what it would otherwise spend its turn finding: the job's file, the app's
 last lines, the rules for that job. A job that stays stuck isn't posted
 again, and when it moves again hi says so in the thread and closes the

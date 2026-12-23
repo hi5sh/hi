@@ -1,16 +1,15 @@
 # The page reader for agents, and model endpoints in Server → Models
 
-Status: Draft (2026-12-12). The owner's decisions are in
-[Decisions](#decisions); release 1 (the reader skill) is built in
-v2.6.450, release 2 in v2.6.452 (endpoints, the Pages part on them,
-failover) and v2.6.453 (the apps' and agents' calls). Open questions at
-the end.
+Status: Approved: the owner's decisions of 2026-12-12 and 13 are in
+[Decisions](#decisions). Release 1 (the reader skill) is built in v2.6.450,
+release 2 in v2.6.452 (endpoints, the Pages part on them, failover) and
+v2.6.453 (the apps' and agents' calls). Open questions at the end.
 
-Dependencies: [hi_knowledge.md](../approved/hi_knowledge.md) (the page
-reader, the Pages part, Read again), [hi_serve.md](../approved/hi_serve.md)
+Dependencies: [hi_knowledge.md](hi_knowledge.md) (the page
+reader, the Pages part, Read again), [hi_serve.md](hi_serve.md)
 (`hi serve llm --on local --org`, "The org knows"),
-[hi_llm.md](hi_llm.md) (named upstreams), [hi_server_ai.md](../approved/hi_server_ai.md)
-(the org's model pass-through), [hi_model_spend.md](../approved/hi_model_spend.md).
+[hi_llm.md](../ideas/hi_llm.md) (named upstreams), [hi_server_ai.md](hi_server_ai.md)
+(the org's model pass-through), [hi_model_spend.md](hi_model_spend.md).
 
 ## Goal
 
@@ -259,7 +258,7 @@ The owner's, on 2026-12-12:
 8. **Machines don't coordinate.** Each keeps its own limit; the farm
    queues the rest; only a real failure goes to OpenRouter.
 9. `hi read`, for computers outside apps, is its own idea spec:
-   [hi_read.md](hi_read.md).
+   [hi_read.md](../ideas/hi_read.md).
 
 On 2026-12-13:
 

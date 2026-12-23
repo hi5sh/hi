@@ -212,8 +212,9 @@ Network: open (agent-browser (open): visits whatever sites the task needs)
   into your folder, so they leave nothing behind in the results. Each is
   pinned to a commit.
 - **The network.** `web` needs an open network. hi shows why and asks
-  before it widens the box; without a terminal, add `--network open`. An
-  open network and `--data` don't go together, since an agent reading
+  before it widens the box; without a terminal, add `--network open`.
+  `data` needs one more host; without a terminal, add
+  `--allow extensions.duckdb.org`. An open network and `--data` don't go together, since an agent reading
   untrusted pages could be told to pass your team's data on.
 - **More bundles** come from your team's template sources on a
   [server](/guide/compute/managed/), and your own, in
@@ -407,6 +408,9 @@ Codex on your machine would stop working.
 (`~/.gemini/antigravity-cli/antigravity-oauth-token`) in the box's home
 folder, like Codex. Google's refresh token keeps working after a refresh,
 so nothing needs copying back.
+
+`hi agent versions` shows which agents have a newer version, and
+`hi agent update` updates them.
 
 ## Review and clean up
 

@@ -8,7 +8,8 @@ branch on Stage first (`hi dev preview`), hi shows it on Stage's
 address, so the people can try the work, on their phones too:
 
 1. hi starts the project in an app box of its own, from dev (or the
-   branch on Stage), with `make run`, or the
+   branch on Stage), with `make hi-run` if the project has it, else
+   `make run`, or the
    `start` script: `bun run start` with a `bun.lock`, else `npm start`.
    The app listens on `$PORT`; its port reaches this machine only.
 2. **On the app's NetBird network**, it is at `http://<app>.<your
@@ -18,6 +19,12 @@ address, so the people can try the work, on their phones too:
    new app has: its addresses are internal until an owner makes one
    public. They need no key and don't expire; WireGuard encrypts the
    traffic on the network.
+
+   To let in only people who sign in, an owner sets **Sign-in** on the dev
+   page, for Stage and production apart, or an admin runs
+   `hi app users <app>`. They sign in with a link from hi, and the app gets
+   their email and name in `X-Hi-Email` and `X-Hi-Name`. A public address
+   does not ask for this sign-in yet.
 3. **On https**, with a domain of yours for the machine
    (`hi net domain`): production at `https://<app>.<domain>/` and
    Stage at `https://<app>-stage.<domain>/`, still reached only on
@@ -44,8 +51,8 @@ the app should do. The first feature replaces it.
 Production has an address of its own, which shows the latest release.
 hi keeps one message in the channel with production's current link,
 edited whenever the link or the version changes, and renews a public
-link before it runs out each day. Each release's announcement links to
-that message, so nobody has to hunt for the latest link.
+link before it runs out each day, so nobody has to hunt for the latest
+link.
 
 When only an address ends, early or on time, the app keeps running: hi
 puts the box that answers on a new address and leaves it be. A new box

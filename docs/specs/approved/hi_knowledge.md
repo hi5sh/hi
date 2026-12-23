@@ -1,8 +1,9 @@
 # Knowledge: what an app learns from its Slack channels and documents
 
 Status: Approved (2026-12-12). Decisions 1-10 taken with the owner on
-2026-12-11, 11-15 on 2026-12-12. The memory's cost is tested before
-release 3 (To check, item 10).
+2026-12-11, 11-15 on 2026-12-12. All five releases are built, v2.6.443 to
+v2.6.447. The paid test of the memory's cost (To check, item 10) was put
+off and is on the roadmap.
 
 Dependencies: [hi_slack_ingest.md](hi_slack_ingest.md) (the
 recorded channels, the `-slack` bank, `$HI_SLACK_URL`, the estimate),

@@ -595,7 +595,7 @@ func (b *appBroker) startPatch(patch appPatch) {
 	}
 	patch, _ = updateAppPatch(b.team, patch.ID, func(p *appPatch) { p.Agent, p.Workspace = agent, workspace })
 	b.patchNote(patch, fmt.Sprintf("hi started a security patch: %s %s → %s, from production v%d (not dev), on branch %s in the dev box, with %s. "+
-		"hi checks it when the agent is done, puts it on Stage, and an owner releases it: Release patch, in Incidents on the dev page.",
+		"hi checks it when the agent is done and puts it on Stage. Then hi releases it, or an owner does (Release patch, in Incidents on the dev page), as the app's setting says.",
 		patch.Package, patch.From, patch.To, patch.BaseVersion, patch.Branch, firstNonEmpty(devWatchAgentNames[agent], agent)))
 }
 

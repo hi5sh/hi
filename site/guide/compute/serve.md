@@ -6,8 +6,8 @@ description: Run a GGUF model with llama.cpp on a rented GPU or on this machine 
 `hi serve llm` starts [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 server with a GGUF model, waits until it answers, and gives you an
 OpenAI-compatible URL. It runs on a rented GPU, or with `--on local` on this
-machine: an AMD GPU (ROCm or Vulkan), an NVIDIA GPU (CUDA), or the CPU. It takes a tested recipe or any GGUF
-repository on the Hugging Face Hub. `hi compute serve` is another name for
+machine: a Strix Halo's AMD GPU (ROCm or Vulkan), an NVIDIA GPU (CUDA), or
+the CPU. It takes a tested recipe or any GGUF repository on the Hugging Face Hub. `hi compute serve` is another name for
 it, with the same options.
 
 ## With a recipe
@@ -49,7 +49,7 @@ file needs a 96 GB GPU.
 | `--gpu <hardware>`| GPU hardware; recipes choose their own                       |
 | `--ctx <tokens>`  | Context length; default 32768 (recipes set their own)        |
 | `--alias <id>`    | Model name in the API; default from the repository name      |
-| `--args "<args>"` | Extra `llama-server` arguments                               |
+| `--args "<args>"` | Extra `llama-server` arguments. With a recipe on rented hardware, they replace the recipe's own; with `--on local`, they are added |
 | `--port <port>`   | Local port for the tunnel; default 8080                      |
 | `--max`, `--name`, `--on`, `--namespace`, `--reason`, `--yes`, `--dry-run` | As for `hi compute up` |
 
@@ -85,14 +85,16 @@ hi serve llm qwen3.8-flash-next --on local
    8 GB of headroom, and the download must fit on the disk with 10% to
    spare. If not, hi says by how much, before downloading anything.
 3. **Download.** hi downloads the files itself, from the commit the recipe
-   pins, and checks each against the Hub's SHA-256. A broken download
+   pins, and checks each against the Hub's SHA-256. It asks before it
+   downloads; in scripts, add `--yes`. A broken download
    resumes when you run the command again; a partial file is never served.
    Models are kept in `~/.local/share/hi/models`, so the next start doesn't
    download them again.
 4. **Start.** The server runs in a box with the GPU, on a network with no
-   way out, with no capabilities, a read-only root, and the model mounted
-   read-only. Its only way in is a small front, hi itself in a second
-   container, which publishes the API on `127.0.0.1`. Both are systemd user
+   way out, with no capabilities, and with the model mounted read-only. The
+   box's root is read-only too, except on an NVIDIA GPU, where NVIDIA's
+   tools link the driver into it. Its only way in is a small front, hi
+   itself in a second container, which publishes the API on `127.0.0.1`. Both are systemd user
    units, which Podman makes from files hi writes in
    `~/.config/containers/systemd/`.
 
@@ -120,8 +122,8 @@ image, and the units it would write, and changes nothing.
 
 | Backend  | Where | What the box gets |
 |----------|-------|-------------------|
-| `rocm`   | An AMD GPU; the default there | `/dev/kfd` and `/dev/dri`; a 23 GB image |
-| `vulkan` | An AMD GPU | `/dev/dri` only; a 1 GB image that brings its own Mesa driver |
+| `rocm`   | A Strix Halo; the default there | `/dev/kfd` and `/dev/dri`; a 23 GB image |
+| `vulkan` | A Strix Halo | `/dev/dri` only; a 1 GB image that brings its own Mesa driver |
 | `cuda`   | An NVIDIA GPU; the default there | The GPUs through CDI; a 3 GB image built with CUDA 12.8 |
 | `cpu`    | Any machine, for a recipe with a CPU profile | No device |
 
@@ -264,7 +266,9 @@ Shadeform, add `--gpu`.
    machine.
 
 If setup fails or you close the terminal, run the same `hi serve llm` command
-with the same `--name` again: the script skips what is already done.
+with the same `--name` again: the script skips what is already done. With
+another model and the same `--name`, the machine stops the old model and
+serves the new one.
 
 ### Hugging Face
 
@@ -349,8 +353,9 @@ qwen3-8-flash-next  local  qwen3.8-flash-next  http://127.0.0.1:8080/v1         
 A model on Colab, RunPod, or Shadeform is reached through its tunnel, so
 its API works while the tunnel runs; `hi compute tunnel <name> 8000:8080`
 opens it again. `hi serve ls --json` gives the same list, with the
-repository and quant of each. `hi serve status <name>` shows one: its
-address, state, memory, and image.
+repository and quant of each. `hi serve status <name>` shows one. On this
+machine: its address, state, memory, and image. Rented: its model and when
+it started; `hi compute status <name>` shows the machine.
 
 ## Watch and troubleshoot
 

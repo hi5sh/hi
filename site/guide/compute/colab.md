@@ -89,8 +89,8 @@ Colab balance: 1795.89 compute units, currently using 0.00 units/h
 A Colab runtime cannot stop itself, so `hi compute up` starts a small
 background process on your laptop (`hi compute __watch`) that stops the
 machine at `--max`. It checks the wall clock every 30 seconds, so it also
-works after your laptop wakes from sleep. After a reboot it is gone, which is
-why every `hi compute ls` also stops machines past their limit.
+works after your laptop wakes from sleep. After a reboot it is gone, until
+the next `hi compute` command, such as `hi compute ls`, starts it again.
 
 ## Runs on Colab
 

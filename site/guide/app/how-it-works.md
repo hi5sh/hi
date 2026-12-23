@@ -31,10 +31,11 @@ anyone else it still answers, files nothing, and says an owner can make
 them a contributor on the dev page.
 
 The owners pick tasks up in the app's [dev box](/guide/app/dev/), with
-Claude Code or Codex. Their agent builds the change on a branch of its
-own, puts it on Stage with `hi dev preview`, and takes it into dev
-with `hi dev ship`. Production moves only when an owner or a
-developer clicks **Publish** on the dev page.
+Claude Code or Codex. Their agent builds the change in Work, the
+workspace that stays, puts it on Stage with `hi dev preview`, and takes it
+into dev with `hi dev ship`. Production moves when an owner or a developer
+clicks **Publish** on the dev page. Only an urgent
+[security patch](/guide/app/incidents/#security-patches) goes out by itself.
 
 When someone asks how far something is, the lead answers from the
 tasks and the versions (`hi app versions` in its box): filed, started,
@@ -47,7 +48,7 @@ The lead is Hermes, in the app's Slack channel. It doesn't build,
 merge, or release, and starts work in the dev box only when an owner or
 a developer asks it to. It:
 
-- **helps people use the app**, in the channel and in DMs, from the user
+- **helps people use the app**, in the channel, from the user
   docs, the specs, and dev's code, which it reads but can't change;
 - **shapes what people ask for into tasks**: it reads the code, the
   docs, and the web, talks it through, and files it (`hi app task add`
@@ -69,14 +70,14 @@ a developer asks it to. It:
 
 | Who | What they do |
 |---|---|
-| Anyone in the channel | Talk with the lead in the channel or a DM; anyone with the app's link sends feedback from its helper, which goes to the channel |
+| Anyone in the channel | Talk with the lead in the channel; anyone with the app's link sends feedback from its helper, which goes to the channel |
 | Contributors | All of that, and the lead files what they ask for as tasks; a bug they report from the helper, signed in with their own link, becomes a task too |
-| Developers | What contributors do, and build in the dev box and publish from the dev page, in Vibe mode or Pro mode, as each likes |
-| Owners | All of that, and the rest of the dev page: Roll back, set dev back to production, Stage's data to production (also at a release), the helper, incidents, jobs' rules, and settings |
+| Developers | What contributors do, build in the dev box, publish from the dev page, and handle incidents (start work, note, close), in Vibe mode or Pro mode, as each likes |
+| Owners | All of that, and the rest of the dev page: Roll back, set dev back to production, Stage's data to production (also at a release), the helper, restarts in an incident, security patches, jobs' rules, and settings |
 | An admin on the machine | Change the owners, and roll back, copy data, turn the helper on or off, and set settings with `hi app`, without anyone's yes |
 
 Each action on the dev page is a click by an owner or a developer, logged with their name
-("Anna on the dev page") in the versions and the channel. Nothing in
+("Anna on the dev page") in the versions. Nothing in
 Slack moves production: the lead has no command that can.
 
 ## The members
@@ -90,7 +91,7 @@ the coder's and reviewer's agents take turns in a
 
 ## The lead in the channel
 
-The lead answers when someone @-mentions it (`@payments`). In that
+The lead answers when someone @-mentions it (`@hi`). In that
 thread, and in a thread the lead started, it answers every reply
 without a fresh @, except one that opens by @-mentioning someone else
 (`@anna what do you think?`); elsewhere in the channel people talk among
@@ -100,8 +101,9 @@ every 15 minutes the lead reads what's new and keeps what matters in its
 memory: a decision made in passing, a link or a video someone shared, who
 cares about what. `hi app channel payments --since 2h` shows you the log.
 
-The channel gets new production versions, incidents, what the lead
-answers, and what an owner's agent posts with `hi dev say`. Work in
+The channel gets what the lead answers, what an owner's agent posts with
+`hi dev say`, and a new production version when whoever publishes it ticks
+**Notify in Slack**. Incidents and warnings go to the ops channel. Work in
 progress stays in the dev box and on the dev page.
 
 ## The lead's memory

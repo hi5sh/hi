@@ -43,8 +43,8 @@ hi install
 ┃   [ ] Update everything   upgrade Ubuntu packages and reinstall checked tools
 ```
 
-Installed tools start checked, as do the terminal tools, uv, and the GitHub
-CLI. Strix Halo support starts checked when the machine has a Strix Halo GPU.
+Installed tools start checked, as do the terminal tools, uv, the GitHub
+CLI, and TPM support. Strix Halo support starts checked when the machine has a Strix Halo GPU.
 The Colab CLI needs uv, and the menu says so if you check one without the
 other.
 
@@ -94,6 +94,7 @@ Removing Strix Halo support keeps you in the `render` and `video` groups.
 | omp                | `omp`      | `omp`                                                     |
 | Hermes Agent       | `hermes`   | `hermes`, from Nous Research's installer (setup later with `hermes setup`) |
 | herdr              | `herdr`    | `herdr`                                                   |
+| TPM support        | `tpm`      | The TPM's library, so the vault of `hi server` is sealed to this machine and a copied disk can't open it; hi never removes it |
 | restic             | `restic`   | `restic`, for [hi app](/guide/app/folder/)'s snapshots |
 | NetBird            | `netbird`  | NetBird client and service                                |
 | Colab CLI          | `colab`    | `colab` (needs uv)                                        |
@@ -133,6 +134,11 @@ hi verify strix
 
 The final report confirms that ROCm sees the `gfx1151` GPU through both
 `amd-smi` and `rocminfo`. The report runs locally and uploads nothing.
+
+The report also looks for Docker, NetBird, the GitHub CLI, and most of the
+menu's other tools. One you didn't install shows as `[FAIL]`, and
+`hi install` then ends with an error. That doesn't mean the GPU has a
+problem.
 
 ## Next
 

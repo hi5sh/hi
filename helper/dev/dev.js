@@ -2472,7 +2472,7 @@
     if (level === "developer") question = "Make " + person.name + " a developer? They can use Chat, the terminal, and SSH in the dev box, and publish. They cannot roll back. They cannot change the data or Env variables of production, the keys, the sites, the addresses, or the users. Their dev page starts in Vibe mode. Pro mode is one click away." + data;
     else if (level === "none") question = "Remove the level of " + person.name + "? They cannot report bugs. The lead does not take their requests. Their links stop working.";
     else if (person.level === "developer") question = "Make " + person.name + " " + words[level] + "? Their dev page link and SSH key stop working. An open terminal closes.";
-    (question ? ask(question + " The channel gets a message.") : Promise.resolve("")).then(function (answer) {
+    (question ? ask(question) : Promise.resolve("")).then(function (answer) {
       if (answer === null) { renderPeople(people); return; }
       row.classList.add("busy");
       api("POST", "people", { user: person.id, level: level }).then(function (result) {
@@ -3561,7 +3561,7 @@
     });
     document.body.classList.toggle("layout-one", !!one);
     var everything = "The panel: tasks, workspaces, preview, publish, and all other views";
-    $("side-toggle").title = one === "right" ? everything : "Rewind, source control, logs, preview, publish, data, and system";
+    $("side-toggle").title = one === "right" ? everything : "Source control, logs, preview, publish, data, cost, usage, and system";
     $("left-toggle").title = one === "left" ? everything : "Tasks, workspaces, files, search, checks, decisions, users, sign-in, and keys";
   }
   placeLayout();

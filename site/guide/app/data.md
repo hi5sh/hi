@@ -92,7 +92,7 @@ hi app limit payments stage 10                    # what Stage's model calls may
   `hi app data copy` on the machine. The same tab has **Copy
   production's data to the preview**, a fresh fork now, and **Take a
   snapshot now**. hi snapshots production's data first, and it is posted
-  in the channel. It is for a Stage that gathered data before
+  in the ops channel. It is for a Stage that gathered data before
   production existed: release first, then copy.
 - **A Stage that starts empty** is for an app whose people's data
   Stage shouldn't show, such as personal records: Stage starts on
@@ -103,8 +103,9 @@ hi app limit payments stage 10                    # what Stage's model calls may
   production keeps its value. `hi app env payments` lists which slots get
   each.
 - **Stage's model limit** is $5 a day unless set (`off` for none). A
-  call over it gets an error that says so; production's calls have no
-  limit from hi.
+  call over it gets an error that says so. Production's calls have no
+  limit unless an admin gives the app a budget (`hi app budget`; see
+  [A budget](/guide/app/spend/#a-budget)).
 
 ## When a fork isn't possible
 

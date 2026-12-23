@@ -1,6 +1,6 @@
 ---
 title: Dev and production
-description: "A hi app's project has two versions: dev, where the owners ship work from the dev box and people try it on Stage, and production, which moves only on a click on the dev page by an owner or a developer, as numbered releases an owner can undo."
+description: "A hi app's project has two versions: dev, where the owners ship work from the dev box and people try it on Stage, and production, which moves on a click on the dev page by an owner or a developer, as numbered releases an owner can undo."
 ---
 
 The project has two versions:
@@ -9,9 +9,13 @@ The project has two versions:
   [dev box](/guide/app/dev/). Stage shows it, on a fork of
   production's data, for the people to try.
 - **Production** is the version people rely on, on a `production` branch
-  of its own, with a link of its own. It changes only when an owner or a
-  developer publishes it from the dev page. Each release gets the next number: v1,
-  v2, and so on, tagged `release-1`, `release-2`.
+  of its own, with a link of its own. It changes when an owner or a
+  developer publishes it from the dev page. There is one exception: when
+  production uses a package with a hole that attackers already use, hi
+  updates that package, checks it, and releases it by itself. An owner can
+  change that (see
+  [Security patches](/guide/app/incidents/#security-patches)). Each release
+  gets the next number: v1, v2, and so on, tagged `release-1`, `release-2`.
 
 Each runs in a box of its own on the app's machine: the dev box where
 the work is built, Stage, and production, each with its own data. See
@@ -23,14 +27,14 @@ In the dev page's Publish panel, **Publish v4** shows under the Preview
 when dev has work production hasn't (the page calls Stage the Preview,
 and a release publishing). It opens the release notes, drafted from dev's changes; edit them
 in the people's words and click Publish. hi takes a snapshot, moves
-production, gives Stage a new fork of production's data, and posts
-one line in the channel, with the notes, who released it, and the work it
-brings in its thread:
+production, and gives Stage a new fork of production's data. Tick **Notify
+in Slack** to say it in the app's channel too (off by default). That is one
+line; the notes are on the changelog page it links to:
 
-> **orbit** New PROD version (v16) :rocket: -> App: link - Docs: link
+> New PROD version (v16) :rocket: -> App: link - Docs: link - Changelog: link
 
 Owners and developers release (Publish, on the dev page). The click is their yes, logged
-as "Anna on the dev page" in the versions and the announcement. Work
+as "Anna on the dev page" in the versions. Work
 shipped into dev doesn't reach the channel; their agent says what it wants
 to with `hi dev say`. At the first release, only an owner can tick
 **Start production with a copy of the preview's data**; a developer's first

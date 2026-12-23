@@ -12,7 +12,7 @@ the app. People press Build on a part, and an agent builds it.
 ```bash
 hi dev canvas                 # the board: each part, its lines, what is built
 hi dev canvas show <part>     # one part
-hi dev canvas files <part>    # the pictures and files people put on it, saved here
+hi dev canvas files <part>    # the pictures and files people put on it, into ~/hi/canvas/<part>/
 hi dev canvas apply - <<'JSON'
 {"parts": [
    {"id": "prices", "kind": "page", "name": "Prices", "path": "/prices",
@@ -28,6 +28,7 @@ JSON
 hi dev canvas line prices price-lists    # prices uses price-lists
 hi dev canvas set prices --brief "…"     # change one; also --name --kind --path --files a,b
                                          #   --job NAME --keys A,B --code
+hi dev canvas note prices "Every morning, or each hour?"   # a note at a part
 hi dev canvas rm old-part prices:price-lists   # a part, and a line
 ```
 

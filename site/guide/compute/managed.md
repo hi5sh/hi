@@ -409,9 +409,10 @@ an outbound connection, so the server needs no public address.
 1. At [api.slack.com/apps](https://api.slack.com/apps), choose **Create New
    App → From a manifest** and paste the output of
    `hi server slack manifest`. Install it to your workspace.
-2. Create a private channel, such as `#compute-approvals`, and invite the
-   app with `/invite @hi server` (or the name you gave it, for an app made
-   from an older manifest).
+2. Create a private channel for the admins, such as `#hi-ops`, and invite
+   the app with `/invite @hi` (or its own name, for an app made from an
+   older manifest). It is the server's **ops channel**: approvals,
+   warnings, and the incidents of apps with no App Ops channel.
    Each hi server needs its own Slack app. Slack gives each event to one
    connection only, so two servers on one app each miss about half the
    messages. The server warns in its ops channel when it sees this. To
@@ -434,9 +435,9 @@ an outbound connection, so the server needs no public address.
 5. Restart the server: `systemctl --user restart hi-server`, or **Restart** on
    the admin page (the server's Overview).
 
-An app made before hi 2.6.57 is called *hi compute*. It works as it is; to
-rename it, change its name and the bot's display name under **App Home** at
-api.slack.com.
+An app made before hi 2.6.57 is called *hi compute*. It still takes
+approvals. To be the bot of your apps it needs the newest manifest: see
+[Slack Home tab](#slack-home-tab).
 
 In the channel:
 
@@ -452,9 +453,10 @@ In the channel:
 - A machine on the provider account that the server didn't start gets its
   own alert.
 
-Only approvers can click or use `/hi`; anyone else is told so, and the
-attempt is logged. Nobody can approve their own request, so an approver's
-own requests need another approver.
+Only approvers can click, or use the commands below; anyone else is told
+so, and the attempt is logged. `/hi link`, `/hi unlink`, and an app's own
+`/hi <app> …` are not only for approvers. Nobody can approve their own
+request, so an approver's own requests need another approver.
 
 | Command                  | Does                                                  |
 |--------------------------|-------------------------------------------------------|
@@ -520,10 +522,12 @@ In Slack:
 Open the hi app in Slack for a dashboard that is rebuilt each time you
 open it:
 
+- **Your server:** **Admin page**, for the server's admins, and
+  **Create app** ([from Slack](/guide/app/setup/#create-an-app-from-slack)).
 - **Your apps:** each app on the server you are in, with your level and a
   button for each page it opens: **Dev page** (owners and developers),
   **Stage**, **Production**, and **Channel**. The pages sign you in as
-  they always do. The server's admins also get **Admin page**.
+  they always do.
 - **Now:** each running machine with its user, hardware, cost so far, and a
   **Stop** button, plus **Stop all…**.
 - **Waiting:** requests with **Approve** and **Deny…** buttons.

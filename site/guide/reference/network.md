@@ -3,11 +3,15 @@ title: Networking
 description: Every port hi listens on, split by the server and admin page, each app, and your own machine; who connects, how they sign in, and the NetBird policies each needs.
 ---
 
-hi keeps everything it serves on [NetBird](/guide/workstation/netbird/),
-never on a public address, with two exceptions that end on their own:
-`hi net expose` and the server's address for cloud jobs. Nothing on this
-page needs root: every port is a user service's, or a rootless
-container's.
+hi keeps what it serves on [NetBird](/guide/workstation/netbird/). Three
+things go further, and only when someone turns them on: a public address
+(`hi net expose`, or an app's
+[public address](/guide/app/try/#public-addresses-that-stay)), the
+server's address for cloud jobs, and an
+[entrance](#an-entrance-on-the-office-network) on an address of the
+machine's own. Every port is a user service's, or a rootless
+container's. Only an entrance on a low port, such as 443, can need one
+command from an admin, once.
 
 It comes in three parts, each with its own NetBird peer and policies:
 
@@ -105,9 +109,20 @@ Who connects, and how they sign in:
 
 | Address | Who | How they sign in |
 |---------|-----|------------------|
-| Production and Stage | the app's people | the app's own sign-in; on a [public address](/guide/app/try/#public-addresses-that-stay) too, its link or your organisation's (`hi app sso`) |
+| Production and Stage | the app's people | the app's own sign-in, or hi's (`hi app users`); on a [public address](/guide/app/try/#public-addresses-that-stay) too, its link or your organisation's (`hi app sso`) |
 | Dev page | its owners and developers | their dev page link, or email |
 | SSH to the dev box | its owners and developers | their SSH key |
+
+### An entrance on the office network
+
+| Port | What listens | Where | Who connects | How they sign in |
+|------|--------------|-------|--------------|------------------|
+| the one you give, such as **443** | `hi-entrance.service` | an address of the machine's own (`hi net entrance add lan --listen 10.0.0.10:443`) | people on that network, or only those in `--allow` | hi's sign-in, always (`--gate signin`, the default); or the app's own setting (`--gate app`, only with `--allow`) |
+
+An app is on it after `hi app entrances <app> lan on`: production and
+Stage, and the dev page too with `--dev`. NetBird's policies don't cover
+it. See [On the office network, without the
+VPN](/guide/app/dev/#on-the-office-network-without-the-vpn).
 
 ### The policies to ask for
 
@@ -156,6 +171,7 @@ socket, never on NetBird.
 |------|------|
 | 1080 | NetBird's SOCKS5 proxy in the server's peer: the server's way into its network, through a socket |
 | 3128, 3129 | in a `hi box`: the proxy out, and the one that puts real tokens in place of placeholders ([hi box](/guide/box/)) |
+| 3102 | Firecrawl Local, the web box, when it is on (`127.0.0.1`) |
 | 3130 | in a box with `--data`: the data proxy |
 | 8081 | a served model's front: the listener that checks keys |
 

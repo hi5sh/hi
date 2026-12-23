@@ -76,13 +76,15 @@ its connection is cut (within about 45 seconds).
   server's Slack channel hears it too, once per sign-in, naming the apps
   that share it, and again when one that stopped works again.
 - **Open ▾:** production, Stage, and the app's **dev page**, opened as
-  you are in the app: an owner or developer with a link of their own. An
-  admin with no level there gets **Make me an owner** instead, which is
-  said in the app's channel like any owner change. The admin page never
+  you are in the app: an owner or developer with a link of their own; and
+  its docs. An admin with no level there gets **Make me an owner** instead,
+  which the app's ops channel hears, like any new owner. The admin page never
   gets round the dev page's own access.
 - **Machine** (left): hi's version and **Update**, with a dot on the
   icon when a new hi is out; the admin page's address and what to ask
   your IT team for; what the apps need on the machine, with **Install**;
+  **3D models**: SolidCraft on or off for every app
+  ([3D models](/guide/app/3d/));
   **Other machines**: the machines this one moves apps to, this
   machine's key, and the machines it takes apps from.
 - **Activity** (left): what admins did here, with who and when, and on
@@ -104,9 +106,8 @@ every app's, or the server's on a machine with no apps.
 - **Incidents** (right): the open app's, the open ones first; on Home,
   every app's, and the server's.
 
-Every change is said: in Activity, with the admin's name, and in the
-app's ops channel, as the app's bot: "Olga restarted the app, from the
-admin page."
+Every change is in Activity, with the admin's name. The app's ops channel
+hears only of an action that failed, and of a new owner.
 
 ## New apps
 
@@ -142,7 +143,7 @@ missing. The machine's view has the same list.
    key from the vault. **New shared key**, beside a shared key's list,
    makes one in place.
 5. **Code:** a new web app, an empty repository, a template, or someone's
-   project to adopt (GitHub, a URL, or a folder here), with **Look at it**
+   project to adopt (GitHub, a URL, or a folder here), with **Check it**
    first: what GitHub says of it, or what the folder holds. Kept on
    GitHub or GitLab too, if you like.
 6. **Network:** the NetBird setup key, or later, and how the addresses
@@ -153,10 +154,11 @@ missing. The machine's view has the same list.
 then starts it, as a job: Jobs follows it, and the app opens when it's
 up. A token is sent to the machine once, never shown again, and kept for
 the job in a file only it reads, which it deletes. If creating it fails,
-the answers stay: fix the step and **Create** again. **From a file**
-starts from answers someone wrote before, as `--from` takes them.
+the answers stay: fix the step and **Create** again. The field
+**Answers from a file**, beside the app's name, starts from answers someone
+wrote before, as `--from` takes them.
 
-**Bring one back** lists the app folders beside the apps' folders that
+**Bring an app back** lists the app folders beside the apps' folders that
 aren't apps here (one removed with its folder kept, or moved, or copied
 from another machine), or takes a folder's path, and starts it:
 `hi app up <folder>`.
@@ -164,9 +166,9 @@ from another machine), or takes a folder's path, and starts it:
 ## Each app's settings
 
 An app open in the middle has its sections in the bar, after Overview.
-Each change runs the `hi app` command it stands for, under your name,
-and the app's ops channel hears it: "Olga made Sam a developer, from the
-admin page." A secret is sent once and never shown again: the page says
+Each change runs the `hi app` command it stands for, under your name, and
+Activity keeps it. The app's ops channel hears only of an action that
+failed, and of a new owner. A secret is sent once and never shown again: the page says
 only whether one is set, and whose.
 
 - **People:** the owners, developers, and contributors, each one's
@@ -178,24 +180,29 @@ only whether one is set, and whose.
   key or the machine's; its ChatGPT sign-in (the code to type shows in
   Jobs) and its Claude token, or the machine's; what Stage's model calls
   may cost a day; the boxes' memory; whether the developers pick the dev
-  page chat's model and effort (off, the picker isn't there). `hi app
+  page chat's model and effort (off, the picker isn't there), and which
+  models and efforts that picker shows for each agent, or the server's
+  list. `hi app
   member`, `key`, `signin`, `limit`, `models`.
-- **Slack:** the bot (`@hi`, the server's Slack app), the app's channel,
-  the ops channel, and **Rename…**. An app that still has a Slack app
-  of its own has **Use the server's Slack app** here. `hi app ops`,
-  `slack shared`, `rename`.
+- **Slack:** the bot (`@hi`, the server's Slack app); **App Dev**, the
+  app's channel, with **Change App Dev…**; **App Ops**, for its incidents
+  and warnings, with **Set App Ops…** (pick a channel, or **Make the
+  channel**) and **Use the server's ops channel**; and **Rename…**. An
+  app that still has a Slack app of its own has **Use the server's Slack
+  app** here. `hi app slack channel`, `ops`, `slack shared`, `rename`.
 - **Settings:** the settings the app's boxes get, by name only, to add,
   give a new value, or remove, for Stage and production, production's
   own, Stage's own, or the dev box's, and **+ From a shared key** for
   one that takes a [shared key](/guide/reference/vault/#shared-keys)
   given to the app; the helper on Stage and production;
-  the watcher's automatic freeze; the heartbeat; GitHub or GitLab, and an
+  the watcher's automatic freeze; **Security patches** (on their own, ask
+  first, or off); the heartbeat; GitHub or GitLab, and an
   adopted project's upstream; and **Remove…**. `hi app env`, `helper`,
   `watch`, `heartbeat`, `github`, `gitlab`, `upstream`, `rm`.
 
 - **Network:** its NetBird peer, and **Join** with a setup key (kept in
   a file the command reads once and deletes); how its addresses are named,
-  and **Move them** (the app restarts); its name on the machine's domain;
+  and **Change addresses** (the app restarts); its name on the machine's domain;
   the addresses let in; the sign-in on top, with a provider, email
   domains, and groups; hi's check of the sites the dev box asks for,
   with **Turn off** or **Turn on again** after a pause; and what to ask
@@ -204,20 +211,20 @@ only whether one is set, and whose.
 - **Data:** its snapshots, each with **Restore…**, and **Snapshot now**;
   its releases, with **Roll back…** and each one's bill of materials;
   Stage's data: a new fork, starting empty at every release, or **Copy
-  Stage's to production…**; its backups, how many are kept, and copying
+  stage data to production…**; its backups, how many are kept, and copying
   them offsite: the server's bucket, another bucket of its own (its address,
   region, and keys), or none; its jobs. A restore, a rollback, and a
   copy to production each need the app's name typed, and say what they do
   first. `hi app snapshots`, `restore`, `rollback`, `data`, `backups`,
   `jobs`, `bom`.
-- **Spend:** what the app's model calls cost through hi, this month or
-  another, by day, by who, and by model, and the calls a Claude or
-  ChatGPT plan paid, in tokens; its monthly and daily budget, with
-  **Set the budget**. `hi app budget`.
+- **Spend:** what the app's model calls cost through hi: the last 12
+  months, a bar a month, or one month by day; by who and by model; and the
+  calls a Claude or ChatGPT plan paid, in tokens; its monthly and daily
+  budget, with **Set budget**. `hi app budget`.
 - **Terminal:** a shell in one of the app's boxes that run (the lead's,
   production's, Stage's, the dev box, the memory's), as the box's own
-  user, for the machine's owner only. Each one is said in Activity and
-  the app's ops channel, and closes after 30 minutes without a key. Not
+  user, for the machine's owner only. Each one is in Activity, and
+  closes after 30 minutes without a key. Not
   on the machine itself: the boxes hold none of the app's keys.
   The machine's owner is the server's: `hi server owner` says who, or
   hands it on.
@@ -239,7 +246,7 @@ person, by email, as a list or a grid with a column per app. Each row
 shows the person's time on the dev pages: the time a dev page was open,
 shown, and in use (a key, a click, or a scroll in the last 3 minutes),
 added up over the apps. A person opens in the middle: their level in
-each app, each change the app's own and said in its channel; their Slack accounts; their SSH key, for every
+each app; their Slack accounts; their SSH key, for every
 dev box where they build; **Email a sign-in link**; and **Remove from
 everything…**, with their email typed. **+ Add** adds someone by email,
 with a level in each app, and the organisation's email domains are set
@@ -292,7 +299,7 @@ server and no apps.
     much was new.
   - **Users:** the server's users, by their hi user name, their groups and
     devices; **Add**, and **Remove** with their name typed.
-  - **Admins:** the owner, and **Hand it on…** for the owner; the admins,
+  - **Admins:** the owner, and **Change owner…** for the owner; the admins,
     whom the owner adds and removes. Each approves, in Slack and here.
   - **Budgets and approval:** the policy: each group's limits, hardware,
     approvals without a person, and budgets, with this month's spend,
@@ -300,23 +307,35 @@ server and no apps.
     save**), or **As text**.
   - **Keys:** the provider keys (RunPod, Shadeform) and the server's
     OpenRouter key for `hi q`, each checked before it's kept, and shown
-    only as set or not.
+    only as set or not; and **NetBird for apps**, the setup key new apps
+    join with (`hi server netbird set`).
   - **Slack:** the server's Slack app, where approvals, warnings, and
     reports go. Its owner sets it up here, as `hi server slack setup`
     does on the machine: **Create the Slack app** opens Slack with the
     manifest filled in; the app and bot tokens; **Check the tokens**
-    reads the channels the app is in; pick the approvals channel, and
-    **Connect** posts there to say so. Set up, **Change its tokens or
-    channel…** does it again, keeping the tokens left empty, and
-    restarts the server to take them. An app from an older manifest
+    reads the channels the app is in; pick the ops channel (approvals,
+    warnings, and the incidents of apps with no App Ops channel), and
+    **Connect** posts there to say so. Set up, **Change tokens…** takes
+    new tokens, keeping the ones left empty, and restarts the server;
+    **Change the ops channel…** picks another channel. An app from an older manifest
     shows which scopes it lacks, with the manifest to paste in Slack.
-  - **Templates**, **Data** (Hugging Face), **Models** (served on the
-    team's machines), and **Wall screens**.
+  - **Firecrawl:** the key the apps read web pages with, the credits
+    left, the warnings, each app's defaults, Firecrawl Local, and each
+    app on or off (`hi server firecrawl`; [Read web
+    pages](/guide/app/web/)).
+  - **Developer cost:** what an hour of the people who build the apps
+    costs, how hi counts their time on the dev pages, and each app's
+    hours and cost (`hi server devcost`).
+  - **Models:** which models and efforts the dev page chat shows, the
+    models hi uses itself (the apps' memory, pages, media), **Endpoints**
+    (your organisation's own model servers, `hi server endpoint`), and
+    the models served on the team's machines.
+  - **Templates**, **Data** (Hugging Face), and **Wall screens**.
 - **Requests** (right, with the server open): devices that want to join and
   compute waiting for an approval, each with **Approve** (and the group,
   for someone new) and **Deny…** with a reason. It is the same as `hi server
   approve`, under the admin's own name, and nobody approves their own.
-  **Approve, and the like by itself…** also widens the group's
+  **Approve, and auto-approve similar…** also widens the group's
   auto-approval, so the like of the request starts without a person.
 - **Running** (right): everything running, for every user, with its cost
   so far, when it stops, and **Stop**; and **Stop all** of someone's,
@@ -353,9 +372,9 @@ it. It replaces `hi server live --wall` and the screens that showed it over
 SSH: a screen needs only a browser on NetBird.
 
 **The server is a user service** here, `hi-server.service`, so the page
-restarts it, and `hi update` does without `sudo`. One set up before hi
-2.6.78 runs as a system service: on a terminal, `hi update` moves it, with
-`sudo` once.
+restarts it, and `hi update` does without `sudo`. hi no longer moves a
+server that a hi from before 2.6.203 set up: see
+[A server from before hi 2.6.203](/guide/compute/managed/#a-server-from-before-hi-26203).
 
 ## Signing in
 
@@ -435,9 +454,7 @@ policies for each: [Networking](/guide/reference/network/).
 ## How it runs
 
 `hi server __page`, in the user service `hi-admin.service`, beside the
-server's `hi-server.service`, as the apps' services are. A unit written
-before hi 2.6.149 ran `hi admin serve`; the page points it at `hi server
-__page` the first time it starts on the new hi. A long action runs the `hi` command itself in a user unit
+server's `hi-server.service`, as the apps' services are. A long action runs the `hi` command itself in a user unit
 of its own (`systemd-run --user`), so it outlives the page: **Update**
 restarts the page, the job goes on, and the page comes back on the new
 hi by itself. `hi update` on the command line restarts the page too.

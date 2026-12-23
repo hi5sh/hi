@@ -1,6 +1,8 @@
 # 3D models in apps, with SolidCraft
 
-Status: Approved (2026-12-23). Release 1 is built; 2 and 3 are not.
+Status: Approved (2026-12-23). All three releases are built: 1 in v2.6.493
+and v2.6.495, 2 in v2.6.496, 3 in v2.6.497. Chatting with an uploaded model
+came in v2.6.498, and pictures before and after a change in v2.6.500.
 SolidCraft 0.70.0 was tried in hi's box image; see [Findings](#findings).
 
 Dependencies: the app boxes and their skills

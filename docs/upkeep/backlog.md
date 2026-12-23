@@ -1,7 +1,8 @@
 # Upkeep backlog
 
 What is left for the cleanup sprints. See [README.md](README.md) for
-how a sprint goes. Newest state: after v2.6.418 (2026-12-05).
+how a sprint goes. Newest state: after v2.6.500 (2026-12-23), for the
+docs; the rest after v2.6.418 (2026-12-05).
 
 Marks: **ask first** = needs the owner's word before the work.
 **closed once** = the owner said no on 2026-12-05; ask before reopening.
@@ -19,6 +20,13 @@ Fixed and tested in unit tests, but never tried for real.
 - [ ] `hi update` on a machine where the server is not a user unit.
 - [ ] One Slack message in and one answer out on the production
       machine after v2.6.418.
+- [ ] Apps on the server's Slack app: a reply in a thread without
+      `@hi`, a file, and a site's Allow button. (From the roadmap.)
+- [ ] The dev page's editor links (VS Code, Cursor, Zed, Orca) on a real
+      app's dev box. (From the roadmap.)
+- [ ] The agents' state from hi's hooks on a real app's dev box: a turn,
+      a permission in auto mode, a question, Esc, and Codex's turn. (From
+      the roadmap.)
 
 ## Small bugs and known limits
 
@@ -124,8 +132,12 @@ or when the owner asks.
 - [ ] Three specs are marked "Mostly ended. Read it as history":
       `hi_app_rounds.md`, `hi_app_threads.md`, `hi_app_roles.md`. Not
       checked line by line against the code.
-- [ ] The guide after v2.6.416–418: read the Slack parts once more for
+- [x] The guide after v2.6.416–418: read the Slack parts once more for
       text that still means an app's own Slack app.
+- [ ] `templates/hi-app/team/roles/` (coder, devops, researcher,
+      reviewer): `templates.go` loads the files and nothing reads them,
+      so no agent gets them. Delete them with the code that loads them,
+      or give their rules to the dev box's agents. The owner decides.
 
 ## Security
 

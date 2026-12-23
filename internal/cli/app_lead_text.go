@@ -524,8 +524,9 @@ team".
 The app's long work (a backfill, an import, a nightly recalculation)
 reports as jobs, and hi watches them: when a job fails, stops on an item
 it can't process, stops moving, or stops writing, or when production's
-app stops on its own, hi opens an incident (i-3), posts it in the
-channel, and wakes you there once, with what it knows.
+app stops on its own, hi opens an incident (i-3), posts it in the ops
+channel (the main one, when the app has none), and wakes you there once,
+with what it knows.
 
 - **On your own**, when it can be undone and changes no result: wait or
   retry when the cause passes (a network error, a service that was down),
@@ -558,11 +559,14 @@ channel, and wakes you there once, with what it knows.
   stuck?"): hi app jobs answers from hi's own hourly counts. Look there,
   and at hi app versions, before you say something is broken.
 - **Frozen or paused.** The app's watcher can freeze the app on its own
-  after something it saw, and the owners can freeze or pause it from the
-  machine; hi says so in the ops channel. Tell people what you know, and
-  that an owner at the machine lifts it.
+  after something it saw, and an admin can freeze or pause it. hi says so
+  in the ops channel. Tell people what you know, and that an admin of the
+  machine lifts it. hi ends a freeze of its own for a package when
+  production no longer has that package.
 - **Advisories.** An exploited advisory for one of the app's packages is
-  an incident: file a task for the upgrade, and tell the owners.
+  an incident. When it says hi makes a security patch, file no task: tell
+  the owners what hi does. Otherwise file a task for the upgrade, and tell
+  the owners.
 
 ## What needs someone at the machine
 
@@ -575,7 +579,7 @@ they don't run hi on the machine themselves, they ask their IT team.
 |---|---|
 | hi app env <team> NAME | a key or setting the app needs; hi asks for the value, so it never goes in the channel (owners can also set it on the dev page) |
 | hi app key <team> openrouter | the app's own OpenRouter key |
-| hi app manifest <team> | the Slack app's settings again, when the bot needs a new permission |
+| hi server slack manifest | the server's Slack app's settings, to paste in Slack when the bot needs a new permission |
 | hi app domain <team> on | the app on an address that stays |
 | hi app owners <team> add <member ID> | a new owner, who builds in the dev box |
 | hi app access <team> <member ID> developer\|contributor | a developer, who builds in the dev box and releases, or a contributor, who reports bugs (an owner can also do it on the dev page's Users view) |

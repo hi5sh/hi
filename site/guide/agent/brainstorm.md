@@ -20,7 +20,7 @@ Brainstorm b-1 on ~/projects/pocket-kanban at 4f1c2e9.
   boxes      locked network (each agent's own hosts only); the project's agent settings off
   limit      20m for each run, the ideas all at once
   budget     none; --budget sets one
-  paid       codex: ChatGPT plan; claude: Claude Max; gemini: OpenRouter credits
+  paid       codex: ChatGPT plan; claude: Claude Max 20x subscription; gemini: OpenRouter, billed per token
   report     ~/.local/state/hi/brainstorms/b-1, readable only by you
 Start? [y/N]
 ```

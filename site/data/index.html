@@ -59,11 +59,11 @@ fallback: |
   <section id="how" class="wrap" aria-labelledby="how-h">
     <div class="eyebrow"><span class="lvl">3</span>How it works</div>
     <h2 id="how-h">A short token from the server, the files from Hugging Face.</h2>
-    <p class="sub">hi asks the server for a token that works only against your server, from your machine, for a day. The server swaps in the team's token on the way to Hugging Face.</p>
+    <p class="sub">hi asks the server for a token that works only against your server, for a day. The server swaps in the team's token on the way to Hugging Face.</p>
     {% include diagram.html name="data" %}
     <div class="prose">
       <p><strong>The server passes on only reads</strong> of one repository or bucket: nothing that uploads, deletes, or changes settings. Removing your machine or user ends your token at once.</p>
-      <p><strong>File contents come straight from Hugging Face's storage</strong>, so large downloads don't go through the server. The server records who downloaded what; it never sees the files.</p>
+      <p><strong>Large files come straight from Hugging Face's storage</strong>, so big downloads don't go through the server. Small files kept in git pass through it, and it doesn't keep them. The server records who downloaded what.</p>
       <p><strong>Running <code>hi data get</code> again</strong> fetches only what is missing or changed, so an interrupted download continues where it stopped.</p>
     </div>
   </section>

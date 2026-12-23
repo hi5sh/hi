@@ -247,8 +247,8 @@ usage:
   hi app rm <folder> [--purge]     delete the folder of an app that isn't one here now (removed with
                                    its folder kept, moved, or copied here), for good
       [--yes]                      don't ask first
-  hi app rename <name> <new>       give the app another name, after its Slack app's: its bot,
-                                   its /hi-<name> command, its service; memory and snapshots stay
+  hi app rename <name> <new>       give the app another name: in /hi <name>, its addresses, and
+                                   its service; memory and snapshots stay
       [--yes]                      don't ask first
   hi app ls                        apps on this machine
   hi app status <name>             whether it is up, and its members
@@ -349,7 +349,7 @@ usage:
                                    what a change does besides rewriting the files within a minute:
                                    nothing (files, the default), new boxes, or that signal
   hi app limit <name>              what Stage's model calls may cost a day, and spent today
-      [stage <usd> | stage off]    set it ($5 a day unless set); production has no limit from hi
+      [stage <usd> | stage off]    set it ($5 a day unless set); production has one only with hi app budget
   hi app limit <name> memory       the boxes' memory: the dev box 16g, Stage's and production's 4g
       [dev|app <size>|default]     the app's own, such as dev 24g; running boxes get it at once
   hi app budget <name>             what the app's model calls cost through hi this month, by who
@@ -357,8 +357,8 @@ usage:
       [--month YYYY-MM]            another month
       [--monthly <usd>|off] [--daily <usd>|off]  its budget: at it, hi stops the calls that cost money
   hi app bom <name> [v<n>|stage]   production's bill of materials (CycloneDX), or a release's
-  hi app advisories <name>         known advisories for what production runs, from the app's hi
-                                   server, which matches them every night
+  hi app advisories <name>         known advisories for what production runs, from the app's own
+                                   watcher, which matches them every night
   hi app advisory <name> ignore <id> --because "<why>" [--package <p>]
                                    an owner's word that one doesn't apply, until it changes;
                                    unignore <id> takes it back

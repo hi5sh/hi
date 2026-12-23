@@ -1,8 +1,9 @@
 # Canvas: draw the app as parts, and build them
 
 Status: Approved (2026-12-21). An experiment: a third mode beside Vibe
-and Pro, which stay as they are. All five releases are built one after
-another. Releases 6 and 7 came of its first day in use (2026-12-22).
+and Pro, which stay as they are. All built: releases 1 to 5 in v2.6.484 to
+v2.6.488. Releases 6 (v2.6.490) and 7 (v2.6.491) came of its first day in
+use (2026-12-22).
 
 Dependencies: [hi_app_dev_lasting_work.md](hi_app_dev_lasting_work.md)
 (Work, sending tasks, `Task: #N`), [hi_app_dev_orca.md](hi_app_dev_orca.md)

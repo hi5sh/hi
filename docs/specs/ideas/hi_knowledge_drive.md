@@ -6,7 +6,7 @@ the end.
 Dependencies: [hi_knowledge.md](../approved/hi_knowledge.md) (sources,
 the reader, the knowledge bank, the estimate, `X-Hi-For`),
 [hi_slack_ingest.md](../approved/hi_slack_ingest.md) (a source the
-server records once for every app), [hi_model_endpoints.md](hi_model_endpoints.md)
+server records once for every app), [hi_model_endpoints.md](../approved/hi_model_endpoints.md)
 (pages read on the org's own models), the server's vault.
 
 ## Goal

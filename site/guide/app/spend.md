@@ -19,8 +19,9 @@ says what the app's calls cost this month, by who made them and by
 model, with their tokens. Calls a Claude or ChatGPT sign-in paid (a plan,
 not dollars) are counted apart, in tokens.
 
-On [the admin page](/guide/app/admin/), an app's **Spend** has the same,
-with a bar for each day, and its Overview has the month's total. The
+On [the admin page](/guide/app/admin/), an app's **Spend** has the last 12
+months, with a bar for each month; pick a month to see it by day. Its
+Overview has the month's total. The
 server's Overview lists every app's month.
 
 hi keeps a line per call, with who made it, the model, the tokens, the

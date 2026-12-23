@@ -68,9 +68,10 @@ hardware: the Colab CLI once turned an unknown GPU into an A100.
 
 ## Names
 
-Every run and instance has a name. Choose one with `--name`, or `hi` makes one
-from the hardware, such as `t4-3fa1`. Names are up to 32 lowercase letters,
-digits, and hyphens, starting with a letter. Refer to an instance by its name or by `provider/name`, and to a
+Every instance has a name. Choose one with `--name`, or `hi` makes one from
+the hardware, such as `t4-3fa1`. A run has a name only when you give it
+one; without it, use its job ID on Hugging Face. Names are up to 32
+lowercase letters, digits, and hyphens, starting with a letter. Refer to an instance by its name or by `provider/name`, and to a
 Hugging Face job also by its ID:
 
 ```sh
@@ -100,9 +101,9 @@ Run `hi compute` with no arguments in a terminal for a guided menu:
 - Every provider is listed; choosing one you are not signed in to signs you
   in first (for RunPod and Shadeform, by asking for the API key).
 - Choose with the arrow keys and Enter; the list stays put and only the
-  marker moves. Long lists such as Hugging Face's hardware scroll only at the
-  edge. Press `/` and type to filter, for example `/a10`, and use number keys
-  to jump in short lists.
+  marker moves. A long list, such as Hugging Face's hardware, has a search
+  field: just type, for example `a10`. In a short list, press `/` to
+  filter, or a number key to jump.
 - Text answers are checked as you type them, so a lifetime like `soon` is
   flagged before anything happens.
 - Each answer stays on screen as a `✔` line, so you can see the choices you

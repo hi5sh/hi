@@ -397,7 +397,7 @@ func devWatchModal(w *devWatch, view *appDevWatchView, problem string) slack.Mod
 	case problem != "":
 		context(":warning: " + devWatchEscape(problem))
 	case starting:
-		context("Files what you write as a task, and starts it in a worktree of its own, as *Start something new* on the dev page does.")
+		context("Files what you write as a task, and sends it to Work, as *Start something new* on the dev page does.")
 	case view != nil:
 		if state := devWatchState(view.Chat); state != "" {
 			context(state)

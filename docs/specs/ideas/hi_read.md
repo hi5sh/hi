@@ -4,7 +4,7 @@ Status: Idea (2026-12-12), for study and discussion. Nothing is built.
 
 Dependencies: [hi_knowledge.md](../approved/hi_knowledge.md) (the page
 reader: its prompt, its settings, `read.json`, Office and CAD in Go),
-[hi_model_endpoints.md](hi_model_endpoints.md) (endpoints, failover, the
+[hi_model_endpoints.md](../approved/hi_model_endpoints.md) (endpoints, failover, the
 `hi-dev-read` skill), [hi_server_ai.md](../approved/hi_server_ai.md) (a
 connected device's model calls through the org server), `hi connect`
 (device keys), `hi q` (how a command picks its model).

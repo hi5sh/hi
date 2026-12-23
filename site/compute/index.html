@@ -33,7 +33,7 @@ fallback: |
       </div>
       <div class="use">
         <h3>A model behind an API</h3>
-        <p>llama.cpp on a rented GPU, with its OpenAI-compatible API tunnelled to <code>localhost</code>, or with <code>--on local</code> on this machine's AMD or NVIDIA GPU.</p>
+        <p>llama.cpp on a rented GPU, with its OpenAI-compatible API tunnelled to <code>localhost</code>, or with <code>--on local</code> on this machine's Strix Halo or NVIDIA GPU.</p>
         <div class="snip"><span class="c">$ hi serve llm qwen3.8-flash-next --on colab</span>
 <span class="c">$ hi serve llm qwen3.8-flash-next --on local</span></div>
       </div>
@@ -110,7 +110,7 @@ fallback: |
       </div>
       <div class="detail">
         <h3>A team's GPUs, through a server</h3>
-        <p>Connected to a <a href="/server/">server</a> (<code>hi server join</code>), the providers it manages go through it: the server holds the keys, an approver says yes in Slack, and budgets are per person and per group. A reason and a time limit are required.</p>
+        <p>Connected to a <a href="/server/">server</a> (<code>hi server join</code>), the providers it manages go through it: the server holds the keys, an approver says yes, in Slack or on the server's admin page, or the group's rules approve it, and budgets are per person and per group. A reason and a time limit are required.</p>
         <div class="snip"><span class="c">$ hi compute up --on runpod --gpu rtx-4090 --max 2h --reason "LoRA sweep"</span>
 <span class="c">$ hi compute requests</span>             <span class="d"># what's waiting</span>
 <span class="c">$ hi compute extend rtx-4090-1c2d 1h</span></div>
@@ -125,7 +125,7 @@ fallback: |
       <summary>Under the hood</summary>
       <div class="prose">
         <p>hi talks to Colab through the Colab CLI, and to Hugging Face Jobs, RunPod, and Shadeform through their REST APIs. <code>--dry-run</code> prints the exact command or request, as in the demo above.</p>
-        <p>A Python script goes to the machine as a base64 environment variable and runs with <code>uv run</code>, so the dependencies in its header install there. On Hugging Face the job runs in <code>ghcr.io/astral-sh/uv:python3.12-bookworm</code>, and <code>--max</code> becomes its <code>timeoutSeconds</code>.</p>
+        <p>On Hugging Face, a Python script goes to the job as a base64 environment variable and runs with <code>uv run</code>, so the dependencies in its header install there. The job runs in <code>ghcr.io/astral-sh/uv:python3.12-bookworm</code>, and <code>--max</code> becomes its <code>timeoutSeconds</code>. On Colab, <code>colab run</code> runs the script.</p>
         <p>For a managed provider, the start is a signed request to the server, with the device key in <code>~/.config/hi/device_key</code>, your SSH public key, and the time limit. The server holds the provider key and starts the machine after an approval.</p>
       </div>
     </details>

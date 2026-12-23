@@ -13,7 +13,7 @@ import (
 // An agent outside a git repository, or with --here, works in the folder
 // itself, with no branch to throw away. hi lists the folder's files before
 // the run, and the report's changed files are the difference from the
-// folder after it. See docs/specs/ideas/hi_agent_bundles.md.
+// folder after it. See docs/specs/approved/hi_agent_bundles.md.
 
 // folderSnapshotLimit is how many files hi lists; beyond it, the changes
 // can't all be listed.

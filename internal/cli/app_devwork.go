@@ -197,9 +197,9 @@ type appDevShipResult struct {
 // the preview.
 func (b *appBroker) shipDevBranch(request appDevShipRequest) (appDevShipResult, error) {
 	// A security patch's branch starts from production, not dev: hi checks
-	// it and an owner releases it alone (hi dev patch ship).
+	// it, and it goes out alone (hi dev patch ship).
 	if patch, ok := appFindPatch(b.team, func(p appPatch) bool { return p.Branch == request.Branch }); ok {
-		return appDevShipResult{}, fmt.Errorf("%s is the security patch %s %s → %s, made from production: it goes out with Release patch, in Incidents on the dev page, after hi's checks (hi dev patch ship). Dev gets the same update in a branch of its own", request.Branch, patch.Package, patch.From, patch.To)
+		return appDevShipResult{}, fmt.Errorf("%s is the security patch %s %s → %s, made from production: hand it to hi with hi dev patch ship. When hi's checks pass, hi releases it, or an owner does with Release patch, in Incidents on the dev page. Dev gets the same update in a branch of its own", request.Branch, patch.Package, patch.From, patch.To)
 	}
 	head, err := b.fetchDevBranch(request.Branch)
 	if err != nil {
@@ -618,7 +618,7 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev web                        where the people see you and the app: the dev page, the
                                     addresses, what is in front of them, what the Preview couldn't show
   hi dev preview [<branch>]         put the branch (the current one by default) on the app's preview,
-                                    with a fresh copy of production's data when it is new work there
+                                    with a copy of production's data at most an hour old
   hi dev preview --dev              dev on the preview again, after a branch was tried there
   hi dev ship [<branch>] [-m <title>] [--task <n>[,<n>...]]
                                     merge the branch into dev, and put dev on the preview;
@@ -637,6 +637,9 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev knowledge recall|ask "<question>" [--channel <c>] [--label <l>]
                                     search their memory: what was said, or an answer from it
                                     (hi dev slack is the same)
+  hi dev knowledge search <words>   exact words, such as a part number: instant, free
+  hi dev knowledge docs|add|pages|rm  the documents in its collections
+  hi dev knowledge read <file>      the page reader on one file; nothing is stored
   hi dev note "<a line>" | --clear  where this workspace's work stands, on the dev page and in
                                     Needs you, until the next ("tests pass; waiting for the API key")
   hi dev allow <site> --why <what for> [--wait]
@@ -682,7 +685,7 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev advisories                 the advisories that match production's packages
   hi dev patch                      hi's security patches, and how their checks went
   hi dev patch ship [<branch>]      hand a security patch's branch to hi, which checks it and
-                                    puts it on Stage; an owner releases it
+                                    puts it on Stage; then hi releases it, or an owner does
   hi dev logs [stage|production] [--lines N] [--since 30m] [--grep text]
                                     the app's own output (production by default), its settings masked
   hi dev jobs [stage|production]    the app's jobs and workers: state, progress, last error

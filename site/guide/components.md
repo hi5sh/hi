@@ -36,7 +36,10 @@ agent.
 ```text
 $ hi agent "make the flaky sync test reliable"
 The test now waits on the thread's event.
-Changed on hi-box/myproject-1: tests/test_sync.py
+
+Changed on hi-box/myproject-1:
+  tests/test_sync.py
+Review with hi box diff myproject-1, keep with git merge hi-box/myproject-1, then hi box rm myproject-1.
 ```
 
 [Hand tasks to agents]({{ '/guide/agent/' | relative_url }})
@@ -82,15 +85,17 @@ time is up.
 
 1. **You** start `hi box shell` or `hi agent`.
 2. **The box** holds the project, and nothing else from your home folder.
-3. **The proxy** is the box's only way out, and adds keys the box never holds.
+   Only Codex and Antigravity also get a copy of their own sign-in.
+3. **The proxy** is the box's only way out. It adds the keys for Claude
+   Code and Hermes, so their boxes never hold them.
 4. **Allowed hosts**, such as GitHub and package registries, are all it
    reaches, and every request is logged.
 
 | Component | What it does |
 |-----------|--------------|
-| [`hi box`]({{ '/guide/box/' | relative_url }}) | A room for every agent: a rootless container with the project and nothing else. No SSH keys, no tokens, and a network that reaches only what you allow. The GPU too, if you want it. |
+| [`hi box`]({{ '/guide/box/' | relative_url }}) | A room for every agent: a rootless container with the project and nothing else. No SSH keys, no tokens but a copy of Codex's or Antigravity's own sign-in, and a network that reaches only what you allow. The GPU too, if you want it. |
 | [`hi compute`]({{ '/guide/compute/' | relative_url }}) | GPUs when you need them: one set of commands for Colab, Hugging Face, RunPod, and Shadeform to run a job, open a shell, or serve a model. Every machine has a time limit. |
-| [`hi server`]({{ '/server/' | relative_url }}) | One place for the team's keys: it holds the provider keys, approves GPU starts in Slack, warns on budgets, and serves the team's data, model, and private templates. |
+| [`hi server`]({{ '/server/' | relative_url }}) | One place for the team's keys: it holds the provider keys, approves GPU starts in Slack or on its admin page, warns on budgets, and serves the team's data, model, and private templates. The machine's apps are managed on the same page. |
 | [`hi net expose`]({{ '/guide/workstation/expose/' | relative_url }}) | Share what you're running: a web app on your machine on a temporary HTTPS address, behind a password, a PIN, or a key in the link. It ends on its own. |
 
 ## The workstation
@@ -130,6 +135,9 @@ It also offers [uv](https://docs.astral.sh/uv/),
 [timg](https://github.com/hzeller/timg). Any install also sets up
 [pipx](https://pipx.pypa.io).
 
+The menu can also let your services start at boot, add TPM support for the
+server's vault, and update everything.
+
 ### Tested on Strix Halo
 
 hi5 is tested on an AMD Ryzen AI Max+ 395 with Radeon 8060S graphics; the
@@ -137,7 +145,8 @@ final report finds the GPU through `amd-smi` and `rocminfo`.
 
 1. Run the Strix Halo one-liner on Ubuntu 26.04.
 2. Pick a hostname and enter your sudo password.
-3. Reboot, then `hi verify strix`.
+3. Reboot, then `hi verify strix`. It also checks Docker, NetBird, and most
+   of the menu's tools, so one you left out shows as failed.
 4. `hi net` to join NetBird.
 
 ## Projects agents work well in
@@ -161,9 +170,11 @@ cd pricing-tools && make check
 | Command | What it does |
 |---------|--------------|
 | `hi install [strix]` | Install the workstation software; with `strix`, ROCm and GPU groups too, ending with a hardware report. |
+| `hi uninstall <tool>` | Remove a tool `hi install` set up. |
 | `hi verify strix` | Re-run the hardware report after the reboot. Nothing is uploaded. |
 | `hi net` · `status` · `down` · `reconnect` | Join NetBird, then check, disconnect, or reconnect. |
 | `hi net domain <domain>` | https, with a trusted certificate, for the apps' addresses on the network. |
+| `hi net entrance` · `dns` | Where the machine answers for its apps besides NetBird, and where their names lead. |
 | `hi net expose <port>` | A local service on a temporary public HTTPS address, password-protected by default. |
 | `hi init <template> <dir>` | Start a project agents work well in; `--update` keeps it current. |
 | `hi q <what you want>` | A shell command from plain words, or a chat. |
@@ -172,14 +183,20 @@ cd pricing-tools && make check
 | `hi agent brainstorm <question>` | Several agents think it through alone; one compiles a proposal. |
 | `hi app new <name>` | An app in one Slack channel: a lead for the people, a dev box for its owners. |
 | `hi box shell` · `run` | A shell or a command in a rootless container with no credentials. |
+| `hi login <provider>` | Sign in to Colab, Hugging Face, RunPod, or Shadeform. |
 | `hi compute run` · `up` · `serve` · `stop` | Remote GPUs on Colab, Hugging Face, RunPod, or Shadeform, with time limits. |
 | `hi serve llm <recipe>` | A model with an OpenAI-compatible API, on rented hardware or this machine's GPU. |
+| `hi server` | The server on this machine: its admin page for the apps, approvals, spend, and shared keys. |
 | `hi server join <server>` | Join your team's server. |
+| `hi people` | Everyone on this machine, with their level in each app. |
+| `hi dev` | In an app's dev box: preview, ship, and ask for a site. |
 | `hi data` | Your team's private Hugging Face datasets, models, and buckets. |
 | `hi skills` | Agent skills from skills.sh, pinned and audited. |
 | `hi bundle ls` · `show` | Skills and the tools they need, for `hi agent --bundle`. |
 | `hi adduser <name>` | A user with render and video access. |
-| `hi update` · `version` | Update hi, checksum-verified, or print its version. |
+| `hi heartbeat <url>` | Tell an outside service that this machine is up; it alerts when that stops. |
+| `hi shell-init bash` · `zsh` | The shell integration for `hi q`. |
+| `hi update` · `version` | Update hi, checksum-verified, or print its version; `hi update --back` undoes the last update. |
 
 [All commands]({{ '/guide/reference/commands/' | relative_url }}) has every
 option.

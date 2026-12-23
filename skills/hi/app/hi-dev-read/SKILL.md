@@ -103,9 +103,9 @@ schema: reading and extracting are two steps.
 ## Time and cost
 
 - A page takes a few seconds to half a minute. A large PDF takes
-  minutes: call `/read` from the app's background work (reported as a job,
-  the hi-dev-status skill), with a long timeout, not inside a web
-  request.
+  minutes: call `/read` from the app's background work (reported as a job
+  in `$HI_JOBS_DIR`, as this box's instructions say), with a long timeout,
+  not inside a web request.
 - A page through the page model costs about $0.001 on OpenRouter, and
   nothing on a model the org serves. It goes in the app's spend, as
   `knowledge-pages`. Text, Office and CAD files without pictures cost

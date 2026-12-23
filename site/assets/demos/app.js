@@ -16,8 +16,7 @@ const STEP_ICONS = {
   run: '<span class="tool-icon"><svg viewBox="0 0 16 16"><path d="M1.5 2.5h13v11h-13z M4 6l2.5 2L4 10 M8 10.5h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>',
 };
 const step = (icon, name, what, at, extra) => `<details class="fold tool" data-at="${at}"><summary>${STEP_ICONS[icon]}<span class="tool-name">${name}</span><span class="tool-what">${what}</span>${extra || ""}</summary></details>`;
-const PURPOSE = "Onboarding for new hires: each step, its owner, and its due date, so nothing is missed.";
-const steps = (on) => ["Lead", "Purpose", "Slack app", "Channel", "People", "Agents", "Models", "Code", "Network", "Heartbeats"]
+const steps = (on) => ["Channel", "People", "Agents", "Models", "Code", "Network", "Heartbeats"]
   .map((label, i) => i < on ? `<button class="done">✓ ${label}</button>` : `<button aria-pressed="${i === on}">${i + 1} ${label}</button>`).join("");
 window.HI5_STORY = {
   size: { w: 600, h: 520 },
@@ -25,16 +24,16 @@ window.HI5_STORY = {
   pace: { short: 1 },
   team: "onboarding",
   channel: "#hr-onboarding",
-  preview: "https://onboarding-preview.apps.example.com",
+  preview: "https://onboarding-stage.apps.example.com",
   people: {
     emma: { init: "EM", name: "Emma", role: "HR", tone: "warm" },
     sarah: { init: "SA", name: "Sarah", role: "HR", tone: "warm" },
-    lead: { init: "LD", name: "onboarding", role: "the app's lead · AI", tone: "violet" },
+    lead: { init: "LD", name: "hi", role: "the app's lead · AI", tone: "violet" },
     tom: { init: "TO", name: "Tom", role: "owner", tone: "warm" },
   },
   scenes: [
     {
-      id: "setup", title: "Set it up", caption: "Ten steps on the admin page; Create starts it.",
+      id: "setup", title: "Set it up", caption: "Seven steps on the admin page; Create starts it.",
       short: 14000, screen: "page", page: "admin", width: 960, narrowWidth: 470, window: "hi on build-1 · admin page",
       html: `<main id="page"><section class="code-page"><div class="code-main">
   <div class="code-bar">
@@ -48,21 +47,24 @@ window.HI5_STORY = {
   <div class="code-body"><div class="code-views"><div class="admin-area">
     <section class="admin-section" data-until="4800">
       <div class="admin-head"><h1 class="admin-title">New app onboarding</h1><span class="muted small">/home/hi/app-onboarding</span></div>
-      <div class="chips new-steps">${steps(1)}<button disabled>Create</button></div>
+      <div class="chips new-steps">${steps(0)}<button disabled>Create</button></div>
       <div class="new-step">
-        <p>In one sentence, what is this app for? The lead starts from it.</p>
-        <textarea id="purpose" rows="3" placeholder="What is this app for? The lead starts from it." data-until="1500"></textarea>
-        <textarea rows="3" class="still" data-at="1500" data-type="${PURPOSE}" data-dur="2200"></textarea>
+        <p>The app has a channel for the people who use it. Its incidents and warnings go to the server's ops channel, #hi-ops.</p>
+        <h2>Make a new channel</h2>
+        <textarea id="channel" rows="1" placeholder="onboarding" data-until="1300"></textarea>
+        <textarea rows="1" class="still" data-at="1300" data-type="hr-onboarding" data-dur="900"></textarea>
+        <div class="data-actions"><button id="make" class="small">Make the channel</button></div>
+        <p class="small" data-at="3100">hi made #hr-onboarding.</p>
       </div>
       <p class="error"></p>
       <div class="data-actions"><button>Back</button><button id="next" class="primary">Next</button><span class="grow"></span><button>Later</button></div>
     </section>
     <section class="admin-section" data-at="4800" data-until="8200">
       <div class="admin-head"><h1 class="admin-title">New app onboarding</h1><span class="muted small">/home/hi/app-onboarding</span></div>
-      <div class="chips new-steps">${steps(10)}<button aria-pressed="true">Create</button></div>
+      <div class="chips new-steps">${steps(7)}<button aria-pressed="true">Create</button></div>
       <div class="new-step">
         <p>Create makes it as hi app new would with these answers, then starts it. Jobs follows it, and the app opens here when it's up.</p>
-        <dl class="facts"><dt>Name</dt><dd>onboarding · @onboarding · /hi-onboarding</dd><dt>Purpose</dt><dd>${PURPOSE}</dd><dt>Channel</dt><dd>#hr-onboarding</dd><dt>Owners</dt><dd>Tom</dd>
+        <dl class="facts"><dt>Name</dt><dd>onboarding · @hi · /hi onboarding</dd><dt>Channel</dt><dd>#hr-onboarding</dd><dt>Owners</dt><dd>Tom</dd>
           <dt>lead</dt><dd>hermes · google/gemini-3.8-flash</dd><dt>coder</dt><dd>claude · opus</dd><dt>reviewer</dt><dd>codex · on ChatGPT</dd><dt>Code</dt><dd>a new web app, from hi's template</dd></dl>
         <div class="data-actions"><button id="create" class="primary">Create</button></div>
       </div>
@@ -72,11 +74,10 @@ window.HI5_STORY = {
         <span class="pill working" data-until="10800"><span class="dot working"></span>starting</span>
         <span class="pill open still" data-at="10800"><span class="dot idle"></span>up</span>
         <span class="muted">nothing released yet</span></div>
-      <p class="purpose">${PURPOSE}</p>
       <div class="admin-cards">
         <section class="admin-card"><h2>Where it is</h2><ul class="list where-list">
           <li><span class="what"><strong>Production</strong> <span class="muted small">onboarding.apps.example.com</span></span><a class="button-like small">Open ↗</a></li>
-          <li><span class="what"><strong>Stage</strong> <span class="muted small">onboarding-preview.apps.example.com</span></span><a class="button-like small">Open ↗</a></li>
+          <li><span class="what"><strong>Stage</strong> <span class="muted small">onboarding-stage.apps.example.com</span></span><a class="button-like small">Open ↗</a></li>
           <li><span class="what"><strong>Dev page</strong> <span class="muted small">for its owners and developers</span></span><button class="small">Open ↗</button></li></ul></section>
         <section class="admin-card"><h2>What to do</h2><div class="data-actions"><button>Restart</button><button>Stop</button><button>Rebuild</button><button>Snapshot now</button><button>Move…</button></div>
           <div class="data-actions danger-row"><button>Rename…</button><button class="danger">Remove…</button></div></section>
@@ -85,8 +86,9 @@ window.HI5_STORY = {
     </section>
   </div></div></div>
 </div></section></main>
-<i class="pt" data-at="700" data-to="#purpose" data-click></i>
-<i class="pt" data-at="3900" data-to="#next" data-click></i>
+<i class="pt" data-at="600" data-to="#channel" data-click></i>
+<i class="pt" data-at="2700" data-to="#make" data-click></i>
+<i class="pt" data-at="4200" data-to="#next" data-click></i>
 <i class="pt" data-at="6800" data-to="#create" data-click></i>
 <i class="pt" data-at="9400" data-to=".admin-card .button-like"></i>`,
     },
@@ -154,13 +156,13 @@ window.HI5_STORY = {
       lines: [
         { cmd: "hi dev ship -m \"Late steps in red\"", at: 300 },
         { out: "12-late-steps is in dev as t-7: Late steps in red.", at: 1400 },
-        { out: "Dev is on the preview: https://onboarding-preview.apps.example.com", at: 1700 },
+        { out: "Dev is on the preview: https://onboarding-stage.apps.example.com", at: 1700 },
         { out: "Production moves when an owner or a developer releases dev. In the box, git fetch origin brings dev into the clone.", at: 2000 },
         { cmd: "hi dev status", at: 4200 },
         { out: "Production: v2 https://onboarding.apps.example.com", at: 5200 },
         { out: "Dev: v2 + 1 change", at: 5400 },
         { out: "  t-7 Late steps in red (built in the dev box)", pre: true, at: 5600 },
-        { out: "Preview: dev, v2 + 1 change https://onboarding-preview.apps.example.com", at: 5800 },
+        { out: "Preview: dev, v2 + 1 change https://onboarding-stage.apps.example.com", at: 5800 },
         { out: "Backups: Snapshots: the last was a9773ea6, Oct 20 08:00 (before v2). Copied offsite Oct 20 08:04.", at: 6000 },
         { ok: "Incidents: none open", at: 6200 },
       ],

@@ -23,7 +23,7 @@ import (
 
 // Bundles in hi agent: --bundle web,office installs the bundles' skills in
 // the box's home and runs it on an image with what they need, built once
-// and cached as hi-agent:<hash>. See docs/specs/ideas/hi_agent_bundles.md.
+// and cached as hi-agent:<hash>. See docs/specs/approved/hi_agent_bundles.md.
 
 var builtinBundleFiles = hi.BuiltinBundleFiles
 

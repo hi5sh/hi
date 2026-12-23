@@ -335,17 +335,18 @@ people in one Slack channel, on a machine of yours:
   it), or Canvas (the app drawn as parts, an experiment), as each likes,
   and publish; rollbacks and
   production's data and settings stay the owners'.
-- **Production** moves only when an owner or a developer clicks
-  Publish on the dev page, with a snapshot first; an owner can roll each
-  release back.
+- **Production** moves when an owner or a developer clicks Publish on
+  the dev page, with a snapshot first; an owner can roll each release
+  back. Only an urgent security patch goes out by itself.
 - **Templates** set how every project starts: hi's blank app, or your
   developers' own from a private repository through `hi server templates`,
   with your stack, toolchain, `make check`, and agent rules.
 - **Handing over** is changing owners: the project is an ordinary git
-  repository from your template, and the app is one folder.
+  repository from your template, and `hi app move` takes the app to
+  another machine.
 
 ```sh
-hi app new onboarding           # seven questions: channel, people, members, models, code, network, heartbeats
+hi app new onboarding           # seven questions: channel, people, agents, models, code, network, heartbeats
 hi app up onboarding            # start it, now and at boot
 hi app owners onboarding key U07ANNA "$(cat anna.pub)"   # an owner's SSH key for the dev box
 hi app dev onboarding           # the dev box, and how to get in
@@ -509,11 +510,13 @@ The repository:
 | `scripts/` | The workstation installer and the llama.cpp setup that run on machines. |
 | `third_party/` | Vendored code, under its own licenses. |
 | `site/` | The website, hi5.sh. |
-| `docs/` | Specs, the roadmap, the changelog, and notes on how the site is built. |
+| `docs/` | Specs, the roadmap, the changelog, the cleanup work, and notes on how the site is built. |
 
-Pushing a `v*` tag builds amd64 and arm64 Linux binaries, writes SHA-256
-checksums, and publishes them in a GitHub release. The setup script is embedded
-in each binary, so script changes ship with the next release.
+`make release` releases hi: it runs every check, tags the version in the
+changelog's last entry, and pushes it ([docs/releasing.md](docs/releasing.md)).
+GitHub then builds amd64 and arm64 Linux binaries, writes SHA-256 checksums,
+and publishes them. The setup script is embedded in each binary, so script
+changes ship with the next release.
 
 ## Website
 

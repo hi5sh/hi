@@ -1071,7 +1071,6 @@ func appDevKeys(team string) []appDevKeyStatus {
 		{Name: "Claude", State: claude, Command: "hi app signin " + team + " claude"},
 		{Name: "ChatGPT", State: own(secrets.ChatGPT != nil, "The app's own sign-in", "This machine's sign-in (Codex's)"), Command: "hi app signin " + team + " chatgpt"},
 		{Name: "Antigravity (agy)", State: appAgyState(secrets), Command: "hi app signin " + team + " agy --file <token>"},
-		{Name: "Slack tokens", State: own(secrets.SlackBotToken != "" && secrets.SlackAppToken != "", "Set", "Missing"), Command: "hi app key " + team + " slack"},
 	}
 }
 

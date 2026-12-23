@@ -175,9 +175,9 @@ A bundle file lists each skill's source, its commit, and what it needs:
 `needs` can have `layer` (`base`, `heavy`, or `light`: the order the
 packages go in), `apt`, `pip` (`name==version`), `npm` (`name@version`),
 `browsers` (`chromium` from Playwright, `chrome` from
-`agent-browser install`), `env`, `network` (`mode`, `hosts`, `reason`), and
-`gpu`. Each is one fixed install step, so a bundle can't run commands of
-its own; an unknown key or an unpinned package refuses the bundle. The
+`agent-browser install`), `env`, and `network` (`mode`, `hosts`,
+`reason`). `gpu` is accepted but does nothing yet; use `--gpu`. Each of
+the others is one fixed step, so a bundle can't run commands of its own; an unknown key or an unpinned package refuses the bundle. The
 `hi` skill goes in every bundle.
 
 Your team keeps its own bundles in `bundles/` of a template source on its

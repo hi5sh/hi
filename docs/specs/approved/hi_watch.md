@@ -1,6 +1,9 @@
 # `hi watch`: a team watched from outside
 
 Status: Approved (2026-10-22). Built: release 1 in v1.4.0, 2 in v1.5.0, 3 in v1.6.0, 4 in v1.7.0.
+Mostly ended: since v2.6.34 the server watches nothing, and each app
+watches itself ([hi_app_ops.md](hi_app_ops.md)). The rules live on there;
+the server's side, `hi server watch`, is history.
 
 Superseded (2026-10-29, v2.6.32 to v2.6.34) by
 [hi_app_ops.md](hi_app_ops.md): the rules run on the team's own
