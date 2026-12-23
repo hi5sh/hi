@@ -48,8 +48,8 @@ app's pages.
   code, the bill of materials, the guide.
 - [x] A large assembly, for its time and memory, and a switch on the admin
   page, beside the command (v2.6.495).
-- [ ] Release 2: make and change parts. Parts in sizes people choose, and
-  agents that model, with checks; MCP for apps with AI modelling.
+- [x] Release 2 (v2.6.496): make and change parts. Parts in sizes people
+  choose, changes to a model, and design by chat, each with checks.
 - [ ] Release 3: edit by hand. SolidCraft's own editor in the app's page,
   one copy per machine.
 

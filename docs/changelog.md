@@ -9786,3 +9786,16 @@ which a busy build machine didn't make.
 - [x] A large assembly was measured, and SolidCraft is hi's main way to
   read 3D files.
   Spec: docs/specs/approved/hi_3d.md.
+
+### v2.6.496 — 3D models: make and change parts
+
+- [x] An app makes parts in the sizes people choose, with STEP and STL files
+  to download. Each part is checked: its size, its holes, its thinnest
+  wall, and that it is closed.
+- [x] An app changes a model, and says its size and volume before and after.
+  A cut that misses the part is an error.
+- [x] People design by chat in an app: a model makes the part with
+  SolidCraft, and the page shows it. Each chat's files are apart.
+- [x] SolidCraft gets none of the app's keys.
+- [x] The code for all of it is in the dev box's 3D skill.
+  Spec: docs/specs/approved/hi_3d.md (release 2).

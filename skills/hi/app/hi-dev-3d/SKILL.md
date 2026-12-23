@@ -23,8 +23,8 @@ it on with `hi server solidcraft on`, on the app's machine.
 | STEP, IGES, FreeCAD (`.FCStd`), Rhino (`.3dm`) or 3MF shown | Make a GLB once, at upload; three.js shows it |
 | Size, volume, number of parts | The report the same run gives |
 | A picture (a list, an email, Slack) | `snapshot` |
-| A part in sizes people choose | A design with parameters, and `--param` |
-| A part made or changed | A command script, checked by measuring |
+| A part in sizes people choose | `makePart`: read [making.md](making.md) |
+| A model changed, or a part made by chat | `changeModel` or `DesignChat`: read [making.md](making.md) |
 | People to edit CAD by hand in the page | Not here yet: say so |
 
 **SolidWorks (`.SLDPRT`, `.SLDASM`) and Fusion (`.f3d`) files can't be
@@ -34,14 +34,16 @@ SolidWorks file.
 
 ## Show a CAD file
 
-Two files beside this one do it. Copy them into the app and change them as
+Three files beside this one do it. Copy them into the app and change them as
 it needs; they have no other dependency than three.js (`bun add three` and
 `bun add -d @types/three`).
 
+- `solidcraft.ts`, on the server: runs the program for the other files, with
+  a time limit, a few at a time, and none of the app's keys.
 - `convert.ts`, on the server: `convertModel(bytes, name, folder)` gives
   the GLB's path, the outer size, the volume and the parts. It keeps each
-  file once by its contents, runs one conversion at a time, stops one that
-  takes too long, and throws `ModelError` with a sentence for people.
+  file once by its contents, and throws `ModelError` with a sentence for
+  people.
 - `viewer.ts`, in the page: `showModel(element, url)` draws the GLB, fits
   it, and lets people turn it. Call what it returns when the element goes.
 
@@ -92,28 +94,9 @@ file took 1 to 4 seconds. So:
   file was drawn in millimetres. Say so in the page.
 - A body with `closed: false` is only a surface: it has no volume. Say
   "unknown", not 0.
-
-## Make or change a part
-
-Read the program's own guide first: `"$SOLIDCRAFT_CLI" skill
-solidcraft-modeling`, then `"$SOLIDCRAFT_CLI" skill solidcraft-modeling
-reference.md`. `"$SOLIDCRAFT_CLI" commands hole` finds a command, and
-`commands --id solid.hole` gives its settings. A script is a JSON list of
-`{"command": ..., "params": {...}}`. Don't add its MCP server to the box:
-the commands do the same for less.
-
-- **Always `--param-check strict`.** Without it a misspelt setting is
-  ignored, and the part comes out wrong with no error.
-- **Measure after every change**, against a number you worked out first. A
-  cut that meets no material reports success.
-- An imported file's bodies sit in a component of their own: a cut names
-  its body, `"targets": ["<body>"]`.
-- Look at a `snapshot` too, from more than one side (`--view front`).
-- STEP keeps the shape, `.sc` also keeps the history and parameters. Keep
-  both for a part people will change again.
-
-Say what you checked, and that a person must check a part before it is
-made or relied on. SolidCraft is young, and it can be wrong.
+- **Always `--param-check strict`** with a script. Without it a misspelt
+  setting is ignored, and the part comes out wrong with no error.
+- Don't add its MCP server to this box: the commands do the same for less.
 
 ## Test it
 

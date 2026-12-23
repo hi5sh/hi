@@ -180,6 +180,26 @@ request named no tool and no skill.
 **Not tested:** IGES, FreeCAD and Rhino files from a real supplier, a phone,
 and an app on a real machine with it turned on.
 
+### Making parts (release 2)
+
+Tried on 2026-12-23 with the skill's own code.
+
+- **Chosen sizes:** a plate with rounded corners and two holes took 0.8 s
+  the first time and 0.25 s in other sizes, with GLB, STEP and STL. Its
+  volume was the hand-worked one to 11 digits.
+- **Sizes change on the built design, not by running the script again.**
+  Picked edges follow their part then; a script run again with another
+  width finds no edge at the old place.
+- **What the checks find:** a wall of 1 mm where 1.5 was the least, and a
+  hole so large that it cut the plate in three. Both runs reported success.
+- **A cut that misses** is an error in `changeModel`.
+- **By chat:** the org's own Qwen4 35B made a plate with four holes from one
+  sentence in 16 s, and made it longer in 12 s, with the holes still 8 mm
+  from the edges. Both volumes were right. Not tried: harder parts, and
+  other models.
+- The chat's tools were refused a file outside its folder. SolidCraft gets
+  none of the app's keys.
+
 ### A large assembly
 
 A case for a Raspberry Pi 5, from the owner: a STEP file of 17.5 MB, 43
@@ -235,6 +255,7 @@ stays. `occt-import-js` is 7 MB, but only reads files; it cannot model.
    came with v2.6.495.
 2. **Make and change parts.** Parametric designs and agent modelling in
    the skill, with checks; MCP for apps with an AI modelling feature.
+   Built (v2.6.496): `makePart`, `changeModel` and `DesignChat`.
 3. **Edit by hand.** For any app whose developers want it. hi keeps
    SolidCraft's web app, unmodified, beside the CLI (292 MB), and the
    app's relay serves it to the app's own pages, so no app carries it.
