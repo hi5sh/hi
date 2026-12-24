@@ -66,7 +66,7 @@ ones. Cost is the list price.
 | **The message says what to do, 20 notes** | | | |
 | No memory | 0 of 24 | $0.127 | $0.074 |
 | Claude Code's own | 24 of 24 | $0.164 | $0.114 |
-| hi's | 21 of 21 | $0.128 | $0.078 |
+| hi's | 24 of 24 | $0.130 | $0.078 |
 | **The same, 140 notes** | | | |
 | Claude Code's own | 24 of 24 | $0.231 | $0.171 |
 | hi's | 24 of 24 | $0.153 | $0.098 |
