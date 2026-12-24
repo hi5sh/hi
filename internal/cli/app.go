@@ -267,6 +267,7 @@ usage:
       [allow [<site> [--why <what for>] | --remove <site>]]  the sites the dev box reaches, as
                                    owners allow them on the dev page; a database's name too
       [view [production on|off]]   whether the dev box sees production's logs, jobs, and tools
+      [memory [show <id>... | rm <id> | on | off]]  what the dev box's agents learned and share
       [sites check [off|rules|watch]]  hi's own check of the sites the dev box asks for
   hi app owners <name>             the app's owners, who build in the dev box, and their SSH keys
       [add|remove <member ID>|<email> | key <member ID>|<email> <public key>|--remove]

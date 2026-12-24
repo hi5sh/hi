@@ -129,7 +129,8 @@ embedded again before the memory starts, in a minute or a few.
 
 The memory is for the people and the conversation. Facts about the app
 belong in the project, where the owners' agents read them: the lead puts
-what it learns in the task, and the owners put it in the docs.
+what it learns in the task, and the owners put it in the docs. The dev
+box's agents have [a memory of their own](/guide/app/dev/#what-the-agents-remember).
 
 ## SOUL.md
 

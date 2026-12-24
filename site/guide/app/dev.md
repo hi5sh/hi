@@ -201,6 +201,30 @@ and `~/.codex/AGENTS.md` in the box) start with a block hi writes about the
 box: where the project is, how work moves, and how the app works; what
 you write below it stays.
 
+### What the agents remember
+
+The box's agents learn things the code can't say: what someone decided and
+why, how you want things done, a trap of the box, an outside system's odd
+behaviour. They keep them as short notes in one memory for the app, which
+Claude Code and Codex share, in every workspace.
+
+- A session starts with the notes' titles. The notes that match your
+  message or a task come whole with it.
+- The agents keep notes by themselves. You can also ask: "remember that
+  finance files end with a SUM line".
+- A note that is wrong: say so, and the agent replaces it.
+- Nothing in it is sent to a model to be kept or found, so it costs only
+  the few lines an agent reads.
+
+`hi dev memory` in the box lists the notes. On the machine, an admin has
+`hi app dev <app> memory`, with `show <id>`, `rm <id>`, `off`, and `on`.
+The notes are in the app's folder, so snapshots and a move take them.
+
+While it is on, Claude Code's own memory is off in the box, and hi takes
+over the notes it had. To keep Claude Code's own on as well, set
+`"autoMemoryEnabled": true` in the box's `~/.claude/settings.json`. An app
+with `"memory": "off"` has no such memory, and Claude Code keeps its own.
+
 ### Sites the box reaches
 
 Without an ask, the box reaches what development needs (GitHub, the
@@ -1337,6 +1361,7 @@ ssh then warns once that it changed.
 | `hi dev web` | In the box: where the people see the agent (the dev page and its Preview), the addresses, what each name points at and answers the machine, and what the Preview couldn't show |
 | `hi dev say [--thread <ts>] <text\|->` | In the box: a message in the app's channel |
 | `hi dev note "<a line>"` \| `--clear` | In the box: the agent's line on where its workspace's work stands, on the dev page and in Needs you, until the next |
+| `hi dev memory [show <id>…\|recall "<…>"\|keep "<title>" "<fact>" [--replace <id>]\|rm <id>]` | In the box: what the agents learned about the app and share |
 | `hi dev allow <site> --why <what for> [--wait]` | In the box: ask the owners for a site the proxy refused; alone, what's allowed and refused |
 | `hi dev task [list\|show\|add\|comment\|edit\|close\|files]` | In the box: the app's tasks |
 | `hi dev review [--with claude\|codex] [<notes>]` | In the box: a second opinion on the branch from the other agent |

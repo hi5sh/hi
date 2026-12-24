@@ -23,6 +23,7 @@ finds it by name from anywhere, through a link in `~/.local/share/hi/apps`.
 | `memory/` | The lead's long-term memory: Hindsight's database |
 | `memory.before-<version>/` | Its copy from before a newer Hindsight; only the newest is kept |
 | `app/` | Production's data: what the app keeps in `$HI_DATA_DIR` |
+| `dev-memory.json` | [What the dev box's agents remember](/guide/app/dev/#what-the-agents-remember): their notes |
 | `dev-canvas.json` | The dev page's [Canvas](/guide/app/dev/#canvas-draw-the-app): the app drawn as parts |
 | `dev-canvas-files/` | The pictures and files people put on that board |
 | `run/` | What hi keeps while the app runs: sockets, its own state, the network log, and Stage's data. Snapshots hold only the network log |

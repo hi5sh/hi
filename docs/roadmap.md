@@ -221,6 +221,16 @@ Once a single round has been tried on real questions:
 - [ ] A warning when someone is added by email as a contributor while the
   helper is off where they can go: it is their only way to report.
 
+### Later — the dev box's memory
+
+Approved spec: [hi_app_dev_memory.md](specs/approved/hi_app_dev_memory.md).
+
+- [ ] The notes on the dev page, for the owners to read, correct, and
+  remove.
+- [ ] Notes for agy too, which gets none by itself.
+- [ ] What agents don't keep, above all a command that can't work in the
+  box: look again when real apps have some months of notes.
+
 ### Later — `hi app`
 
 Approved spec: [hi_app.md](specs/approved/hi_app.md).

@@ -82,6 +82,9 @@ type appTicketRequest struct {
 	// Incident is the incident an add is for (--incident i-3): hi links
 	// the two and follows the task's work into production.
 	Incident string `json:"incident,omitempty"`
+	// Session is the agent's in the dev box, so a note that came with its
+	// task doesn't come again (app_devmemory.go).
+	Session string `json:"session,omitempty"`
 }
 
 // appTicketOwnerActions are the dev page's, for the owners only: neither
@@ -95,6 +98,9 @@ type appTicketResult struct {
 	Ticket  *appTicket  `json:"ticket,omitempty"`
 	// Files are a ticket's attachments, for files.
 	Files []appAttachment `json:"attachments,omitempty"`
+	// Memory is what the dev box's memory has for a task, as text for its
+	// agent (app_devmemory.go).
+	Memory string `json:"memory,omitempty"`
 }
 
 // appForge is where a team's tickets are.

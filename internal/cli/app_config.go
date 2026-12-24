@@ -107,6 +107,9 @@ type appConfig struct {
 	// SitesCheck is hi's check of the sites the dev box asks for: "" for
 	// the rules (the default), or "off" (hi_app_dev_sites.md).
 	SitesCheck string `json:"sites_check,omitempty"`
+	// DevMemory is the dev box's memory, what its agents learned about the
+	// app: "" for on, or "off" (hi_app_dev_memory.md).
+	DevMemory string `json:"dev_memory,omitempty"`
 	// OnSettingsChange is what a change of settings does besides
 	// rewriting the box's settings files: "" nothing, "restart" new
 	// boxes, or "signal SIGHUP" (app_settings_live.go).

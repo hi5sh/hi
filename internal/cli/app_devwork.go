@@ -559,6 +559,9 @@ func (b *appBroker) devHandler() http.Handler {
 		}
 		request.Author = "the dev box"
 		result, err := b.ticketDo(request)
+		if err == nil && request.Action == "show" && result.Ticket != nil {
+			result.Memory = appDevMemoryTask(b.team, request.Session, *result.Ticket)
+		}
 		reply(w, result, err)
 	})
 	mux.HandleFunc("POST /allow", func(w http.ResponseWriter, r *http.Request) {
@@ -597,6 +600,7 @@ func (b *appBroker) devHandler() http.Handler {
 		reply(w, struct{}{}, nil)
 	})
 	b.devKitRoutes(mux, reply, decode)
+	b.devMemoryRoutes(mux, reply, decode)
 	b.devBoxCanvasRoutes(mux, reply, decode)
 	b.devViewRoutes(mux, reply, decode)
 	b.devBoxIncidentRoutes(mux, reply, decode)
@@ -642,6 +646,14 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev knowledge read <file>      the page reader on one file; nothing is stored
   hi dev note "<a line>" | --clear  where this workspace's work stands, on the dev page and in
                                     Needs you, until the next ("tests pass; waiting for the API key")
+  hi dev memory                     what the agents here learned about the app, and the code doesn't
+                                    say: every note's title, the newest first
+  hi dev memory show <id>...        whole notes
+  hi dev memory recall "<what you are about to do>"
+                                    the notes nearest in meaning: instant, free
+  hi dev memory keep "<title>" "<one fact, its reason, who said it>" [--replace <id>]
+                                    keep a note, or put it in place of one that is wrong now
+  hi dev memory rm <id>
   hi dev allow <site> --why <what for> [--wait]
                                     ask the app's owners to let the box reach a site its proxy
                                     refused; --wait waits up to 9 minutes for their answer
@@ -926,6 +938,7 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
+		request.Session = appDevMemorySession()
 		var result appTicketResult
 		if err := call("POST", "/ticket", request, &result); err != nil {
 			return err
@@ -934,7 +947,12 @@ func appDevClient(args []string, stdin io.Reader, stdout io.Writer) error {
 			return appSaveFetchedTicketFiles(request.Number, result, stdout)
 		}
 		printAppTicketResult(request, result, stdout)
+		if result.Memory != "" {
+			fmt.Fprint(stdout, "\n"+result.Memory)
+		}
 		return nil
+	case "memory":
+		return appDevMemoryClient(rest, stdin, stdout, call)
 	}
 	if known, err := appDevKitClient(command, rest, stdin, stdout, call); known {
 		return err

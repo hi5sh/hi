@@ -9862,3 +9862,21 @@ which a busy build machine didn't make.
   channel that hi doesn't send.
 - [x] The app template's role files are gone. No agent read them.
 - [x] The roadmap has only what is left to do.
+
+### v2.6.502 — The dev box's agents remember, together
+
+- [x] The agents in an app's dev box share one memory: what someone decided
+  and why, how a person wants things done, a trap of the box. Claude Code
+  and Codex have the same notes, in every workspace.
+- [x] A session starts with the notes' titles. The notes that match a
+  message or a task come whole with it.
+- [x] `hi dev memory` lists, shows, finds, keeps, and replaces notes. No
+  model is used for it, so it costs only what an agent reads.
+- [x] Tested against Claude Code's own memory: as many tasks right, and 21
+  to 34% cheaper a session. Claude Code's own is off in the box while hi's
+  is on, and hi takes over the notes it had.
+- [x] `hi app dev <app> memory` shows the notes on the machine, and turns
+  the memory `off` and `on`.
+- [x] Claude Code has it from its next session after the update, and Codex
+  after the dev box's next restart.
+  Spec: docs/specs/approved/hi_app_dev_memory.md.

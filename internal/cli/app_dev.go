@@ -306,7 +306,7 @@ func prepareAppDevHome(team, proxyIP string, env map[string]string) error {
 	}
 	// Codex: ChatGPT through the proxy, no approvals, no sandbox of its own.
 	if appCodexViaProxy(team) {
-		codex := "# Written by hi on each start of the dev box.\napproval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n" + appDevCodexNotify + codexBoxConfig(proxyIP) + appDevCodexTrustSection("/box/repo")
+		codex := "# Written by hi on each start of the dev box.\napproval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n" + appDevCodexNotify + codexBoxConfig(proxyIP) + appDevCodexHooks + appDevCodexTrustSection("/box/repo")
 		if err := boxedWriteFile(home, filepath.Join(home, ".codex", "config.toml"), []byte(codex), 0o600); err != nil {
 			return err
 		}
@@ -481,6 +481,9 @@ var startAppDev = func(config appConfig, hi string, stdout, stderr io.Writer) er
 		if err := appDevClaudeSettings(filepath.Join(appDevDir(name), "home")); err != nil {
 			fmt.Fprintf(stderr, "hi: the dev box's Claude Code settings: %v\n", err)
 		}
+		if err := appDevMemoryHome(config, appDevHome(name)); err != nil {
+			fmt.Fprintf(stderr, "hi: the dev box's memory: %v\n", err)
+		}
 		// agy, with the app's sign-in, and Google's agy sites, or neither.
 		if _, err := prepareAppDevAgy(name); err != nil {
 			fmt.Fprintf(stderr, "hi: agy in the dev box: %v\n", err)
@@ -544,6 +547,9 @@ var startAppDev = func(config appConfig, hi string, stdout, stderr io.Writer) er
 	if err := installAppDevKit(config, filepath.Join(dev, "home")); err != nil {
 		teardownBox(engine, meta)
 		return fmt.Errorf("the dev box's skills: %w", err)
+	}
+	if err := appDevMemoryHome(config, appDevHome(name)); err != nil {
+		fmt.Fprintf(stderr, "hi: the dev box's memory: %v\n", err)
 	}
 	if _, err := prepareAppDevAgy(name); err != nil {
 		fmt.Fprintf(stderr, "hi: agy in the dev box: %v\n", err)
@@ -793,7 +799,7 @@ func appForward(listener net.Listener, to string) error {
 // hi app dev
 
 func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
-	usage := usageError{"usage: hi app dev <app> [status | start <task> [--agent claude|codex] | finish <branch> [--discard] | restart | netbird [<setup key file>] | new-host-key]"}
+	usage := usageError{"usage: hi app dev <app> [status | start <task> [--agent claude|codex] | finish <branch> [--discard] | restart | netbird [<setup key file>] | new-host-key | memory [show <id>... | rm <id> | on | off]]"}
 	if len(args) == 0 {
 		return usage
 	}
@@ -837,6 +843,8 @@ func appDevCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		return appDevAllowAdmin(config.Name, args[2:], stdout)
 	case action == "view":
 		return appDevViewCommand(config.Name, args[2:], stdout)
+	case action == "memory":
+		return appDevMemoryCommand(config, args[2:], stdout)
 	case action == "sites" && len(args) >= 3 && args[2] == "check":
 		return appDevSitesCheckCommand(config.Name, args[3:], stdout)
 	case action == "restart" && len(args) == 2:
@@ -1344,6 +1352,9 @@ func installAppDevKit(config appConfig, home string) error {
 	}
 	block := fmt.Sprintf(appDevInstructions, config.Name, config.Branch)
 	block = strings.Replace(block, appDevBlockEnd, "\n## The project's docs\n\n"+appMapRule+"\n\n"+appDrawRule+"\n\n## The app's long work\n\n"+appJobsRule+"\n\n## Messages from the app\n\n"+appSayRule+"\n\n## The app's knowledge\n\n"+appSlackIngestRule+"\n"+appDevBlockEnd, 1)
+	if appDevMemoryOn(config) {
+		block = strings.Replace(block, appDevBlockEnd, "\n## The app's memory\n\n"+appDevMemoryRule+"\n"+appDevBlockEnd, 1)
+	}
 	if adopted := config.Adopted; adopted != nil && adopted.Local {
 		block = strings.Replace(block, appDevBlockEnd, fmt.Sprintf("- **Adopted:** this project is a copy of %s, a folder on the app's machine, without its history; it has no upstream. When docs/map.md is missing, offer a survey first (the hi-dev-survey skill).\n", adopted.From)+appDevBlockEnd, 1)
 	} else if adopted != nil {

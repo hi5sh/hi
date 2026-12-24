@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -298,6 +299,18 @@ func appDevAgyHooks(hooks map[string]any) bool {
 // turn done. A top-level key, so before the config's tables.
 const appDevCodexNotify = `notify = ["/box/bin/hi", "dev", "__hook", "codex"]` + "\n"
 
+// appDevCodexHooks are hi's hooks in Codex's config.toml, tables, so
+// after its top-level keys: what the app's memory has for a session and a
+// message (app_devmemory.go). Codex takes hooks from its hooks.json too,
+// where herdr's is.
+var appDevCodexHooks = func() string {
+	var text strings.Builder
+	for _, event := range []string{"SessionStart", "UserPromptSubmit"} {
+		fmt.Fprintf(&text, "\n[[hooks.%[1]s]]\n[[hooks.%[1]s.hooks]]\ntype = \"command\"\ncommand = \"%[2]s codex-memory\"\ntimeout = 5\n", event, appDevHookCommand)
+	}
+	return text.String()
+}()
+
 // ---------------------------------------------------------------------------
 // hi dev __hook, in the box
 
@@ -347,6 +360,13 @@ func appDevHookClient(args []string, stdin io.Reader, stdout io.Writer) {
 			io.WriteString(stdout, "{}\n")
 		}
 	}
+	var claude []byte
+	if len(args) > 0 && (args[0] == "claude" || args[0] == "codex-memory") {
+		// The app's memory is for every session, also one herdr doesn't
+		// run. Codex runs its hook for this alone.
+		claude, _ = io.ReadAll(io.LimitReader(stdin, 4<<20))
+		appDevMemoryHook(claude, stdout)
+	}
 	workspace := os.Getenv("HERDR_WORKSPACE_ID")
 	if len(args) == 0 || workspace == "" {
 		return // not an agent herdr runs: someone's own session, over SSH
@@ -379,8 +399,7 @@ func appDevHookClient(args []string, stdin io.Reader, stdout io.Writer) {
 			CWD     string          `json:"cwd"`
 			Input   json.RawMessage `json:"tool_input"`
 		}
-		data, _ := io.ReadAll(io.LimitReader(stdin, 4<<20))
-		if json.Unmarshal(data, &input) != nil {
+		if json.Unmarshal(claude, &input) != nil {
 			return
 		}
 		event.Event, event.Session, event.Tool, event.Subagent = input.Event, input.Session, input.Tool, input.AgentID != ""
