@@ -79,6 +79,9 @@ type appDevMemoryNote struct {
 	Work    string    `json:"work,omitempty"` // the branch it was kept on
 	Kept    time.Time `json:"kept"`
 	Changed time.Time `json:"changed,omitzero"`
+	// Always is a rule for all work, such as a freeze: no search finds it
+	// by a message's words, so its title comes first, whatever its age.
+	Always bool `json:"always,omitempty"`
 	// Was are its words before each change, the newest last.
 	Was []string `json:"was,omitempty"`
 	// Stored is the hash of the content the bank has.
@@ -111,14 +114,15 @@ func (state *appDevMemoryState) find(id string) *appDevMemoryNote {
 	return nil
 }
 
-// day is when a note was last right, as far as anyone said.
-func (note appDevMemoryNote) day() string {
-	at := note.Kept
+// at is when a note was last right, as far as anyone said.
+func (note appDevMemoryNote) at() time.Time {
 	if !note.Changed.IsZero() {
-		at = note.Changed
+		return note.Changed
 	}
-	return at.UTC().Format("2006-01-02")
+	return note.Kept
 }
+
+func (note appDevMemoryNote) day() string { return note.at().UTC().Format("2006-01-02") }
 
 // content is what the bank has of a note.
 func (note appDevMemoryNote) content() string { return note.Title + "\n" + note.Text }
@@ -317,11 +321,11 @@ func appDevMemoryTexts(team, title, text string, most int) (string, string, erro
 	return title, text, nil
 }
 
-const appDevMemoryKeepUsage = `hi dev memory keep "<title: the rule in a few words>" "<one fact, its reason, who said it>" [--replace <id>]`
+const appDevMemoryKeepUsage = `hi dev memory keep "<title: the rule in a few words>" "<one fact, its reason, who said it>" [--always] [--replace <id>]`
 
 // appDevMemoryKeep keeps a note, or with replace puts it in place of one,
 // and gives the others that may say the same.
-func appDevMemoryKeep(config appConfig, title, text, replace, work string, now time.Time) (appDevMemoryNote, []appDevMemoryNote, error) {
+func appDevMemoryKeep(config appConfig, title, text, replace, work string, always bool, now time.Time) (appDevMemoryNote, []appDevMemoryNote, error) {
 	var kept appDevMemoryNote
 	title, text, err := appDevMemoryTexts(config.Name, title, text, appDevMemoryMaxText)
 	if err != nil {
@@ -329,13 +333,14 @@ func appDevMemoryKeep(config appConfig, title, text, replace, work string, now t
 	}
 	err = appDevMemoryChange(config.Name, func(state *appDevMemoryState) error {
 		if replace == "" {
-			for _, note := range state.Notes {
-				if note.Text == text {
-					kept = note // said again: nothing to add
+			for i := range state.Notes {
+				if note := &state.Notes[i]; note.Text == text {
+					note.Always = note.Always || always
+					kept = *note // said again: nothing to add
 					return nil
 				}
 			}
-			kept = state.add(appDevMemoryNote{Title: title, Text: text, Work: work, Kept: now.UTC()})
+			kept = state.add(appDevMemoryNote{Title: title, Text: text, Work: work, Always: always, Kept: now.UTC()})
 			return nil
 		}
 		note := state.find(replace)
@@ -346,6 +351,7 @@ func appDevMemoryKeep(config appConfig, title, text, replace, work string, now t
 			note.Was = append(note.Was, note.Text)
 		}
 		note.Title, note.Text, note.Work, note.Changed = title, text, firstNonEmpty(work, note.Work), now.UTC()
+		note.Always = note.Always || always
 		kept = *note
 		return nil
 	})
@@ -422,7 +428,7 @@ func appDevMemoryTake(config appConfig, home string, now time.Time) error {
 		if err != nil {
 			continue
 		}
-		body, title, at := string(data), "", now
+		body, title, at, always := string(data), "", now, false
 		if front := appDevMemoryFront.FindStringSubmatch(body); front != nil {
 			body = body[len(front[0]):]
 			for _, line := range strings.Split(front[1], "\n") {
@@ -430,6 +436,9 @@ func appDevMemoryTake(config appConfig, home string, now time.Time) error {
 				switch value = strings.Trim(strings.TrimSpace(value), `"'`); key {
 				case "description":
 					title = clipRunes(strings.Join(strings.Fields(value), " "), appDevMemoryTitle)
+				case "type":
+					// What it knows of the person, and how they want things done.
+					always = value == "user" || value == "feedback"
 				case "modified":
 					if when, err := time.Parse(time.RFC3339, value); err == nil {
 						at = when
@@ -439,7 +448,7 @@ func appDevMemoryTake(config appConfig, home string, now time.Time) error {
 		}
 		title, body, err = appDevMemoryTexts(config.Name, title, clipRunes(strings.TrimSpace(body), appDevMemoryMaxTook), appDevMemoryMaxTook)
 		if err == nil {
-			took[name] = appDevMemoryNote{Title: title, Text: body, Kept: at.UTC()}
+			took[name] = appDevMemoryNote{Title: title, Text: body, Always: always, Kept: at.UTC()}
 		}
 	}
 	if len(took) == 0 {
@@ -522,15 +531,25 @@ func appDevMemoryBrief(notes []appDevMemoryNote) string {
 	return appDevMemoryIntro + "\n" + appDevMemoryLines(notes, appDevMemoryClip)
 }
 
-// appDevMemoryList is every note's title, the newest first, as far as
-// most characters go (0 for all).
+// appDevMemoryList is every note's title: those for all work first, then
+// the newest, as far as most characters go (0 for all).
 func appDevMemoryList(notes []appDevMemoryNote, most int) string {
 	notes = slices.Clone(notes)
-	slices.SortStableFunc(notes, func(a, b appDevMemoryNote) int { return cmp.Compare(b.day(), a.day()) })
+	slices.SortStableFunc(notes, func(a, b appDevMemoryNote) int {
+		if a.Always != b.Always {
+			return map[bool]int{true: -1, false: 1}[a.Always]
+		}
+		return b.at().Compare(a.at())
+	})
 	var text strings.Builder
 	size := 0
 	for i, note := range notes {
 		line := note.ID + " " + note.Title + "\n"
+		if i == 0 && note.Always {
+			line = "For all work:\n" + line
+		} else if i > 0 && !note.Always && notes[i-1].Always {
+			line = "The others, newest first:\n" + line
+		}
 		if size += utf8.RuneCountInString(line); most > 0 && size > most {
 			fmt.Fprintf(&text, "and %d older: hi dev memory\n", len(notes)-i)
 			break
@@ -637,6 +656,7 @@ type appDevMemoryRequest struct {
 	ID        string `json:"id,omitempty"` // to replace, or to remove
 	Session   string `json:"session,omitempty"`
 	Workspace string `json:"workspace,omitempty"`
+	Always    bool   `json:"always,omitempty"`
 }
 
 type appDevMemoryAnswer struct {
@@ -694,7 +714,7 @@ func (b *appBroker) devMemoryRoutes(mux *http.ServeMux, reply func(http.Response
 				}
 			}
 		}
-		note, near, err := appDevMemoryKeep(config, request.Title, request.Text, request.ID, work, time.Now())
+		note, near, err := appDevMemoryKeep(config, request.Title, request.Text, request.ID, work, request.Always, time.Now())
 		return appDevMemoryAnswer{Note: &note, Notes: near}, err
 	})
 	handle("POST /memory/rm", func(config appConfig, request appDevMemoryRequest) (appDevMemoryAnswer, error) {
@@ -743,6 +763,10 @@ func appDevMemoryClient(args []string, stdin io.Reader, stdout io.Writer, call f
 		if at := slices.Index(args, "--replace"); at >= 0 && at+1 < len(args) {
 			request.ID = args[at+1]
 			args = slices.Delete(slices.Clone(args), at, at+2)
+		}
+		if at := slices.Index(args, "--always"); at >= 0 {
+			request.Always = true
+			args = slices.Delete(slices.Clone(args), at, at+1)
 		}
 		if len(args) == 0 || len(args) > 2 || slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--") }) {
 			return usageError{"usage: " + appDevMemoryKeepUsage}
@@ -915,5 +939,7 @@ const appDevMemoryRule = `hi dev memory is what the agents in this box learned a
 
 - The notes' titles come with each session. When one touches your work, read it before you write code: hi dev memory show <id> [<id>...]. hi dev memory recall "<what you are about to do>" searches them. Both are instant and free.
 - Notes that match a message or a task come whole with it.
-- **Keep what the code can't say, when you learn it:** what someone decided and why, how a person wants things done, a trap of this environment, an outside system's odd behaviour, a way that was tried and failed: ` + appDevMemoryKeepUsage + `. The title says the rule itself, such as "Finance files end with a SUM line"; the fact is one to three sentences. What the code, the docs, or git already say stays out, and so does a setting's value.
+- **Keep what the code can't say, when you learn it:** what someone decided and why, how a person wants things done, a trap of this environment, an outside system's odd behaviour, a way that was tried and failed: ` + appDevMemoryKeepUsage + `. The title says the rule itself, such as "Finance files end with a SUM line"; the fact is one to three sentences. What the code or git already say stays out, and so does a setting's value.
+- Add --always when it holds for all work and not for one topic, such as a freeze, or how someone wants to be shown a change: its title then comes first in every session.
+- **A rule or a decision about the app itself goes in both:** in the project's docs, as its instructions say, where people read it; and in a note, because the docs reach the other workspaces only once this branch is in dev.
 - A note that is wrong or out of date: keep the right one with --replace <id>, or hi dev memory rm <id>.`

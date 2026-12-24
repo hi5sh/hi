@@ -210,6 +210,10 @@ Claude Code and Codex share, in every workspace.
 
 - A session starts with the notes' titles. The notes that match your
   message or a task come whole with it.
+- A rule for all work, such as "ship nothing before 14 January", comes
+  first in every session.
+- A rule or a decision about the app itself also goes in the project's
+  docs, where you can read it.
 - The agents keep notes by themselves. You can also ask: "remember that
   finance files end with a SUM line".
 - A note that is wrong: say so, and the agent replaces it.
@@ -1361,7 +1365,7 @@ ssh then warns once that it changed.
 | `hi dev web` | In the box: where the people see the agent (the dev page and its Preview), the addresses, what each name points at and answers the machine, and what the Preview couldn't show |
 | `hi dev say [--thread <ts>] <text\|->` | In the box: a message in the app's channel |
 | `hi dev note "<a line>"` \| `--clear` | In the box: the agent's line on where its workspace's work stands, on the dev page and in Needs you, until the next |
-| `hi dev memory [show <id>…\|recall "<…>"\|keep "<title>" "<fact>" [--replace <id>]\|rm <id>]` | In the box: what the agents learned about the app and share |
+| `hi dev memory [show <id>…\|recall "<…>"\|keep "<title>" "<fact>" [--always] [--replace <id>]\|rm <id>]` | In the box: what the agents learned about the app and share |
 | `hi dev allow <site> --why <what for> [--wait]` | In the box: ask the owners for a site the proxy refused; alone, what's allowed and refused |
 | `hi dev task [list\|show\|add\|comment\|edit\|close\|files]` | In the box: the app's tasks |
 | `hi dev review [--with claude\|codex] [<notes>]` | In the box: a second opinion on the branch from the other agent |

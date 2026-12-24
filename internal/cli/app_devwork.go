@@ -651,7 +651,7 @@ const appDevUsage = `hi dev is how the dev box works with the rest of the app. I
   hi dev memory show <id>...        whole notes
   hi dev memory recall "<what you are about to do>"
                                     the notes nearest in meaning: instant, free
-  hi dev memory keep "<title>" "<one fact, its reason, who said it>" [--replace <id>]
+  hi dev memory keep "<title>" "<one fact, its reason, who said it>" [--always] [--replace <id>]
                                     keep a note, or put it in place of one that is wrong now
   hi dev memory rm <id>
   hi dev allow <site> --why <what for> [--wait]

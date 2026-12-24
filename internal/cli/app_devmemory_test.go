@@ -239,6 +239,38 @@ func TestDevMemoryTitlesFit(t *testing.T) {
 	if len([]rune(text)) > 10000 || !strings.Contains(text, "m-399 ") || strings.Contains(text, "m-0 ") || !strings.Contains(text, " older: hi dev memory\n") {
 		t.Fatal(len([]rune(text)), text[len(text)-200:])
 	}
+	// Newest first within a day too: a busy day's last notes come before its first.
+	if strings.Index(text, "m-399 ") > strings.Index(text, "m-398 ") {
+		t.Fatal(text[:300])
+	}
+}
+
+// A rule for all work has no topic a search could find it by: its title
+// comes first, also when newer notes fill the list.
+func TestDevMemoryAlways(t *testing.T) {
+	_, memory := setupDevMemory(t)
+	memory("keep", "--always", "Ship nothing before 14 January", "Customers test dev until then.")
+	memory("keep", "The week starts on Sunday", "The shop's week starts on Sunday.")
+	const first = "For all work:\nm-1 Ship nothing before 14 January\nThe others, newest first:\nm-2 The week starts on Sunday\n"
+	if out, err := memory(); err != nil || out != first {
+		t.Fatal(out, err)
+	}
+	if text := devMemoryHook(t, `{"hook_event_name":"SessionStart","session_id":"s1","source":"startup"}`); !strings.HasSuffix(text, first) {
+		t.Fatal(text)
+	}
+	// It stays one when its words change, and becomes one when said again.
+	memory("keep", "Ship nothing before 20 January", "The workshop is longer.", "--replace", "m-1")
+	memory("keep", "The week starts on Sunday", "The shop's week starts on Sunday.", "--always")
+	if out, _ := memory(); out != "For all work:\nm-1 Ship nothing before 20 January\nm-2 The week starts on Sunday\n" {
+		t.Fatal(out)
+	}
+	notes := loadAppDevMemory("payments").Notes[:1]
+	for i := range 400 {
+		notes = append(notes, appDevMemoryNote{ID: fmt.Sprintf("n-%d", i), Title: strings.Repeat("ö", 60), Kept: time.Date(2027, 1, 1, i, 0, 0, 0, time.UTC)})
+	}
+	if text := appDevMemoryStart(notes); len([]rune(text)) > 10000 || !strings.Contains(text, "For all work:\nm-1 Ship nothing before 20 January\nThe others, newest first:\nn-399 ") {
+		t.Fatal(len([]rune(text)), text[:400])
+	}
 }
 
 // The bank lost: made again from the notes, in the same search.
@@ -276,7 +308,7 @@ func TestDevMemoryClaudesOwn(t *testing.T) {
 	dir := appDevClaudeMemoryDir(home)
 	os.MkdirAll(dir, 0o700)
 	os.WriteFile(filepath.Join(dir, "MEMORY.md"), []byte("- [Week](week.md)\n"), 0o600)
-	os.WriteFile(filepath.Join(dir, "week.md"), []byte("---\nname: week\ndescription: \"The week starts on Sunday\"\nmetadata:\n  modified: 2026-11-30T10:00:00Z\n---\n\nThe shop's week starts on Sunday.\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "week.md"), []byte("---\nname: week\ndescription: \"The week starts on Sunday\"\nmetadata:\n  type: feedback\n  modified: 2026-11-30T10:00:00Z\n---\n\nThe shop's week starts on Sunday.\n"), 0o600)
 	os.Symlink("/etc/hostname", filepath.Join(dir, "out.md"))
 	settings := func() map[string]any {
 		read := map[string]any{}
@@ -290,7 +322,7 @@ func TestDevMemoryClaudesOwn(t *testing.T) {
 		}
 	}
 	notes := loadAppDevMemory("payments").Notes
-	if len(notes) != 1 || notes[0].Title != "The week starts on Sunday" || notes[0].Text != "The shop's week starts on Sunday." || notes[0].day() != "2026-11-30" {
+	if len(notes) != 1 || notes[0].Title != "The week starts on Sunday" || notes[0].Text != "The shop's week starts on Sunday." || notes[0].day() != "2026-11-30" || !notes[0].Always {
 		t.Fatalf("%+v", notes)
 	}
 	if !fileExists(filepath.Join(dir, "week.md")) || settings()["autoMemoryEnabled"] != false {

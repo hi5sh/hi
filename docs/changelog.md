@@ -9872,9 +9872,14 @@ which a busy build machine didn't make.
   message or a task come whole with it.
 - [x] `hi dev memory` lists, shows, finds, keeps, and replaces notes. No
   model is used for it, so it costs only what an agent reads.
-- [x] Tested against Claude Code's own memory: as many tasks right, and 21
-  to 34% cheaper a session. Claude Code's own is off in the box while hi's
-  is on, and hi takes over the notes it had.
+- [x] A note kept with `--always` holds for all work, such as a freeze: its
+  title comes first in every session. A rule about the app itself also goes
+  in the project's docs.
+- [x] Claude Code's own memory is off in the box while hi's is on, and hi
+  takes over the notes it had.
+- [x] Tested against it on a real app. On one branch both are right every
+  time. Between workspaces side by side, hi's was right in 9 of 9 and Claude
+  Code's own in 3 of 9. They cost about the same.
 - [x] `hi app dev <app> memory` shows the notes on the machine, and turns
   the memory `off` and `on`.
 - [x] Claude Code has it from its next session after the update, and Codex

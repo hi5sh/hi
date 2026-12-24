@@ -230,6 +230,7 @@ Approved spec: [hi_app_dev_memory.md](specs/approved/hi_app_dev_memory.md).
 - [ ] Notes for agy too, which gets none by itself.
 - [ ] What agents don't keep, above all a command that can't work in the
   box: look again when real apps have some months of notes.
+- [ ] Start an app's Hindsight again when it stops by itself.
 
 ### Later — `hi app`
 
