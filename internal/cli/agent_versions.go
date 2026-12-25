@@ -191,7 +191,7 @@ var agentVersionsRead = readAgentVersions
 // agentsUpdatedFile is touched by every hi agent update that ran an
 // updater: the server reads the versions again after one, also one run
 // on the machine and not from the admin page, which kept showing the old
-// versions for up to an hour (hi5plejd, 2026-12-09).
+// versions for up to an hour (seen 2026-12-09).
 func agentsUpdatedFile() string { return filepath.Join(hiShareDir(), "agents-updated") }
 
 // agentsUpdatedSince is whether an update ran after the time.

@@ -575,7 +575,7 @@ var chatGPTModelList = func(grant appChatGPTGrant, client *http.Client) ([]chatG
 // runs, as ChatGPT says, or 0 when it isn't known. Hermes knows the
 // windows of some models only: for gpt-6.2-sol and gpt-sol-latest it
 // assumed 256,000 tokens, half of what they hold, and condensed the
-// lead's long conversations early (hi5plejd, 2026-12-09). The lead
+// lead's long conversations early (seen 2026-12-09). The lead
 // starts at once when ChatGPT is slow: Hermes keeps its own guess.
 var appLeadContextLength = func(name, model string) int {
 	grant, _, err := appChatGPTGrantFor(name)

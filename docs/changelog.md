@@ -8689,7 +8689,7 @@ which a busy build machine didn't make.
 - [x] hi capped each turn of an app's lead at 60 model calls, and its
   SOUL.md said so. The limit came in when the lead also searched and
   worked on the code; today the owners' agents do that in the dev box.
-  On hi5plejd no lead's turn took more than 18 calls. The lead now has
+  On one machine no lead's turn took more than 18 calls. The lead now has
   Hermes' default, no limit, as its subagents have from Hermes 1.0.0.
   A SOUL.md that still says "A turn of yours stops after 60 steps" loses
   that sentence at the app's next start; one an owner changed keeps it.
@@ -8699,7 +8699,7 @@ which a busy build machine didn't make.
 - [x] Hermes doesn't know the context window of every ChatGPT model: for
   gpt-6.2-sol and gpt-sol-latest it assumed 256,000 tokens, half of what
   they hold, and condensed the lead's long conversations early (9 of
-  hi5plejd's 11 leads). hi now writes the window ChatGPT gives for the
+  one machine's 11 leads). hi now writes the window ChatGPT gives for the
   model the lead runs (`model.context_length`), as Codex reads it. When
   ChatGPT doesn't answer within 10 seconds, the lead starts with
   Hermes' guess, as before.
@@ -9052,7 +9052,7 @@ which a busy build machine didn't make.
 ### v2.6.448 — Knowledge search: an empty list
 
 - [x] `POST /search` with nothing found gives `{"results": []}`, not
-  `null`, so the app's code can count the results. Found on hi5plejd
+  `null`, so the app's code can count the results. Found on a machine
   right after v2.6.447.
 
 ### v2.6.449 — Knowledge: uploads from the app's code, in the dev box too
