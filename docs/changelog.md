@@ -9908,3 +9908,14 @@ which a busy build machine didn't make.
 - [x] IT sees who used what and what it cost, and each person sees what IT
   sees of them. Guide: hi5.sh/guide/chat.
   Spec: docs/specs/approved/hi_chat.md.
+
+### v2.6.504 — A refused renewal takes no address down
+
+- [x] When Let's Encrypt refuses to renew the domain's certificate, hi's
+  addresses stay up with the one they have while it is valid. Before, they
+  were down after the next restart.
+- [x] The renewal works after `hi net domain --email` too. The new address
+  is another account at Let's Encrypt, which may not replace the old
+  account's certificate, so hi asks for a new one.
+- [x] The Chat workflow compares the chat's page and not how it is
+  compressed.

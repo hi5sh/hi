@@ -134,26 +134,63 @@ const appHTTPSRetry = 30 * time.Minute
 // appHTTPSIssue has the certificate for a domain: certmagic's, on the
 // machine's shared storage; tests replace it.
 var appHTTPSIssue = func(ctx context.Context, domain hiDomain, dns hiDNSProvider) (*certmagic.Config, error) {
-	logger := zap.NewNop()
-	var config *certmagic.Config
-	cache := certmagic.NewCache(certmagic.CacheOptions{
-		GetConfigForCert: func(certmagic.Certificate) (*certmagic.Config, error) { return config, nil },
-		Logger:           logger,
+	return hiManageCert(ctx, "*."+domain.Domain, hiCertsDir(), func(config *certmagic.Config) certmagic.Issuer {
+		logger := zap.NewNop()
+		return certmagic.NewACMEIssuer(config, certmagic.ACMEIssuer{
+			CA: certmagic.LetsEncryptProductionCA, Email: domain.Email, Agreed: true, DisableHTTPChallenge: true, DisableTLSALPNChallenge: true, Logger: logger,
+			// No resolvers of hi's own: certmagic then asks the zone's own
+			// servers whether the challenge is there. A public resolver may
+			// remember the name was missing for the zone's negative TTL (three
+			// hours at Gandi), longer than the wait (quarry, 2026-10-26).
+			DNS01Solver: &certmagic.DNS01Solver{DNSManager: certmagic.DNSManager{DNSProvider: dns, PropagationTimeout: 10 * time.Minute, Logger: logger}},
+		})
 	})
-	config = certmagic.New(cache, certmagic.Config{Storage: &certmagic.FileStorage{Path: hiCertsDir()}, Logger: logger})
-	config.Issuers = []certmagic.Issuer{certmagic.NewACMEIssuer(config, certmagic.ACMEIssuer{
-		CA: certmagic.LetsEncryptProductionCA, Email: domain.Email, Agreed: true, DisableHTTPChallenge: true, DisableTLSALPNChallenge: true, Logger: logger,
-		// No resolvers of hi's own: certmagic then asks the zone's own
-		// servers whether the challenge is there. A public resolver may
-		// remember the name was missing for the zone's negative TTL (three
-		// hours at Gandi), longer than the wait (quarry, 2026-10-26).
-		DNS01Solver: &certmagic.DNS01Solver{DNSManager: certmagic.DNSManager{DNSProvider: dns, PropagationTimeout: 10 * time.Minute, Logger: logger}},
-	})}
-	if err := config.ManageSync(ctx, []string{"*." + domain.Domain}); err != nil {
-		cache.Stop()
-		return nil, err
+}
+
+// hiManageCert has a name's certificate, from the storage or its issuer,
+// and keeps it renewed. A renewal that fails takes no address down: the
+// certificate it was for goes on while it is valid.
+func hiManageCert(ctx context.Context, name, storage string, issuer func(*certmagic.Config) certmagic.Issuer) (*certmagic.Config, error) {
+	try := func(plain bool) (*certmagic.Config, func(), error) {
+		logger := zap.NewNop()
+		var config *certmagic.Config
+		cache := certmagic.NewCache(certmagic.CacheOptions{
+			GetConfigForCert: func(certmagic.Certificate) (*certmagic.Config, error) { return config, nil },
+			Logger:           logger,
+		})
+		config = certmagic.New(cache, certmagic.Config{Storage: &certmagic.FileStorage{Path: storage}, Logger: logger, DisableARI: plain})
+		config.Issuers = []certmagic.Issuer{issuer(config)}
+		return config, cache.Stop, config.ManageSync(ctx, []string{name})
 	}
-	return config, nil
+	config, stop, err := try(false)
+	if err == nil {
+		return config, nil
+	}
+	stop()
+	if !hiCertStored(ctx, config, name) {
+		return nil, err // there was none to renew
+	}
+	// Let's Encrypt lets only the account that got a certificate say that
+	// another one replaces it, and the account changes with hi net domain
+	// --email: so once more as a new one.
+	config, stop, err = try(true)
+	if err == nil {
+		return config, nil
+	}
+	if hiCertStored(ctx, config, name) {
+		// certmagic goes on trying.
+		fmt.Fprintf(os.Stderr, "hi: the certificate for %s isn't renewed yet, and the one it has goes on: %v\n", name, err)
+		return config, nil
+	}
+	stop()
+	return nil, err
+}
+
+// hiCertStored is whether the storage has a certificate for the name that
+// is still valid.
+func hiCertStored(ctx context.Context, config *certmagic.Config, name string) bool {
+	cert, err := config.CacheManagedCertificate(ctx, name)
+	return err == nil && !cert.Empty() && !cert.Expired()
 }
 
 // ensure has the domain's certificate, from the machine's storage or from
