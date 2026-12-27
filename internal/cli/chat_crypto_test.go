@@ -2,12 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/ecdh"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,6 +153,23 @@ func TestChatPageIsBuilt(t *testing.T) {
 	built, err := hi.ChatPage.ReadFile("helper/chat/dist/sources.txt")
 	if err != nil || strings.TrimSpace(string(built)) != fmt.Sprintf("%x", sum.Sum(nil)) {
 		t.Errorf("the page isn't built from these sources: cd helper/chat && npm ci --ignore-scripts && node build.mjs (%v)", err)
+	}
+	assets, _ := hi.ChatPage.ReadDir("helper/chat/dist/assets")
+	for _, file := range assets {
+		name, zipped := strings.CutSuffix(file.Name(), ".gz")
+		if !zipped {
+			continue
+		}
+		data, _ := hi.ChatPage.ReadFile("helper/chat/dist/assets/" + file.Name())
+		whole, _ := hi.ChatPage.ReadFile("helper/chat/dist/assets/" + name)
+		var unzipped []byte
+		reader, err := gzip.NewReader(bytes.NewReader(data))
+		if err == nil {
+			unzipped, err = io.ReadAll(reader)
+		}
+		if err != nil || !bytes.Equal(unzipped, whole) {
+			t.Errorf("%s isn't %s, compressed: %v", file.Name(), name, err)
+		}
 	}
 	ours, _ := os.ReadFile("vault_words.txt")
 	theirs, _ := os.ReadFile(filepath.Join(folder, "src", "words.txt"))
