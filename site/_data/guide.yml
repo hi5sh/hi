@@ -59,6 +59,10 @@
       url: /guide/app/incidents/
     - title: The folder and backups
       url: /guide/app/folder/
+- section: The org's chat
+  pages:
+    - title: Chat
+      url: /guide/chat/
 - section: Remote compute
   pages:
     - title: How hi compute works

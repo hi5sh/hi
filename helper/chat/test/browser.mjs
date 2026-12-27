@@ -1,0 +1,199 @@
+// The page in a real browser, on the demo chat (TestChatDemo):
+//   HI_CHAT_DEMO=8975 go test -run TestChatDemo -timeout 0 ./internal/cli &
+//   node helper/chat/test/browser.mjs 8975 [chromium] [folder for pictures]
+import { chromium } from "playwright-core";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+
+const [port = "8975", executablePath, shots] = process.argv.slice(2);
+const demo = "http://127.0.0.1:" + port, ticket = async () => (await fetch(demo + "/ticket")).text(), asked = async () => (await fetch(demo + "/asked")).text();
+const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+const page = await context.newPage(), logs = [], elsewhere = [];
+const start = new URL(await ticket()).origin;
+page.on("pageerror", (e) => logs.push("ERROR " + e.message));
+page.on("console", (m) => { if (["error", "warning"].includes(m.type())) logs.push(m.text().slice(0, 300)); });
+context.on("request", (q) => { if (!q.url().startsWith(start) && !/^(data|blob):/.test(q.url())) elsewhere.push(q.url()); });
+// The made page tries, and its policy stops it before it leaves.
+context.on("requestfailed", (q) => { const at = elsewhere.indexOf(q.url()); if (at >= 0 && /csp/i.test(q.failure()?.errorText || "")) elsewhere.splice(at, 1); });
+let step = "";
+const say = (what) => { step = what; console.log("· " + what); };
+const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, name + ".png") }); };
+const answers = () => page.locator(".answer").count();
+const settled = () => page.waitForFunction(() => !document.querySelector("[aria-label=Stop]"), null, { timeout: 30000 });
+const send = async (text) => { const n = await answers(); await page.fill(".composer textarea", text); await page.keyboard.press("Enter"); await page.waitForFunction((k) => document.querySelectorAll(".answer").length > k, n); await settled(); };
+const last = () => page.locator(".answer").last();
+
+try {
+  say("a ticket from Slack signs in, and a PIN is chosen");
+  await page.goto(await ticket());
+  await page.getByRole("button", { name: "Choose a PIN" }).click(); await shot("setup");
+  await page.getByLabel("Six digits").fill("123456"); await page.getByLabel("The same again").fill("123456");
+  await page.getByRole("button", { name: "Go on" }).click();
+  await page.getByText("one of the first that people try").waitFor();
+  await page.getByLabel("Six digits").fill("482913"); await page.getByLabel("The same again").fill("482913");
+  await page.getByRole("button", { name: "Go on" }).click();
+  await page.locator(".words li").first().waitFor(); await shot("words");
+  const words = await page.locator(".words li").allTextContents();
+  assert.equal(words.length, 24);
+  await page.getByRole("button", { name: "I have saved them" }).click();
+  for (const label of await page.locator("form label").all()) { const n = Number((await label.textContent()).match(/\d+/)[0]); await label.locator("input").fill(words[n - 1]); }
+  await page.getByRole("button", { name: "Open Chat" }).click();
+  await page.locator(".composer textarea").waitFor(); await page.waitForTimeout(500); await shot("empty");
+
+  say("an answer in Markdown, safe");
+  await send("Show me Markdown");
+  assert.equal(await last().locator("table").count(), 1); assert.equal(await last().locator("pre code").count(), 1);
+  assert.equal(await last().locator("math").count(), 2, "formulas");
+  assert.match(await last().innerText(), /costs \$5 or \$10/);
+  assert.equal(await last().locator("script, img").count(), 0); assert.notEqual(await page.title(), "pwned");
+  assert.equal(await last().locator("a[href^=javascript]").count(), 0);
+  await page.getByText("A chat with a name").first().waitFor(); await shot("markdown");
+
+  say("a page runs, closed in, and changes");
+  await send("Make a page with a clock");
+  await last().locator(".page-card").click();
+  const frame = page.frameLocator(".panel iframe");
+  await frame.getByText("The page runs").waitFor(); await frame.getByText("no picture").waitFor();
+  const found = await frame.locator("#l").innerText();
+  assert.match(found, /no storage/); assert.match(found, /no parent/); assert.match(found, /no network/); assert.doesNotMatch(found, /NETWORK|PICTURE/);
+  await shot("page");
+  await send("Now change it");
+  await frame.getByText("The page runs again").waitFor(); assert.match(await page.locator(".panel header").innerText(), /2\/2/);
+  await page.locator(".panel").getByLabel("Close").click();
+
+  say("remembers");
+  await send("Please remember this");
+  await page.getByRole("button", { name: "Settings" }).click(); await page.getByText("They like short answers.").waitFor(); await shot("settings");
+  await page.locator(".chats a").first().click(); await page.locator(".answer").first().waitFor();
+
+  say("an edit makes a branch");
+  const n = await page.locator(".question").count();
+  await page.locator(".question").last().hover(); await page.locator(".question").last().getByLabel("Change and ask again").click();
+  await page.locator(".editing textarea").fill("Something else"); await page.getByRole("button", { name: "Ask again", exact: true }).click();
+  await page.getByText("You said: Something else").waitFor(); await settled();
+  assert.equal(await page.locator(".question").count(), n);
+  await page.locator(".question").last().getByLabel("Previous version").click(); await page.getByText("Please remember this").first().waitFor();
+  await page.locator(".question").last().getByLabel("Next version").click(); await page.getByText("You said: Something else").waitFor();
+
+  say("a key is found before it is sent");
+  await page.fill(".composer textarea", "My key is sk-or-" + "v1-" + "0123456789abcdef".repeat(4)); await page.keyboard.press("Enter");
+  await page.locator("dialog").waitFor(); await shot("found");
+  assert.ok(!(await asked()).includes("0123456789abcdef0123"));
+  await page.getByRole("button", { name: "Take it out, and send" }).click(); await page.getByText("You said: My key is [removed]").waitFor(); await settled();
+  say("a rule of the org asks first");
+  await page.fill(".composer textarea", "What about Bluebird?"); await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Change my message" }).click();
+  assert.equal(await page.inputValue(".composer textarea"), "What about Bluebird?"); assert.ok(!(await asked()).includes("Bluebird"));
+  await page.keyboard.press("Enter"); await page.getByRole("button", { name: "Send it as it is" }).click(); await page.getByText("You said: What about Bluebird?").waitFor(); await settled();
+
+  say("files: text, a picture, a PDF");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hi-chat-")), text = path.join(dir, "notes.txt"), png = path.join(dir, "dot.png"), pdf = path.join(dir, "paper.pdf");
+  fs.writeFileSync(text, "The answer in the file is FORTYTWO.");
+  fs.writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+  const printer = await context.newPage(); await printer.setContent("<h1>PDFWORDS in a paper</h1><p>" + "Many words to read. ".repeat(20) + "</p>"); fs.writeFileSync(pdf, await printer.pdf()); await printer.close();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByLabel("Add files or pictures").click()]);
+  await chooser.setFiles([text, png, pdf]);
+  await page.waitForFunction(() => document.querySelectorAll(".composer .file").length === 3 && !document.querySelector(".composer .dots"), null, { timeout: 15000 }); await shot("files");
+  await send("What is in these?");
+  const got = await asked();
+  assert.ok(got.includes("FORTYTWO")); assert.ok(got.includes("PDFWORDS")); assert.ok(got.includes("data:image/png;base64"));
+  await page.locator(".question").last().locator("img").waitFor();
+
+  if (process.env.CODE !== "0") {
+    say("code runs in its box, and its files stay with the chat");
+    await send("Use code for this");
+    await last().locator(".made img").waitFor({ timeout: 15000 });
+    await last().locator("summary").first().click();
+    assert.match(await last().innerText(), /42/); assert.match(await last().innerText(), /notes\.txt/);
+    await shot("code");
+    const [download] = await Promise.all([page.waitForEvent("download"), last().locator(".made .file").first().click()]);
+    assert.equal(fs.readFileSync(await download.path(), "utf8"), "a,b\n1,2\n");
+  }
+
+  say("the page loads again, straight into the chat");
+  await page.reload(); await page.locator(".answer").first().waitFor(); await page.locator(".question img").first().waitFor();
+  assert.match(page.url(), /\/c\//);
+
+  say("an answer goes on when the page closes");
+  await page.getByRole("button", { name: "New chat" }).click();
+  await page.fill(".composer textarea", "Write slowly"); await page.keyboard.press("Enter"); await page.getByText("word3").waitFor();
+  const address = page.url(); await page.goto("about:blank"); await page.waitForTimeout(1500); await page.goto(address);
+  await page.getByText("the end.").waitFor({ timeout: 15000 }); await settled();
+  say("and stops when told");
+  await page.fill(".composer textarea", "Write slowly again"); await page.keyboard.press("Enter"); await page.locator(".answer").last().getByText("word3").waitFor();
+  await page.getByLabel("Stop").click(); await page.getByText("Stopped.").waitFor(); await settled();
+
+  say("a project's instructions and files go along");
+  await page.getByRole("button", { name: "Projects" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Garden"); await page.getByRole("button", { name: "Make it" }).click();
+  await page.getByLabel("What the model knows").fill("Speak of ROSES."); await page.getByRole("button", { name: "Save" }).click(); await page.getByText("Saved.").waitFor();
+  await page.locator(".file-button input").setInputFiles(text); await page.locator(".rows").getByText("notes.txt").waitFor(); await shot("project");
+  await page.locator(".page").getByRole("button", { name: "New chat" }).click(); await send("Hello there");
+  assert.ok((await asked()).includes("Speak of ROSES.")); await shot("in-project");
+
+  say("saved prompts");
+  await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("button", { name: "Saved prompts" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("short"); await page.getByLabel("Text", { exact: true }).fill("Say it in one line:"); await page.getByRole("button", { name: "Save", exact: true }).click(); await page.getByText("/short").waitFor();
+  await page.getByRole("button", { name: "New chat" }).click(); await page.fill(".composer textarea", "/sh"); await page.getByRole("option").waitFor(); await page.keyboard.press("Enter");
+  assert.equal(await page.inputValue(".composer textarea"), "Say it in one line:");
+
+  say("search opens every chat here");
+  await page.getByLabel("Search your chats").fill("fortytwo"); await page.locator(".chats li").first().waitFor(); await page.getByText("Nothing found").waitFor({ state: "hidden" });
+  assert.ok(await page.locator(".chats li a").count() >= 1); await page.getByLabel("Search your chats").fill("");
+
+  say("a chat that isn't kept");
+  const before = await page.locator(".chats li").count();
+  await page.getByLabel("A chat that isn't kept").click(); await send("Nobody keeps this"); assert.equal(await page.locator(".chats li").count(), before);
+
+  say("a job, and its result");
+  await page.getByRole("button", { name: "Jobs" }).click(); await page.getByRole("button", { name: "New job" }).click();
+  await page.getByLabel("What to do").fill("Tell me about tides"); await page.getByRole("combobox", { name: /^When/ }).selectOption("now"); await shot("job");
+  await page.getByRole("button", { name: "Start", exact: true }).click(); await page.getByText("It has started.").waitFor();
+  await fetch(demo + "/jobs"); await page.getByText("Done", { exact: false }).first().waitFor({ timeout: 15000 });
+  await page.locator(".chats").getByText("Tell me about tides").first().waitFor({ timeout: 15000 }); await shot("jobs");
+  await page.locator(".chats a").first().click(); await page.getByText("You said: Tell me about tides").waitFor();
+
+  say("keys, use, and the PIN's page");
+  await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("button", { name: "Keys", exact: true }).click();
+  await page.getByLabel("What it is for").fill("My script"); await page.getByRole("button", { name: "Make the key" }).click(); await page.locator(".notice code").waitFor(); await shot("keys");
+  const key = await page.locator(".notice code").innerText();
+  const direct = await (await fetch(start + "/v1/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ model: "or:anthropic/claude-sonnet-9", messages: [{ role: "user", content: "by key" }] }) })).json();
+  assert.equal(direct.choices?.[0].message.content, "You said: by key", JSON.stringify(direct));
+  await page.getByRole("button", { name: "Use and privacy" }).click(); await page.getByText("Project names").first().waitFor(); await shot("use");
+  await page.getByRole("button", { name: "PIN and sign-in" }).click();
+  await page.getByLabel("Old", { exact: true }).fill("482913"); await page.getByLabel("New", { exact: true }).fill("739164"); await page.getByLabel("New again").fill("739164"); await page.getByRole("button", { name: "Change it" }).click(); await page.getByText("Your PIN is changed").waitFor();
+
+  say("Lock now, a wrong PIN, and the right one");
+  await page.getByLabel("Lock now").first().click(); await page.getByLabel("Six digits").waitFor(); assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.getByLabel("Six digits").fill("111119"); await page.locator(".problem").waitFor(); await shot("pin");
+  await page.getByLabel("Six digits").fill("739164"); await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
+
+  say("the recovery key opens them too");
+  await page.getByLabel("Lock now").first().click(); await page.getByRole("button", { name: "I forgot my PIN" }).click();
+  await page.getByLabel("The 24 words").fill(words.map((w, i) => i + 1 + ". " + w).join("\n")); await page.getByRole("button", { name: "Go on" }).click();
+  await page.getByText("Choose a new PIN").waitFor(); await page.getByLabel("Six digits").fill("604827"); await page.getByLabel("The same again").fill("604827"); await page.getByRole("button", { name: "Open my chats" }).click();
+  await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
+
+  say("on a phone, and in the light");
+  await page.setViewportSize({ width: 390, height: 780 }); await page.locator(".chats a").nth(1).evaluate((a) => a.click()); await page.waitForTimeout(500); await shot("phone");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing is wider than the phone");
+  await page.getByRole("button", { name: "Chats", exact: true }).click(); await page.waitForTimeout(300); await shot("phone-side"); await page.mouse.click(380, 400);
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.emulateMedia({ colorScheme: "dark" }); await shot("dark");
+
+  say("a chat is deleted");
+  await page.locator(".chats li").first().hover(); await page.locator(".chats li").first().getByLabel(/^More for/).click(); const count = await page.locator(".chats li").count();
+  await page.getByRole("menuitem", { name: "Delete" }).click(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click();
+  await page.waitForFunction((k) => document.querySelectorAll(".chats li").length === k - 1, count);
+
+  assert.deepEqual(elsewhere, [], "requests to other addresses");
+  const bad = logs.filter((l) => !/Content Security Policy|status of (4\d\d|5\d\d)|ERR_BLOCKED_BY_CSP/.test(l));
+  assert.deepEqual(bad, [], "the console");
+  console.log("everything works");
+} catch (e) {
+  await shot("failed");
+  console.error("FAILED at: " + step + "\n" + e.stack.slice(0, 1800) + "\n" + logs.slice(-8).join("\n"));
+  process.exitCode = 1;
+} finally { await browser.close(); }

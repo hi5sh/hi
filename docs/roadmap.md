@@ -15,18 +15,14 @@ points to a draft in `specs/ideas/`, the draft is approved first.
 
 ### Now — a chat of the org's own
 
-Spec: [hi_chat.md](specs/approved/hi_chat.md). A chat at `chat.<domain>`,
-encrypted for each person under a PIN, with OpenRouter's models and the
-org's own. What is built, and each decision on the way, is in
+Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
+(v2.6.503); each decision on the way is in
 [hi_chat_decisions.md](specs/approved/hi_chat_decisions.md).
 
-- [ ] Stage 0: the name `chat` is reserved; the UI's base.
-- [ ] Stage 1: the chat, encrypted, with a model selector and limits.
-- [ ] Stage 2: projects, web search, memory, pages, answers that finish
-  with the page closed.
-- [ ] Stage 3: code that runs, jobs and schedules, "done" in Slack.
-- [ ] Stage 4: keys that end, the org's own filter, IT's view, suppliers.
-- [ ] Stage 5: `hi chat` in a terminal.
+- [ ] Go through the decisions with the owner, and change what they want
+  changed.
+- [ ] The gate: some people use it each day for some weeks before more is
+  built.
 - [ ] Later, each with a spec of its own, after the gate: Drive and
   connectors, small apps, the person's own computer, pictures and 3D,
   computer use, ArtCraft.

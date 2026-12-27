@@ -97,6 +97,14 @@ func newQLineReader(in io.Reader, out io.Writer, styled bool) *qLineReader {
 	return reader
 }
 
+// setPrompt is the prompt of another command.
+func (r *qLineReader) setPrompt(prompt string) {
+	r.prompt = prompt
+	if r.terminal != nil {
+		r.terminal.SetPrompt(prompt)
+	}
+}
+
 func (r *qLineReader) read() (string, error) {
 	if r.terminal == nil {
 		fmt.Fprint(r.out, r.prompt)

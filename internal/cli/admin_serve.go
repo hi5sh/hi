@@ -82,7 +82,7 @@ var adminLatest = latestRelease
 
 func newAdminServer(hiPath string, log io.Writer) *adminServer {
 	s := &adminServer{hi: hiPath, log: log, wake: make(chan struct{}, 1), asked: map[string]time.Time{}}
-	s.handler = s.routes()
+	s.handler = chatFront(s.routes())
 	return s
 }
 
@@ -361,6 +361,7 @@ func (s *adminServer) routes() http.Handler {
 	s.networkRoutes(mux, reply, decode, signedIn)
 	s.vaultRoutes(mux, reply, decode, signedIn)
 	s.spendRoutes(mux, reply, decode, signedIn)
+	s.chatAdminRoutes(mux, signedIn)
 	return adminHeaders(mux)
 }
 

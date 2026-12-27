@@ -314,6 +314,15 @@ func (s *netEntranceServer) handler(entrance netEntrance) http.Handler {
 			http.Error(recorder, "hi: this connection is for "+r.TLS.ServerName, http.StatusMisdirectedRequest)
 			return
 		}
+		if chatEntranceName(entrance.Name, host) {
+			// The org's chat (chat_reach.go), over https as browsers want.
+			if !https && !(entrance.HTTPS && entrance.tls() == netEntranceTLSNone) {
+				http.Error(recorder, "Chat needs https.", http.StatusForbidden)
+				return
+			}
+			chatProxy(client.String(), "https").ServeHTTP(recorder, r)
+			return
+		}
 		route, ok := s.route(entrance.Name, host)
 		if !ok {
 			recorder.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -297,6 +297,9 @@ func adminNewNameProblem(name string) error {
 	if name == "admin" {
 		return errors.New("admin is the admin page's name; pick another for the app")
 	}
+	if err := chatNameProblem(name); err != nil {
+		return err
+	}
 	if name == "app" {
 		return errors.New("app is a word of /hi's own (/hi app create); pick another for the app")
 	}

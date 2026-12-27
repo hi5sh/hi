@@ -9885,3 +9885,26 @@ which a busy build machine didn't make.
 - [x] Claude Code has it from its next session after the update, and Codex
   after the dev box's next restart.
   Spec: docs/specs/approved/hi_app_dev_memory.md.
+
+### v2.6.503 — A chat of the org's own
+
+- [x] `hi server chat on` gives the org a chat at `chat.<domain>`. People
+  sign in with Slack, and a **Chat** button is in the Slack app's Home tab.
+- [x] Each person's chats are encrypted under their own six-digit PIN. The
+  org can't open them. A recovery key of 24 words opens them when the PIN is
+  forgotten.
+- [x] A model selector with OpenRouter's models, the org's own, and other
+  suppliers. When an own model is down, hi asks before a chat goes elsewhere.
+- [x] A warning at $20 and a stop at $40 a month for each person, set in
+  Server → Chat on the admin page or with `hi server chat limit`.
+- [x] hi finds keys, passwords, and the org's own words before a message
+  leaves the org.
+- [x] Projects, files, web search with sources, memory, saved prompts, and
+  pages that a model makes. An answer finishes with the page closed.
+- [x] Code runs in a closed box without a network. Jobs run now or on a
+  schedule, and Slack says when one is done.
+- [x] Keys for people's own scripts, which end after a week.
+- [x] `hi chat` has the same chats in a terminal.
+- [x] IT sees who used what and what it cost, and each person sees what IT
+  sees of them. Guide: hi5.sh/guide/chat.
+  Spec: docs/specs/approved/hi_chat.md.

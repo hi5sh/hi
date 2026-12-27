@@ -280,6 +280,18 @@ hi net expose stop <name>
 If it says Peer Expose isn't enabled, a NetBird admin must turn it on in
 the NetBird dashboard (Settings > Clients); tell the user.
 
+## The org's chat (hi server chat, hi chat)
+
+`hi server chat` is a chat for the whole org at `chat.<domain>`; each
+person's chats are encrypted under their own PIN. Turning it on, its limits
+and its models are for the server's admins, so say which command they run
+and don't run it yourself. `hi chat "<question>"` asks it in a terminal that
+its person connected (`hi chat connect <address>`). It needs their PIN:
+never ask for it, never type it, and don't use `hi chat` in scripts. A
+script uses a key from the chat's Settings → Keys with
+`https://chat.<domain>/v1`, an OpenAI-compatible API. Read more:
+`hi server chat help`, `hi chat --help`.
+
 ## Hand a task to another agent (hi agent)
 
 `hi agent` runs Claude Code, Codex, Hermes, or Antigravity on a task in a box, without permission

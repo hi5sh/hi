@@ -187,3 +187,10 @@ var AppLeadAckSource []byte
 //
 //go:embed all:templates
 var BuiltinTemplateFiles embed.FS
+
+// ChatPage is the chat's page, built from helper/chat (React, on
+// assistant-ui) by helper/chat/build.mjs, with the texts of the licences
+// of what is in it (third_party/chat).
+//
+//go:embed helper/chat/dist
+var ChatPage embed.FS

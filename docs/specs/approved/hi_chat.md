@@ -1,6 +1,6 @@
 # A chat of the org's own, on the hi server
 
-Status: Approved (2026-12-27). Nothing is built yet. The owner's own
+Status: Approved (2026-12-27). Stages 0 to 5 are built (v2.6.503); what was decided on the way is in [hi_chat_decisions.md](hi_chat_decisions.md). The owner's own
 decisions are in [Decided](#decided). Open questions at the end.
 Stages 0 to 5 are specified here. Stages 6 to 11 are sketches: each gets a
 spec of its own when its turn comes.

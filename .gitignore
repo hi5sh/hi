@@ -13,3 +13,6 @@ __pycache__/
 *.pyc
 /reports/
 /research_notes/
+
+# The chat page is built with these; its dist/ is in the repo.
+helper/chat/node_modules/

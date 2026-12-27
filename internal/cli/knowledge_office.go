@@ -722,6 +722,11 @@ func knowledgeDOCXText(path string, readPicture knowledgePictureFunc) (string, e
 // ---------------------------------------------------------------------------
 // sheets
 
+const (
+	knowledgeSheetColumns = 16384 // Excel's own most
+	knowledgeSheetCells   = 5_000_000
+)
+
 // knowledgeXLSXPages are a workbook's sheets as Markdown tables, in parts
 // of up to 2,000 rows, each with the sheet's first row as its header.
 func knowledgeXLSXPages(path string) ([]string, error) {
@@ -747,6 +752,7 @@ func knowledgeXLSXPages(path string) ([]string, error) {
 		date1904 = props.Attr["date1904"] == "1" || props.Attr["date1904"] == "true"
 	}
 	var pages []string
+	total, shown := 0, 0
 	for _, sheet := range workbook.all("sheet") {
 		rel, ok := rels[sheet.Attr["r:id"]]
 		if !ok {
@@ -767,6 +773,13 @@ func knowledgeXLSXPages(path string) ([]string, error) {
 				col := knowledgeColumn(c.Attr["r"])
 				if col < 0 {
 					col = next
+				}
+				// A cell far to the right brings all those before it, so a
+				// tiny file could fill the machine's memory.
+				if width := max(col+1, len(cells)); col >= knowledgeSheetColumns {
+					return nil, knowledgeSkipError{"a cell is further right than Excel has columns"}
+				} else if total += width - len(cells); total > knowledgeSheetCells {
+					return nil, knowledgeSkipError{"the workbook has too many cells to read as text"}
 				}
 				for len(cells) < col {
 					cells = append(cells, "")
@@ -816,6 +829,14 @@ func knowledgeXLSXPages(path string) ([]string, error) {
 		name := sheet.Attr["name"]
 		if len(kept) == 0 {
 			continue
+		}
+		// A table is as wide as its widest row.
+		width := 0
+		for _, row := range kept {
+			width = max(width, len(row))
+		}
+		if shown += width * len(kept); shown > knowledgeSheetCells {
+			return nil, knowledgeSkipError{"the workbook has too many cells to read as text"}
 		}
 		header, data := kept[0], kept[1:]
 		if len(data) == 0 {

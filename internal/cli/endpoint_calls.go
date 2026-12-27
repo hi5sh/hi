@@ -198,10 +198,37 @@ func endpointSlotsDir(e serverEndpoint) string {
 	return filepath.Join(endpointStateDir(e.Name), "slots")
 }
 
-// endpointAcquire waits for one of the endpoint's slots on this machine.
+// endpointAcquire waits for one of the endpoint's slots on this machine,
+// for a page or an app's call.
 // A page holds the waiting lock, shared, while it waits; an app's call
 // takes a slot only while no page waits.
 func endpointAcquire(ctx context.Context, e serverEndpoint, page bool) (func(), error) {
+	if page {
+		return endpointAcquireFor(ctx, e, endpointForPage)
+	}
+	return endpointAcquireFor(ctx, e, endpointForApp)
+}
+
+// Who takes a slot. Pages and apps leave the last ones, which are the
+// chat's, alone: people wait for its answers (hi_chat.md). The chat takes
+// its own first, and any other that is free.
+const (
+	endpointForApp = iota
+	endpointForPage
+	endpointForChat
+)
+
+// endpointChatSlots is how many of an endpoint's slots are kept for the
+// chat: none while this machine has no chat, or the endpoint too few.
+var endpointChatSlots = func(e serverEndpoint) int {
+	if e.atOnce() < 4 || !chatOn() {
+		return 0
+	}
+	return 2
+}
+
+func endpointAcquireFor(ctx context.Context, e serverEndpoint, who int) (func(), error) {
+	page := who == endpointForPage
 	dir := endpointSlotsDir(e)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -216,8 +243,16 @@ func endpointAcquire(ctx context.Context, e serverEndpoint, page bool) (func(), 
 		}
 	}
 	for {
-		if page || !endpointPagesWait(waiting) {
-			for n := range e.atOnce() {
+		if who != endpointForApp || !endpointPagesWait(waiting) {
+			slots := e.atOnce()
+			if who != endpointForChat {
+				slots -= endpointChatSlots(e)
+			}
+			for i := range slots {
+				n := i
+				if who == endpointForChat {
+					n = slots - 1 - i
+				}
 				file, err := os.OpenFile(filepath.Join(dir, strconv.Itoa(n)+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
 				if err != nil {
 					continue

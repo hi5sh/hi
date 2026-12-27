@@ -84,11 +84,15 @@ func homeChannelURL(channel string) string {
 }
 
 // renderHomeApps is the Your apps part of the Home tab; admin is the admin
-// page's address, for the server's admins, or "", and create says they
+// page's address, for the server's admins, or "", chat the org's chat's
+// (chat_reach.go), for those who may use it, or "", and create says they
 // may create apps (Create app, slack_app_create.go).
-func renderHomeApps(apps []homeApp, admin string, create bool) []slack.Block {
+func renderHomeApps(apps []homeApp, admin, chat string, create bool) []slack.Block {
 	var blocks []slack.Block
 	var server []slack.BlockElement
+	if chat != "" {
+		server = append(server, homeLinkButton("chat", "Chat", chat))
+	}
 	if admin != "" {
 		server = append(server, homeLinkButton("admin", "Admin page", admin))
 	}

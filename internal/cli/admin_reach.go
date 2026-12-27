@@ -533,6 +533,9 @@ func (s *adminServer) keepReach(ctx context.Context) {
 			// The server's peer, when it carries the page, follows by
 			// itself: its script has 443 while the page has a domain.
 		}
+		if err := chatKeepName(s.logf); err != nil {
+			s.logf("the chat's name: %v", err)
+		}
 		if config.Reach == adminReachPeer {
 			if err := adminKeepPeer(s.hi); err != nil {
 				s.logf("%v", err)
@@ -595,6 +598,9 @@ func adminCheckDomainLabel(label string) error {
 // the page's name on this machine.
 func appCheckNotPageName(app string) error {
 	if err := appCheckNotReservedName(app); err != nil {
+		return err
+	}
+	if err := chatNameProblem(app); err != nil {
 		return err
 	}
 	labels := []string{"admin"}

@@ -458,3 +458,10 @@ button.spend-month:not(:disabled):hover span { opacity: 0.8; }
 .firecrawl-table .small-input { width: 6em; }
 .devcost-label { min-width: 17em; }
 .firecrawl-table .firecrawl-robots td { padding-top: 0; white-space: normal; }
+
+/* Server → Chat */
+.chat-row { align-items: center; }
+.boxes-table td .chat-row { margin: 0; }
+.boxes-table td > .muted + button, .boxes-table td > span + button { margin-left: 8px; }
+.chat-list { width: 100%; box-sizing: border-box; }
+.chat-month { width: 12em; }

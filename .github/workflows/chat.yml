@@ -1,0 +1,36 @@
+name: Chat
+
+on:
+  push:
+    paths:
+      - "helper/chat/**"
+      - "internal/cli/chat_*.go"
+      - "internal/cli/vault_words.txt"
+      - ".github/workflows/chat.yml"
+  pull_request:
+    paths:
+      - "helper/chat/**"
+      - "internal/cli/chat_*.go"
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: The page in the repo is the one its sources make
+        working-directory: helper/chat
+        run: |
+          npm ci --ignore-scripts
+          node build.mjs
+          git diff --exit-code --stat -- dist
+          test -z "$(git status --porcelain -- dist)"
+      - name: The browser's half of the known answers
+        working-directory: helper/chat
+        run: npm test

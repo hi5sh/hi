@@ -1,0 +1,114 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+// chatDemoReply is a model that does what its question names, for the
+// page's own tests and for looking at the page.
+func chatDemoReply(ask map[string]any, w http.ResponseWriter, r *http.Request) {
+	messages, _ := ask["messages"].([]any)
+	if len(messages) == 0 { // what a stopped answer cost
+		io.WriteString(w, `{"data":{"total_cost":0.001}}`)
+		return
+	}
+	system, _ := messages[0].(map[string]any)["content"].(string)
+	last := messages[len(messages)-1].(map[string]any)
+	text := ""
+	switch content := last["content"].(type) {
+	case string:
+		text = content
+	case []any:
+		for _, part := range content {
+			if one, ok := part.(map[string]any)["text"].(string); ok {
+				text += one + "\n"
+			}
+		}
+	}
+	tool := func(name string, args map[string]any) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		data, _ := json.Marshal(args)
+		chunk, _ := json.Marshal(map[string]any{"id": "gen-1", "choices": []any{map[string]any{"delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call_" + randomHex(4), "function": map[string]any{"name": name, "arguments": string(data)}}}}, "finish_reason": "tool_calls"}}})
+		fmt.Fprintf(w, "data: %s\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":50,\"completion_tokens\":30,\"cost\":0.002}}\n\ndata: [DONE]\n\n", chunk)
+	}
+	switch {
+	case strings.HasPrefix(system, "You name chats"):
+		chatStream(w, 0.0001, "A chat with a name")
+	case last["role"] == "tool":
+		chatStream(w, 0.003, "Done: ", text)
+	case strings.Contains(text, "a page"):
+		tool("make_page", map[string]any{"id": "clock", "title": "A clock", "kind": "html", "content": `<!doctype html><title>Clock</title><style>body{font:20px sans-serif;padding:2rem}</style><h1 id=a>waiting</h1><ul id=l></ul><script>
+const say=(t)=>{const l=document.createElement("li");l.textContent=t;document.getElementById("l").append(l)};
+document.getElementById("a").textContent="The page runs";
+try{say("storage "+localStorage.length)}catch{say("no storage")}
+try{say("parent "+parent.document.title)}catch{say("no parent")}
+fetch("/api/me").then(()=>say("NETWORK")).catch(()=>say("no network"));
+const i=new Image();i.onload=()=>say("PICTURE");i.onerror=()=>say("no picture");i.src="https://example.com/x.png";
+</script>`})
+	case strings.Contains(text, "change it"):
+		tool("change_page", map[string]any{"id": "clock", "edits": []any{map[string]any{"find": "The page runs", "replace": "The page runs again"}}})
+	case strings.Contains(text, "code"):
+		tool("run_code", map[string]any{"language": "python", "code": "import matplotlib.pyplot as p, os\nprint(sorted(os.listdir('.')))\np.plot([1,4,2]); p.savefig('chart.png')\nopen('sums.csv','w').write('a,b\\n1,2\\n')\nprint(6*7)"})
+	case strings.Contains(text, "remember"):
+		tool("remember", map[string]any{"text": "They like short answers."})
+	case strings.Contains(text, "slowly"):
+		w.Header().Set("Content-Type", "text/event-stream")
+		for i := range 40 {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			fmt.Fprintf(w, "data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"word%d \"}}]}\n\n", i)
+			w.(http.Flusher).Flush()
+		}
+		chatStream(w, 0.01, "the end.")
+	case strings.Contains(text, "Markdown"):
+		sample := "## A heading\n\nSome **bold** words, `code`, and a [link](https://example.com/a).\n\n| Name | Number |\n|---|---|\n| One | 1 |\n| Two | 2 |\n\n```python\ndef add(a, b):\n    return a + b  # both\n```\n\nThe area is \\(a = \\pi r^2\\), and\n\n\\[ E = mc^2 \\]\n\nIt costs $5 or $10.\n\n![a picture](https://example.com/leak.png?q=secret)\n\n<script>document.title='pwned'</script><img src=x onerror=\"document.title='pwned'\">\n\n[bad](javascript:alert(1))\n"
+		var pieces []string
+		for len(sample) > 0 {
+			n := min(17, len(sample))
+			pieces = append(pieces, sample[:n])
+			sample = sample[n:]
+		}
+		chatStream(w, 0.01, pieces...)
+	default:
+		chatStream(w, 0.01, "You said: ", clipRunes(text, 300))
+	}
+}
+
+// TestChatDemo is a chat to look at, and what helper/chat/test/browser.mjs
+// tests: HI_CHAT_DEMO=<port> go test -run TestChatDemo -timeout 0 . It
+// has invented people and an invented model.
+func TestChatDemo(t *testing.T) {
+	port := os.Getenv("HI_CHAT_DEMO")
+	if port == "" {
+		t.Skip("HI_CHAT_DEMO isn't set")
+	}
+	chatRealPodman(t)
+	w := newChatWorld(t)
+	w.answers(chatDemoReply)
+	w.set(func(c *chatConfig) {
+		c.Rules = []chatRule{{Name: "Project names", Words: []string{"Bluebird"}}}
+	})
+	http.HandleFunc("/ticket", func(rw http.ResponseWriter, r *http.Request) {
+		ticket, err := chatNewTicket(firstNonEmpty(r.URL.Query().Get("who"), "U0ANNA0001"))
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		fmt.Fprintf(rw, "%s/#ticket=%s", w.page.URL, ticket)
+	})
+	// What the model was asked, and what the server keeps.
+	http.HandleFunc("/asked", func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, w.models.all()) })
+	http.HandleFunc("/jobs", func(rw http.ResponseWriter, r *http.Request) { w.s.startJobs(t.Context(), time.Now().Add(time.Second)) })
+	fmt.Println("the demo is at http://127.0.0.1:" + port + "/ticket")
+	t.Fatal(http.ListenAndServe("127.0.0.1:"+port, nil))
+}

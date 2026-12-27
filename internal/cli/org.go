@@ -64,6 +64,8 @@ func orgCommands() []subcommand {
 		{names: []string{"firecrawl"}, run: func(c commandCall) error { return serverFirecrawlCommand(c.rest, c.stdout) }},
 		{names: []string{"solidcraft"}, run: func(c commandCall) error { return serverSolidcraftCommand(c.rest, c.stdout) }},
 		{names: []string{"endpoint", "endpoints"}, run: func(c commandCall) error { return serverEndpointCommand(c.rest, c.stdout) }},
+		{names: []string{"chat"}, run: func(c commandCall) error { return serverChatCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"__chat"}, hidden: true, run: func(c commandCall) error { return chatServe(c.stderr) }},
 		{names: []string{"devcost"}, run: func(c commandCall) error { return serverDevCostCommand(c.rest, c.stdout) }},
 		{names: []string{"restore"}, run: func(c commandCall) error { return serverRestoreCommand(c.rest, c.stdin, c.stdout) }},
 		{names: []string{"__page"}, hidden: true, run: func(c commandCall) error { return adminServe(c.stderr) }},
@@ -171,6 +173,9 @@ On the server box:
                                        The org's own model servers, as a DGX farm: their models, which read pictures,
                                        how many calls this machine sends at once; pages <name>/<model> | openrouter
                                        says where the Pages part reads, and is <name>/<model> <model> its fallback
+  hi server chat [on|off|limit|models|key|people|rm]
+                                       The org's chat at chat.<domain>: OpenRouter's models and the org's own, with
+                                       each person's chats encrypted under their PIN; hi server chat help says more
   hi server devcost [--rate <amount>] [--currency <code>] [--pause|--minimum|--round|--shortest <minutes>] [--daily <hours>]
                                        The hourly cost of the people who build the apps, and how hi counts their
                                        time on the dev pages; --defaults puts hi's rules back
