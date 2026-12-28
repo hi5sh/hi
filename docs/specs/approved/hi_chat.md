@@ -5,8 +5,9 @@ decided on the way is in [hi_chat_decisions.md](hi_chat_decisions.md).
 Changed on 2026-12-28 (v2.6.505): no PIN and no encryption for each person;
 the server encrypts the chats with its vault, as everything else. The owner's
 own decisions are in [Decided](#decided). Open questions at the end.
-Stages 0 to 5 are specified here. Stages 6 to 11 are sketches: each gets a
-spec of its own when its turn comes.
+Stages 0 to 5 are specified here, and stage 7 in
+[hi_chat_apps.md](hi_chat_apps.md). The other later stages are sketches: each
+gets a spec of its own when its turn comes.
 
 Dependencies: [hi_server.md](hi_server.md) (the server),
 [hi_model_endpoints.md](hi_model_endpoints.md) (the org's own
@@ -37,11 +38,12 @@ The hi server gives everyone in the org a chat at `https://chat.<domain>/`:
   browser closed and tells you in Slack.
 - **IT sees use, not content:** who used which model, how much, and what
   it cost.
-- **The place for experiments.** New tools (small apps, 3D, pictures, a
-  person's own files) are tried here first.
+- **The place for experiments.** New tools (apps, 3D, pictures, a person's
+  own files) are tried here first.
 
-The order matters. The chat has to be good at chatting before it gets
-experiments, so everything after stage 5 waits for [the gate](#the-gate).
+The first users are a few trusted people who try it out. What should be true
+before everyone gets it is in
+[Before many people use it](#before-many-people-use-it).
 
 ## Decided
 
@@ -66,6 +68,13 @@ The owner's, on 2026-12-27, with 1 to 3 as changed on 2026-12-28:
 10. **The same login as hi's apps**, with its one-time code, if it fits. It
    does: see [Signing in](#signing-in).
 
+And on 2026-12-28:
+
+11. **No wait of four weeks** before stage 6 and later.
+12. **For the coder of [apps](#7-apps), an admin chooses** a plan or OpenRouter,
+    as in a hi app. The org's own models follow later. The chat's own models
+    stay as in 4 and 5.
+
 ## The stages
 
 | Stage | What people get | Needs |
@@ -76,9 +85,8 @@ The owner's, on 2026-12-27, with 1 to 3 as changed on 2026-12-28:
 | 3. **Compute and schedules** | Code that runs, long jobs, tasks on a schedule, "done" in Slack | 2 |
 | 4. **Keys and suppliers** | Keys that end, the org's own filter, IT's view, other suppliers | 1 |
 | 5. **`hi chat`** | The same chats in a terminal | 4 |
-| *The gate* | *The basics are good, and people use them* | 1 to 3 |
-| 6. Drive and connectors | A person's Drive files; other services over MCP | gate |
-| 7. Small apps | Something made in the chat, tried for a week, kept if it's good | gate |
+| 6. Drive and connectors | A person's Drive files; other services over MCP | 3 |
+| 7. [Apps](hi_chat_apps.md) | The chat's model leads, Claude Code or Codex builds; an app runs beside the chat, and can be promoted to a hi app | 3 |
 | 8. Your own computer | The chat works in folders you choose on your computer | 5 |
 | 9. Pictures and 3D | Pictures made and enlarged (x4, x8), a 3D model from a picture | 3 |
 | 10. Computer use | The chat uses a desktop, first one in a box | 8 |
@@ -313,8 +321,7 @@ Code that runs in the page can do what its person can.
   make a model write a picture link that carries the chat away.
 - Cookies are for `chat.<domain>` alone, since apps are on neighbouring
   names.
-- What the chat makes (pages, small apps) never runs on the chat's own
-  address.
+- What the chat makes (pages, apps) never runs on the chat's own address.
 
 ### The check for secrets
 
@@ -509,11 +516,15 @@ hi chat -c                                  go on with the last one
 Windows are undecided; [stage 8](#8-your-own-computer) can't do without
 them.
 
-## The gate
+## Before many people use it
 
-Stage 6 and later start when all of this is true, over four weeks in a row:
+Until 2026-12-28 this was a gate: stage 6 and later waited for four good weeks
+of use. The owner took the wait away. The first users are a few trusted people
+who try it out, and many come only when the owner says so, some months later
+or more. Later stages can start before that.
 
-- People come back: at least half of those who tried it used it that week.
+This should be true when the owner opens it to many:
+
 - No chat was lost, and one was brought back from a backup as a test.
 - The first words come within 2 seconds, at the busiest hour. (To be set
   from what stage 1 measures.)
@@ -538,27 +549,21 @@ Stage 6 and later start when all of this is true, over four weeks in a row:
   a person turns one on and signs in as themselves. A tool that changes
   something asks first.
 
-### 7. Small apps
+### 7. Apps
 
-Three steps, each only when the one before isn't enough:
+Has a spec of its own, [hi_chat_apps.md](hi_chat_apps.md), approved on
+2026-12-28, which replaces the sketch that was here. In short:
 
-| | What it is | Lives |
-|---|---|---|
-| **A page** (stage 2) | One HTML file beside the chat, in a closed frame | In the chat |
-| **A small app** | A box with the app and its data, at an address of its own that you can share in the org | 7 days, then gone; longer if you ask |
-| **A hi app** | **Keep it** hands the code and data to `hi app`: an owner, versions, backups, Slack | For good |
+- Three steps, each only when the one before isn't enough: **a page** in the
+  chat (stage 2), **a chat app** with data and an address, and **a hi app**.
+- The model chosen in the chat is the lead. Claude Code or Codex builds, in a
+  box, as for a hi app.
+- A chat app has the same shape as a hi app from its first commit. **Promote**
+  moves its code, history and data to a hi app. Who may create apps stays as
+  it is.
+- It has no end date, as the sketch had. It sleeps when nobody uses it.
 
-- A small app starts from the chat or from a **blueprint**: a template that
-  works from the start (a form with a list, a dashboard over a
-  spreadsheet, a calculator).
-- It is light: no lead, no Slack channels, no network peer of its own.
-  Each person may have a few, with a limit on memory.
-- **Keep it** follows today's rule for who may create apps.
-- A small app isn't private as a chat is. It says so when it is made.
-
-Open-source builders of the same kind (Dyad, Open Lovable) are worth a
-look for the blueprints and the editing, not to run: hi has the boxes, the
-addresses and the way to production.
+It comes next, before the other later stages.
 
 ### 8. Your own computer
 

@@ -23,11 +23,12 @@ Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
   they want changed.
 - [ ] A look at the sign-in and at what keeps people's chats apart, by
   someone who does this for a living, before many people use it.
-- [ ] The gate: some people use it each day for some weeks before more is
-  built.
-- [ ] Later, each with a spec of its own, after the gate: Drive and
-  connectors, small apps, the person's own computer, pictures and 3D,
-  computer use, ArtCraft.
+- [ ] Apps in the chat: the chat's model leads, Claude Code or Codex builds,
+  and an app can be promoted to a hi app. The coder is paid by OpenRouter or a
+  plan, as an admin sets it; the org's own models as its last release. Spec,
+  approved: [hi_chat_apps.md](specs/approved/hi_chat_apps.md).
+- [ ] Later, each with a spec of its own: Drive and connectors, the person's
+  own computer, pictures and 3D, computer use, ArtCraft.
 
 ### Now — knowledge: an app's Slack channels and documents in one memory
 

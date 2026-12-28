@@ -153,7 +153,7 @@ which opens when the hi server starts, as for the apps. What follows from it:
 ## What was found while building
 
 Someone else's look at the code (another agent that hadn't written it, as
-the spec's gate asks) found no way to read another person's chats, and none
+the spec asks) found no way to read another person's chats, and none
 to sign in as someone. It found these, all fixed, each with a test:
 
 - An Excel file of 700 bytes could fill the machine's memory.

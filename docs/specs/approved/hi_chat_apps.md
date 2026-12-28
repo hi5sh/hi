@@ -1,0 +1,608 @@
+# Apps in the chat: ask for one, use it, promote it
+
+Status: Approved (2026-12-28). The owner's own decisions are in
+[Decided](#decided). This is stage 7 of [hi_chat.md](hi_chat.md), specified.
+
+Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits,
+its sign-in), [hi_agent.md](hi_agent.md) (one task for Claude
+Code or Codex in a box, with a report), [hi_box.md](hi_box.md),
+[hi_app_subscriptions.md](hi_app_subscriptions.md) (plans, and
+Claude Code and Codex on OpenRouter),
+[hi_model_endpoints.md](hi_model_endpoints.md) (the org's own
+models), [hi_app_users.md](hi_app_users.md)
+(who is signed in), [hi_app_helper.md](hi_app_helper.md)
+(pointing at a part of a page), [hi_app_from_slack.md](hi_app_from_slack.md)
+(making a hi app from a form), [hi_app_adopt.md](hi_app_adopt.md)
+(a hi app from code that is there).
+
+## Goal
+
+Someone writes in Chat: "I need a page where we keep track of the demo
+products we lend out." Some minutes later the app runs beside the chat. It
+keeps its data, and it has an address. They ask for changes in the same
+chat. When it has become important, they **promote** it, and it is a hi app
+like every other.
+
+- **The chat's model is the lead.** It talks, asks what matters, and writes
+  the brief.
+- **Claude Code or Codex is the coder,** as in a hi app, in a box of its own.
+- **It is a hi app in small.** The same kind of project, started in the same
+  way, in the same kind of box. So promoting moves it, and rebuilds nothing.
+- **It reuses what hi has.** `hi agent` builds, `hi box` runs, the apps'
+  relay gives the address and says who is signed in.
+
+Today the chat can only make a *page*: one file in a closed frame, with no
+network, no pictures from elsewhere and no data. A person who asked for a
+presentation with the pictures from a public website got a file to download,
+and an explanation of what the chat can't do.
+
+Not a goal: another way to develop large apps. That is what a hi app's dev
+page is for, and promoting leads there.
+
+## Decided
+
+The owner's, on 2026-12-28:
+
+1. **It doesn't wait for four weeks of good use.** The first users are a few
+   trusted people who try it out. Many people come later, when the owner says
+   so.
+2. **An admin sets who pays the coder,** a plan or OpenRouter, as in a hi
+   app's settings and with the same code. The org's own models come as a
+   choice at a later step.
+3. **Claude Code on Sonnet 5.6 is the coder to begin with.** Codex can be
+   chosen on the card.
+4. **Build is pressed for a new app.** Changes start at once.
+5. **The lead is in the chat, the coder is Claude Code or Codex,** and an app
+   made here can be promoted to a hi app.
+
+## Three steps
+
+| | A page (there today) | **A chat app** | A hi app |
+|---|---|---|---|
+| Good for | Look at it once | Use it for days or months | Others depend on it |
+| Made by | The chat's model | The lead and a coder | The dev page, its agents, the lead in Slack |
+| Ready in | Seconds | Minutes | |
+| Data | None | Its own, kept | Its own, with backups to restore from |
+| Versions | In the chat | Each change is one; go back | Stage and Production, releases |
+| Network | None | Sites its person allows | Sites its owners allow |
+| Keys and secrets | None | None | In the vault |
+| Work at night | No | No: it sleeps when nobody uses it | Yes |
+| Who changes it | Its person | Its person | Owners and developers |
+| Who opens it | Its person | Its person; release 4: colleagues | Whom its owners choose |
+
+The lead picks between a page and an app, and says which. The person can
+always say "make it an app".
+
+## What a person sees
+
+1. **They ask.** The lead asks at most one round of questions, and only what
+   changes the result. Anything else it assumes, and says so.
+2. **A card** shows what will be built:
+
+   ```text
+   ┌ Demo loans ──────────────────────────────────────────┐
+   │ A list of what is lent out: add, mark as returned,   │
+   │ search, late ones first, download as CSV.            │
+   │                                                      │
+   │ Coder  Claude Code · Sonnet 5.6 ▾                    │
+   │ Usually 2 to 5 minutes and under $1. Stops at $5.    │
+   │                                                      │
+   │ [Build]   What the coder gets ▸                      │
+   └──────────────────────────────────────────────────────┘
+   ```
+
+   Nothing is built before **Build** is pressed, so a model can't start to
+   spend by itself. Later changes to the same app start at once.
+3. **The card shows the work, live:** minutes, dollars, and what the coder
+   does now. **Stop** stops it. **Follow** opens the coder's own
+   conversation. The chat stays free: ask something else, or close the page.
+   Slack says when it is done.
+4. **The app comes up beside the chat** with the coder's first commit that
+   runs, and again with each one after it.
+5. **When it is done,** the card has the coder's own report: what was made,
+   whether the tests pass, and what is missing. Each missing thing can be
+   asked for with a click.
+6. **Changes** are asked for in the chat. The app that is in use stays until
+   the new version is ready.
+7. **Over the app:** its versions with **Go back**, **Open in a tab**, and a
+   menu: Log, Restart, Allowed sites, Download the code, **Promote**, Delete.
+   The left side of Chat gets a list, **Apps**.
+
+## The lead and the coder
+
+### Who does what
+
+| | The lead | The coder |
+|---|---|---|
+| Is | The model chosen in the chat, any that can use tools | Claude Code or Codex; later agy and omp |
+| Knows | The chat | The brief, the project, the files it is given |
+| Does | Talks, asks, writes the brief, explains | Writes, tests, commits, reports |
+| Doesn't | Write or read the app's code | See the chat |
+
+The lead gets four tools:
+
+| Tool | Does |
+|---|---|
+| `build_app` | A brief, a name, and which of the chat's files go along. Shows the card for a new app; starts at once for a change |
+| `app_state` | What is being built, the versions, the log's last lines, the last report |
+| `tell_coder` | More words for the coder. They go when its present run ends |
+| `stop_build` | Stops it |
+
+### What we learned from the hi apps' lead
+
+[hi_app_dev.md](hi_app_dev.md) says why a lead in front of the
+coders was given up as the main way to build: it "costs more than it hides".
+It relayed, asked again, and checked for 22 minutes what took 15 to make. So
+here:
+
+- **The lead writes a brief, and then it is out of the way.** No call to its
+  model while the coder works, and none when it is done.
+- **No reviewer, no rounds, no approval between.** The person looks at the
+  app itself; that is the review.
+- **The coder's report is shown as it is.** The lead reads it with the
+  person's next message, so it knows what happened.
+- **hi does the checks, not a model:** does it start, does it answer, is
+  the log free of errors. If it doesn't start, the coder gets the log's last
+  lines once, in the same run's budget. If that doesn't help, the card says
+  so, and the version before stays.
+- **The state is always on the screen,** never something to ask for.
+
+### The coder's run
+
+It is `hi agent` as it is today: one run without a terminal, in a box, with
+a report at its end.
+
+- **The conversation goes on.** The next change resumes the same session
+  (`--session`), so the coder knows the project already.
+- **One coder at a time on an app.** What is asked for meanwhile waits, and
+  the card says so.
+- **A question from the coder** ends its run and comes as a card with
+  choices. The answer goes on with the session.
+- **It commits as soon as something can be seen,** and after each step.
+- **It starts from hi's own app template,** which runs before the coder has
+  written a line.
+- **It keeps `docs/brief.md`:** what was asked for, and what was decided.
+  When the app is promoted, those who take over can read it.
+- **It is told what isn't here.** The template's `AGENTS.md` speaks of the
+  dev page, tasks, and `hi dev`. In the first try the coder told the person
+  to turn something on "in the dev page", which a chat app doesn't have.
+
+### Where the coder can go
+
+The box's `dev` network list, as today (npm, PyPI, GitHub, …), and **the
+sites the person named in the chat**. So pictures from the website somebody
+names are fetched into the app, and the app shows them from its own address.
+
+### Which coder, and who pays
+
+An admin sets it, with the same fields as a hi app's **Agents** page, under
+Server → Chat → **Apps**:
+
+| Coder | Who pays: the choices | To begin with |
+|---|---|---|
+| Claude Code | OpenRouter, per call · Claude plan | **On, the default.** OpenRouter, Sonnet 5.6, medium effort |
+| Codex | OpenRouter, per call · ChatGPT plan | On. OpenRouter, GPT-6.1 Sol, medium effort |
+| Antigravity (agy), release 2 | Google plan · Gemini API key | Off |
+| omp, release 5 | The org's own models | Off |
+
+Each row has **Who pays**, **Model**, **Fallback on OpenRouter** and
+**Effort**, and a switch. Below it, as for the dev page's chat, are the models
+and efforts that people may choose from on the card.
+
+**When a plan makes sense:** its terms allow it, the org has an agreement in
+writing, or the server has one user and the plan is theirs. hi can't check
+that. The page says so in one line where a plan is chosen, and the admin
+decides. OpenRouter stays the choice to begin with.
+
+**It is the same code as hi app's,** not a copy:
+
+- The setting is an `appMember` (agent, model, provider, fallback, effort),
+  with hi app's checks and its lists of models.
+- The admin page's fields are the ones an app has, and `hi server chat apps
+  coder` takes the options of `hi app member`.
+- The plan's sign-in is the machine's or a shared one in the vault, put in by
+  the box's proxy. The coder's box never holds it.
+- **One thing is new in it.** In a hi app the payer can be chosen for Hermes
+  only: Claude Code is always on a Claude plan and Codex on a ChatGPT plan, so
+  the field is grey. It gets the choice in the shared code, and hi apps'
+  coders and reviewers have it from then on too. An app that says nothing
+  stays on its plan, as now.
+
+**What each payer means for a build:**
+
+| | OpenRouter | A plan | The org's own models |
+|---|---|---|---|
+| Counts in the person's $20 and $40 | Yes | No | No |
+| The card says | Dollars so far, and where it stops | "On the Claude plan", and the time | "On our own models", and the time |
+| Ends at | $5, or 30 minutes | 30 minutes | A time of its own, to be measured |
+| When it is used up or down | It stops | The fallback on OpenRouter, which counts in the person's limits. With no fallback, it waits and says so | It waits. Never to OpenRouter by itself |
+
+- **A plan is shared with the hi apps** that use the same sign-in. So a build
+  starts on it only while less than 80% of its week is used; an admin can
+  change that. hi reads the use from the plan's answers already.
+- **OpenRouter's calls go through the chat's service,** on a socket that only
+  the coder's proxy reaches, with a key for this one build. The service checks
+  the limits, puts in OpenRouter's key, and counts. Neither the coder's box nor
+  its proxy has the real key.
+- **The money is counted there, not taken from the coder's report.** When
+  Claude Code resumes a session, the cost it reports includes the runs
+  before. Seen in the try below.
+- **If the lead is one of the org's own models** and the coder isn't, the brief
+  and the app's code go outside. The card says so, and **Build** is the choice.
+
+A plan of each person's own, on a server with many people, isn't part of
+this.
+
+## What was measured
+
+On 2026-12-28, on one machine, with the brief "keep track of the demo
+products we lend out: add, return, search, late ones first, CSV, looks good
+on a phone", from hi's app template:
+
+| | Claude Code, Sonnet 5.6 | Codex, GPT-6.1 Sol |
+|---|---|---|
+| First commit with the page in it | about 1 min | about 2½ min |
+| Done, tests pass | 2 min | 4¼ min |
+| At OpenRouter's prices, worked out from the tokens | $0.37 | $0.24 |
+| A change after it ("let me correct a customer, and see the returned ones") | 1½ min, $0.33 | not tried |
+
+Both ran at once, with a layout for a phone and one for a wide window.
+Neither had seen its own page, because the box has no browser. One of them
+loaded a font from another company's address. It is one try each, so it says
+what is possible, not which is better.
+
+Larger work: 47 tasks from hi apps' coders, on Opus 5.5, took 5 minutes
+and $1.49 in the middle; one in ten took over 14 minutes and $3.37.
+
+The app itself:
+
+| | |
+|---|---|
+| Starts for the first time, fetching its packages | 2.6 s |
+| Wakes up, with its packages there | 0.2 s |
+| Memory | under 230 MB, most of it cached files |
+| Disk | 0.6 MB, and 199 MB of packages that can be fetched again |
+
+So a person's $40 a month is more than fifty small builds. And an app that
+sleeps costs almost nothing.
+
+## The app
+
+### The same shape as a hi app
+
+This is what makes promoting a move. It holds from release 1, and a test
+watches it:
+
+- A git repository from the template `hi-app`, one commit after another.
+- It starts with `make run`, on `$PORT`.
+- Data in `$HI_DATA_DIR`, and only there.
+- The same image as an app's box, closed in the same way, with less memory.
+- The same headers say who is signed in: `X-Hi-Email`, `X-Hi-Name`,
+  `X-Hi-Groups`, `X-Hi-Level`.
+- hi's variables have the same names (`$HI_SLOT` is `production`).
+
+### Two boxes
+
+| | The coder's box | The app's box |
+|---|---|---|
+| Up | While it builds | While someone uses the app |
+| Has | The code, the brief, files it was given | The code, the app's data |
+| Has not | The app's data, the chat, any key | The chat, any key, an agent |
+| Reaches | Models, the `dev` list, sites the person named | Nothing; from release 2 the sites its person allowed |
+
+What people type into an app doesn't go to a model: the coder sees the shape
+of the data and the log. When a fault can only be found in the data itself,
+the person can let the coder see it, for that one build.
+
+It isn't the box of `run_code`. That one has the chat's files, no network,
+and ends every process after each run.
+
+### Versions and data
+
+- **Each commit that runs is a version.** While the first build goes on, each
+  one is shown. Later, the app in use stays until the build is done, and then
+  changes once.
+- **A new version takes over the data like this:** its packages are fetched
+  first. Then the old one stops, hi copies the data, and the new one starts
+  on it. If it doesn't answer within a minute, the old one is back, with its
+  data as it was. In between, the address says "one moment".
+- **Go back** asks which data: today's, or the copy from then. hi keeps the
+  last five copies, while they are under 200 MB together.
+
+### The address
+
+`https://<name>-<random>.chat-apps.<domain>/`, for example
+`demo-loans-7hq2mk.chat-apps.example.com`.
+
+- **One DNS record and one more certificate for all of them,**
+  `*.chat-apps.<domain>`. So a new app has its address at once, and nothing
+  changes in DNS when apps come and go. `chat-apps` follows the chat's own
+  name (`--name`), so two servers in one domain don't meet.
+- **Not under `chat.<domain>`:** an app's page could then set cookies for the
+  chat's own name.
+- It leads where the chat's name leads: the server's peer, or its entrance.
+- With `--host` (an IT team's proxy in front), the IT team adds
+  `*.chat-apps…` to its proxy first. Until then apps are off, and the admin
+  page says why.
+
+**Signing in** is the chat's. Someone who opens the address is sent through
+the chat, which knows them, and comes back with a ticket that works once. In
+the frame beside the chat this isn't seen.
+
+### It sleeps
+
+- After 30 minutes without a visit the box stops. The next visit starts it.
+- After a week asleep its packages are deleted, and fetched again when it
+  wakes.
+- **An app has no end date.** The sketch in hi_chat.md said seven days. But
+  chats are kept as long as their person wants, and an app that sleeps is
+  smaller than a photo. An admin can set an end for apps nobody opens.
+- It goes when its person deletes it. Deleting the chat asks about the app
+  and its data.
+
+## Promote
+
+For when an app has become important. The menu has **Promote**, and the lead
+proposes it when somebody asks for what a chat app can't do:
+
+- It should work at night, or by a schedule.
+- It needs a key, or a system inside the org.
+- Others depend on it, or want to change it too.
+- A change should be tried on Stage before everyone gets it.
+
+**What they get:** Stage and Production, the dev page (Vibe, Pro and Canvas)
+with Claude Code and Codex in a dev box, owners and developers, settings in
+the vault, backups, watching and incidents, security patches, and the app's
+channel in Slack with its lead.
+
+### How it goes
+
+1. **A short form,** filled in as far as hi knows: the name, what it is for,
+   a new channel or one that is there, who may use it, and whether the data
+   goes along. It is the form of [Create app](hi_app_from_slack.md)
+   in Slack, with the same defaults.
+2. **It shows what goes along:** the code with its history, `docs/brief.md`,
+   and the data, with its size. They can read all of it first. **The chat
+   doesn't go along.** It stays its person's.
+3. **Who may:** the same as today. The server's owner and admins create
+   apps. For anyone else, the button says **Ask for it**: the admins get the
+   form's content in the ops channel with **Create** and **No**, and hi tells
+   the person the answer. They become the app's owner.
+4. **hi moves it,** without a model. The coder's settings go along, and can be
+   changed in the form:
+   - The chat app stops.
+   - Its repository becomes the new app's, with every commit, and one more
+     commit with the rules a hi app has.
+   - Its data becomes Production's. Stage gets a copy, as always.
+   - The commit that was in use is released as v1.
+   - hi waits until v1 answers. If it doesn't, the chat app starts again, and
+     nothing has happened.
+5. **After it,** the app has its own name, `demo-loans.<domain>`. The old
+   address leads there. The card in the chat has links to the app, its dev
+   page and its channel. The lead no longer builds it, and says where that is
+   done now. The chat's copy is kept, stopped, for 14 days.
+
+Not in the first version: the coder's conversation goes along into the dev
+box; a hi app is taken back into a chat.
+
+## What is reused, and what is new
+
+| Part | There today | Needed |
+|---|---|---|
+| The coder: box, run, session, report | `hi agent` (`agent.go`, `agent_session.go`) | Nothing in it; Chat starts it as hi app does |
+| Its progress and its conversation on a page | `agent_status.go`, `app_devchat.go` | Shown in the chat's card |
+| Claude Code and Codex on OpenRouter | `box_fallback.go` | The same, through the chat's counter |
+| Who pays, model, fallback, effort | `appMember`, `app_subscriptions.go`, `app_model_lists.go`, the admin page's Agents fields | OpenRouter as a payer for Claude Code and Codex; a place for the chat's own setting |
+| Limits and counting | Chat's | Two more kinds of call: Anthropic's Messages, OpenAI's Responses |
+| Starting a version beside the old one, waiting for it | `show`, `startApp`, `appWaitApp` in `app_preview.go` | Taken out of hi app's broker, so both use them |
+| The app's address, who is signed in | `net_expose_relay.go`, `net_expose_inject.go` | Chat's sign-in as its source |
+| The certificate and DNS | `hiManageCert`, `hiDomainKeep` | One more name |
+| Pointing at a part, a picture of the page | `helper.js` in a frame | Chat's page as one that may ask |
+| Answers that go on with the page closed, a word in Slack | Chat's runs | Builds use the same |
+| Creating a hi app from a form | `slack_app_create.go`, the admin page | A start from a chat app |
+| Taking code in as a hi app's | `createAppFolder`, `app_adopt.go` | With its history, its data, and v1 |
+| **New** | | The lead's tools and its card; the list of apps; sleep and wake; the ticket between the two addresses; Promote |
+
+**A chat app isn't a small `app.json`.** A hi app needs a Slack channel,
+owners, a lead of its own, a memory box and a peer on the network, and its
+service won't start without them. Making each of these optional would touch
+every part of hi app. So the chat's service holds the chat apps, and both use
+the same functions below that.
+
+First comes moving `show` and `startApp` out of the broker, with no change in
+what hi app does.
+
+```text
+<server's folder>/chat/apps/<person>/<app>/
+  chatapp.json      name, chat, versions, sites, last visit
+  repo/             the project
+  data/             $HI_DATA_DIR
+  copies/           the data before each new version
+  session/          the coder's conversation
+  builds/           each build: brief, report, cost
+```
+
+## Security
+
+- **An app is code nobody has read.** It has the rights of a box: no key, no
+  way into the network, and nothing of the chat.
+- **Its page is held to the same.** The relay adds a policy: the page loads
+  and sends only to its own address and the allowed sites. So a page can't
+  carry away what people type into it. Fonts and libraries are part of the
+  app; the coder is told.
+- **It can't reach the chat.** It has another address, and the chat answers
+  only its own page (`fromChatPage` refuses a neighbour's). The chat's cookie
+  is a `__Host-` one, which a neighbour can't set or replace.
+- **The relay removes `Domain=`** from the cookies an app sets.
+- **The coder reads things from the web,** which may hold bad instructions.
+  What it could spoil is this app. It has no key, and not the chat.
+- **The brief is checked for secrets** when the coder is outside, on a plan
+  too, as every message to OpenRouter is.
+- **On the disk** code and data lie as a hi app's do: in the server's folder,
+  readable for whoever runs the machine, and encrypted in the backup. The
+  chats themselves stay encrypted. The first card says it.
+- **IT sees numbers:** how many apps each person has, how many are awake,
+  memory, disk, and what builds cost. No names and no content. An admin can
+  stop all of them with one switch.
+
+## Limits
+
+An admin changes them under Server → Chat → **Apps**.
+
+| | To begin with |
+|---|---|
+| Who may build | Off until an admin turns it on; then everyone who has Chat, or the admins only |
+| Apps a person has | 20 |
+| Awake at once | 3 a person, 20 on the machine; the one unused longest goes to sleep |
+| Builds at once | 1 an app, 2 a person, 4 on the machine; others wait |
+| A build | $5 on OpenRouter, 30 minutes |
+| A plan | Used for builds up to 80% of its week |
+| An app's box | 1 GB of memory, 2 processors |
+| An app's data | 1 GB, counted in the person's 5 GB in Chat |
+
+```text
+hi server chat apps                         on or off, how many, awake, cost this month
+hi server chat apps on [--who admins|all]
+hi server chat apps coder                   the coders, who pays each, and the default
+hi server chat apps coder claude|codex|agy|omp [on|off] [--default] [--provider <payer>]
+                          [--model <model>] [--fallback <model>|off] [--effort <level>]
+hi server chat apps off                     stops them all, keeps them
+hi server chat apps rm <email> [<app>]      after asking
+```
+
+## Releases
+
+**0. What the chat couldn't do today.** Small, and useful without the rest.
+
+- A site the person names without `https://` counts as named, and may be
+  read.
+- `fetch_file`: a picture or file from the web comes into the chat, by the
+  same rule. A page can show the chat's pictures.
+- When OpenRouter's models are missing from the selector, it says why. The
+  admin page says it beside the key and beside the list.
+
+*Done when* the request from the goal gives a page with the website's own
+pictures in it.
+
+**1. Build it and use it.** The lead's tools, the card, Claude Code and
+Codex on OpenRouter or a plan with hi app's settings, the app's box, the
+address and sign-in, versions, sleep, delete, the limits, the admin page's
+switch and numbers.
+
+*Done when* someone who doesn't write code gets an app like the one measured
+in under five minutes, closes the page while it builds, uses it the next day
+with its data there, and changes it twice. And when an admin moves the coder
+from OpenRouter to a plan and back, the next build follows.
+
+**2. Better changes.** Point at a part of the app and say what is wrong. The
+page's errors and a picture of it go to the coder. Sites for the running app,
+allowed on a card. Go back with the data from then. The app's log.
+Antigravity as a third coder: `hi agent` runs it already, but can't resume its
+conversation, so each change would start fresh until that is solved.
+
+*Done when* "this button does nothing", with a click on it, is enough for the
+coder to find the fault.
+
+**3. Promote.** As above, with **Ask for it**.
+
+*Done when* a chat app with data in it is a hi app in under two minutes, with
+the same page and the same data, and its next change is made on the dev page.
+
+**4. Share.** Colleagues with the link open it, signed in. The app says that
+others see what is in it. Its person sees who has used it, and can stop
+sharing.
+
+*Done when* a colleague opens it from a link in Slack and the app knows their
+name.
+
+**5. The org's own models as the coder.** For lower cost, and for apps whose
+code and brief shouldn't leave the org. It is meant for simple apps.
+
+- **omp** (oh-my-pi) is the first harness to try. The org's models answer in
+  OpenAI's chat completions, which neither Claude Code nor Codex speaks. omp
+  works with many suppliers, and has what `hi agent` needs: a run without a
+  terminal, output as JSON, and sessions that can be resumed.
+- `hi agent omp` comes first, then the row in the settings: in Chat and in hi
+  apps at once, since they share it.
+- A coder makes many large calls. It takes its turn after people who wait for
+  an answer in the queue, and a limit says how many builds run on it at once.
+- **Tried before it is offered:** ten small apps, the one measured above among
+  them, on each model the org has. How many run at the first try, how long
+  they take, and what people wait for in the chat meanwhile. If too few work,
+  it stays off.
+
+*Done when* eight of the ten work without help, and with one of the org's own
+models as the lead too, nothing has left the org.
+
+**Later, if asked for:** an app that uses models, counted to its person;
+starting points to choose from; a browser in the coder's box, so that it
+sees its own page.
+
+Promoting comes before sharing on purpose. An app that others depend on is
+better as a hi app.
+
+## Tests
+
+- **The shape:** a chat app goes through hi app's own check and creation, and
+  its v1 is the same commit and answers the same. In every release from the
+  first.
+- A model that calls `build_app` for a new app starts nothing without the
+  person's click.
+- The marker test of the chat: a word that is only in the chat is in neither
+  box, not in the app's folder, and not in the new hi app. A word typed into
+  the app isn't in the coder's box.
+- OpenRouter's key is in neither box and not in the proxy. A build's key
+  stops working when the build ends. A plan's sign-in isn't in the box.
+- A build on a plan costs the person nothing, and its fallback counts. A build
+  on one of the org's own models never goes to OpenRouter.
+- An app's settings from before, which name no payer for Claude Code and
+  Codex, still mean the plan.
+- A build stops at its own limit and at the person's, in the middle too, and
+  what was committed stays.
+- The service restarts in the middle of a build: it goes on, or the card
+  says that it stopped.
+- A version that doesn't start leaves the old one running with its data.
+- Another person gets nothing from an app's address, also with a ticket that
+  was used. A page of the app gets nothing from the chat's address.
+- An app's page can't load from or send to a site that isn't allowed.
+- hi app's own tests pass unchanged after `show` and `startApp` have moved.
+
+## Verify before building
+
+1. **The second wildcard** (`*.chat-apps.<domain>`): the certificate, the
+   record at each DNS provider hi knows, and NetBird's own DNS.
+2. **The frame** in Safari and in Slack's browser: the sign-in through the
+   chat, and the app's cookies.
+3. **Claude Code and Codex on OpenRouter for a whole build**, with sessions
+   that are resumed. So far hi used it when a subscription said no.
+4. **Claude Code's own budget** (`--max-budget-usd`) when a session is
+   resumed: whether it counts the runs before.
+5. **omp with the org's own models** (before release 5): that a server of the
+   org's own can be its supplier, and that its JSON gives tokens and steps.
+6. **Ten apps awake and four builds at once:** memory, and whether the chat
+   stays quick.
+
+Tried already: a port published from a box on an internal network answers on
+the machine, while the box reaches neither the internet nor the machine.
+
+## Considered and rejected
+
+- **The chat's model writes the code itself,** with small tools to edit files.
+  Claude Code and Codex are better at it, and hi has them. It would also fill
+  the chat with code.
+- **A full hi app for each idea.** It takes a channel, a lead, a memory box, a
+  dev box and an admin. That is right for what stays, and too much to try
+  something.
+- **Only apps in the browser,** with no server: no shared data, nothing to
+  promote.
+- **All apps on one address, each at a path.** They could then read each
+  other's data in the browser.
+- **An address for each app straight under the domain.** Each needs its own
+  DNS record, and a new name can take minutes to be seen. A single record for
+  all names there would catch every other name in the domain, which
+  [hi_net_entrances.md](hi_net_entrances.md) rejected.
+- **The app's files packed and encrypted while it sleeps.** More that can
+  break, for more than hi apps have. The owner decided on 2026-12-28 that what
+  protects the apps is enough for the chat.
+- **Open-source app builders** (Dyad, Open Lovable), to run as they are. hi
+  has the boxes, the addresses and the way to production.
