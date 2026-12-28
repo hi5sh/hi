@@ -103,7 +103,11 @@ func TestChatJobRuns(t *testing.T) {
 	if job.Runs[0].State != "done" || job.Runs[0].USD != 0.02 || !job.Next.IsZero() {
 		t.Fatalf("%+v", job)
 	}
-	if told := w.slack.told("U0ANNA0001"); !strings.Contains(told, "A job of yours in Chat is done") || strings.Contains(told, "XYLOPHONE") {
+	// The job has ended a moment before Slack hears of it.
+	chatEventually(t, "word in Slack", func() bool {
+		return strings.Contains(w.slack.told("U0ANNA0001"), "A job of yours in Chat is done")
+	})
+	if told := w.slack.told("U0ANNA0001"); strings.Contains(told, "XYLOPHONE") {
 		t.Errorf("%q", told)
 	}
 	if _, err := os.Stat(chatItemPath(c.person, chatInbox, job.Runs[0].ID)); err != nil {
@@ -145,9 +149,10 @@ func TestChatJobPausesAfterThreeFailures(t *testing.T) {
 			t.Fatalf("%d: %+v", n, job)
 		}
 	}
-	if told := w.slack.told("U0ANNA0001"); !strings.Contains(told, "is paused: it didn't work 3 times") {
-		t.Errorf("%q", told)
-	}
+	chatEventually(t, "word in Slack", func() bool {
+		return strings.Contains(w.slack.told("U0ANNA0001"), "is paused: it didn't work 3 times")
+	})
+
 	w.s.startJobs(t.Context(), time.Now().AddDate(0, 1, 0))
 	if job := w.ended(c, id, 3); !job.Paused {
 		t.Error("it runs on")
