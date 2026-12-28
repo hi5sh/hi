@@ -198,7 +198,7 @@ func TestVaultVersions(t *testing.T) {
 	initVault("")
 	store, _ := openVault()
 	path := "hi/app/payments/production"
-	for _, value := range []string{"one", "two", "two", "three"} {
+	for _, value := range []string{"value-one", "value-two", "value-two", "value-three"} {
 		if err := store.put(path, vaultData{Values: map[string]string{"KEY": value, "SAME": "s"}}, "ann"); err != nil {
 			t.Fatal(err)
 		}
@@ -207,15 +207,16 @@ func TestVaultVersions(t *testing.T) {
 	if len(file.Versions) != 3 || strings.Join(file.Versions[1].Changed, ",") != "KEY" {
 		t.Fatalf("%+v", file.Versions)
 	}
-	// No value on disk in the clear.
+	// No value on disk in the clear. Encrypted text has no "-", so it can't
+	// look like one by chance.
 	raw, _ := os.ReadFile(vaultPathFileName(store.dir, path))
-	if bytes.Contains(raw, []byte("three")) || bytes.Contains(raw, []byte("two")) {
+	if bytes.Contains(raw, []byte("value-three")) || bytes.Contains(raw, []byte("value-two")) {
 		t.Fatal("a value in the clear")
 	}
 	if err := store.rollback(path, 1, "ann"); err != nil {
 		t.Fatal(err)
 	}
-	if data, version, _, _ := store.get(path); data.Values["KEY"] != "one" || version != 4 {
+	if data, version, _, _ := store.get(path); data.Values["KEY"] != "value-one" || version != 4 {
 		t.Fatal(data, version)
 	}
 	if err := store.forget(path, 4); err == nil {
