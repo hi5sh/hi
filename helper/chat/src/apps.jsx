@@ -16,6 +16,7 @@ export const refreshApps = tried(async () => {
   const got = await get("/api/apps");
   set({ apps: got.apps, coders: got.coders, firstCoder: got.first, appLimits: { most: got.most, minutes: got.minutes }, mayApps: got.may });
 });
+const leaving = (app) => ["approved", "moving"].includes(app?.promote?.state), moved = (app) => app?.promote?.state === "moved";
 const watched = new Map(), asked = new Map();
 const keep = (view) => set((s) => ({ appViews: { ...s.appViews, [view.id]: view }, apps: s.apps.some((a) => a.id === view.id) ? s.apps.map((a) => a.id === view.id ? { ...a, ...view } : a) : view.gone ? s.apps : [view, ...s.apps] }));
 async function look(id) {
@@ -28,7 +29,7 @@ async function look(id) {
 // then.
 setInterval(() => {
   if (state.phase !== "open" || document.visibilityState !== "visible") return;
-  for (const id of watched.keys()) if (Date.now() - (asked.get(id) || 0) > (state.appViews[id]?.going ? 1900 : 20000)) look(id);
+  for (const id of watched.keys()) if (Date.now() - (asked.get(id) || 0) > (state.appViews[id]?.going || leaving(state.appViews[id]) ? 1900 : 20000)) look(id);
 }, 1000);
 setInterval(() => { if (state.phase === "open" && document.visibilityState === "visible" && state.apps.some((a) => a.going && !watched.has(a.id))) refreshApps(); }, 10000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") for (const id of watched.keys()) look(id); });
@@ -73,6 +74,7 @@ export function AppCard({ id, args, done, failed, why, show }) {
     return last ? <Offer show={show} /> : <details className="step"><summary><Icon name="app" size={15} /> An earlier proposal: {show.name}</summary><div className="step-in"><p className="wrapped">{show.brief}</p></div></details>;
   }
   const newest = cards.filter((c) => c.data.app === app.id).pop()?.id === id;
+  if (moved(app)) return newest ? <section className="app-card" aria-label={app.name}><header><Icon name="app" size={20} /><b>{app.name}</b></header><Promotion app={app} /></section> : <p className="step"><Icon name="app" size={15} /> {app.name}</p>;
   return <Work app={app} build={newest ? app.build : app.builds?.find((b) => b.n === (show.build || 1))} newest={newest} />;
 }
 
@@ -142,7 +144,8 @@ function Work({ app, build, newest }) {
     {build.state === "stopped" && <p className="quiet">{build.why || "Stopped."}{open ? " What was made so far is there." : ""}</p>}
     {!going && build.text && <div className="md app-report"><Report text={build.text} /></div>}
     {build.state === "asks" && <Question app={app} build={build} />}
-    {!going && build.state !== "asks" && newest && <>
+    {newest && app.promote && <Promotion app={app} />}
+    {!going && !leaving(app) && build.state !== "asks" && newest && <>
       {build.follow_ups?.length > 0 && <div className="follow-ups"><span className="quiet small">Next, if you like:</span>{build.follow_ups.map((f) => <Button key={f} onClick={() => askFor(app.id, f)}>{f}</Button>)}</div>}
       {(build.state === "failed" || build.state === "stopped") && <div className="row middle"><Button icon="again" onClick={() => askFor(app.id, build.state === "stopped" ? "Go on with what you were doing: " + build.ask : build.ask)}>{build.state === "stopped" ? "Go on" : "Try again"}</Button></div>}
       {build.seconds > 0 && <p className="quiet small">{took(build.seconds)}{paid(build)}{build.tests ? " · tests: " + build.tests.slice(0, 200) : ""}</p>}</>}
@@ -160,6 +163,20 @@ function Question({ app, build }) {
     <form className="row middle" onSubmit={(e) => { e.preventDefault(); if (text.trim()) answer(text.trim()); }}><input aria-label="Your answer" placeholder="Or say it yourself" value={text} onChange={(e) => setText(e.target.value)} /><Button type="submit" disabled={!text.trim()}>Answer</Button></form></div>;
 }
 
+// Promotion is an app's way to a hi app, and what it is then.
+const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+function Promotion({ app }) {
+  const p = app.promote, out = (url, words, kind = "") => url && <a className={"button " + kind} href={url} target="_blank" rel="noreferrer noopener">{words}</a>;
+  if (p.state === "moved") return p.gone ? <p className="problem">This became the hi app {p.name}, which was removed since.{p.kept && new Date(p.kept) > new Date() ? " Chat has its copy until " + day(p.kept) + ": ask an admin." : ""}</p> : <div role="status">
+    <p>This is a hi app now: <b>{p.name}</b>. It is changed on its dev page, or by writing to @hi in its channel.</p>
+    <div className="row middle">{out(p.url, "Open the app", "main")}{out(p.dev, "Its dev page")}{out(p.channel, "Its channel")}</div>
+    {p.kept && new Date(p.kept) > new Date() && <p className="quiet small">Chat keeps its own copy, stopped, until {day(p.kept)}.</p>}</div>;
+  if (leaving(app)) return <div role="status"><p className="app-now"><span className="dots" /> Becomes the hi app {p.name}</p><p className="quiet small">{p.step || "Starts in a moment"}. This takes a few minutes, and the app is stopped meanwhile.</p></div>;
+  if (p.state === "asked") return <p className="quiet small" role="status">An admin was asked to make this the hi app {p.name}. <button type="button" className="link" onClick={tried(async () => keep(await post("/api/apps/" + app.id + "/promote", {}, "DELETE")))}>Take it back</button></p>;
+  if (p.state === "refused") return <p className="quiet small" role="status">{p.by || "An admin"} said no to making this a hi app. It stays here as it is.</p>;
+  return <p className="problem" role="status">This didn't become a hi app: {p.why}. It is here as before. <button type="button" className="link" onClick={() => set({ dialog: { what: "app-promote", app: app.id } })}>Try again</button></p>;
+}
+
 // ---- the app beside the chat
 export function AppPanel() {
   const s = useChat(), app = useApp(s.page?.app), box = useRef(null), [url, setURL] = useState(""), [shown, setShown] = useState(0), [turn, setTurn] = useState(0);
@@ -168,9 +185,14 @@ export function AppPanel() {
   // A new version shows by itself, but not to someone who is typing in the
   // old one.
   const typing = () => document.activeElement === box.current;
-  useEffect(() => { if (id && now && (!shown || !typing())) load(); }, [id, now]);
+  const left = moved(app) || leaving(app);
+  useEffect(() => { if (left) { setURL(""); setShown(0); } else if (id && now && (!shown || !typing())) load(); }, [id, now, left]);
   if (!app || app.gone) return <aside className="panel" aria-label="App"><header><b>{app ? "This app isn't there any more" : ""}</b><span className="grow" /><Button icon="x" label="Close" onClick={() => set({ page: null })} /></header></aside>;
   const going = app.going && app.build;
+  if (left) return <aside className="panel" aria-label={app.name}>
+    <header><b>{app.name}</b><span className="grow" />{moved(app) && <Menu side="right" button={<Button icon="more" label="More for this app" />}><Item icon="trash" danger onClick={() => set({ dialog: { what: "app-delete", app: id } })}>Remove from Chat</Item></Menu>}
+      <Button icon="x" label="Close" onClick={() => set({ page: null })} /></header>
+    <div className="panel-in"><Promotion app={app} /></div></aside>;
   return <aside className="panel" aria-label={app.name}>
     <header><b>{app.name}</b><span className="grow" />
       {app.versions?.length > 1 && <Menu side="right" button={<button type="button" className="model">Version {now}<Icon name="down" size={14} /></button>}><div className="models">{app.versions.map((v) => <Item key={v.n} on={v.n === now} disabled={v.n === now || !!going} note={new Date(v.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} onClick={() => set({ dialog: { what: "app-back", app: id, version: v } })}>{v.n}. {v.title}</Item>)}</div></Menu>}
@@ -178,6 +200,7 @@ export function AppPanel() {
       <Menu side="right" button={<Button icon="more" label="More for this app" />}>
         {state.view !== "chat" && s.chats[app.chat] && <Item icon="edit" onClick={() => { store.openChat(app.chat); set({ page: { app: id } }); }}>Change it, in its chat</Item>}
         {s.coders.length > 0 && <Item icon="gear" onClick={() => set({ dialog: { what: "app-coder", app: id } })}>Its coder</Item>}
+        {app.promote?.state !== "asked" && <Item icon="up" disabled={!now || !!going} onClick={() => set({ dialog: { what: "app-promote", app: id } })}>Promote…</Item>}
         <Item icon="again" disabled={!now} onClick={tried(async () => { await tell(id, "restart"); await load(); })}>Restart</Item>
         <Item icon="page" disabled={!now} onClick={() => set({ dialog: { what: "app-log", app: id } })}>Log</Item>
         <Item icon="download" onClick={tried(async () => {
@@ -199,7 +222,7 @@ export function Apps() {
   return <div className="page"><header><h1>Apps</h1></header>
     <p className="quiet">Ask for an app in a chat: a list, a register, a small tool. It is built for you, keeps what you put in, and is yours alone.</p>
     {s.apps.map((a) => <button type="button" key={a.id} className="card" onClick={() => { if (s.chats[a.chat]) store.openChat(a.chat); set({ page: { app: a.id }, side: false }); }}>
-      <Icon name="app" size={22} /><span className="grow"><b>{a.name}</b><small>{a.about}</small></span><small>{a.going ? "being built" : a.build?.state === "asks" ? "has a question" : !a.now ? "nothing yet" : when(a.visited && a.visited > a.made ? a.visited : a.made)}</small></button>)}
+      <Icon name="app" size={22} /><span className="grow"><b>{a.name}</b><small>{a.about}</small></span><small>{moved(a) ? "a hi app now" : leaving(a) ? "becomes a hi app" : a.going ? "being built" : a.build?.state === "asks" ? "has a question" : !a.now ? "nothing yet" : when(a.visited && a.visited > a.made ? a.visited : a.made)}</small></button>)}
     {!s.apps.length && <p className="quiet">None yet.</p>}
   </div>;
 }
@@ -255,12 +278,39 @@ function Coder({ app, close }) {
     <div className="row middle"><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
     <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" onClick={tried(async () => { close(); await tell(app, "coder", { coder: now.id, model: chosen.model || "", effort: chosen.effort || "" }); say(now.name + " makes the next change."); })}>Save</Button></div></Dialog>;
 }
+const size = (n) => n < 1e6 ? Math.max(1, Math.round((n || 0) / 1e3)) + " kB" : n < 1e9 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e9).toFixed(1) + " GB";
+function Promote({ app, close }) {
+  const s = useChat(), view = s.appViews[app], [form, setForm] = useState(null), [ask, setAsk] = useState({ data: true, channel: "", private: false }), [why, setWhy] = useState(""), [busy, setBusy] = useState(false);
+  const [chosen, setChosen] = useState({ coder: view.coder || s.firstCoder, model: view.model, effort: view.effort }), now = s.coders.find((c) => c.id === chosen.coder) || s.coders[0];
+  const change = (more) => setAsk((was) => ({ ...was, ...more }));
+  useEffect(() => { get("/api/apps/" + app + "/promote").then((f) => { setForm(f); change({ name: f.name, purpose: f.purpose }); }, (e) => setWhy(e.message)); }, [app]);
+  const send = async (e) => {
+    e.preventDefault(); setBusy(true); setWhy("");
+    try { await tell(app, "promote", { ...ask, coder: now?.id || "", model: chosen.model || "", effort: chosen.effort || "" }); close(); say(form.may ? "It becomes a hi app now." : "An admin was asked in Slack."); } catch (e) { setWhy(e.message); setBusy(false); }
+  };
+  const title = "Make " + view.name + " a hi app";
+  if (!form || form.problem) return <Dialog title={title} onClose={close}><p className={why || form ? "problem" : "quiet"}>{why || form?.problem || "…"}</p></Dialog>;
+  return <Dialog wide title={title} onClose={close}><form className="form" onSubmit={send}>
+    <ul className="plain"><li>It gets an address of its own, and other people can use it.</li><li>It gets a Slack channel with a lead, and a dev page where you and others change it.</li><li>It can use the network, keys and AI models, and work at night.</li><li>It is changed there from then on, not in this chat.</li></ul>
+    <label>Its name<input required maxLength={20} pattern="[a-z][a-z0-9\-]*" title="Lowercase letters, digits and dashes; a letter first" value={ask.name} onChange={(e) => change({ name: e.target.value.toLowerCase() })} /></label>
+    <label>What it is for<textarea rows={2} maxLength={600} value={ask.purpose || ""} onChange={(e) => change({ purpose: e.target.value })} /></label>
+    <label>Its Slack channel<select value={ask.channel} onChange={(e) => change({ channel: e.target.value })}><option value="">A new one, #{ask.name || "…"}</option>{form.channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}</select></label>
+    {!ask.channel && <label className="check"><input type="checkbox" checked={ask.private} onChange={(e) => change({ private: e.target.checked })} /> A private channel</label>}
+    <label className="check"><input type="checkbox" checked={ask.data} onChange={(e) => change({ data: e.target.checked })} /> <span>Take along what is in it now ({size(form.bytes)})<small className="quiet block">The people who use the new app may see it.</small></span></label>
+    <div className="row middle"><span className="quiet">Its coder</span><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
+    <details className="step"><summary>What goes along</summary><div className="step-in"><p>Its code with every version, and the brief below. Your chat doesn't go along.</p><p className="wrapped">{form.brief}</p></div></details>
+    {why && <p className="problem" role="alert">{why}</p>}
+    {!form.may && <p className="quiet small">An admin creates it: they are asked in Slack. You become its owner.</p>}
+    <div className="row end"><Button onClick={close}>Not now</Button><Button kind="main" type="submit" disabled={busy || form.going}>{form.may ? "Create" : "Ask for it"}</Button></div>
+  </form></Dialog>;
+}
 export function AppDialogs({ d, close }) {
+  if (d.what === "app-promote") return <Promote app={d.app} close={close} />;
   if (d.what === "app-coder") return <Coder app={d.app} close={close} />;
   if (d.what === "app-follow") return <Follow app={d.app} close={close} />;
   if (d.what === "app-log") return <Log app={d.app} close={close} />;
   if (d.what === "app-back") return <Back d={d} close={close} />;
-  if (d.what === "app-delete") return <Dialog title="Delete this app?" onClose={close}><p><b>{state.appViews[d.app]?.name}</b>, its code and everything you put in are deleted. They can't be brought back.</p><div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await dropApp(d.app); })}>Delete</Button></div></Dialog>;
+  if (d.what === "app-delete") return <Dialog title="Delete this app?" onClose={close}>{moved(state.appViews[d.app]) ? <p>The hi app stays. Chat forgets its own copy of <b>{state.appViews[d.app].name}</b>, and the old address leads nowhere.</p> : <p><b>{state.appViews[d.app]?.name}</b>, its code and everything you put in are deleted. They can't be brought back.</p>}<div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await dropApp(d.app); })}>Delete</Button></div></Dialog>;
   if (d.what === "app-found") return <Dialog title="Send this to the coder?" onClose={() => { close(); d.stop(); }}><p>The org asks you to look at this first:</p><ul className="found">{d.found.map((f, i) => <li key={i}><b>{f.what}</b><code>{f.text}</code></li>)}</ul>
     <div className="row end"><Button onClick={() => { close(); d.stop(); }}>Don't send it</Button><Button onClick={() => { close(); d.go(); }}>Send it as it is</Button></div></Dialog>;
   return null;

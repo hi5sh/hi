@@ -223,6 +223,8 @@ type chatApp struct {
 	Visited time.Time `json:"visited,omitzero"`
 	// Full says the app keeps more than it may, and so doesn't run.
 	Full bool `json:"full,omitempty"`
+	// Promote is its way to a hi app (chat_apps_promote.go).
+	Promote *chatPromote `json:"promote,omitempty"`
 }
 
 // chatAppVersion is a commit that ran.

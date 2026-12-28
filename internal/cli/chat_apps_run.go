@@ -63,15 +63,18 @@ type chatApps struct {
 	// going are the builds this service follows, by app, and live what
 	// the coder does now.
 	going map[string]*chatBuilder
-	plans map[string]chatPlanSeen
-	doors chatAppDoors
-	ctx   context.Context
-	all   sync.WaitGroup
+	// moving are those that become hi apps now.
+	moving map[string]bool
+	plans  map[string]chatPlanSeen
+	doors  chatAppDoors
+	ctx    context.Context
+	all    sync.WaitGroup
 }
 
 func (a *chatApps) init(s *chatServer) {
 	a.s, a.ctx = s, context.Background()
 	a.up, a.one, a.going, a.plans = map[string]*chatAppUp{}, map[string]*sync.Mutex{}, map[string]*chatBuilder{}, map[string]chatPlanSeen{}
+	a.moving = map[string]bool{}
 	a.doors.init()
 }
 
@@ -653,6 +656,8 @@ func (a *chatApps) goBack(ctx context.Context, person, id string, n int, then bo
 	}
 	v := app.version(n)
 	switch {
+	case app.left() != nil:
+		return app.left()
 	case v == nil:
 		return errors.New("this version isn't there any more")
 	case n == app.Now:
@@ -708,6 +713,9 @@ func (a *chatApps) awake(ctx context.Context, config chatConfig, app chatApp) (*
 	app, ok := loadChatApp(app.Person, app.ID)
 	if !ok {
 		return nil, errChatAppGone
+	}
+	if err := app.left(); err != nil {
+		return nil, err
 	}
 	if err := a.settle(app); err != nil {
 		return nil, err
@@ -827,9 +835,11 @@ func (a *chatApps) tend(ctx context.Context) {
 		config, ok := loadChatConfig()
 		if on := ok && config.On && config.Apps.On; on {
 			a.follow(config)
+			a.moves()
 			a.tendAwake(config, n%30 == 0)
 			if n%360 == 0 {
 				a.tendAsleep()
+				a.clearMoved(time.Now())
 			}
 		} else {
 			a.stopAll("Apps in Chat were turned off.")

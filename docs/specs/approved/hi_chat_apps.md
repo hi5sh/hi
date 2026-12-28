@@ -2,7 +2,8 @@
 
 Status: Approved (2026-12-28). The owner's own decisions are in
 [Decided](#decided). This is stage 7 of [hi_chat.md](hi_chat.md), specified.
-Release 0 is v2.6.506 and release 1 is v2.6.507; what was decided while
+Release 0 is v2.6.506, release 1 v2.6.507 and release 3 v2.6.508, before
+release 2; what was decided while
 building them is in [hi_chat_decisions.md](hi_chat_decisions.md#apps).
 
 Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits,
@@ -361,8 +362,8 @@ channel in Slack with its lead.
 ### How it goes
 
 1. **A short form,** filled in as far as hi knows: the name, what it is for,
-   a new channel or one that is there, who may use it, and whether the data
-   goes along. It is the form of [Create app](hi_app_from_slack.md)
+   a new channel or one that is there, and whether the data goes along. Who
+   may use it is set in the new app, as for every hi app. It is the form of [Create app](hi_app_from_slack.md)
    in Slack, with the same defaults.
 2. **It shows what goes along:** the code with its history, `docs/brief.md`,
    and the data, with its size. They can read all of it first. **The chat
@@ -377,7 +378,8 @@ channel in Slack with its lead.
    - Its repository becomes the new app's, with every commit, and one more
      commit with the rules a hi app has.
    - Its data becomes Production's. Stage gets a copy, as always.
-   - The commit that was in use is released as v1.
+   - That commit, with the files of the version that was in use, is
+     released as v1.
    - hi waits until v1 answers. If it doesn't, the chat app starts again, and
      nothing has happened.
 5. **After it,** the app has its own name, `demo-loans.<domain>`. The old

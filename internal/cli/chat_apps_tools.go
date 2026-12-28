@@ -24,8 +24,9 @@ func chatAppWords(app chatApp, long bool) string {
 		b.WriteString(": " + app.About)
 	}
 	b.WriteString("\n")
+	app.movedWords(&b)
 	build := app.build()
-	if build == nil {
+	if build == nil || app.moved() {
 		return b.String()
 	}
 	last, text := *build, ""
@@ -73,7 +74,8 @@ func chatAppWords(app chatApp, long bool) string {
 func (a *chatApps) about(person, chat string) string {
 	var b strings.Builder
 	b.WriteString("\nYou can have an app built with build_app: a small web app with its own address, whose data is kept. Another model, the coder, builds it; you write its brief. " +
-		"Offer it for something people come back to and that keeps what they put in, such as a list, a register, a tracker or a tool. For something to read or use once, answer, or make a page.\n")
+		"Offer it for something people come back to and that keeps what they put in, such as a list, a register, a tracker or a tool. For something to read or use once, answer, or make a page.\n" +
+		"An app here has no network, no keys, no work at night, and only its maker opens it. When someone needs one of those for an app they have, or it has become important, tell them of Promote, in the menu over the app: it becomes a hi app, with its data, which can have all of that. You can't press it for them.\n")
 	n := 0
 	for _, app := range chatAppsOf(person) {
 		if app.Chat == chat && n < 5 {
@@ -145,7 +147,8 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 		About: "Have an app built, or changed. For a new app, the person sees a card with what you propose, and nothing is built until they press Build. A change to an app (give its id) starts at once.\n" +
 			"The coder sees only the brief and the files you name, never this chat. So the brief says all that counts: who uses the app and for what, what is on its pages, what is kept for each thing, what happens in the usual and the odd cases, the words and the language on the screen, how it should look, and what is known (the lists, numbers and texts of this chat). Say what they need, not how to program it. " +
 			"Ask the person first only when an answer changes what is built, all in one message; else decide, and say what you decided. " +
-			"An app has no network while it runs, sends no mail, calls no AI model, and is its maker's alone: don't promise those. The coder can fetch pictures and texts from the sites that the person named here.",
+			"An app has no network while it runs, sends no mail, calls no AI model, and is its maker's alone: don't promise those. When it is about things that change outside, such as places, prices or news, say before they press Build that it knows only what is put in. " +
+			"The coder can fetch pictures and texts from the sites that the person named here, and from no others: look up yourself what else the brief needs, and give it as known, with its links.",
 		Args: chatObject([]string{"name", "about", "brief"}, map[string]any{
 			"app":   map[string]any{"type": "string", "description": "For a change: the app's id. Leave it out for a new app"},
 			"name":  chatText("The app's name, two or three words, in the person's language"),

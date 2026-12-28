@@ -11,6 +11,7 @@ package cli
 // ops channel; the draft stays on the admin page, to fix and create again.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -319,7 +320,7 @@ func (b *slackBridge) appCreateRun(form appCreateForm, person adminPerson) {
 		failed(err)
 		return
 	}
-	if err := appCreateWatch(job.ID); err != nil {
+	if err := appCreateWatch(context.Background(), job.ID); err != nil {
 		failed(err)
 		return
 	}
@@ -379,8 +380,8 @@ func appCreateSteps(form appCreateForm, machine adminNewMachine) []adminStepInpu
 
 // appCreateWatch waits for the job that creates the app, and says why it
 // failed.
-func appCreateWatch(id string) error {
-	for start := time.Now(); time.Since(start) < appCreateWatchMost; time.Sleep(appCreateWatchEvery) {
+func appCreateWatch(ctx context.Context, id string) error {
+	for start := time.Now(); time.Since(start) < appCreateWatchMost; {
 		job, err := loadAdminJob(id)
 		if err != nil {
 			return err
@@ -400,6 +401,11 @@ func appCreateWatch(id string) error {
 				why = last
 			}
 			return fmt.Errorf("%s (the admin page's Jobs has its output)", firstNonEmpty(why, "its job failed"))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(appCreateWatchEvery):
 		}
 	}
 	return errors.New("its job is still running after an hour; the admin page's Jobs has its output")

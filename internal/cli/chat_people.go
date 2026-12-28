@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/slack-go/slack"
 )
 
 // chatPerson is people/<id>/person.json.
@@ -176,6 +178,12 @@ type chatSlack interface {
 	byEmail(email string) (id, name string)
 	byID(id string) (email, name string)
 	dm(user, text string) (string, string, error)
+	// askIn is a message in a channel with buttons, or none, and settleIn
+	// changes it to one without. channelsOf are those that hi and someone
+	// are both in.
+	askIn(channel, text string, buttons []appSlackButton) (ts string, err error)
+	settleIn(channel, ts, text string) error
+	channelsOf(user string) ([]adminSlackChannel, error)
 }
 
 type liveChatSlack struct {
@@ -185,6 +193,21 @@ type liveChatSlack struct {
 
 func (s liveChatSlack) byEmail(email string) (string, string) {
 	return appSlackUserByEmail(s.token, email)
+}
+func (s liveChatSlack) askIn(channel, text string, buttons []appSlackButton) (string, error) {
+	options := []slack.MsgOption{slack.MsgOptionText(text, false), slack.MsgOptionDisableLinkUnfurl()}
+	if len(buttons) > 0 {
+		options = append(options, slackButtonBlocks(text, buttons))
+	}
+	_, ts, err := s.api.PostMessage(channel, options...)
+	return ts, err
+}
+func (s liveChatSlack) settleIn(channel, ts, text string) error {
+	_, _, _, err := s.api.UpdateMessage(channel, ts, slack.MsgOptionText(text, false), slack.MsgOptionBlocks(slack.NewSectionBlock(slackText(text), nil, nil)))
+	return err
+}
+func (s liveChatSlack) channelsOf(user string) ([]adminSlackChannel, error) {
+	return adminSlackShared(s.token, user)
 }
 func (s liveChatSlack) byID(id string) (string, string) { return appSlackUserEmail(s.token, id) }
 

@@ -62,12 +62,13 @@ type chatAppView struct {
 	Effort   string           `json:"effort,omitempty"`
 	Most     float64          `json:"most,omitempty"` // dollars, a build
 	Minutes  int              `json:"minutes,omitempty"`
+	Promote  *chatPromoteView `json:"promote,omitempty"`
 }
 
 func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) chatAppView {
 	limits := who.config.Apps.limits()
 	view := chatAppView{ID: app.ID, Chat: app.Chat, Name: app.Name, About: app.About, URL: chatAppURL(who.config, r.Host, app.ID), Made: app.Made, Visited: app.Visited,
-		Up: a.isUp(app.ID) != nil, Now: app.Now, Full: app.Full, Coder: app.Coder, Model: app.Model, Effort: app.Effort, Most: limits.USD, Minutes: limits.Minutes}
+		Up: a.isUp(app.ID) != nil, Now: app.Now, Full: app.Full, Coder: app.Coder, Model: app.Model, Effort: app.Effort, Most: limits.USD, Minutes: limits.Minutes, Promote: chatPromoteViewOf(app)}
 	of := func(b chatBuild) chatBuildView {
 		one := chatBuildView{N: b.N, Ask: b.Ask, State: b.State, Why: b.Why, Coder: b.Coder, Model: b.Model, Payer: b.Payer, Asked: b.Asked, Began: b.Began, Ended: b.Ended,
 			USD: b.USD, Text: b.Text, Tests: b.Tests, FollowUps: b.FollowUps, Question: b.Question, Choices: b.Choices, Again: b.Again}
@@ -245,6 +246,10 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 		replyJSON(w, http.StatusOK, s.apps.view(who, r, app, true))
 	}))
 	mux.HandleFunc("DELETE /api/apps/{id}", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		if app.promoteIn(chatPromoteApproved, chatPromoteMoving) {
+			replyError(w, http.StatusBadRequest, app.left())
+			return
+		}
 		chatDone(w, s.apps.drop(app))
 	}))
 	mux.HandleFunc("POST /api/apps/{id}/open", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
@@ -282,11 +287,28 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 		}
 		again(w, r, who, app.ID, err)
 	}))
+	mux.HandleFunc("GET /api/apps/{id}/promote", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		replyJSON(w, http.StatusOK, s.apps.promoteForm(who, app))
+	}))
+	mux.HandleFunc("POST /api/apps/{id}/promote", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		var ask chatPromoteAsk
+		if !chatRead(w, r, 16<<10, &ask) {
+			return
+		}
+		again(w, r, who, app.ID, s.apps.promote(who, app, ask))
+	}))
+	mux.HandleFunc("DELETE /api/apps/{id}/promote", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		again(w, r, who, app.ID, s.apps.takeBack(app))
+	}))
 	mux.HandleFunc("POST /api/apps/{id}/stop", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
 		s.apps.stopBuild(app)
 		again(w, r, who, app.ID, nil)
 	}))
 	mux.HandleFunc("POST /api/apps/{id}/restart", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		if err := app.left(); err != nil {
+			replyError(w, http.StatusBadRequest, err)
+			return
+		}
 		unlock := s.apps.only(app.ID)
 		s.apps.sleep(app)
 		unlock()

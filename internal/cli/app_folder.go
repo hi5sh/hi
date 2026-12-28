@@ -14,7 +14,7 @@ import (
 
 // createAppFolder makes the folder, the repository, and the lead's first
 // files.
-func createAppFolder(config *appConfig, secrets appSecrets, clone string, empty bool, adopt *appAdoption, stdout io.Writer) error {
+func createAppFolder(config *appConfig, secrets appSecrets, clone string, empty bool, adopt *appAdoption, chat *appChatSource, stdout io.Writer) error {
 	dir := appDir(config.Name)
 	// A new team's addresses are internal only (hi_app_internal.md).
 	if config.Public == nil {
@@ -33,7 +33,11 @@ func createAppFolder(config *appConfig, secrets appSecrets, clone string, empty 
 		return err
 	}
 	repo := filepath.Join(dir, "repo")
-	if adopt != nil {
+	if chat != nil {
+		if err := appTakeChatApp(config, *chat, repo, stdout); err != nil {
+			return err
+		}
+	} else if adopt != nil {
 		if err := os.Rename(adopt.stage, repo); err != nil {
 			return err
 		}

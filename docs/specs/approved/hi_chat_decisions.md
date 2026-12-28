@@ -188,6 +188,37 @@ with a first part to look at after 90 seconds. A change took 99 seconds and
 $0.38. A list by Codex took 6 minutes and $0.61. An app that is awake uses
 about 20 MB of memory.
 
+**Promote** (release 3, built before release 2, which adds comfort and not a
+way out):
+
+- **It is hi app's own creation, with one more source.** The chat's service
+  fills in the admin page's draft and starts its job, `hi app new` and
+  `hi app up`. An app from the chat differs only in where its project and its
+  data come from. *Instead of:* a second way to make an app, which would fall
+  behind the first.
+- **v1 is one commit more than what ran in the chat:** the same files, with a
+  hi app's rules in the place of the chat's. So dev and Production are equal
+  at the start. *Instead of:* releasing the chat's commit itself, after which
+  the first thing the dev page shows is a change nobody made.
+- **Nothing is given up before the new app answers.** The chat's app is only
+  stopped until then. If anything fails, the new app is removed, the old one
+  is back, and its person reads why. The channel that was made stays for the
+  next try, because Slack doesn't give a channel's name back.
+- **Settings are checked before the channel is made,** so that a wrong
+  setting leaves no empty channel.
+- **An admin's click only says yes.** The server that hears it in Slack
+  writes that in the app's record, and the chat's service does the work, and
+  goes on with it after a restart.
+- **Anyone may ask, and becomes the owner.** The admin who says yes doesn't
+  become one, and gets into the app as admins do.
+- **The chat finds its hi app by a mark in it,** not by its name, so a
+  renamed app is still found by the old address.
+- **The old address leads on for good.** After 14 days the chat's copy goes,
+  but not when the hi app is gone: then that copy is the last one, and stays.
+- **The data goes along unless its person says no.** They read that others may
+  see it.
+- **Not in the form:** who may use the app. It starts as every hi app does.
+
 ### Jobs, keys and the terminal
 
 - **At most one run an hour, 4 at once, and 2 for one person.** *Easy.*

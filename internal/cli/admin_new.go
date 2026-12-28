@@ -365,6 +365,8 @@ func adminStartDraft(name, folder, by string, from json.RawMessage) (adminDraft,
 		}
 		// Secrets never come in a file of answers.
 		draft.Answers.NetBirdKey = ""
+		// An app of the chat is taken over from the chat only.
+		draft.Answers.ChatApp = nil
 	}
 	if draft.Answers.Members == nil {
 		draft.Answers.Members = defaultAppMembers()
@@ -1020,12 +1022,18 @@ type adminSlackPerson struct {
 // adminSlackChannels are the channels the bot is in; adminSlackPeople the
 // workspace's people, without bots. Tests replace them.
 var adminSlackChannels = func(botToken string) ([]adminSlackChannel, error) {
+	return adminSlackShared(botToken, "")
+}
+
+// adminSlackShared are the channels that the bot and someone are both in;
+// the bot's own for "".
+func adminSlackShared(botToken, user string) ([]adminSlackChannel, error) {
 	api := newSlackClient(botToken)
 	var channels []adminSlackChannel
 	cursor := ""
 	for page := 0; page < 20; page++ {
 		list, next, err := api.GetConversationsForUser(&slack.GetConversationsForUserParameters{
-			Types: []string{"public_channel", "private_channel"}, ExcludeArchived: true, Limit: 200, Cursor: cursor})
+			UserID: user, Types: []string{"public_channel", "private_channel"}, ExcludeArchived: true, Limit: 200, Cursor: cursor})
 		if err != nil {
 			return nil, err
 		}

@@ -131,9 +131,10 @@ func TestChatDemo(t *testing.T) {
 		t.Skip("HI_CHAT_DEMO isn't set")
 	}
 	chatRealPodman(t)
-	w := newChatAppsWorld(t)
+	w := newChatPromoteWorld(t)
+	w.starts = func(name string) error { time.Sleep(4 * time.Second); return chatPromoteAnswers(name) }
 	w.answers(chatDemoReply)
-	go chatDemoCoder(w)
+	go chatDemoCoder(w.chatAppsWorld)
 	chatFetchFile = func(context.Context, string) (chatWebFile, error) {
 		dot, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 		return chatWebFile{Name: "red.png", Kind: "image/png", Data: dot}, err

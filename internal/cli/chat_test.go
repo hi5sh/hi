@@ -51,6 +51,20 @@ func (f *chatFakeSlack) byID(id string) (string, string) {
 	defer f.mu.Unlock()
 	return f.people[id].Email, f.people[id].Name
 }
+func (f *chatFakeSlack) askIn(channel, text string, buttons []appSlackButton) (string, error) {
+	for _, b := range buttons {
+		text += " [" + b.Label + "|" + b.Action + "|" + b.Value + "]"
+	}
+	f.dm(channel, text)
+	return "1700000000.000100", nil
+}
+func (f *chatFakeSlack) settleIn(channel, ts, text string) error {
+	f.dm(channel, "changed "+ts+": "+text)
+	return nil
+}
+func (f *chatFakeSlack) channelsOf(string) ([]adminSlackChannel, error) {
+	return []adminSlackChannel{{ID: "C0FEED", Name: "ops"}, {ID: "C0LOANS", Name: "loans"}}, nil
+}
 func (f *chatFakeSlack) dm(user, text string) (string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -901,7 +901,13 @@ func (a *chatApps) newApp(config chatConfig, person chatPerson, ask chatAppAsk, 
 	if _, taken := chatAppByID(ask.ID); taken {
 		return chatApp{}, errors.New("this app is being built already")
 	}
-	if have, most := len(chatAppsOf(person.ID)), config.Apps.limits().Apps; have >= most {
+	have := 0
+	for _, app := range chatAppsOf(person.ID) {
+		if !app.moved() {
+			have++
+		}
+	}
+	if have >= config.Apps.limits().Apps {
 		return chatApp{}, fmt.Errorf("you have %d apps, which is as many as can be: delete one first", have)
 	}
 	if !chatHasRoom(person.ID, 1<<20) {
@@ -940,6 +946,9 @@ func (a *chatApps) changeApp(config chatConfig, person chatPerson, id, text stri
 			if !slices.Contains(app.Sites, site) && len(app.Sites) < 20 {
 				app.Sites = append(app.Sites, site)
 			}
+		}
+		if err := app.left(); err != nil {
+			return err
 		}
 		last := app.build()
 		if n = 1; last != nil {

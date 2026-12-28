@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -24,6 +25,12 @@ func (b *slackBridge) handleInteraction(callback slack.InteractionCallback) {
 	if callback.Type == slack.InteractionTypeBlockActions && len(callback.ActionCallback.BlockActions) > 0 &&
 		callback.ActionCallback.BlockActions[0].ActionID == appCreateAction {
 		b.appCreateOpen(callback)
+		return
+	}
+	// An app of the chat that is to be a hi app (chat_apps_promote.go).
+	if callback.Type == slack.InteractionTypeBlockActions && len(callback.ActionCallback.BlockActions) > 0 &&
+		slices.Contains([]string{chatPromoteYes, chatPromoteNo}, callback.ActionCallback.BlockActions[0].ActionID) {
+		b.chatPromoteAnswer(callback)
 		return
 	}
 	// The dev window, for the app's owners and developers

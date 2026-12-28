@@ -254,7 +254,16 @@ func (b *appBroker) startPreview(stderr io.Writer) {
 		}
 	}
 	config, err := loadApp(b.team)
-	if err != nil || !appFreshApp(b.repo, config.Branch) {
+	if err != nil {
+		return
+	}
+	if appNewFromChat(config, b.repo) {
+		// Production has it already: Stage gets the same, on a copy of its
+		// data, as after every release.
+		if _, _, err := b.previewAfterRelease(); err != nil {
+			fmt.Fprintf(stderr, "hi: Stage's copy of production's data: %v\n", err)
+		}
+	} else if !appFreshApp(b.repo, config.Branch) {
 		return
 	}
 	if _, err := b.preview(appPreviewRequest{}); err != nil {

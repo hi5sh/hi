@@ -349,8 +349,10 @@ func chatAppsViewOf(config chatConfig, uses []chatUse, month time.Time) chatApps
 			owners[app.Person] = owner
 			view.MB += owner.MB
 		}
-		owner.Apps++
-		view.Apps++
+		if !app.moved() { // a hi app now
+			owner.Apps++
+			view.Apps++
+		}
 		if awake[app.ID] {
 			owner.Awake++
 			view.Awake++

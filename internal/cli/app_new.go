@@ -40,6 +40,9 @@ type appAnswers struct {
 	Full         bool `json:"full,omitempty"`
 	NoSurvey     bool `json:"no_survey,omitempty"`
 	PushToSource bool `json:"push_to_source,omitempty"`
+	// ChatApp is an app in the chat that becomes this one
+	// (app_from_chat.go).
+	ChatApp *appChatSource `json:"chat_app,omitempty"`
 	// NetBirdKey is the setup key the dev box joins the team's NetBird
 	// network with, once (app_dev.go).
 	NetBirdKey string `json:"netbird_key,omitempty"`
@@ -240,7 +243,7 @@ func appCreate(name, folder, from string, adopt *appAdoption, stdin io.Reader, s
 		os.RemoveAll(dir)
 		return err
 	}
-	if err := createAppFolder(&config, secrets, answers.Clone, answers.Empty, answers.adoption, stdout); err != nil {
+	if err := createAppFolder(&config, secrets, answers.Clone, answers.Empty, answers.adoption, answers.ChatApp, stdout); err != nil {
 		os.RemoveAll(dir)
 		os.Remove(filepath.Join(appsDir(), name))
 		return err

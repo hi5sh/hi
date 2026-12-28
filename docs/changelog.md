@@ -9988,3 +9988,27 @@ which a busy build machine didn't make.
 - [x] `hi box` and `hi agent` have `--no-devcontainer`, to leave a
   repository's dev container aside.
 - [x] Spec: docs/specs/approved/hi_chat_apps.md, release 1.
+
+### v2.6.508 — An app from the chat becomes a hi app
+
+- [x] **Promote**, in the menu of an app in Chat, makes it a hi app: with an
+  address for others too, a Slack channel with a lead, a dev page, Stage and
+  Production, backups, and the network and keys that an app in the chat
+  doesn't have.
+- [x] Its code goes along with every version, and what is in it, unless its
+  person says no. Their chat doesn't. The version they used is the new app's
+  v1.
+- [x] Until the new app answers, the one in the chat is only stopped. If
+  anything goes wrong, the new one is removed and the old one is back, with
+  the reason.
+- [x] The server's admins create it at once. Anyone else asks with the same
+  form, and an admin answers **Create** or **No** in the server's ops channel
+  in Slack. Who asked becomes the app's owner.
+- [x] The app's old address leads to the new one, and its card in the chat
+  has links to the app, its dev page and its channel. Chat keeps a stopped
+  copy for 14 days.
+- [x] The coder of an app is told what the chat's model looked up already, so
+  it no longer doubts links that it can't open itself. A suggestion under an
+  app needs nothing more than the click. The browser's Back stays in the app,
+  and versions have names in plain words. This holds for new apps.
+- [x] Spec: docs/specs/approved/hi_chat_apps.md, release 3.

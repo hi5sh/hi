@@ -104,6 +104,20 @@ what it would have built. Nothing starts before you press **Build**.
 - Whoever runs the server's machine can read an app's code and data. Your
   chats stay encrypted.
 
+When an app has become important, **Promote** in its menu makes it a
+[hi app](/guide/app/): with an address for others too, a Slack channel with
+a lead, a dev page, Stage and Production, backups, and the network and keys
+it lacks here.
+
+- hi moves its code with every version, and what is in it, unless you say
+  no. Your chat doesn't go along.
+- It takes a few minutes, and the app is stopped meanwhile. If the new one
+  doesn't start, the app in the chat is back as it was.
+- An admin of the server creates it at once. Anyone else asks with the same
+  form; the admins say yes or no in the server's ops channel in Slack, and
+  you become its owner.
+- The app's old address leads to the new one.
+
 An admin turns apps on, under **Chat** on the admin page or with a command.
 They begin with the server's admins:
 

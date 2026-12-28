@@ -160,8 +160,10 @@ type appConfig struct {
 	// Adopted is where a project someone else wrote came from (hi app
 	// adopt); ProjectAgentSettings lets members load its own agent
 	// settings (hooks, MCP servers), off by default (app_adopt.go).
-	Adopted              *appAdopted `json:"adopted,omitempty"`
-	ProjectAgentSettings bool        `json:"project_agent_settings,omitempty"`
+	Adopted *appAdopted `json:"adopted,omitempty"`
+	// FromChat is the app in the chat that this one was (app_from_chat.go).
+	FromChat             *appFromChat `json:"from_chat,omitempty"`
+	ProjectAgentSettings bool         `json:"project_agent_settings,omitempty"`
 	// LockModels keeps the dev page's chat on the model and effort the
 	// sessions start with: its developers don't pick them (hi app models).
 	LockModels bool `json:"lock_models,omitempty"`

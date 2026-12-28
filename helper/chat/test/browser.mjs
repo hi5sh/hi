@@ -152,7 +152,16 @@ try {
   await page.locator(".panel").getByLabel("Close").click(); await page.getByLabel("More for A chat with a name").first().click(); await page.getByRole("menuitem", { name: "Delete" }).click(); await page.getByText("they stay").or(page.getByText("it stays")).waitFor(); await shot("app-chat-delete");
   await page.getByRole("button", { name: "Delete", exact: true }).click(); await page.locator(".hello").waitFor();
   await page.getByRole("button", { name: "Apps", exact: true }).click(); await page.locator(".page .card", { hasText: "Tool loans" }).click(); await app.getByText("Tool loans, part 1").waitFor(); await shot("app-list");
-  await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Delete" }).click(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("None yet.").waitFor();
+
+  say("Promote: it becomes a hi app, and the chat leads to it");
+  await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Promote…" }).click();
+  const form = page.locator("dialog"); await form.getByLabel("Its name").waitFor(); assert.equal(await form.getByLabel("Its name").inputValue(), "tool-loans"); assert.equal(await form.getByLabel("What it is for").inputValue(), "A list of who has which tool.");
+  await form.getByText("Your chat doesn't go along").waitFor({ state: "attached" }); await shot("promote");
+  await form.getByLabel("Its name").fill("payments"); await form.getByRole("button", { name: "Create" }).click(); await form.getByRole("alert").getByText("already exists").waitFor(); await form.getByLabel("Its name").fill("loans");
+  await form.getByRole("button", { name: "Create" }).click(); const panel = page.locator(".panel"); await panel.getByText("Becomes the hi app loans").waitFor(); await shot("promote-moving");
+  await panel.getByText("This is a hi app now").waitFor({ timeout: 30000 }); assert.equal(await panel.getByRole("link", { name: "Open the app" }).getAttribute("href"), "https://loans.corp.example"); await shot("promote-moved");
+  await page.setViewportSize({ width: 390, height: 844 }); await shot("promote-moved-phone"); await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Remove from Chat" }).click(); await page.getByText("The hi app stays.").waitFor(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("None yet.").waitFor();
 
   say("saved prompts");
   await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("button", { name: "Saved prompts" }).click();

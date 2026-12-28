@@ -36,6 +36,8 @@ apps counts here too, but for this:
   them. You don't see that data.
 - **Who is signed in** comes with each request, in X-Hi-Email and X-Hi-Name.
   It is the person themself: the app is theirs alone for now.
+- **The browser's Back works:** each view has an address of its own (a path
+  or a #part), so Back leads to the view before, and not out of the app.
 - docs/brief.md says what was asked for, in the order it came, and what was
   decided. Keep it true; whoever takes the app over reads it.
 - docs/map.md is the map of the code. Keep it current in a few lines.
@@ -70,10 +72,12 @@ func chatBuildTask(app chatApp, build chatBuild, dir string) string {
 	}
 	b.WriteString("- It looks good on a phone and in a wide window, and it is easy to read: this is somebody's tool, not a demo.\n" +
 		"- The app speaks the language of what they want, unless it says otherwise.\n" +
+		"- The first line of a commit is a version's name in their list: say in their language what is new for them, not how it is done.\n" +
+		"- Facts and links you were given were looked up before. You can't open most websites here: use them as they are, and don't tell the person to check one because you couldn't.\n" +
 		"- Before you finish, `make check` passes, and you started the app and looked at its answers. There is no browser here. Don't install one: it takes longer than the app. Test the page by its HTML and its code, and don't speak of it to them.\n" +
 		"- Add what was asked for to docs/brief.md. Write no other documents than docs/map.md and docs/user, in a few lines.\n\n" +
 		"# At the end\n\nThey read your summary as it is. Write it for them, in their language: what the app does now, and what is missing. No file names, no commands. " +
-		"`follow_ups` are what they may want next, each a short request they can click, such as \"Let me correct a loan\"; none is fine. " +
+		"`follow_ups` are what they may want next, each a short request, such as \"Let me correct a loan\". A click sends it as it stands, so it needs nothing more from them; none is fine. " +
 		"If you can't go on without an answer from them, stop with the status blocked, and add \"question\": \"…\" and \"choices\": [\"…\", \"…\"] to the block. Ask only what changes the result; decide the rest yourself, and say what you decided.\n")
 	return b.String()
 }

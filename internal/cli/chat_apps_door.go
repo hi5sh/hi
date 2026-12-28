@@ -217,7 +217,15 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 		http.NotFound(w, r)
 		return
 	}
+	if app.moved() {
+		a.toMoved(w, r, config, app)
+		return
+	}
 	page := netExposePageLoad(r) || netExposeFrameLoad(r)
+	if app.leaving() {
+		chatAppPage(w, config, http.StatusServiceUnavailable, "One moment", app.Name+" is being made a hi app.", true)
+		return
+	}
 	up, err := a.wake(r.Context(), config, app, page)
 	if errors.Is(err, errChatAppWaking) {
 		chatAppPage(w, config, http.StatusServiceUnavailable, "One moment", app.Name+" is waking up.", true)
