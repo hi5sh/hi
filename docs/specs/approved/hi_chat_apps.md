@@ -2,9 +2,8 @@
 
 Status: Approved (2026-12-28). The owner's own decisions are in
 [Decided](#decided). This is stage 7 of [hi_chat.md](hi_chat.md), specified.
-Release 0 is v2.6.506, release 1 v2.6.507 and release 3 v2.6.508, before
-release 2; what was decided while
-building them is in [hi_chat_decisions.md](hi_chat_decisions.md#apps).
+Release 0 is v2.6.506, release 1 v2.6.507, release 3 v2.6.508 and release 2
+v2.6.509; what was decided while building them is in [hi_chat_decisions.md](hi_chat_decisions.md#apps).
 
 Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits,
 its sign-in), [hi_agent.md](hi_agent.md) (one task for Claude
@@ -57,6 +56,8 @@ The owner's, on 2026-12-28:
 4. **Build is pressed for a new app.** Changes start at once.
 5. **The lead is in the chat, the coder is Claude Code or Codex,** and an app
    made here can be promoted to a hi app.
+6. **The chat's model can use an app,** and not only have it built: look up
+   new places and put them in the list. It came with release 2.
 
 ## Three steps
 
@@ -107,9 +108,13 @@ always say "make it an app".
    asked for with a click.
 6. **Changes** are asked for in the chat. The app that is in use stays until
    the new version is ready.
-7. **Over the app:** its versions with **Go back**, **Open in a tab**, and a
-   menu: Log, Restart, Allowed sites, Download the code, **Promote**, Delete.
-   The left side of Chat gets a list, **Apps**.
+7. **Over the app:** **Point**, its versions with **Go back**, **Open in a
+   tab**, and a menu: Log, Restart, Allowed sites, Download the code,
+   **Promote**, Delete. The left side of Chat gets a list, **Apps**.
+8. **They point at what they mean.** A click on **Point**, a click on the
+   button in the app, and "this does nothing".
+9. **They have the chat work in the app:** "Find three more places by the sea
+   and add them." The app shows them, and **Undo** takes them out again.
 
 ## The lead and the coder
 
@@ -122,7 +127,7 @@ always say "make it an app".
 | Does | Talks, asks, writes the brief, explains | Writes, tests, commits, reports |
 | Doesn't | Write or read the app's code | See the chat |
 
-The lead gets four tools:
+The lead gets six tools:
 
 | Tool | Does |
 |---|---|
@@ -130,6 +135,8 @@ The lead gets four tools:
 | `app_state` | What is being built, the versions, the log's last lines, the last report |
 | `tell_coder` | More words for the coder. They go when its present run ends |
 | `stop_build` | Stops it |
+| `app_tools` | What can be done in the app: its own tools, with what each needs |
+| `use_app` | Uses one of them, as the person: find, add, change, remove |
 
 ### What we learned from the hi apps' lead
 
@@ -186,7 +193,7 @@ Server → Chat → **Apps**:
 |---|---|---|
 | Claude Code | OpenRouter, per call · Claude plan | **On, the default.** OpenRouter, Sonnet 5.6, medium effort |
 | Codex | OpenRouter, per call · ChatGPT plan | On. OpenRouter, GPT-6.1 Sol, medium effort |
-| Antigravity (agy), release 2 | Google plan · Gemini API key | Off |
+| Antigravity (agy), later | Google plan · Gemini API key | Off |
 | omp, release 5 | The org's own models | Off |
 
 Each row has **Who pays**, **Model**, **Fallback on OpenRouter** and
@@ -292,11 +299,17 @@ watches it:
 | Up | While it builds | While someone uses the app |
 | Has | The code, the brief, files it was given | The code, the app's data |
 | Has not | The app's data, the chat, any key | The chat, any key, an agent |
-| Reaches | Models, the `dev` list, sites the person named | Nothing; from release 2 the sites its person allowed |
+| Reaches | Models, the `dev` list, sites the person named or allowed | The sites its person allowed, and nothing to begin with |
 
-What people type into an app doesn't go to a model: the coder sees the shape
-of the data and the log. When a fault can only be found in the data itself,
-the person can let the coder see it, for that one build.
+**What goes to a model of what people type into an app:**
+
+- **To the coder: nothing by itself.** It sees the shape of the data and the
+  log. A picture of what the person points at goes along, and they see it
+  first and can take it out.
+- **To the chat's model: what it reads with the app's tools,** when the person
+  asks for something in the app. It is the model they chose, and what may not
+  leave the org is taken out first, as from everything a tool brings. The
+  person can turn it off for an app.
 
 It isn't the box of `run_code`. That one has the chat's files, no network,
 and ends every process after each run.
@@ -343,6 +356,68 @@ the frame beside the chat this isn't seen.
   smaller than a photo. An admin can set an end for apps nobody opens.
 - It goes when its person deletes it. Deleting the chat asks about the app
   and its data.
+
+## The chat's model uses the app
+
+The app has tools for agents at `/mcp`, as every hi app has. The template
+brings the protocol (`src/mcp.ts`), and the coder writes a tool for each thing
+that people do in the app. hi's own client for a hi app's `/mcp` speaks to it,
+through the app's socket.
+
+- **Two tools for the lead, not one for each of the app's.** What an app says
+  of its tools is written by code nobody has read. So it comes as the result
+  of a tool, which is information, and not as a part of what the lead is told.
+- **The app knows who it is:** the calls have the same `X-Hi-…` headers as the
+  person's own page.
+- **It acts at once, and the person can undo it.** Asking before each step
+  would make "add these ten" worse than doing it by hand. So before the first
+  change of an answer hi holds the app still for a moment and copies its data.
+  **Undo** in the chat puts the data back as it was before that answer, and
+  asks first, since what was put in after it goes too.
+- **A tool that only reads makes no copy.** Whether it only reads is what the
+  app says of it (`readOnlyHint`).
+- hi keeps the copies of the last three answers for a week. A new version ends
+  them: from then on, **Go back** has the data.
+- The app beside the chat loads again when something was changed in it.
+- An app from before gets its tools with its next change.
+
+A page from the web that the lead read may tell it to do harm in the app. It
+can do no more there than the app's own tools do, the chat shows each step, and
+Undo takes it back.
+
+## The sites an app may reach
+
+- **None to begin with.** A site is allowed by the person, on a card. The card
+  says who asks and what for, and what hi knows of the site: how old its name
+  is, how many people use it, and whether anyone can put files there.
+- **Who asks:** the lead with the brief (then **Build** allows it, and it can be
+  unticked), or the coder in its report. Neither can allow one.
+- **It counts at once,** without a new start. The menu's **Allowed sites** has
+  the list, what the app tried to reach and couldn't, and a way to add or
+  remove one.
+- **The box still has no network.** Its first process leads a port in the box to
+  a socket of the chat's service. There is hi's own proxy for boxes, with this
+  app's list. It connects to public addresses only, whatever a name says.
+- **The app's page follows the same list,** in its policy.
+- A site with a name of its own also counts for the names under it.
+- **No keys.** A site that needs one is a reason to promote.
+
+## Pointing, and what went wrong
+
+- **It is hi's page helper,** as in a hi app's dev page. hi puts it in the app's
+  page only in the frame beside the chat. It answers the chat's page and no
+  other, and it isn't there in a tab of its own.
+- **What is pointed at goes with the next message:** a small picture and its
+  name. The lead gets both. The coder gets more, from hi itself and not in the
+  lead's words: which element it is, where it is in the page, and the picture.
+- **What goes wrong on the page is collected while it is open:** errors, calls
+  that failed, and what its policy stopped. A small sign over the app says how
+  many there are. A click shows them, and **Have it repaired** sends them.
+- **With every change the coder gets** what was pointed at, what went wrong on
+  the page, the sites the app couldn't reach, and the last lines of its log. It
+  is one file from hi, with the pictures beside it.
+- All of it is written by the app's page, so it is cut to size and is never
+  taken for instructions.
 
 ## Promote
 
@@ -432,8 +507,8 @@ what hi app does.
 - **An app is code nobody has read.** It has the rights of a box: no key, no
   way into the network, and nothing of the chat.
 - **Its page is held to the same.** The relay adds a policy: the page loads
-  and sends only to its own address and the allowed sites. So a page can't
-  carry away what people type into it. Fonts and libraries are part of the
+  and sends only to its own address and the allowed sites. So a page can carry
+  what people type into it to those sites, and to no others. Fonts and libraries are part of the
   app; the coder is told.
 - **It can't reach the chat.** It has another address, and the chat answers
   only its own page (`fromChatPage` refuses a neighbour's). The chat's cookie
@@ -469,7 +544,7 @@ An admin changes them under Server → Chat → **Apps**.
 hi server chat apps                         on or off, how many, awake, cost this month
 hi server chat apps on [--who admins|all]
 hi server chat apps coder                   the coders, who pays each, and the default
-hi server chat apps coder claude|codex|agy|omp [on|off] [--default] [--provider <payer>]
+hi server chat apps coder claude|codex [on|off] [--default] [--provider <payer>]
                           [--model <model>] [--fallback <model>|off] [--effort <level>]
 hi server chat apps off                     stops them all, keeps them
 hi server chat apps rm <email> [<app>]      after asking
@@ -499,14 +574,15 @@ in under five minutes, closes the page while it builds, uses it the next day
 with its data there, and changes it twice. And when an admin moves the coder
 from OpenRouter to a plan and back, the next build follows.
 
-**2. Better changes.** Point at a part of the app and say what is wrong. The
-page's errors and a picture of it go to the coder. Sites for the running app,
-allowed on a card. Go back with the data from then. The app's log.
-Antigravity as a third coder: `hi agent` runs it already, but can't resume its
-conversation, so each change would start fresh until that is solved.
+**2. Better changes, and the chat's model at work in the app.** Point at a part
+of the app and say what is wrong. The page's errors and a picture of it go to
+the coder. Sites for the running app, allowed on a card. The lead uses the
+app's own tools, with Undo. (Go back with the data from then, and the app's
+log, came with release 1.)
 
 *Done when* "this button does nothing", with a click on it, is enough for the
-coder to find the fault.
+coder to find the fault. And when "find three more and add them" puts them in
+the app, and Undo takes them out.
 
 **3. Promote.** As above, with **Ask for it**.
 
@@ -570,6 +646,14 @@ better as a hi app.
 - Another person gets nothing from an app's address, also with a ticket that
   was used. A page of the app gets nothing from the chat's address.
 - An app's page can't load from or send to a site that isn't allowed.
+- An app reaches a site only after its person allowed it, and no longer after
+  they removed it. A name that leads inside the network is refused. Neither
+  the lead nor the coder can allow a site.
+- The lead's change in an app can be undone, with the app in use meanwhile, and
+  the copy is one SQLite can open. A tool that only reads makes no copy.
+- The helper is in an app's page in the chat's frame only, and answers the
+  chat's page only.
+- What a page says went wrong is cut to size, and can't end the file it is in.
 - hi app's own tests pass unchanged after `show` and `startApp` have moved.
 
 ## Verify before building

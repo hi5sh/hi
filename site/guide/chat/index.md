@@ -96,13 +96,34 @@ what it would have built. Nothing starts before you press **Build**.
 - For a change, say it in the chat, or click one of the coder's
   suggestions. The version you use stays until the new one runs, and what
   you put in stays too.
+- **Point** at a part of the app, and say what you want of it. The coder gets
+  a picture of it, and which part it is.
+- When something goes wrong on the app's page, a number over the app says so.
+  Click it to see what, and to have it repaired.
 - **Version** has every version, and brings one back: with today's data, or
   as it was then.
 - Each app has an address of its own, which opens for you alone. It sleeps
   when nobody uses it, and wakes in a second or two.
-- An app has no network, sends no mail and asks no model.
+- An app sends no mail and asks no model.
 - Whoever runs the server's machine can read an app's code and data. Your
   chats stay encrypted.
+
+**The chat's model can use the app too.** Ask "find three more places by the
+sea and put them in", or "which of these are late?".
+
+- It uses the app's own tools, as you. You see each step.
+- **Undo** under the answer puts back what was in the app before it. What you
+  put in yourself since then goes too.
+- What it reads in the app goes to the model you chose. You can turn this off
+  for an app in its menu.
+- An app from before v2.6.509 gets such tools with its next change.
+
+**An app reaches no site on the web** until you allow it. When it needs one,
+such as a weather service, the card says which and what for.
+
+- You say **Allow** or **No**. **Allowed sites** in the app's menu has the list.
+- What you put in the app can go to the sites you allow.
+- Only sites that need no key work here.
 
 When an app has become important, **Promote** in its menu makes it a
 [hi app](/guide/app/): with an address for others too, a Slack channel with

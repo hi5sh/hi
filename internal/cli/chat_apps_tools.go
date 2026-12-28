@@ -47,6 +47,24 @@ func chatAppWords(app chatApp, long bool) string {
 		text = "The coder asks the person: " + last.Question
 	}
 	fmt.Fprintf(&b, "  %s It has %d versions; version %d is in use.\n", strings.TrimSpace(text), len(app.Versions), app.Now)
+	if reach := chatReachWords(app); reach != "" {
+		b.WriteString("  " + reach + "\n")
+	}
+	var tools []string
+	for _, tool := range app.Tools {
+		if tools = append(tools, tool.Name); !tool.Reads {
+			tools[len(tools)-1] += " (changes)"
+		}
+	}
+	switch {
+	case app.Now == 0:
+	case app.Shut:
+		b.WriteString("  The person doesn't let you use it yourself.\n")
+	case len(tools) == 0:
+		b.WriteString("  It has no tools for you: a change can add them.\n")
+	default:
+		fmt.Fprintf(&b, "  Its tools, for you: %s.\n", strings.Join(tools, ", "))
+	}
 	if len(app.Next) > 0 {
 		fmt.Fprintf(&b, "  Waiting for the coder: %s\n", clipRunes(strings.Join(app.Next, " / "), 600))
 	}
@@ -75,7 +93,8 @@ func (a *chatApps) about(person, chat string) string {
 	var b strings.Builder
 	b.WriteString("\nYou can have an app built with build_app: a small web app with its own address, whose data is kept. Another model, the coder, builds it; you write its brief. " +
 		"Offer it for something people come back to and that keeps what they put in, such as a list, a register, a tracker or a tool. For something to read or use once, answer, or make a page.\n" +
-		"An app here has no network, no keys, no work at night, and only its maker opens it. When someone needs one of those for an app they have, or it has become important, tell them of Promote, in the menu over the app: it becomes a hi app, with its data, which can have all of that. You can't press it for them.\n")
+		"You can also use an app yourself, with its own tools (app_tools, use_app): when someone wants something found, added, changed or removed in one, do it there, and look up first what you don't know. Building is for what the app can't do yet.\n" +
+		"An app here reaches only the sites its person allows, has no keys, no work at night, and only its maker opens it. When someone needs one of those for an app they have, or it has become important, tell them of Promote, in the menu over the app: it becomes a hi app, with its data, which can have all of that. You can't press it for them.\n")
 	n := 0
 	for _, app := range chatAppsOf(person) {
 		if app.Chat == chat && n < 5 {
@@ -100,6 +119,9 @@ type chatAppShow struct {
 	Brief string   `json:"brief,omitempty"`
 	Files []string `json:"files,omitempty"`
 	Sites []string `json:"sites,omitempty"`
+	// Reach are the sites a new app is to reach: Build allows those that
+	// stay ticked.
+	Reach []chatAppWant `json:"reach,omitempty"`
 	// Own says that the lead is one of the org's own models: the brief
 	// goes outside with Build.
 	Own   bool `json:"own,omitempty"`
@@ -132,6 +154,7 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 		if err != nil {
 			return "", nil, err
 		}
+		given = append(given, s.seenFor(ctx, turn.config, app, ask.Seen)...)
 		changed, queued, err := s.apps.changeApp(turn.config, turn.person, app.ID, text, given, chatNamedSites(turn.messages))
 		if err != nil {
 			return "", nil, err
@@ -142,12 +165,24 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 		}
 		return "The coder works on it now, and the person sees how it goes. The version in use stays until the new one is ready. Say in one short sentence what will change. Don't wait for it, and don't say that it is done.", show, nil
 	}
-	return []chatTool{{
+	// asks puts sites on the app's card, and tells the lead how that went.
+	asks := func(app chatApp, asked []chatAppWant) (string, error) {
+		wants, refused := chatWants(asked, "")
+		var added []string
+		if len(wants) > 0 {
+			if _, err := changeChatApp(app.Person, app.ID, func(app *chatApp) error { added = app.want(wants); return nil }); err != nil {
+				return "", err
+			}
+		}
+		return chatWantWords(added, refused), nil
+	}
+	return append([]chatTool{{
 		Name: "build_app",
 		About: "Have an app built, or changed. For a new app, the person sees a card with what you propose, and nothing is built until they press Build. A change to an app (give its id) starts at once.\n" +
 			"The coder sees only the brief and the files you name, never this chat. So the brief says all that counts: who uses the app and for what, what is on its pages, what is kept for each thing, what happens in the usual and the odd cases, the words and the language on the screen, how it should look, and what is known (the lists, numbers and texts of this chat). Say what they need, not how to program it. " +
 			"Ask the person first only when an answer changes what is built, all in one message; else decide, and say what you decided. " +
-			"An app has no network while it runs, sends no mail, calls no AI model, and is its maker's alone: don't promise those. When it is about things that change outside, such as places, prices or news, say before they press Build that it knows only what is put in. " +
+			"What the person pointed at in an app, with its picture, what went wrong on its page, and its log go along by themselves: say what they want, not which button it was. " +
+			"An app sends no mail, calls no AI model, and is its maker's alone: don't promise those. While it runs it reaches no site, but for those you name in reach and the person allows: only a public address that answers without a key or a sign-in, which you looked up. When it is about things that change outside and there is none, such as places, prices or news, say before they press Build that it knows only what is put in, and that you can look up more and put it in when they ask. " +
 			"The coder can fetch pictures and texts from the sites that the person named here, and from no others: look up yourself what else the brief needs, and give it as known, with its links.",
 		Args: chatObject([]string{"name", "about", "brief"}, map[string]any{
 			"app":   map[string]any{"type": "string", "description": "For a change: the app's id. Leave it out for a new app"},
@@ -155,14 +190,17 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 			"about": chatText("What it does, in one or two sentences, for the card"),
 			"brief": chatText("The whole brief for a new app; for a change, what is to be different, and why"),
 			"files": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of files in this chat that the coder needs"},
+			"reach": map[string]any{"type": "array", "description": "Sites that the app itself must reach while it runs. The person is asked. Leave it out when it needs none",
+				"items": chatObject([]string{"site", "why"}, map[string]any{"site": chatText("Its name, as in api.example.com"), "why": chatText("What for, in a few words, in the person's language")})},
 		}),
 		Do: func(ctx context.Context, args json.RawMessage) (string, any, error) {
 			var given struct {
-				App   string   `json:"app"`
-				Name  string   `json:"name"`
-				About string   `json:"about"`
-				Brief string   `json:"brief"`
-				Files []string `json:"files"`
+				App   string        `json:"app"`
+				Name  string        `json:"name"`
+				About string        `json:"about"`
+				Brief string        `json:"brief"`
+				Files []string      `json:"files"`
+				Reach []chatAppWant `json:"reach"`
 			}
 			if json.Unmarshal(args, &given) != nil || strings.TrimSpace(given.Brief) == "" {
 				return "", nil, errors.New("give name, about and brief")
@@ -172,7 +210,12 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 				if err != nil {
 					return "", nil, err
 				}
-				return change(ctx, app, given.Brief, given.Files)
+				said, err := asks(app, given.Reach)
+				if err != nil {
+					return "", nil, err
+				}
+				text, show, err := change(ctx, app, given.Brief, given.Files)
+				return text + said, show, err
 			}
 			name := clipRunes(strings.Join(strings.Fields(given.Name), " "), 60)
 			if name == "" {
@@ -184,9 +227,10 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 			if err := may(name + "\n" + given.About + "\n" + given.Brief); err != nil {
 				return "", nil, err
 			}
+			reach, refused := chatWants(given.Reach, "")
 			show := chatAppShow{App: newChatAppID(name), New: true, Name: name, About: clipRunes(strings.TrimSpace(given.About), 400), Brief: strings.TrimSpace(given.Brief),
-				Files: given.Files, Sites: chatNamedSites(turn.messages), Own: turn.model.own()}
-			return "The person sees a card with this, and a Build button. Nothing is built yet: they press it, or say what to change first. Say in a sentence or two what you proposed and decided. Don't repeat the brief, and don't say that it is being built.", show, nil
+				Files: given.Files, Sites: chatNamedSites(turn.messages), Own: turn.model.own(), Reach: reach}
+			return "The person sees a card with this, and a Build button. Nothing is built yet: they press it, or say what to change first. Say in a sentence or two what you proposed and decided. Don't repeat the brief, and don't say that it is being built." + chatWantWords(nil, refused), show, nil
 		},
 	}, {
 		Name:  "app_state",
@@ -200,9 +244,21 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 				return "", nil, err
 			}
 			text := chatAppWords(app, true)
-			if s.apps.isUp(app.ID) == nil {
-				text += "  It sleeps now, and wakes when it is opened.\n"
-			} else if log := chatAppLog(app, 30); log != "" {
+			up := s.apps.isUp(app.ID)
+			if up == nil {
+				return text + "  It sleeps now, and wakes when it is opened.\n", nil, nil
+			}
+			if missed := up.out.missed(); len(missed) > 0 {
+				text += "  It tried to reach these sites, which aren't allowed: " + strings.Join(missed, ", ") + "\n"
+			}
+			for _, seen := range ask.Seen {
+				for _, one := range seen.Problems[:min(len(seen.Problems), 20)] {
+					if seen.App == app.ID {
+						text += "  Went wrong on its page: " + clipRunes(strings.Join(strings.Fields(one.Text), " "), 400) + "\n"
+					}
+				}
+			}
+			if log := chatAppLog(app, 30); log != "" {
 				text += "  The last lines of its log:\n" + clipRunes(log, 5000) + "\n"
 			}
 			return text, nil, nil
@@ -236,7 +292,7 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 			}
 			return "It is being stopped.", nil, nil
 		},
-	}}
+	}}, s.handTools(turn, ask, mine)...)
 }
 
 // stopBuild stops an app's coder, as its person wants.

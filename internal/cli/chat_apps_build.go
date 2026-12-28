@@ -361,7 +361,7 @@ func (b *chatBuilder) launch(ctx context.Context, app chatApp, build chatBuild) 
 	if files := filepath.Join(dir, "files"); fileExists(files) {
 		args = append(args, "--files", files)
 	}
-	for _, site := range app.Sites {
+	for _, site := range chatCheckSites(append(slices.Clone(app.Sites), app.Reach...)) {
 		args = append(args, "--allow", site, "--allow", "*."+site)
 	}
 	// The record first: a service that stops here finds the box.
@@ -649,6 +649,8 @@ type chatCoderReport struct {
 	FollowUps []string `json:"follow_ups"`
 	Question  string   `json:"question"`
 	Choices   []string `json:"choices"`
+	// Sites are those the app is to reach, for its person to allow.
+	Sites []chatAppWant `json:"sites"`
 }
 
 // finish takes what the coder made, and starts it. again says that the
@@ -679,6 +681,9 @@ func (b *chatBuilder) finish(ctx context.Context) (again bool) {
 		})
 	} else if build.Text != "" {
 		said.Question, waitErr = build.Question, nil
+	}
+	if wants, _ := chatWants(said.Sites, "coder"); len(wants) > 0 {
+		b.change(func(app *chatApp, _ *chatBuild) { app.want(wants) })
 	}
 	branch := chatBuildBranch(build.Box)
 	// Its box is gone before its clone is read: nothing changes under hi.
@@ -860,8 +865,11 @@ type chatAppAsk struct {
 	About string `json:"about"`
 	Brief string `json:"brief"`
 	// Files are names of the chat's files that go along.
-	Files  []string `json:"files"`
-	Sites  []string `json:"sites"`
+	Files []string `json:"files"`
+	Sites []string `json:"sites"`
+	// Reach are the sites the app itself may reach, as they were left
+	// ticked on the card.
+	Reach  []string `json:"reach"`
 	Coder  string   `json:"coder"`
 	Model  string   `json:"model"`
 	Effort string   `json:"effort"`
@@ -913,9 +921,19 @@ func (a *chatApps) newApp(config chatConfig, person chatPerson, ask chatAppAsk, 
 	if !chatHasRoom(person.ID, 1<<20) {
 		return chatApp{}, errors.New("your space in Chat is full: delete an app or old chats first")
 	}
+	var reach []string
+	for _, site := range ask.Reach {
+		if site = appDevSiteHost(site); len(reach) >= chatReachMost || slices.Contains(reach, site) {
+			continue
+		}
+		if err := boxSiteRefusal(site, "an app"); err != nil {
+			return chatApp{}, err
+		}
+		reach = append(reach, site)
+	}
 	now := time.Now().UTC()
 	app := chatApp{ID: ask.ID, Person: person.ID, Chat: ask.Chat, Name: ask.Name, About: clipRunes(strings.TrimSpace(ask.About), 400), Made: now,
-		Coder: ask.Coder, Model: ask.Model, Effort: ask.Effort, Sites: chatCheckSites(ask.Sites),
+		Coder: ask.Coder, Model: ask.Model, Effort: ask.Effort, Sites: chatCheckSites(ask.Sites), Reach: reach,
 		Builds: []chatBuild{{N: 1, Ask: ask.Brief, State: chatBuildWaits, Asked: now}}}
 	if err := chatNewApp(app, ask.Brief); err != nil {
 		return chatApp{}, err

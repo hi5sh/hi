@@ -219,6 +219,59 @@ way out):
   see it.
 - **Not in the form:** who may use the app. It starts as every hi app does.
 
+**The chat's model at work in an app, sites, and pointing** (release 2,
+v2.6.509). The owner asked on 2026-12-28 that the chat's model can use an app
+itself; the rest was in the spec.
+
+- **The lead has two tools for all apps, and not one for each of an app's.**
+  What an app says of its tools is written by code nobody has read. This way
+  it is something the lead looked up, and not a part of its instructions. It
+  also costs nothing in chats that don't touch an app. *Easy.*
+- **The lead acts at once, and Undo takes it back.** *Instead of:* a click
+  before each change, which would make "add these ten" worse than doing it by
+  hand. *Medium.*
+- **Undo is a copy of all the app's data from before the answer,** and not the
+  change turned around, because hi can't know what a tool did. So it also takes
+  what was typed in since, and says so before it does. The app stands still
+  for some hundredths of a second while hi copies. *Medium.*
+- **An app says itself whether a tool only reads.** A tool that says so and
+  changes something can't be undone. The coder's rules say what depends on it.
+  *Instead of:* a copy before every look, also in an app with much in it.
+  *Easy.*
+- **A new version ends Undo.** The copies may not fit its database. Go back has
+  the data from then on. *Easy.*
+- **An app reaches no site until its person allows it.** The lead and the coder
+  can only ask. *Instead of:* sites that hi finds harmless, as in a hi app's dev
+  box: what goes to a site from here is what a person typed in, and not code.
+  *Easy.*
+- **With Build the sites are ticked already.** They stand on the card that is
+  pressed anyway, with what hi knows of each. *Easy.*
+- **"No" to a site is for good,** or the coder would ask again after each
+  change. **Allowed sites** in the menu can still allow it. *Easy.*
+- **The box still has no network.** A port in it leads to a socket, and there
+  is hi's proxy for boxes with this app's list. So a change of the list counts
+  at once, without a new start. *Medium.*
+- **Pointing is the page helper of hi apps,** in the page only while it is in
+  the chat's frame, and it answers the chat's page alone. *Easy.*
+- **hi gives the coder what was pointed at, not the lead.** The lead sees the
+  picture and a name. The element, the page's errors and the log go to the coder
+  as a file from hi, so nothing is lost or invented on the way. *Easy.*
+- **What the page and the log say is cleaned** of keys and of what the org's
+  rules hold back, since nobody saw it before it goes to the coder. *Easy.*
+- **An app from before gets its tools with its next change.** Its coder gets the
+  new rules with the task, and puts them in the project. *Instead of:* building
+  all apps anew at somebody's cost. *Easy.*
+- **Antigravity isn't a coder in the chat yet.** `hi agent` can't go on in its
+  conversation, and its sign-in would be in the box, where the code it runs could
+  read it. With Claude Code and Codex the sign-in stays outside. It needs the
+  same first. *Easy.*
+
+Measured on 2026-12-28, on OpenRouter: a list of lighthouses with today's wind
+from a weather service took Claude Code on Sonnet 5.6 3½ minutes and $0.76, with
+five tools for the chat's model. "Find three and put them in" took Sonnet 5.6 16
+seconds and $0.08: it read the list, searched the web once, and added them. A
+click on a button and "make this one dark green" took 33 seconds and $0.15.
+
 ### Jobs, keys and the terminal
 
 - **At most one run an hour, 4 at once, and 2 for one person.** *Easy.*
@@ -276,6 +329,22 @@ The same agent then attacked the fixes, and found no new way to the machine.
 It found that a log or a project of the coder's could still grow without a
 limit, and that work was lost when a coder wrote its last commit anew or its
 person pressed Stop at the wrong moment. Those are fixed too.
+
+Before v2.6.509 another agent looked at the new parts in the same way. These are
+fixed, each with a test (`chat_apps_use_test.go`):
+
+- A label in an app's page could name a site as if the person had, once they
+  pointed at it. The coder and the chat's model could then fetch from there.
+  What an app wrote now goes to the model as a file does.
+- A site that was removed stayed open for a connection that was there already,
+  and an app could hold thousands of connections of the chat's service.
+- hi looked up a site's full name before its person allowed it. Whoever has the
+  domain hears of that, so a name could carry words out. Now hi looks up only
+  the domain until then.
+- An app that never answered could hold up an answer, and one that had stopped
+  was taken for an app without tools.
+- A change that broke off half-way had no **Undo**.
+- Two changes that waited together could mix up their pictures.
 
 ## What was found while building
 

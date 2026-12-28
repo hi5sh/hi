@@ -56,6 +56,24 @@ func appHelperScriptFor(devPages []string) []byte {
 	return []byte(script)
 }
 
+// appServeScript answers with one of the helper's scripts. Its ETag is its
+// hash, version when that is known: browsers check it on each page load,
+// so a new hi's helper reaches pages at once, without new links.
+func appServeScript(w http.ResponseWriter, r *http.Request, script []byte, version string) {
+	if version == "" {
+		version = fmt.Sprintf("%x", sha256.Sum256(script))[:12]
+	}
+	etag := `"` + version + `"`
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Write(script)
+}
+
 // appDevPageOrigins are the origins the team's dev page is at: its
 // address now, public or internal, and its internal name.
 func appDevPageOrigins(team string) []string {
@@ -501,18 +519,7 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	// Back to the dev page, after a sign-in in front of the address.
 	mux.HandleFunc("GET "+appReturnPrefix, b.returnToPage)
 	mux.HandleFunc("GET "+appHelperPrefix+"helper.js", func(w http.ResponseWriter, r *http.Request) {
-		// Its ETag is its hash: browsers check it on each page load, so a
-		// new hi's helper reaches pages at once, without new links.
-		script := appHelperScriptFor(appDevPageOrigins(b.team))
-		etag := `"` + fmt.Sprintf("%x", sha256.Sum256(script))[:12] + `"`
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("ETag", etag)
-		if r.Header.Get("If-None-Match") == etag {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-		w.Write(script)
+		appServeScript(w, r, appHelperScriptFor(appDevPageOrigins(b.team)), "")
 	})
 	// Geist, the helper's typeface, as the admin and dev pages have it.
 	for name, data := range map[string][]byte{"geist.woff2": hi.AppFontSans, "geist-mono.woff2": hi.AppFontMono} {
@@ -526,15 +533,7 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	mux.HandleFunc("GET "+appHelperPrefix+"snap.js", func(w http.ResponseWriter, r *http.Request) {
 		// modern-screenshot, for the pictures of what the person points at:
 		// the helper loads it the first time it needs it.
-		etag := `"` + appSnapVersion + `"`
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("ETag", etag)
-		if r.Header.Get("If-None-Match") == etag {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-		w.Write(appSnapSource)
+		appServeScript(w, r, appSnapSource, appSnapVersion)
 	})
 	mux.HandleFunc("GET "+solidcraftWebPrefix, solidcraftWeb)
 	mux.HandleFunc("GET "+appHelperPrefix+"api/status", func(w http.ResponseWriter, r *http.Request) {

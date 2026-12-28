@@ -194,3 +194,9 @@ var BuiltinTemplateFiles embed.FS
 //
 //go:embed helper/chat/dist
 var ChatPage embed.FS
+
+// ChatProblemsSource tells the chat's page what goes wrong on the page of
+// an app beside it.
+//
+//go:embed helper/chat/problems.js
+var ChatProblemsSource []byte

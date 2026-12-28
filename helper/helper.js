@@ -1622,7 +1622,8 @@ textarea::placeholder { color: var(--dim); }
     }
     if (!rect.width || !rect.height) return null;
     const scale = Math.min(window.devicePixelRatio || 1, 2, 1600 / Math.max(rect.width, rect.height));
-    const canvas = await domToCanvas(target, { scale, backgroundColor: backgroundOf(target), timeout: 3000, filter: (node) => node !== host });
+    // Without its margin, which would push it out of its own picture.
+    const canvas = await domToCanvas(target, { scale, backgroundColor: backgroundOf(target), timeout: 3000, filter: (node) => node !== host, style: { margin: "0" } });
     if (target !== el) {
       const inner = el.getBoundingClientRect();
       const k = canvas.width / rect.width;

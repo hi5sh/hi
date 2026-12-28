@@ -85,6 +85,13 @@ func (a *boxAllowlist) reload() {
 	a.modTime = info.ModTime()
 }
 
+// set is the list of one that has no file.
+func (a *boxAllowlist) set(hosts []string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.hosts = slices.Clone(hosts)
+}
+
 func parseBoxAllowlist(text string) []string {
 	hosts := []string{}
 	for _, line := range strings.Split(text, "\n") {
@@ -255,6 +262,9 @@ type boxEgressProxy struct {
 	slack *boxSlackSwap
 	// ask, for a team's dev box, says how its agents ask for a site.
 	ask string
+	// refused, for an app of the chat, hears of each host that isn't
+	// allowed, and gives the answer.
+	refused func(host string) string
 	// plain is the transport for http:// requests, one for the proxy: one
 	// a request kept an idle connection open each, until the remote
 	// closed it, and the box's proxy has 256 MB.
@@ -344,6 +354,10 @@ func (p *boxEgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if host == "" || !p.allow.allows(host) {
 		p.log.record("blocked", host)
+		if p.refused != nil {
+			http.Error(w, p.refused(host), http.StatusForbidden)
+			return
+		}
 		if p.ask != "" {
 			http.Error(w, fmt.Sprintf("hi box: %s is not allowed; ask the app's owners for it: hi dev allow %s --why \"<what for>\"", host, host), http.StatusForbidden)
 			return

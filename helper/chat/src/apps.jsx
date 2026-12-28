@@ -5,62 +5,19 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { get, post, Refused } from "./api.js";
+import { get, post } from "./api.js";
+import { askFor, checked, keep, leaving, lookSoon, moved, pictured, pointed, refreshApps, rightAgain, tell, useApp, wrong } from "./appdata.js";
 import { branch } from "./chat.js";
 import * as store from "./store.js";
 import { say, set, state, tried, useChat } from "./store.js";
 import { Button, Dialog, Icon, Item, Menu, dollars, when } from "./ui.jsx";
-
-// ---- what the server says of them
-export const refreshApps = tried(async () => {
-  const got = await get("/api/apps");
-  set({ apps: got.apps, coders: got.coders, firstCoder: got.first, appLimits: { most: got.most, minutes: got.minutes }, mayApps: got.may });
-});
-const leaving = (app) => ["approved", "moving"].includes(app?.promote?.state), moved = (app) => app?.promote?.state === "moved";
-const watched = new Map(), asked = new Map();
-const keep = (view) => set((s) => ({ appViews: { ...s.appViews, [view.id]: view }, apps: s.apps.some((a) => a.id === view.id) ? s.apps.map((a) => a.id === view.id ? { ...a, ...view } : a) : view.gone ? s.apps : [view, ...s.apps] }));
-async function look(id) {
-  asked.set(id, Date.now());
-  try { keep(await get("/api/apps/" + id)); } catch (e) {
-    if (e instanceof Refused && e.status === 404) set((s) => ({ appViews: { ...s.appViews, [id]: { id, gone: true } }, apps: s.apps.filter((a) => a.id !== id) }));
-  }
-}
-// One that is being built is looked at every two seconds, others now and
-// then.
-setInterval(() => {
-  if (state.phase !== "open" || document.visibilityState !== "visible") return;
-  for (const id of watched.keys()) if (Date.now() - (asked.get(id) || 0) > (state.appViews[id]?.going || leaving(state.appViews[id]) ? 1900 : 20000)) look(id);
-}, 1000);
-setInterval(() => { if (state.phase === "open" && document.visibilityState === "visible" && state.apps.some((a) => a.going && !watched.has(a.id))) refreshApps(); }, 10000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") for (const id of watched.keys()) look(id); });
-function useApp(id) {
-  const s = useChat();
-  useEffect(() => {
-    if (!id) return undefined;
-    watched.set(id, (watched.get(id) || 0) + 1);
-    look(id);
-    return () => { const n = watched.get(id) - 1; if (n > 0) watched.set(id, n); else watched.delete(id); };
-  }, [id]);
-  return s.appViews[id];
-}
-// tell sends something about an app, and shows what became of it.
-const tell = async (id, what, body = {}) => { const view = await post("/api/apps/" + id + "/" + what, body); keep(view); return view; };
-// checked asks once more when the org's rules found something.
-async function checked(send) {
-  try { return await send(false); } catch (e) {
-    if (!(e instanceof Refused && e.status === 422 && e.body.found)) throw e;
-    if (e.body.stops) throw new Error("This has " + e.body.found.map((f) => f.what).join(", ") + " in it, which may not leave the org. Ask for the brief without it.");
-    return new Promise((done, no) => set({ dialog: { what: "app-found", found: e.body.found, go: () => send(true).then(done, no), stop: () => done(undefined) } }));
-  }
-}
-const askFor = tried((id, text) => checked((accept) => tell(id, "ask", { text, accept })));
 
 // ---- the card
 const short = (model) => state.models.find((m) => m.id.endsWith(":" + model))?.name.replace(/^[^:]+: /, "") || (model || "").replace(/^.*\//, "");
 const plans = { claude: "the Claude plan", chatgpt: "the ChatGPT plan" };
 const took = (seconds) => seconds < 90 ? Math.round(seconds || 0) + " s" : Math.floor(seconds / 60) + " min " + String(Math.round(seconds % 60)).padStart(2, "0") + " s";
 const paid = (b) => b.payer && b.payer !== "openrouter" ? " · on " + (plans[b.payer] || "a plan") : b.usd ? " · " + dollars(b.usd) : "";
-const cardsOf = (doc) => doc ? branch(doc).flatMap((m) => m.parts).filter((p) => p.t === "tool" && p.done && !p.why && p.data?.app) : [];
+const cardsOf = (doc) => doc ? branch(doc).flatMap((m) => m.parts).filter((p) => p.t === "tool" && ["build_app", "tell_coder"].includes(p.name) && p.done && !p.why && p.data?.app) : [];
 
 export function AppCard({ id, args, done, failed, why, show }) {
   const s = useChat(), doc = s.docs[s.current]?.doc, cards = useMemo(() => cardsOf(doc), [doc]);
@@ -91,14 +48,14 @@ function CoderMenu({ chosen, onChoose, coders }) {
 
 // Offer is an app that isn't built yet: nothing starts before Build.
 function Offer({ show }) {
-  const s = useChat(), [chosen, setChosen] = useState({ coder: s.firstCoder }), [busy, setBusy] = useState(false);
+  const s = useChat(), [chosen, setChosen] = useState({ coder: s.firstCoder }), [busy, setBusy] = useState(false), [not, setNot] = useState([]);
   const coder = s.coders.find((c) => c.id === chosen.coder) || s.coders[0];
   const build = async () => {
     setBusy(true);
     await tried(async () => {
       const chat = s.current;
       if (show.files?.length) await store.giveFiles(chat, branch(state.docs[chat].doc));
-      const view = await checked((accept) => post("/api/apps", { id: show.app, chat, name: show.name, about: show.about, brief: show.brief, files: show.files || [], sites: show.sites || [], ...chosen, accept }));
+      const view = await checked((accept) => post("/api/apps", { id: show.app, chat, name: show.name, about: show.about, brief: show.brief, files: show.files || [], sites: show.sites || [], reach: (show.reach || []).map((w) => w.site).filter((site) => !not.includes(site)), ...chosen, accept }));
       if (view) keep(view);
     })();
     setBusy(false);
@@ -107,13 +64,23 @@ function Offer({ show }) {
     <header><Icon name="app" size={20} /><b>{show.name}</b></header>
     <p>{show.about}</p>
     {coder && s.mayApps ? <>
+      {show.reach?.length > 0 && <div className="wants"><p>The app itself asks to reach:</p>{show.reach.map((w) => <label key={w.site} className="check"><input type="checkbox" checked={!not.includes(w.site)} onChange={(e) => setNot(e.target.checked ? not.filter((site) => site !== w.site) : [...not, w.site])} /><span><b>{w.site}</b>{w.why && ": " + w.why}<Known want={w} /></span></label>)}</div>}
       <div className="row middle"><span className="quiet">Coder</span><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
       <p className="quiet small">Usually {coder.low} to {coder.high} minutes{coder.payer === "openrouter" ? " and under " + dollars(coder.usd).replace(".00", "") + ". Stops at " + dollars(s.appLimits.most).replace(".00", "") + "." : ", on " + (plans[coder.payer] || "a plan") + "."}
-        {show.sites?.length > 0 && " It may fetch from " + show.sites.join(", ") + "."}{show.own && " The brief and the app's code go to " + coder.name + ", outside the org."}{!s.apps.length && " Whoever runs this server can read an app's code and data; your chats stay encrypted."}</p>
+        {show.sites?.length > 0 && " The coder may fetch from " + show.sites.join(", ") + "."}{show.own && " The brief and the app's code go to " + coder.name + ", outside the org."}{!s.apps.length && " Whoever runs this server can read an app's code and data; your chats stay encrypted."}</p>
       <div className="row middle"><Button kind="main" disabled={busy} onClick={build}>Build</Button>{busy && <span className="dots" />}</div></>
       : <p className="quiet small">Apps are off for you now. Ask the IT team.</p>}
     <details className="step"><summary>What the coder gets</summary><div className="step-in"><p className="wrapped">{show.brief}</p>{show.files?.length > 0 && <p>Files: {show.files.join(", ")}</p>}</div></details>
   </section>;
+}
+
+// Known is what hi knows of a site that is asked for.
+const Known = ({ want }) => <>{want.about && <small className="quiet block">{want.about}</small>}{want.warn && <small className="problem block">Look twice: {want.warn}</small>}</>;
+// Wants are the sites that the app asks for. Only its person can answer.
+function Wants({ app }) {
+  const say = (site, allow) => tried(() => tell(app.id, "site", { site, allow }))();
+  return app.wants?.length > 0 && <div className="wants">{app.wants.map((w) => <div key={w.site}><p>{app.name} asks to reach <b>{w.site}</b>{w.why && ": " + w.why}</p><Known want={w} />
+    <div className="row middle"><Button kind="main" onClick={() => say(w.site, true)}>Allow</Button><Button onClick={() => say(w.site, false)}>No</Button></div></div>)}</div>;
 }
 
 function Working({ app, build }) {
@@ -144,6 +111,7 @@ function Work({ app, build, newest }) {
     {build.state === "stopped" && <p className="quiet">{build.why || "Stopped."}{open ? " What was made so far is there." : ""}</p>}
     {!going && build.text && <div className="md app-report"><Report text={build.text} /></div>}
     {build.state === "asks" && <Question app={app} build={build} />}
+    {newest && !leaving(app) && <Wants app={app} />}
     {newest && app.promote && <Promotion app={app} />}
     {!going && !leaving(app) && build.state !== "asks" && newest && <>
       {build.follow_ups?.length > 0 && <div className="follow-ups"><span className="quiet small">Next, if you like:</span>{build.follow_ups.map((f) => <Button key={f} onClick={() => askFor(app.id, f)}>{f}</Button>)}</div>}
@@ -163,6 +131,35 @@ function Question({ app, build }) {
     <form className="row middle" onSubmit={(e) => { e.preventDefault(); if (text.trim()) answer(text.trim()); }}><input aria-label="Your answer" placeholder="Or say it yourself" value={text} onChange={(e) => setText(e.target.value)} /><Button type="submit" disabled={!text.trim()}>Answer</Button></form></div>;
 }
 
+// ---- the chat's model at work in an app
+export const usedWords = (args, data) => (data?.name ? data.name + ": " : "In the app: ") + String(args?.tool || "…").replace(/[_-]+/g, " ").slice(0, 60);
+export function Used({ data, args, result }) {
+  useEffect(() => { if (data?.changed) lookSoon(data.app); }, []);
+  const given = args?.args && typeof args.args === "object" ? Object.entries(args.args) : [];
+  return <>{given.length > 0 && <dl className="given">{given.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{typeof v === "string" ? v : JSON.stringify(v)}</dd></React.Fragment>)}</dl>}{result && <pre>{result}</pre>}</>;
+}
+// Changes is under an answer that changed something in an app.
+export function Changes({ message }) {
+  const by = {};
+  // One that failed may have changed something before it did.
+  for (const p of message.parts) if (p.t === "tool" && p.name === "use_app" && p.done && p.data?.changed) (by[p.data.app] ||= { ...p.data, n: 0 }).n += p.why ? 0 : 1;
+  return Object.values(by).map((one) => <Change key={one.app} run={message.id} one={one} />);
+}
+function Change({ run, one }) {
+  const app = useApp(one.app), open = app?.now > 0 && !app.gone && !leaving(app) && !moved(app);
+  return <p className="changes" role="status"><Icon name="app" size={15} /> {one.n === 0 ? "Something may have changed" : one.n === 1 ? "1 change" : one.n + " changes"} in {one.name}{app?.undone?.includes(run) ? ", undone" : ""}
+    {open && state.page?.app !== one.app && <Button onClick={() => set({ page: { app: one.app } })}>Open</Button>}
+    {open && app.undo?.some((u) => u.run === run) && <Button icon="undo" onClick={() => set({ dialog: { what: "app-undo", app: one.app, run } })}>Undo</Button>}</p>;
+}
+function Undo({ d, close }) {
+  const app = state.appViews[d.app], at = app.undo?.findIndex((u) => u.run === d.run) ?? -1, later = at < 0 ? 0 : app.undo.length - at - 1;
+  if (at < 0) return <Dialog title="This can't be undone any more" onClose={close}><p>The copy from before it is gone.</p></Dialog>;
+  return <Dialog title="Undo what this answer changed?" onClose={close}>
+    <p>{app.name} gets back what was in it at {new Date(app.undo[at].at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.</p>
+    <p>What was put in after that goes too, also what you typed in yourself{later ? " and what " + (later === 1 ? "a later answer" : later + " later answers") + " changed" : ""}.</p>
+    <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" onClick={tried(async () => { close(); await tell(d.app, "undo", { run: d.run }); say("It is as it was before."); })}>Undo</Button></div></Dialog>;
+}
+
 // Promotion is an app's way to a hi app, and what it is then.
 const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long" });
 function Promotion({ app }) {
@@ -179,14 +176,46 @@ function Promotion({ app }) {
 
 // ---- the app beside the chat
 export function AppPanel() {
-  const s = useChat(), app = useApp(s.page?.app), box = useRef(null), [url, setURL] = useState(""), [shown, setShown] = useState(0), [turn, setTurn] = useState(0);
-  const id = app?.id, now = app?.now || 0;
-  const load = tried(async () => { const got = await post("/api/apps/" + id + "/open", { to: "/" }); setShown(now); setTurn((n) => n + 1); setURL(got.url); });
-  // A new version shows by itself, but not to someone who is typing in the
-  // old one.
+  const s = useChat(), app = useApp(s.page?.app), box = useRef(null), [url, setURL] = useState(""), [shown, setShown] = useState(null), [turn, setTurn] = useState(0);
+  const [answers, setAnswers] = useState(false), [pointing, setPointing] = useState(false), at = useRef("/"), asked = useRef(0);
+  const id = app?.id, now = app?.now || 0, wrongs = s.appWrong[id] || [];
+  // is is what the frame shows: another version, other data or other sites
+  // need it anew.
+  const is = [now, app?.touched || "", (app?.reach || []).join()].join("|");
+  const load = tried(async (to) => { const got = await post("/api/apps/" + id + "/open", { to: typeof to === "string" ? to : at.current }); asked.current = 0; setAnswers(false); setPointing(false); rightAgain(id); setShown({ is, now }); setTurn((n) => n + 1); setURL(got.url); });
+  // What is new shows by itself, but not to someone who is typing in it.
   const typing = () => document.activeElement === box.current;
-  const left = moved(app) || leaving(app);
-  useEffect(() => { if (left) { setURL(""); setShown(0); } else if (id && now && (!shown || !typing())) load(); }, [id, now, left]);
+  const left = moved(app) || leaving(app), old = !!shown && shown.is !== is;
+  useEffect(() => { if (left) { setURL(""); setShown(null); } else if (id && now && !old && !shown) load("/"); }, [id, now, left]);
+  useEffect(() => { if (!old || left || !now) return undefined; const t = setTimeout(() => { if (!typing() && !pointing) load(); }, 300); return () => clearTimeout(t); }, [is, old, left, pointing]);
+  // The page in the frame answers through hi's helper, and only it is heard.
+  const say = (message) => { try { box.current?.contentWindow.postMessage(message, new URL(url).origin); } catch { /* it is being loaded */ } };
+  useEffect(() => {
+    if (!url || !app) return undefined;
+    const hear = (event) => {
+      if (event.source !== box.current?.contentWindow || event.origin !== new URL(url).origin || typeof event.data?.hi !== "string") return;
+      const data = event.data;
+      if (data.hi === "ready") { asked.current = 0; setAnswers(true); setPointing(false); try { const u = new URL(data.url); at.current = u.pathname + u.search + u.hash; } catch { /* as it was */ } }
+      else if (data.hi === "pick" && !data.on) { asked.current = 0; setPointing(false); }
+      else if (data.hi === "problems") wrong(id, data.list);
+      else if (data.hi === "picture") pictured(app, data);
+      // Only what the person asked for with Point, and at most ten.
+      else if (data.hi === "picked" && asked.current > 0 && asked.current--) pointed(app, data)?.then(() => { if (innerWidth <= 1100) set({ page: null }); });
+    };
+    addEventListener("message", hear);
+    return () => removeEventListener("message", hear);
+  }, [url, app]);
+  // The click on Point left the keyboard here.
+  useEffect(() => {
+    if (!pointing) return undefined;
+    const key = (e) => { if (["Escape", "Enter", "ArrowUp", "ArrowDown"].includes(e.key) && !e.target.closest?.("textarea, input, dialog")) { e.preventDefault(); say({ hi: "key", key: e.key, altKey: e.altKey, shiftKey: e.shiftKey }); } };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [pointing, url]);
+  const chat = s.chats[app?.chat], point = () => {
+    if (state.view !== "chat" || s.current !== app.chat) { store.openChat(app.chat); set({ page: { app: id } }); }
+    asked.current = pointing ? 0 : 10; say({ hi: "pick", on: !pointing }); setPointing(!pointing);
+  };
   if (!app || app.gone) return <aside className="panel" aria-label="App"><header><b>{app ? "This app isn't there any more" : ""}</b><span className="grow" /><Button icon="x" label="Close" onClick={() => set({ page: null })} /></header></aside>;
   const going = app.going && app.build;
   if (left) return <aside className="panel" aria-label={app.name}>
@@ -195,13 +224,17 @@ export function AppPanel() {
     <div className="panel-in"><Promotion app={app} /></div></aside>;
   return <aside className="panel" aria-label={app.name}>
     <header><b>{app.name}</b><span className="grow" />
+      {wrongs.length > 0 && <button type="button" className="link problem wrongs" onClick={() => set({ dialog: { what: "app-wrong", app: id } })}>{wrongs.length === 1 ? "1 problem" : wrongs.length + " problems"}</button>}
+      {now > 0 && chat && <button type="button" className={"toggle" + (pointing ? " on" : "")} aria-pressed={pointing} disabled={!answers} title="Click a part of the app, and say what you want of it" onClick={point}><Icon name="point" size={16} /> Point</button>}
       {app.versions?.length > 1 && <Menu side="right" button={<button type="button" className="model">Version {now}<Icon name="down" size={14} /></button>}><div className="models">{app.versions.map((v) => <Item key={v.n} on={v.n === now} disabled={v.n === now || !!going} note={new Date(v.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} onClick={() => set({ dialog: { what: "app-back", app: id, version: v } })}>{v.n}. {v.title}</Item>)}</div></Menu>}
       {now > 0 && <Button icon="out" label="Open in a tab" onClick={() => window.open(app.url, "_blank", "noopener")} />}
       <Menu side="right" button={<Button icon="more" label="More for this app" />}>
         {state.view !== "chat" && s.chats[app.chat] && <Item icon="edit" onClick={() => { store.openChat(app.chat); set({ page: { app: id } }); }}>Change it, in its chat</Item>}
         {s.coders.length > 0 && <Item icon="gear" onClick={() => set({ dialog: { what: "app-coder", app: id } })}>Its coder</Item>}
+        {now > 0 && <Item icon="globe" note={app.reach?.length ? app.reach.length === 1 ? "It may reach one" : "It may reach " + app.reach.length : "None"} onClick={() => set({ dialog: { what: "app-sites", app: id } })}>Allowed sites</Item>}
+        {now > 0 && <Item icon="edit" role="menuitemcheckbox" on={!app.shut} note={app.tools?.length ? "Find, add and change things when you ask" : "Once a change gave it tools for that"} onClick={tried(() => tell(id, "hands", { on: !!app.shut }))}>The chat may use this app</Item>}
         {app.promote?.state !== "asked" && <Item icon="up" disabled={!now || !!going} onClick={() => set({ dialog: { what: "app-promote", app: id } })}>Promote…</Item>}
-        <Item icon="again" disabled={!now} onClick={tried(async () => { await tell(id, "restart"); await load(); })}>Restart</Item>
+        <Item icon="again" disabled={!now} onClick={tried(async () => { await tell(id, "restart"); await load("/"); })}>Restart</Item>
         <Item icon="page" disabled={!now} onClick={() => set({ dialog: { what: "app-log", app: id } })}>Log</Item>
         <Item icon="download" onClick={tried(async () => {
           const got = await fetch("/api/apps/" + id + "/code.zip"); if (!got.ok) throw new Error((await got.json().catch(() => ({}))).error || "The code can't be downloaded now.");
@@ -209,7 +242,8 @@ export function AppPanel() {
         <Item icon="trash" danger onClick={() => set({ dialog: { what: "app-delete", app: id } })}>Delete</Item></Menu>
       <Button icon="x" label="Close" onClick={() => set({ page: null })} /></header>
     {going && now > 0 && <p className="app-bar" role="status"><span className="dots" /> {app.build.state === "waits" ? app.build.why || "The next change waits." : "The coder works on it."} You can go on using it.</p>}
-    {now > shown && shown > 0 && <p className="app-bar" role="status">Version {now} is ready. <button type="button" className="link" onClick={load}>Show it</button></p>}
+    {old && <p className="app-bar" role="status">{now !== shown.now ? "Version " + now + " is ready." : "Something in it changed."} <button type="button" className="link" onClick={() => load()}>Show it</button></p>}
+    {app.wants?.length > 0 && <p className="app-bar" role="status">It asks to reach {app.wants.length === 1 ? app.wants[0].site : app.wants.length + " sites"}. <button type="button" className="link" onClick={() => set({ dialog: { what: "app-sites", app: id } })}>Look at it</button></p>}
     {app.full && <p className="app-bar problem">This app keeps more than it may, and is stopped. Ask in the chat for a change that keeps less, or ask an admin for more room.</p>}
     {now > 0 ? url && <iframe key={turn} ref={box} title={app.name} src={url} sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups" /> : <div className="panel-in quiet"><p>{going ? "The app comes up here when its first part runs." : "Nothing of it runs yet."}</p>{going && <Working app={app} build={app.build} />}</div>}
   </aside>;
@@ -263,6 +297,27 @@ function Log({ app, close }) {
   useEffect(() => { get("/api/apps/" + app + "/log").then((g) => setText(g.log), (e) => setText(e.message)); }, [app]);
   return <Dialog wide title="The app's log" onClose={close}><pre className="log">{text === null ? "…" : text || "It says nothing now. A log is there while the app is up."}</pre></Dialog>;
 }
+const wrongKinds = { load: "A file didn't load", call: "A call that failed" };
+function Wrong({ app, close }) {
+  const s = useChat(), view = useApp(app), list = s.appWrong[app] || [];
+  return <Dialog wide title={"What went wrong in " + (view?.name || "the app")} onClose={close}>
+    <div className="talk">{list.map((one, i) => { const [first, ...rest] = one.text.split("\n"); return <details key={i}><summary>{wrongKinds[one.kind] && <b>{wrongKinds[one.kind]}: </b>}{first}{one.n > 1 && " (" + one.n + " times)"}</summary><pre>{[...rest, one.where, one.page && "on " + one.page].filter(Boolean).join("\n")}</pre></details>; })}{!list.length && <p className="quiet">Nothing now.</p>}</div>
+    <p className="quiet small">The coder gets this list, and the last lines of the app's log.</p>
+    <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" disabled={!list.length || !!view?.going} onClick={() => { close(); askFor(app, "Find out what goes wrong on the app's page, and repair it.", [{ app, problems: list }]); }}>Have it repaired</Button></div></Dialog>;
+}
+function Sites({ app, close }) {
+  const view = useApp(app), [site, setSite] = useState(""), [why, setWhy] = useState("");
+  if (!view || view.gone) return null;
+  const answer = async (one, allow) => { setWhy(""); try { await tell(app, "site", { site: one, allow }); return true; } catch (e) { setWhy(e.message); return false; } };
+  const asked = (view.wants || []).map((w) => w.site), missed = (view.missed || []).filter((one) => !asked.includes(one));
+  return <Dialog title={"The sites " + view.name + " may reach"} onClose={close}>
+    <ul className="plain"><li>The app reaches these and no others.</li><li>What you put in can go there.</li></ul>
+    <Wants app={view} />
+    {view.reach?.length > 0 ? <ul className="rows">{view.reach.map((one) => <li key={one}><span className="grow">{one}</span><Button onClick={() => answer(one, false)}>Remove</Button></li>)}</ul> : <p className="quiet">None now.</p>}
+    {missed.length > 0 && <><p>It tried to reach these, and couldn't:</p><ul className="rows">{missed.map((one) => <li key={one}><span className="grow">{one}</span><Button onClick={() => answer(one, true)}>Allow</Button></li>)}</ul></>}
+    <form className="row middle" onSubmit={async (e) => { e.preventDefault(); if (await answer(site, true)) setSite(""); }}><input aria-label="Another site" placeholder="api.example.com" value={site} onChange={(e) => setSite(e.target.value)} /><Button type="submit" disabled={!site.trim()}>Allow</Button></form>
+    {why && <p className="problem" role="alert">{why}</p>}</Dialog>;
+}
 function Back({ d, close }) {
   const [then, setThen] = useState(false), v = d.version, later = state.appViews[d.app]?.versions.filter((x) => x.n > v.n).length;
   return <Dialog title={"Go back to version " + v.n + "?"} onClose={close}><p>{v.title}. {later === 1 ? "The version after it stays" : "The " + later + " versions after it stay"} in the list.</p>
@@ -309,6 +364,9 @@ export function AppDialogs({ d, close }) {
   if (d.what === "app-coder") return <Coder app={d.app} close={close} />;
   if (d.what === "app-follow") return <Follow app={d.app} close={close} />;
   if (d.what === "app-log") return <Log app={d.app} close={close} />;
+  if (d.what === "app-wrong") return <Wrong app={d.app} close={close} />;
+  if (d.what === "app-sites") return <Sites app={d.app} close={close} />;
+  if (d.what === "app-undo") return <Undo d={d} close={close} />;
   if (d.what === "app-back") return <Back d={d} close={close} />;
   if (d.what === "app-delete") return <Dialog title="Delete this app?" onClose={close}>{moved(state.appViews[d.app]) ? <p>The hi app stays. Chat forgets its own copy of <b>{state.appViews[d.app].name}</b>, and the old address leads nowhere.</p> : <p><b>{state.appViews[d.app]?.name}</b>, its code and everything you put in are deleted. They can't be brought back.</p>}<div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await dropApp(d.app); })}>Delete</Button></div></Dialog>;
   if (d.what === "app-found") return <Dialog title="Send this to the coder?" onClose={() => { close(); d.stop(); }}><p>The org asks you to look at this first:</p><ul className="found">{d.found.map((f, i) => <li key={i}><b>{f.what}</b><code>{f.text}</code></li>)}</ul>

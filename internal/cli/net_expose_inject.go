@@ -69,6 +69,7 @@ type netExposeRoute struct {
 type netExposeHelper struct {
 	Routes   []netExposeRoute
 	Inject   string // the script's URL
+	First    string // one that runs before the page's own, in frames; or ""
 	InjectIf string // inject and route only while this file exists; "" always
 	// Plain is a relay on plain HTTP, a team's internal one: its cookies
 	// aren't Secure, or the browser wouldn't keep them.
@@ -362,14 +363,18 @@ func (h *netExposeHelper) modify(response *http.Response, framed bool) error {
 		changed, nonce = netExposeCSP(policy)
 		response.Header.Set("Content-Security-Policy", changed)
 	}
+	end := `></script>`
+	if nonce != "" {
+		end = ` nonce="` + htmlAttribute(nonce) + `"` + end
+	}
 	tag := `<script src="` + htmlAttribute(h.Inject) + `" defer`
 	if framed {
 		tag += ` data-hi-frame`
 	}
-	if nonce != "" {
-		tag += ` nonce="` + htmlAttribute(nonce) + `"`
+	tag += end
+	if framed && h.First != "" {
+		tag = `<script src="` + htmlAttribute(h.First) + `"` + end + tag
 	}
-	tag += `></script>`
 	path := response.Request.URL.Path
 	response.Body = &netExposeInjector{source: response.Body, tag: []byte(tag), missed: func() {
 		if h.log != nil {

@@ -64,6 +64,9 @@ type chatAsk struct {
 	// Tell asks for a word in Slack when the answer took long and no page
 	// took it.
 	Tell bool `json:"tell,omitempty"`
+	// Seen is what the page saw of the chat's apps since their coder heard
+	// of them last: what was pointed at, and what went wrong.
+	Seen []chatSeen `json:"seen,omitempty"`
 }
 
 type chatAskMessage struct {

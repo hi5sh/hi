@@ -280,18 +280,18 @@ var appDevLookup = func(host string) ([]net.IP, error) {
 // appDevSiteRefusal says why a site can't be allowed: it isn't a site's
 // name, or it is inside the network, as this machine sees it.
 func appDevSiteRefusal(host string) error {
-	if !boxDomainPattern.MatchString(host) || strings.HasPrefix(host, "*.") {
-		return fmt.Errorf("%q isn't a site's name, such as query1.finance.yahoo.com", host)
-	}
 	if appFirecrawlHost(host) {
 		// Its keyless tier, or a key an agent signed up for, would read
 		// pages around the app's rules (app_firecrawl.go).
 		return fmt.Errorf("Firecrawl is reached through hi, not directly: use FIRECRAWL_API_URL (%s), which has the app's key", appFirecrawlURL)
 	}
-	for _, suffix := range appDevPrivateSuffixes {
-		if strings.HasSuffix(host, suffix) {
-			return fmt.Errorf("%s is a private network's name; the dev box never reaches the network it's on", host)
-		}
+	return boxSiteRefusal(host, "the dev box")
+}
+
+// boxSiteRefusal is that for any box; whose is the box in words.
+func boxSiteRefusal(host, whose string) error {
+	if err := boxSiteNameRefusal(host, whose); err != nil {
+		return err
 	}
 	ips, err := appDevLookup(host)
 	if err != nil || len(ips) == 0 {
@@ -299,7 +299,20 @@ func appDevSiteRefusal(host string) error {
 	}
 	for _, ip := range ips {
 		if boxPrivateIP(ip) {
-			return fmt.Errorf("%s is inside the network (%s); the dev box never reaches the machine or the network it's on", host, ip)
+			return fmt.Errorf("%s is inside the network (%s); %s never reaches the machine or the network it's on", host, ip, whose)
+		}
+	}
+	return nil
+}
+
+// boxSiteNameRefusal is what the name alone says, without looking it up.
+func boxSiteNameRefusal(host, whose string) error {
+	if !boxDomainPattern.MatchString(host) || strings.HasPrefix(host, "*.") {
+		return fmt.Errorf("%q isn't a site's name, such as query1.finance.yahoo.com", host)
+	}
+	for _, suffix := range appDevPrivateSuffixes {
+		if strings.HasSuffix(host, suffix) {
+			return fmt.Errorf("%s is a private network's name; %s never reaches the network it's on", host, whose)
 		}
 	}
 	return nil

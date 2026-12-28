@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,6 +64,18 @@ type chatAppView struct {
 	Most     float64          `json:"most,omitempty"` // dollars, a build
 	Minutes  int              `json:"minutes,omitempty"`
 	Promote  *chatPromoteView `json:"promote,omitempty"`
+	// Reach are the sites it may reach, Wants those it asks for, and
+	// Missed those it tried to reach and couldn't.
+	Reach  []string      `json:"reach,omitempty"`
+	Wants  []chatAppWant `json:"wants,omitempty"`
+	Missed []string      `json:"missed,omitempty"`
+	// Tools are what the chat's model can do in it, unless Shut. Undo are
+	// the answers whose changes can be undone.
+	Tools   []chatAppTool `json:"tools,omitempty"`
+	Shut    bool          `json:"shut,omitempty"`
+	Undo    []chatAppUndo `json:"undo,omitempty"`
+	Undone  []string      `json:"undone,omitempty"`
+	Touched time.Time     `json:"touched,omitzero"`
 }
 
 func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) chatAppView {
@@ -96,6 +109,10 @@ func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) 
 		view.Build = &one
 	}
 	if long {
+		view.Reach, view.Wants, view.Tools, view.Shut, view.Undo, view.Undone, view.Touched = app.Reach, app.asks(), app.Tools, app.Shut, app.Undo, app.Undone, app.Touched
+		if up := a.isUp(app.ID); up != nil {
+			view.Missed = up.out.missed()
+		}
 		view.Next = app.Next
 		view.Versions = slices.Clone(app.Versions[max(0, len(app.Versions)-40):])
 		slices.Reverse(view.Versions)
@@ -263,14 +280,46 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /api/apps/{id}/ask", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
 		var ask struct {
-			Text   string `json:"text"`
-			Accept bool   `json:"accept"`
+			Text   string     `json:"text"`
+			Accept bool       `json:"accept"`
+			Seen   []chatSeen `json:"seen"`
 		}
-		if !chatRead(w, r, 256<<10, &ask) || !s.mayLeave(w, who, ask.Accept, ask.Text) {
+		if !chatRead(w, r, 512<<10, &ask) || !s.mayLeave(w, who, ask.Accept, ask.Text) {
 			return
 		}
-		_, _, err := s.apps.changeApp(who.config, who.person, app.ID, ask.Text, nil, nil)
+		_, _, err := s.apps.changeApp(who.config, who.person, app.ID, ask.Text, s.seenFor(r.Context(), who.config, app, ask.Seen), nil)
 		again(w, r, who, app.ID, err)
+	}))
+	// The person's answer about a site that the app asks for, or another.
+	mux.HandleFunc("POST /api/apps/{id}/site", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		var ask struct {
+			Site  string `json:"site"`
+			Allow bool   `json:"allow"`
+		}
+		if !chatRead(w, r, 4<<10, &ask) {
+			return
+		}
+		again(w, r, who, app.ID, s.apps.allowSite(app, ask.Site, ask.Allow))
+	}))
+	// Whether the chat's model may use the app.
+	mux.HandleFunc("POST /api/apps/{id}/hands", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		var ask struct {
+			On bool `json:"on"`
+		}
+		if !chatRead(w, r, 4<<10, &ask) {
+			return
+		}
+		_, err := changeChatApp(app.Person, app.ID, func(app *chatApp) error { app.Shut = !ask.On; return nil })
+		again(w, r, who, app.ID, err)
+	}))
+	mux.HandleFunc("POST /api/apps/{id}/undo", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		var ask struct {
+			Run string `json:"run"`
+		}
+		if !chatRead(w, r, 4<<10, &ask) {
+			return
+		}
+		again(w, r, who, app.ID, s.apps.undo(context.WithoutCancel(r.Context()), who.config, app, ask.Run))
 	}))
 	// Who works on it from the next build on.
 	mux.HandleFunc("POST /api/apps/{id}/coder", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
@@ -371,9 +420,7 @@ func (a *chatApps) drop(app chatApp) error {
 		b.over()
 	}
 	defer a.only(app.ID)()
-	a.mu.Lock()
-	delete(a.up, app.ID)
-	a.mu.Unlock()
+	a.letGo(app.ID, nil)
 	return chatDropApp(app)
 }
 

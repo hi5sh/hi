@@ -183,7 +183,7 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 	header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	// On every answer, also hi's own: an app's page could load one of those
 	// in a frame and act from there.
-	header.Set("Content-Security-Policy", chatAppPolicy(config, r))
+	header.Set("Content-Security-Policy", chatAppPolicy(config, r, nil))
 	if chatSecure(r) {
 		header.Set("Strict-Transport-Security", "max-age=31536000")
 	}
@@ -213,8 +213,9 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 		replyJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in first: open the app again from Chat"})
 		return
 	}
+	header.Set("Content-Security-Policy", chatAppPolicy(config, r, app.Reach))
 	if strings.HasPrefix(r.URL.Path, chatAppHiPath) {
-		http.NotFound(w, r)
+		chatHelperFile(w, r, config)
 		return
 	}
 	if app.moved() {
@@ -371,14 +372,16 @@ func (a *chatApps) wake(ctx context.Context, config chatConfig, app chatApp, pag
 }
 
 // chatAppPolicy is what an app's page may do: load and send at its own
-// address, and be shown in the chat. Two ways out are left that no browser
-// has a rule for: WebRTC, and an address that the page opens.
-func chatAppPolicy(config chatConfig, r *http.Request) string {
+// address and the sites its person allowed, and be shown in the chat. Two
+// ways out are left that no browser has a rule for: WebRTC, and an address
+// that the page opens.
+func chatAppPolicy(config chatConfig, r *http.Request, sites []string) string {
 	ws := "ws://" + r.Host
 	if chatSecure(r) {
 		ws = "wss://" + r.Host
 	}
-	return "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self' " + ws + " data: blob:; frame-ancestors 'self' " + strings.TrimSuffix(chatBase(config, r), "/") +
+	pages, sockets := chatSitePolicy(sites)
+	return "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:" + pages + "; connect-src 'self' " + ws + " data: blob:" + pages + sockets + "; frame-ancestors 'self' " + strings.TrimSuffix(chatBase(config, r), "/") +
 		"; form-action 'self'; object-src 'none'; base-uri 'self'"
 }
 
@@ -419,6 +422,7 @@ func (a *chatApps) pass(w http.ResponseWriter, r *http.Request, config chatConfi
 	if chatSecure(r) {
 		proto = "https"
 	}
+	framed := netExposeFrameLoad(r)
 	(&httputil.ReverseProxy{
 		FlushInterval: -1,
 		Transport:     up.http,
@@ -430,13 +434,13 @@ func (a *chatApps) pass(w http.ResponseWriter, r *http.Request, config chatConfi
 					out.Out.Header.Del(name)
 				}
 			}
-			out.Out.Header.Set(netExposeEmailHeader, person.Email)
-			out.Out.Header.Set(netExposeNameHeader, url.PathEscape(person.label()))
-			out.Out.Header.Set(netExposeGroupsHeader, "")
-			out.Out.Header.Set(netExposeLevelHeader, "owner")
+			maps.Copy(out.Out.Header, chatAppIdentity(person))
 			out.Out.Header.Set("X-Forwarded-Host", out.In.Host)
 			out.Out.Header.Set("X-Forwarded-Proto", proto)
 			chatDropCookies(out.Out)
+			if framed {
+				chatAppHelper.prepare(out.Out)
+			}
 		},
 		ModifyResponse: func(response *http.Response) error {
 			header := response.Header
@@ -447,8 +451,14 @@ func (a *chatApps) pass(w http.ResponseWriter, r *http.Request, config chatConfi
 			for name, values := range ours {
 				header[name] = slices.Clone(values)
 			}
+			if framed { // beside the chat: with what answers its page
+				chatAppHelper.modify(response, true)
+			}
 			for _, one := range policies {
-				if one = chatOwnPolicy(one); one != "" {
+				if one = chatOwnPolicy(one); one != "" && framed {
+					one, _ = netExposeCSP(one)
+				}
+				if one != "" {
 					header.Add("Content-Security-Policy", one)
 				}
 			}
@@ -469,11 +479,7 @@ func (a *chatApps) pass(w http.ResponseWriter, r *http.Request, config chatConfi
 			maps.Copy(w.Header(), ours)
 			// It stopped by itself: the next visit starts it again.
 			if !chatAppBoxes.running(chatAppBoxName(chatAppOfHost(config, r.Host))) {
-				a.mu.Lock()
-				if id := chatAppOfHost(config, r.Host); a.up[id] == up {
-					delete(a.up, id)
-				}
-				a.mu.Unlock()
+				a.letGo(chatAppOfHost(config, r.Host), up)
 			}
 			chatAppPage(w, config, http.StatusBadGateway, "One moment", "The app doesn't answer.", netExposePageLoad(r) || netExposeFrameLoad(r))
 		},

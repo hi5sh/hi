@@ -8,12 +8,13 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import * as store from "./store.js";
-import { useChat, state, tried, say } from "./store.js";
+import { useChat, state, set, tried, say } from "./store.js";
+import { fromBase64 } from "./bytes.js";
 import { textOf } from "./chat.js";
 import { accept, readFile } from "./files.js";
 import { Button, Icon, Item, Menu, count, dollars } from "./ui.jsx";
 import { pagesOf } from "./pages.jsx";
-import { AppCard } from "./apps.jsx";
+import { AppCard, Changes, Used, usedWords } from "./apps.jsx";
 
 // ---- our messages, as assistant-ui has them
 const shapes = new WeakMap();
@@ -51,16 +52,24 @@ const byTime = (a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0;
 
 // ---- files in the box
 const waiting = new Map(); // by the attachment's ID: the parts it became
+// pointParts is a part of an app that was pointed at: its picture, or only
+// what it is.
+async function pointParts({ name, point, picture }) {
+  const url = await picture, bare = [{ t: "point", name: point.label, point }];
+  if (!url) return bare;
+  const [head, data] = url.split(",");
+  return readFile(new File([fromBase64(data)], name, { type: head.slice(5).split(";")[0] })).then((parts) => parts.map((p) => ({ ...p, point })), () => bare);
+}
 const files = {
   accept,
   async *add({ file }) {
-    const id = crypto.randomUUID(), base = { id, type: file.type.startsWith("image/") ? "image" : "document", name: file.name || "picture.png", contentType: file.type, file };
+    const id = crypto.randomUUID(), base = { id, type: file.type.startsWith("image/") ? "image" : "document", name: file.point?.label || file.name || "picture.png", contentType: file.type, file };
     yield { ...base, status: { type: "running", reason: "uploading", progress: 0 } };
     try {
-      const parts = await readFile(file.name ? file : new File([file], "picture.png", { type: file.type }));
+      const parts = file.point ? await pointParts(file) : await readFile(file.name ? file : new File([file], "picture.png", { type: file.type }));
       waiting.set(id, { parts, file });
       const model = store.chosenModel();
-      if (parts.some((p) => p.t === "image") && model && !model.pictures) say(model.name + " can't see pictures. Choose another model for this.", true);
+      if (parts.some((p) => p.t === "image" && !p.point) && model && !model.pictures) say(model.name + " can't see pictures. Choose another model for this.", true);
       yield { ...base, status: { type: "requires-action", reason: "composer-send" } };
     } catch (e) {
       say(e.message, true);
@@ -81,7 +90,7 @@ async function keptParts(attachments) {
     for (const { data, ...p } of got.parts) {
       if (state.unsaved) { out.push(p); continue; }
       if (p.t === "image") { const { url: _, ...rest } = p; out.push({ ...rest, file: await store.keepFile(data) }); }
-      else if (/^text\/|json|xml/.test(p.mime || "text/") || p.size > 25e6) out.push(p);
+      else if (p.point || /^text\/|json|xml/.test(p.mime || "text/") || p.size > 25e6) out.push(p);
       else { original ||= await store.keepFile(new Uint8Array(await got.file.arrayBuffer())); out.push({ ...p, file: original }); }
     }
   }
@@ -146,11 +155,12 @@ const names = {
   web_search: (a) => ["globe", "Searched the web for “" + (a.query || "…") + "”"], read_page: (a) => ["globe", "Read " + (a.url || "a page").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)],
   fetch_file: (a) => ["download", "Fetched " + (a.name || (a.url || "a file").replace(/[?#].*$/, "").replace(/^.*\//, "").slice(0, 60))], run_code: () => ["code", "Ran code"], remember: () => ["brain", "Remembered this"],
   app_state: () => ["app", "Looked how the app stands"], stop_build: () => ["stop", "Stopped the coder"],
+  app_tools: (a, d) => ["app", "Looked what can be done in " + (d?.name || "the app")], use_app: (a, d) => ["app", usedWords(a, d)],
 };
 function Tool({ toolCallId, toolName, args, result, isError, artifact }) {
   if (toolName === "make_page" || toolName === "change_page") return <PageCard id={toolCallId} done={result !== undefined} failed={isError} args={args} why={result} />;
   if (toolName === "build_app" || toolName === "tell_coder") return <AppCard id={toolCallId} args={args} done={result !== undefined} failed={isError} why={result} show={artifact} />;
-  const [icon, title] = (names[toolName] || (() => ["gear", toolName]))(args || {});
+  const [icon, title] = (names[toolName] || (() => ["gear", toolName]))(args || {}, artifact);
   const data = artifact || {};
   return <>
     <details className={"step" + (isError ? " bad" : "")}>
@@ -159,8 +169,9 @@ function Tool({ toolCallId, toolName, args, result, isError, artifact }) {
         {toolName === "run_code" && <pre>{args?.code}</pre>}
         {toolName === "remember" && <p>{args?.text}</p>}
         {Array.isArray(artifact) && artifact.length > 0 && <ol className="sources">{artifact.map((s) => <li key={s.url}><Link href={s.url}>{s.title || s.url}</Link><small>{hostOf(s.url)}</small></li>)}</ol>}
+        {toolName === "use_app" && result !== undefined && <Used args={args} data={artifact} result={result} />}
         {toolName === "fetch_file" && <p><Link href={args?.url}>{args?.url}</Link></p>}
-        {(isError || toolName === "run_code") && result && <pre>{result}</pre>}
+        {(isError && toolName !== "use_app" || toolName === "run_code") && result && <pre>{result}</pre>}
       </div>
     </details>
     {data.files?.length > 0 && <BoxFiles files={data.files} />}
@@ -222,6 +233,7 @@ function Answer() {
   return <MessagePrimitive.Root className="answer" data-role="assistant">
     <MessagePrimitive.Parts components={{ Text, Reasoning: Think, tools: { Fallback: Tool }, data: { by_name: { error: Problem } } }} />
     {ours?.running && !ours.parts.some((p) => p.t === "text") && <p className="quiet waiting"><span className="dots" /> {ours.waits ? "Waiting for a free place at the org's model" : ""}</p>}
+    {ours && !ours.running && <Changes message={ours} />}
     {!ours && <p className="quiet waiting"><span className="dots" /></p>}
     <ActionBarPrimitive.Root hideWhenRunning className="actions">
       <Branches />
@@ -235,12 +247,13 @@ function Answer() {
 function Sent({ part }) {
   const [url, setURL] = useState(part.url || "");
   useEffect(() => { let on = true; if (part.t === "image") store.pictureURL(part).then((u) => on && setURL(u)); return () => { on = false; }; }, [part]);
-  if (part.t === "image" && url) return <a href={url} download={part.name} className="picture"><img src={url} alt={part.name} /></a>;
+  if (part.t === "image" && url) return <a href={url} download={part.name} className="picture" title={part.point ? part.point.label + " in " + part.point.name : part.name}><img src={url} alt={part.point?.label || part.name} />{part.point && <small className="quiet block">{part.point.label}</small>}</a>;
+  if (part.point) return <span className="file"><Icon name="point" size={16} /> {part.point.label}</span>;
   return <span className="file"><Icon name={part.t === "image" ? "x" : "page"} size={16} /> {part.name} <small>{part.t === "image" ? "" : size(part.size)}</small></span>;
 }
 function Question() {
   const ours = useAuiState((a) => a.message.metadata?.custom?.ours);
-  const extra = ours?.parts.filter((p) => p.t === "file" || p.t === "image") || [];
+  const extra = ours?.parts.filter((p) => ["file", "image", "point"].includes(p.t)) || [];
   return <MessagePrimitive.Root className="question" data-role="user">
     {extra.length > 0 && <div className="sent">{extra.map((p, i) => <Sent key={i} part={p} />)}</div>}
     {textOf(ours || { parts: [] }) && <div className="bubble">{textOf(ours)}</div>}
@@ -257,7 +270,7 @@ function Waiting() {
   const a = useAuiState((x) => x.attachment), aui = useAui();
   // One that can't be read goes away again; the page said why.
   useEffect(() => { if (a.status.type === "incomplete") aui.attachment().remove(); }, [a.status.type]);
-  return <AttachmentPrimitive.Root className={"file" + (a.status.type === "incomplete" ? " bad" : "")}><Icon name={a.type === "image" ? "x" : "page"} size={16} /> <AttachmentPrimitive.Name />{a.status.type === "running" && <span className="dots" />}<AttachmentPrimitive.Remove asChild><button type="button" aria-label={"Remove " + a.name}><Icon name="x" size={14} /></button></AttachmentPrimitive.Remove></AttachmentPrimitive.Root>;
+  return <AttachmentPrimitive.Root className={"file" + (a.status.type === "incomplete" ? " bad" : "")}><Icon name={a.file?.point ? "point" : a.type === "image" ? "x" : "page"} size={16} /> <AttachmentPrimitive.Name />{a.status.type === "running" && <span className="dots" />}<AttachmentPrimitive.Remove asChild><button type="button" aria-label={"Remove " + a.name}><Icon name="x" size={14} /></button></AttachmentPrimitive.Remove></AttachmentPrimitive.Root>;
 }
 
 const groups = [["own", "The org's own", "What you write stays on the org's machines"], ["openrouter", "OpenRouter", "Goes to OpenRouter and the company behind the model"]];
@@ -306,6 +319,7 @@ function Composer() {
   const s = useChat(), aui = useAui(), model = store.chosenModel(), web = store.webOn(model);
   const running = useAuiState((a) => a.thread.isRunning), reading = useAuiState((a) => a.composer.attachments.some((x) => x.status.type === "running"));
   useEffect(() => { if (s.draft) { aui.composer().setText(s.draft.text); document.querySelector(".composer textarea")?.focus(); } }, [s.draft?.at]);
+  useEffect(() => { const list = s.pointed; if (list.length) { set({ pointed: [] }); for (const file of list) aui.composer().addAttachment(file); document.querySelector(".composer textarea")?.focus(); } }, [s.pointed]);
   // A person opens another chat: the box is empty there.
   return <ComposerPrimitive.Root className="composer"><Slash /><ComposerPrimitive.AttachmentDropzone className="box">
     <div className="sent"><ComposerPrimitive.Attachments>{() => <Waiting />}</ComposerPrimitive.Attachments></div>

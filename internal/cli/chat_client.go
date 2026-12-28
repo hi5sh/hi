@@ -112,7 +112,7 @@ func chatForModel(branch []*chatMessage) []map[string]any {
 					texts = append(texts, part.Text)
 				case "file":
 					texts = append(texts, "<file name=\""+part.Name+"\">\n"+part.Text+"\n</file>")
-				case "image":
+				case "image", "point":
 					texts = append(texts, "[a picture: "+part.Name+"]")
 				}
 			}

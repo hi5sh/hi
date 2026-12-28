@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -68,6 +69,12 @@ func appMCPAppStarting(method string, answer *appMCPMessage, err error) bool {
 // errAppNoMCP says the app serves no MCP: no /mcp, or no app running.
 var errAppNoMCP = errors.New("the app has no MCP server at " + appMCPPath)
 
+// errAppNotUp is the second of these: nothing listens.
+var errAppNotUp = fmt.Errorf("%w: it isn't running", errAppNoMCP)
+
+// appMCPToolsMost is the most that an app's list of tools may weigh.
+const appMCPToolsMost = 8 << 20
+
 type appMCPMessage struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id,omitempty"`
@@ -82,25 +89,37 @@ type appMCPError struct {
 	Message string `json:"message"`
 }
 
-// appMCPTool is what hi reads of a tool; the rest passes as the app
-// wrote it.
+// appMCPTool is what hi reads of a tool; the lead of a hi app gets the
+// rest as the app wrote it.
 type appMCPTool struct {
-	Name        string `json:"name"`
+	Name        string         `json:"name"`
+	About       string         `json:"description"`
+	Schema      map[string]any `json:"inputSchema"`
 	Annotations struct {
 		ReadOnlyHint bool `json:"readOnlyHint"`
 	} `json:"annotations"`
 }
 
-// appMCPApps keeps the app's MCP session for each address.
+// appMCPApps are the app's MCP servers, by the address they are on.
 type appMCPApps struct {
-	mu       sync.Mutex
-	sessions map[string]*appMCPSession
+	mu sync.Mutex
+	of map[string]*appMCPServer
+}
+
+// appMCPServer is an app's /mcp as hi speaks to it: a hi app's on one of
+// its addresses, or an app's of the chat (chat_apps_hands.go).
+type appMCPServer struct {
+	name   string       // who hi says it is
+	client *http.Client // nil is the ordinary one
+	header http.Header  // on every message
+
+	mu      sync.Mutex
+	session *appMCPSession
 }
 
 type appMCPSession struct {
 	id           string // Mcp-Session-Id, when the app keeps sessions
 	instructions string
-	ready        bool
 }
 
 func appMCPSlot(slot string) bool { return slot == appSlotProduction || slot == appSlotPreview }
@@ -121,23 +140,36 @@ func appMCPURL(team, slot string) (string, error) {
 // appMCPStartTimeout is how long an app has to answer initialize.
 var appMCPStartTimeout = 30 * time.Second
 
-// appMCPPost sends one message to the app and returns its answer: nil for
-// a notification. It reads a JSON answer or an event stream's.
-func appMCPPost(ctx context.Context, address, session string, message appMCPMessage) (*appMCPMessage, string, error) {
+// post sends one message to the app and returns its answer: nil for a
+// notification. It reads a JSON answer or an event stream's.
+func (s *appMCPServer) post(ctx context.Context, address, session string, message appMCPMessage) (*appMCPMessage, string, error) {
 	body, _ := json.Marshal(message)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
 	if err != nil {
 		return nil, "", err
 	}
+	maps.Copy(request.Header, s.header)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	request.Header.Set("MCP-Protocol-Version", appMCPProtocol)
 	if session != "" {
 		request.Header.Set("Mcp-Session-Id", session)
 	}
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return nil, "", errAppNoMCP
+	client := s.client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	response, err := client.Do(request)
+	var dial *net.OpError
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		return nil, "", fmt.Errorf("the app's %s didn't answer in time", appMCPPath)
+	case errors.As(err, &dial) && dial.Op == "dial", errors.Is(err, os.ErrNotExist):
+		return nil, "", errAppNotUp
+	default:
+		// It may have done what it was asked: it isn't asked again.
+		return nil, "", fmt.Errorf("the app's %s broke off", appMCPPath)
 	}
 	defer response.Body.Close()
 	session = response.Header.Get("Mcp-Session-Id")
@@ -196,22 +228,18 @@ func appMCPFromStream(stream io.Reader, id json.RawMessage) (*appMCPMessage, err
 	return nil, fmt.Errorf("the app's %s stream ended without an answer", appMCPPath)
 }
 
-// appMCP sends a request to the app on the address, starting its session
-// first, and once more when the app has forgotten it.
-func (b *appBroker) appMCP(ctx context.Context, slot string, message appMCPMessage) (*appMCPMessage, error) {
-	address, err := appMCPURL(b.team, slot)
-	if err != nil {
-		return nil, err
-	}
+// ask sends a request to the app, starting its session first, and once
+// more when the app has forgotten it.
+func (s *appMCPServer) ask(ctx context.Context, address string, message appMCPMessage) (*appMCPMessage, error) {
 	for attempt := 0; ; attempt++ {
-		session, err := b.slotMCPSession(ctx, slot, address)
+		session, err := s.begin(ctx, address)
 		if err != nil {
 			return nil, err
 		}
-		answer, _, err := appMCPPost(ctx, address, session.id, message)
+		answer, _, err := s.post(ctx, address, session.id, message)
 		if (errors.Is(err, errAppMCPSessionGone) || errors.Is(err, errAppNoMCP)) && attempt == 0 {
 			// A release or a restart: a new app, which knows no session.
-			b.mcp.forget(slot)
+			s.forget()
 			continue
 		}
 		if err == nil && answer == nil {
@@ -221,30 +249,29 @@ func (b *appBroker) appMCP(ctx context.Context, slot string, message appMCPMessa
 	}
 }
 
-func (a *appMCPApps) forget(slot string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	delete(a.sessions, slot)
+func (s *appMCPServer) forget() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.session = nil
 }
 
-// slotMCPSession is the app's session on the address, started with
-// initialize when there is none.
-func (b *appBroker) slotMCPSession(ctx context.Context, slot, address string) (appMCPSession, error) {
-	b.mcp.mu.Lock()
-	defer b.mcp.mu.Unlock()
-	if session := b.mcp.sessions[slot]; session != nil && session.ready {
-		return *session, nil
+// begin is the app's session, started with initialize when there is none.
+func (s *appMCPServer) begin(ctx context.Context, address string) (appMCPSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.session != nil {
+		return *s.session, nil
 	}
-	// The app's first answer, under the lock every call for the slot
-	// waits on: an app that takes the call and never answers held them all.
+	// The app's first answer, under the lock every call for the app waits
+	// on: an app that takes the call and never answers held them all.
 	ctx, cancel := context.WithTimeout(ctx, appMCPStartTimeout)
 	defer cancel()
 	params, _ := json.Marshal(map[string]any{
 		"protocolVersion": appMCPProtocol,
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]string{"name": "hi-app-" + b.team, "version": version},
+		"clientInfo":      map[string]string{"name": s.name, "version": version},
 	})
-	answer, id, err := appMCPPost(ctx, address, "", appMCPMessage{JSONRPC: "2.0", ID: json.RawMessage(`0`), Method: "initialize", Params: params})
+	answer, id, err := s.post(ctx, address, "", appMCPMessage{JSONRPC: "2.0", ID: json.RawMessage(`0`), Method: "initialize", Params: params})
 	if err != nil {
 		return appMCPSession{}, err
 	}
@@ -256,30 +283,26 @@ func (b *appBroker) slotMCPSession(ctx context.Context, slot, address string) (a
 		Instructions string `json:"instructions"`
 	}
 	json.Unmarshal(answer.Result, &result)
-	appMCPPost(ctx, address, id, appMCPMessage{JSONRPC: "2.0", Method: "notifications/initialized"})
-	session := &appMCPSession{id: id, instructions: result.Instructions, ready: true}
-	if b.mcp.sessions == nil {
-		b.mcp.sessions = map[string]*appMCPSession{}
-	}
-	b.mcp.sessions[slot] = session
-	return *session, nil
+	s.post(ctx, address, id, appMCPMessage{JSONRPC: "2.0", Method: "notifications/initialized"})
+	s.session = &appMCPSession{id: id, instructions: result.Instructions}
+	return *s.session, nil
 }
 
-// appMCPTools is every tool the app offers on the address, page by page.
-func (b *appBroker) appMCPTools(ctx context.Context, slot string) ([]json.RawMessage, error) {
+// tools is every tool the app offers, page by page.
+func (s *appMCPServer) tools(ctx context.Context, address string) ([]json.RawMessage, error) {
 	var tools []json.RawMessage
-	cursor := ""
+	cursor, size := "", 0
 	for page := 0; page < 20; page++ {
 		params := json.RawMessage(`{}`)
 		if cursor != "" {
 			params, _ = json.Marshal(map[string]string{"cursor": cursor})
 		}
-		answer, err := b.appMCP(ctx, slot, appMCPMessage{JSONRPC: "2.0", ID: json.RawMessage(`"hi-tools"`), Method: "tools/list", Params: params})
+		answer, err := s.ask(ctx, address, appMCPMessage{JSONRPC: "2.0", ID: json.RawMessage(`"hi-tools"`), Method: "tools/list", Params: params})
 		if err != nil {
 			return nil, err
 		}
 		if answer.Error != nil {
-			return nil, fmt.Errorf("the app's tools/list: %s", answer.Error.Message)
+			return nil, fmt.Errorf("the app's tools/list: %s", clipRunes(answer.Error.Message, 1000))
 		}
 		var result struct {
 			Tools      []json.RawMessage `json:"tools"`
@@ -288,12 +311,47 @@ func (b *appBroker) appMCPTools(ctx context.Context, slot string) ([]json.RawMes
 		if err := json.Unmarshal(answer.Result, &result); err != nil {
 			return nil, fmt.Errorf("the app's tools/list: %w", err)
 		}
+		if size += len(answer.Result); size > appMCPToolsMost {
+			return nil, errors.New("the app's tools/list is too long")
+		}
 		tools = append(tools, result.Tools...)
 		if cursor = result.NextCursor; cursor == "" {
 			break
 		}
 	}
 	return tools, nil
+}
+
+// slotMCP is the app's MCP server on the address.
+func (b *appBroker) slotMCP(slot string) *appMCPServer {
+	b.mcp.mu.Lock()
+	defer b.mcp.mu.Unlock()
+	server := b.mcp.of[slot]
+	if server == nil {
+		server = &appMCPServer{name: "hi-app-" + b.team}
+		if b.mcp.of == nil {
+			b.mcp.of = map[string]*appMCPServer{}
+		}
+		b.mcp.of[slot] = server
+	}
+	return server
+}
+
+// appMCP sends a request to the app on the address, as it runs now.
+func (b *appBroker) appMCP(ctx context.Context, slot string, message appMCPMessage) (*appMCPMessage, error) {
+	address, err := appMCPURL(b.team, slot)
+	if err != nil {
+		return nil, err
+	}
+	return b.slotMCP(slot).ask(ctx, address, message)
+}
+
+func (b *appBroker) appMCPTools(ctx context.Context, slot string) ([]json.RawMessage, error) {
+	address, err := appMCPURL(b.team, slot)
+	if err != nil {
+		return nil, err
+	}
+	return b.slotMCP(slot).tools(ctx, address)
 }
 
 // appMCPLeadTools are the tools the lead may use on the address: on
@@ -355,7 +413,7 @@ func (b *appBroker) leadMCP(ctx context.Context, slot string, message appMCPMess
 		instructions := ""
 		if err == nil {
 			var session appMCPSession
-			session, err = b.slotMCPSession(ctx, slot, address)
+			session, err = b.slotMCP(slot).begin(ctx, address)
 			instructions = session.instructions
 		}
 		return answer(map[string]any{

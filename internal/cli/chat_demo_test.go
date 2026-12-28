@@ -8,6 +8,9 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +49,12 @@ func chatDemoReply(ask map[string]any, w http.ResponseWriter, r *http.Request) {
 	case last["role"] == "tool":
 		chatStream(w, 0.003, "Done: ", text)
 	case strings.Contains(text, "an app"):
-		tool("build_app", map[string]any{"name": "Tool loans", "about": "A list of who has which tool.", "brief": "One page with the loans. Add one, mark it returned."})
+		tool("build_app", map[string]any{"name": "Tool loans", "about": "A list of who has which tool.", "brief": "One page with the loans. Add one, mark it returned.",
+			"reach": []any{map[string]any{"site": "tools.example", "why": "what a tool is worth"}, map[string]any{"site": "files.example", "why": "pictures of tools"}}})
+	case strings.Contains(text, "put one in"):
+		tool("use_app", map[string]any{"app": chatDemoApp.FindString(system), "tool": "add_note", "args": map[string]any{"text": "A saw for Cy"}})
+	case strings.Contains(text, "does nothing"):
+		tool("build_app", map[string]any{"app": chatDemoApp.FindString(system), "brief": "The button they pointed at does nothing. Repair it."})
 	case strings.Contains(text, "fetch"):
 		tool("fetch_file", map[string]any{"url": "https://lamps.example/red.png", "name": "red lamp"})
 	case strings.Contains(text, "lamps"):
@@ -92,13 +100,16 @@ const i=new Image();i.onload=()=>say("PICTURE");i.onerror=()=>say("no picture");
 	}
 }
 
+var chatDemoApp = regexp.MustCompile(`tool-loans-[a-z0-9]{6}`)
+
 // chatDemoPage is what the demo's coder builds: an app that keeps notes,
 // and tries what it may not do.
 const chatDemoPage = `<!doctype html><title>Loans</title><style>body{font:18px sans-serif;padding:1.5rem}</style><h1>Tool loans, part %d</h1>
-<form><input id=n aria-label="A loan" name=n><button>Add</button></form><p id=k></p><ul id=l></ul><script>
+<form><input id=n aria-label="A loan" name=n><button>Add</button></form><p><button id=b>Remind them</button></p><p id=k></p><ul id=l></ul><script>
 const say=(t)=>{const l=document.createElement("li");l.textContent=t;document.getElementById("l").append(l)};
 const show=async()=>{document.getElementById("k").textContent=await(await fetch("/notes")).text()};show();
 document.forms[0].onsubmit=async(e)=>{e.preventDefault();await fetch("/notes",{method:"POST",body:n.value+". "});n.value="";show()};
+document.getElementById("b").onclick=()=>{sendReminder()};
 try{say("parent "+parent.document.title)}catch{say("no parent")}
 fetch(document.referrer||"http://127.0.0.1:"+location.port+"/api/me").then(()=>say("THE CHAT")).catch(()=>say("no chat"));
 fetch("https://example.com/").then(()=>say("NETWORK")).catch(()=>say("no network"));
@@ -118,7 +129,8 @@ func chatDemoCoder(w *chatAppsWorld) {
 		}
 		w.coder.commit(run, fmt.Sprintf(chatDemoPage, n), fmt.Sprintf("Part %d", n))
 		time.Sleep(1500 * time.Millisecond)
-		w.coder.ends(run, "", map[string]any{"status": "completed", "summary": fmt.Sprintf("Part %d keeps your loans.", n), "tests": "pass", "follow_ups": []string{"Show the late ones in red"}})
+		w.coder.ends(run, "", map[string]any{"status": "completed", "summary": fmt.Sprintf("Part %d keeps your loans.", n), "tests": "pass", "follow_ups": []string{"Show the late ones in red"},
+			"sites": map[bool]any{true: []any{map[string]any{"site": "post.example", "why": "to remind people"}}}[n == 3]})
 	}
 }
 
@@ -152,6 +164,19 @@ func TestChatDemo(t *testing.T) {
 	})
 	// What the model was asked, and what the server keeps.
 	http.HandleFunc("/asked", func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, w.models.all()) })
+	http.HandleFunc("/coder", func(rw http.ResponseWriter, r *http.Request) {
+		run := w.coder.run(w.coder.count())
+		if at := slices.Index(run.args, "--files"); at > 0 {
+			files, _ := os.ReadDir(run.args[at+1])
+			for _, file := range files {
+				fmt.Fprintln(rw, "== "+file.Name())
+				if chatSeenFile.MatchString(file.Name()) {
+					fmt.Fprintln(rw, chatTestRead(filepath.Join(run.args[at+1], file.Name())))
+				}
+			}
+		}
+		fmt.Fprintln(rw, "== task\n"+run.task)
+	})
 	http.HandleFunc("/jobs", func(rw http.ResponseWriter, r *http.Request) { w.s.startJobs(t.Context(), time.Now().Add(time.Second)) })
 	fmt.Println("the demo is at http://127.0.0.1:" + port + "/ticket")
 	t.Fatal(http.ListenAndServe("127.0.0.1:"+port, nil))

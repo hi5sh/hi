@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import * as c from "./bytes.js";
 import { ask, get, post, follow, pageOf, whenEnded, Refused, Offline } from "./api.js";
-import { emptyChat, branch, textOf, addEvent, forModel, merge, asMarkdown, pick, lastOf } from "./chat.js";
+import { emptyChat, branch, textOf, addEvent, forModel, seenIn, merge, asMarkdown, pick, lastOf } from "./chat.js";
 
 export const state = {
   phase: "loading", me: null, problem: "",
@@ -10,7 +10,7 @@ export const state = {
   running: {}, models: [], modelProblem: "", defaultModel: "", use: null,
   settings: {}, projects: {}, memories: {}, prompts: {}, revs: {},
   dialog: null, toast: null, view: "chat", page: null, jobs: [],
-  apps: [], appViews: {}, coders: [], firstCoder: "", appLimits: {}, mayApps: false,
+  apps: [], appViews: {}, appWrong: {}, pointed: [], coders: [], firstCoder: "", appLimits: {}, mayApps: false,
 };
 const listeners = new Set();
 let version = 0;
@@ -480,8 +480,9 @@ export async function answer(chat, parent, { model: asked, accept, fresh, quiet 
     // already aren't sent again.
     if (tools.includes("code") || tools.includes("apps")) await giveFiles(chat, before);
     await post("/api/runs", {
-      run, chat, parent, model: model.id, messages: await forModel(before, pictureURL, doc.removed), about: await aboutText(chat, question),
+      run, chat, parent, model: model.id, messages: await forModel(before, (p) => p.point && !model.pictures ? "" : pictureURL(p), doc.removed, Object.values(state.appViews).flatMap((a) => a.undone || [])), about: await aboutText(chat, question),
       tools, effort: s.effort || "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone, unsaved: !!unsaved, accept: !!accept, tell: s.tell !== false,
+      ...(tools.includes("apps") ? { seen: seenIn(before, Object.fromEntries(Object.entries(state.appWrong).filter(([id]) => state.appViews[id]?.chat === chat))) } : {}),
     });
   } catch (e) {
     if (e instanceof Refused && e.status === 422 && e.body.found) {

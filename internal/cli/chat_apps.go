@@ -219,8 +219,21 @@ type chatApp struct {
 	Builds []chatBuild `json:"builds,omitempty"`
 	Next   []string    `json:"next,omitempty"`
 	// Sites are those the person named, which the coder may reach.
-	Sites   []string  `json:"sites,omitempty"`
-	Visited time.Time `json:"visited,omitzero"`
+	Sites []string `json:"sites,omitempty"`
+	// Reach are those the running app may reach, as its person allowed
+	// them, and Wants those that are asked for (chat_apps_sites.go).
+	Reach []string      `json:"reach,omitempty"`
+	Wants []chatAppWant `json:"wants,omitempty"`
+	// Tools are what the chat's model can do in the app, unless its person
+	// shut it out. Undo are copies of the data from before an answer
+	// changed something, Undone the answers that were undone, and Touched when the
+	// data was changed from outside the app's page (chat_apps_hands.go).
+	Tools   []chatAppTool `json:"tools,omitempty"`
+	Shut    bool          `json:"shut,omitempty"`
+	Undo    []chatAppUndo `json:"undo,omitempty"`
+	Undone  []string      `json:"undone,omitempty"`
+	Touched time.Time     `json:"touched,omitzero"`
+	Visited time.Time     `json:"visited,omitzero"`
 	// Full says the app keeps more than it may, and so doesn't run.
 	Full bool `json:"full,omitempty"`
 	// Promote is its way to a hi app (chat_apps_promote.go).

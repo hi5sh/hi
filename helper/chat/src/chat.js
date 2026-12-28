@@ -67,8 +67,9 @@ export function addEvent(message, event) {
 const without = (text, removed) => (removed || []).reduce((t, secret) => t.split(secret).join("[removed]"), text);
 
 // forModel is a branch as a model takes it. picture gives a picture's
-// data: URL.
-export async function forModel(list, picture, removed) {
+// data: URL. undone are the answers whose changes in an app were undone: the
+// model would look for them there.
+export async function forModel(list, picture, removed, undone = []) {
   const out = [];
   for (const message of list) {
     if (message.role === "user") {
@@ -76,7 +77,14 @@ export async function forModel(list, picture, removed) {
       for (const p of message.parts) {
         if (p.t === "text") parts.push({ type: "text", text: without(p.text, removed) });
         else if (p.t === "file") parts.push({ type: "text", text: "<file name=\"" + p.name.replace(/["<>]/g, "") + "\">\n" + without(p.text, removed) + "\n</file>" });
-        else if (p.t === "image") {
+        else if (p.point) {
+          // A part of an app beside the chat, that the person pointed at. The
+          // app wrote its words, so they go as a file does, and not as the
+          // person's own: those may name a site to fetch from.
+          const url = p.t === "image" && await picture(p);
+          parts.push({ type: "text", text: "<file name=\"what I point at in the app " + p.point.app + "\">\n" + without(p.point.label + ", on the page " + p.point.page, removed) + "\n</file>" + (url ? "\n[its picture: " + p.name + "]" : "") });
+          if (url) parts.push({ type: "image_url", image_url: { url } });
+        } else if (p.t === "image") {
           const url = await picture(p);
           // By its name a page can show it, and code open it.
           if (p.name) parts.push({ type: "text", text: "[picture: " + without(p.name, removed) + "]" });
@@ -97,12 +105,23 @@ export async function forModel(list, picture, removed) {
       if (p.t === "text") { if (calls.length) flush(); text += p.text; }
       else if (p.t === "tool") {
         calls.push({ id: p.id, type: "function", function: { name: p.name, arguments: JSON.stringify(p.args || {}) } });
-        results.push({ role: "tool", tool_call_id: p.id, content: p.text || "stopped before it was done" });
+        results.push({ role: "tool", tool_call_id: p.id, content: (p.text || "stopped before it was done") + (p.data?.changed && undone.includes(message.id) ? "\n[Later the person undid this: it isn't in the app any more.]" : "") });
       }
     }
     flush();
   }
   return out;
+}
+
+// seenIn is what the person pointed at in each app since its coder heard of
+// it last, and what went wrong on the pages of those in wrong.
+export function seenIn(list, wrong) {
+  const points = {};
+  for (const m of list) for (const p of m.parts) {
+    if (p.point) (points[p.point.app] ||= []).push({ page: p.point.page, ref: p.point.ref, ...(p.t === "image" ? { picture: p.name } : {}) });
+    else if (p.t === "tool" && ["build_app", "tell_coder"].includes(p.name) && p.done && !p.why && p.data?.app) delete points[p.data.app];
+  }
+  return [...new Set([...Object.keys(points), ...Object.keys(wrong)])].map((app) => ({ app, points: points[app] || [], problems: wrong[app] || [] })).filter((one) => one.points.length || one.problems.length);
 }
 
 // merge puts two copies of a chat together, after two devices changed it:
@@ -125,7 +144,7 @@ export function asMarkdown(meta, doc) {
     lines.push("## " + (m.role === "user" ? "You" : "Answer" + (m.model ? " (" + m.model.replace(/^[a-z]+:/, "") + ")" : "")), "");
     for (const p of m.parts) {
       if (p.t === "text") lines.push(p.text, "");
-      else if (p.t === "file" || p.t === "image") lines.push("*[" + p.name + "]*", "");
+      else if (["file", "image", "point"].includes(p.t)) lines.push("*[" + p.name + "]*", "");
       else if (p.t === "tool") lines.push("*[" + p.name + "]*", "");
       else if (p.t === "error" && p.text) lines.push("*" + p.text + "*", "");
     }

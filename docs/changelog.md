@@ -10012,3 +10012,25 @@ which a busy build machine didn't make.
   app needs nothing more than the click. The browser's Back stays in the app,
   and versions have names in plain words. This holds for new apps.
 - [x] Spec: docs/specs/approved/hi_chat_apps.md, release 3.
+
+### v2.6.509 — The chat's model works in your app
+
+- [x] In Chat, the model can use the apps it had built: "find three more and
+  put them in", "which are late?". It uses the app's own tools, as the person
+  who has the app, and the chat shows each step.
+- [x] **Undo** under such an answer puts back what was in the app before it.
+  hi keeps the copies of the last three answers for a week, or until the next
+  version.
+- [x] **Point**, over an app: click a part of it and say what you want. The
+  coder gets a picture and which part it is.
+- [x] What goes wrong on an app's page is counted over it. A click shows what,
+  and **Have it repaired** sends it to the coder with the app's log.
+- [x] An app can reach sites on the web, each allowed by its person first. The
+  card says what the app wants there, how old the site's name is and how many
+  people use it. **Allowed sites** in the menu has the list. Its box still has no
+  network: everything goes through hi's proxy.
+- [x] An app from an earlier release gets tools for the model with its next
+  change. The menu can shut the model out of an app.
+- [x] Fixed in the dev page's **Point** too: the picture of a part with space
+  around it was cut off.
+- [x] Spec: docs/specs/approved/hi_chat_apps.md, release 2.

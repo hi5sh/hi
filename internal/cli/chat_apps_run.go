@@ -83,6 +83,8 @@ type chatAppUp struct {
 	person  string
 	version int
 	http    *http.Transport
+	mcp     *appMCPServer // its tools
+	out     *chatAppOut   // the sites it may reach
 
 	mu   sync.Mutex
 	used time.Time
@@ -149,6 +151,8 @@ type chatAppEngine interface {
 	running(name string) bool
 	stop(name string)
 	logs(name string, lines int) string
+	// still does something while the box stands still.
+	still(name string, work func() error) error
 	// fetch runs a program in a project's folder with the package
 	// registries to reach, in a box that is gone afterwards.
 	fetch(ctx context.Context, name, dir, script string) error
@@ -213,6 +217,22 @@ func (liveChatAppEngine) stop(name string) {
 		engine.output("stop", "-t", "10", name)
 		engine.output("rm", "-f", name)
 	}
+}
+
+func (liveChatAppEngine) still(name string, work func() error) error {
+	engine, _, err := detectBoxEngine()
+	if err != nil {
+		return err
+	}
+	if _, err := engine.output("pause", name); err != nil {
+		return err
+	}
+	defer func() {
+		if _, err := engine.output("unpause", name); err != nil {
+			engine.output("rm", "-f", name) // the next visit starts it on its data
+		}
+	}()
+	return work()
 }
 
 func (liveChatAppEngine) logs(name string, lines int) string {
@@ -374,20 +394,28 @@ func (a *chatApps) start(ctx context.Context, config chatConfig, app chatApp, v 
 	}
 	name := chatAppBoxName(app.ID)
 	chatAppBoxes.stop(name)
-	if err := chatAppBoxes.start(appBox{
-		Name: name, Hostname: "app", Src: src, Memory: fmt.Sprintf("%dm", config.Apps.limits().MemoryMB), Network: []string{"--network", "none"},
-		Mounts:  []string{"-v", data + ":" + appBoxDataDir, "-v", serve + ":" + chatAppServeDir, "-v", address + ":" + filepath.Dir(appBoxAddressFile) + ":ro"},
-		More:    []string{"--label", chatAppLabel + "=" + app.ID},
-		EnvFile: envFile,
-		First:   []string{"--serve", chatAppServeDir + "/app.sock", "-", "0", command},
-	}); err != nil {
+	out, err := openChatAppOut(app)
+	if err != nil {
 		return nil, err
 	}
-	up := &chatAppUp{person: app.Person, version: v.N, http: chatAppTransport(socket), used: time.Now()}
+	if err := chatAppBoxes.start(appBox{
+		Name: name, Hostname: "app", Src: src, Memory: fmt.Sprintf("%dm", config.Apps.limits().MemoryMB), Network: []string{"--network", "none"},
+		Mounts: []string{"-v", data + ":" + appBoxDataDir, "-v", serve + ":" + chatAppServeDir, "-v", address + ":" + filepath.Dir(appBoxAddressFile) + ":ro",
+			"-v", filepath.Join(run, "o") + ":" + chatAppOutDir + ":ro"},
+		More:    []string{"--label", chatAppLabel + "=" + app.ID},
+		EnvFile: envFile,
+		First:   []string{"--serve", chatAppServeDir + "/app.sock", chatAppOutDir + "/out.sock", strconv.Itoa(boxProxyPort), command},
+	}); err != nil {
+		out.close()
+		return nil, err
+	}
+	up := &chatAppUp{person: app.Person, version: v.N, http: chatAppTransport(socket), out: out, used: time.Now()}
+	up.mcp = chatAppMCPServer(app, up.http)
 	client := &http.Client{Timeout: 10 * time.Second, Transport: up.http, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	fail := func(text string) (*chatAppUp, error) {
 		log := strings.TrimSpace(chatAppBoxes.logs(name, 25))
 		chatAppBoxes.stop(name)
+		out.close()
 		return nil, errChatAppStart{text: text, log: log}
 	}
 	if err := appWaitAnswer(client, "http://app/", 150*time.Millisecond, func() bool { return chatAppBoxes.running(name) && ctx.Err() == nil }, chatAppReady); errors.Is(err, errAppStopped) {
@@ -400,20 +428,28 @@ func (a *chatApps) start(ctx context.Context, config chatConfig, app chatApp, v 
 	} else if response.Body.Close(); response.StatusCode >= 500 {
 		return fail("its first page answers " + response.Status)
 	}
-	writeJSONFile(filepath.Join(run, "up.json"), map[string]int{"version": v.N}, 0o600)
+	writeJSONFile(filepath.Join(run, "up.json"), chatAppWas{Version: v.N, Out: true}, 0o600)
 	a.mu.Lock()
 	a.up[app.ID] = up
 	a.mu.Unlock()
+	up.out.follow(app)
+	a.learnTools(app, up)
 	return up, nil
 }
 
 const chatAppLabel = "sh.hi5.chatapp"
 
+// chatAppWas is up.json: what is up, for the next service.
+type chatAppWas struct {
+	Version int  `json:"version"`
+	Out     bool `json:"out,omitempty"` // it has a way to the sites it may reach
+}
+
 // chatAppEnv are the variables of an app's box: a hi app's names, for what
 // a chat app has.
 func chatAppEnv() string {
 	return "HOME=/tmp\nPORT=" + strconv.Itoa(appPreviewPort) + "\nHOST=0.0.0.0\nHI_DATA_DIR=" + appBoxDataDir +
-		"\nHI_SLOT=" + appSlotProduction + "\nHI_PUBLIC_URL_FILE=" + appBoxAddressFile + "\nHI=" + appBoxRelay + "\n"
+		"\nHI_SLOT=" + appSlotProduction + "\nHI_PUBLIC_URL_FILE=" + appBoxAddressFile + "\nHI=" + appBoxRelay + "\n" + chatAppOutEnv()
 }
 
 func chatAppTransport(socket string) *http.Transport {
@@ -566,6 +602,7 @@ func (a *chatApps) takeOver(ctx context.Context, config chatConfig, app chatApp,
 			v.Kept = kept != ""
 		}
 		app.Versions, app.Now, app.Full = append(app.Versions, next), next.N, false
+		app.Undo = nil // Go back has the data from now on
 		if len(app.Versions) > 100 {
 			app.Versions = slices.Clone(app.Versions[len(app.Versions)-100:])
 		}
@@ -579,7 +616,7 @@ func (a *chatApps) takeOver(ctx context.Context, config chatConfig, app chatApp,
 	// A version's commit stays, also when the coder's branch leaves it.
 	boxGit(chatAppRepo(app.Person, app.ID), "update-ref", fmt.Sprintf("refs/hi/versions/%d", next.N), next.Commit)
 	// Only now: until here, the copy was the way back.
-	changeChatApp(app.Person, app.ID, func(app *chatApp) error { chatDropCopies(app); return nil })
+	changeChatApp(app.Person, app.ID, func(app *chatApp) error { chatDropCopies(app); chatDropUndo(app, time.Now()); return nil })
 	if current != nil {
 		a.dropSource(app.ID, current.N)
 	}
@@ -686,15 +723,23 @@ func (a *chatApps) goBack(ctx context.Context, person, id string, n int, then bo
 // ---------------------------------------------------------------------------
 // asleep and awake
 
+// letGo forgets an app that is up: this one, when it is given.
+func (a *chatApps) letGo(id string, only *chatAppUp) {
+	a.mu.Lock()
+	up := a.up[id]
+	if up == nil || only != nil && up != only {
+		a.mu.Unlock()
+		return
+	}
+	delete(a.up, id)
+	a.mu.Unlock()
+	up.http.CloseIdleConnections()
+	up.out.close()
+}
+
 // sleep stops an app's box. Its caller holds the app.
 func (a *chatApps) sleep(app chatApp) {
-	a.mu.Lock()
-	up := a.up[app.ID]
-	delete(a.up, app.ID)
-	a.mu.Unlock()
-	if up != nil {
-		up.http.CloseIdleConnections()
-	}
+	a.letGo(app.ID, nil)
 	chatAppBoxes.stop(chatAppBoxName(app.ID))
 	os.Remove(filepath.Join(chatAppRunDir(app.ID), "up.json"))
 }
@@ -739,9 +784,9 @@ func (a *chatApps) awake(ctx context.Context, config chatConfig, app chatApp) (*
 // adopt takes on an app whose box is up already, from before the service was
 // started again.
 func (a *chatApps) adopt(app chatApp) bool {
-	var was struct{ Version int }
+	var was chatAppWas
 	run := chatAppRunDir(app.ID)
-	if !readJSONFile(filepath.Join(run, "up.json"), &was) || was.Version != app.Now || !chatAppBoxes.running(chatAppBoxName(app.ID)) {
+	if !readJSONFile(filepath.Join(run, "up.json"), &was) || was.Version != app.Now || !was.Out || !chatAppBoxes.running(chatAppBoxName(app.ID)) {
 		return false
 	}
 	up := &chatAppUp{person: app.Person, version: app.Now, http: chatAppTransport(filepath.Join(run, "s", "app.sock")), used: time.Now()}
@@ -750,9 +795,15 @@ func (a *chatApps) adopt(app chatApp) bool {
 		return false
 	}
 	response.Body.Close()
+	up.mcp = chatAppMCPServer(app, up.http)
+	if up.out, err = openChatAppOut(app); err != nil {
+		a.s.logf("an app's way to its sites: %v", err)
+		return false
+	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.up[app.ID] = up
+	a.mu.Unlock()
+	up.out.follow(app)
 	return true
 }
 
@@ -903,6 +954,10 @@ func (a *chatApps) tendAwake(config chatConfig, weigh bool) {
 		if !free {
 			continue // it changes: the next look
 		}
+		if a.isUp(id) != up || ok && !full && (open > 0 || time.Since(used) < chatAppIdle) && chatAppBoxes.running(chatAppBoxName(id)) {
+			unlock() // it stood still for a copy, or was started anew
+			continue
+		}
 		if ok {
 			a.noteVisit(app, used)
 			a.sleep(app)
@@ -929,6 +984,13 @@ func chatRunSize(id string) (size int64) {
 // tendAsleep frees the packages of the apps that sleep for long.
 func (a *chatApps) tendAsleep() {
 	for _, app := range chatAppsOf("") {
+		if len(app.Undo) > 0 && time.Since(app.Undo[0].At) > chatUndoLasts {
+			// Not while a copy is made that isn't in the record yet.
+			if unlock, free := a.onlyIfFree(app.ID); free {
+				changeChatApp(app.Person, app.ID, func(app *chatApp) error { chatDropUndo(app, time.Now()); return nil })
+				unlock()
+			}
+		}
 		last := app.Made
 		if app.Visited.After(last) {
 			last = app.Visited

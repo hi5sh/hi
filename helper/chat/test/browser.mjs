@@ -1,6 +1,7 @@
 // The page in a real browser, on the demo chat (TestChatDemo):
 //   HI_CHAT_DEMO=8975 go test -run TestChatDemo -timeout 0 ./internal/cli &
 //   node helper/chat/test/browser.mjs 8975 [chromium] [folder for pictures]
+// PART=apps or PART=chat runs one half, each on a demo of its own.
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,7 +19,7 @@ page.on("console", (m) => { if (["error", "warning"].includes(m.type())) logs.pu
 context.on("request", (q) => { if (!q.url().startsWith(start) && !/^(data|blob):/.test(q.url()) && !/^http:\/\/[a-z0-9-]+\.localhost:/.test(q.url())) elsewhere.push(q.url()); });
 // The made page tries, and its policy stops it before it leaves.
 context.on("requestfailed", (q) => { const at = elsewhere.indexOf(q.url()); if (at >= 0 && /csp/i.test(q.failure()?.errorText || "")) elsewhere.splice(at, 1); });
-let step = "";
+let step = ""; const part = (name) => !process.env.PART || process.env.PART === name;
 const say = (what) => { step = what; console.log("· " + what); };
 const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, name + ".png") }); };
 const answers = () => page.locator(".answer").count();
@@ -34,6 +35,7 @@ try {
   await page.locator(".composer textarea").waitFor(); await page.waitForTimeout(500); await shot("empty");
   await page.reload(); await page.locator(".composer textarea").waitFor();
 
+  if (part("chat")) {
   say("an answer in Markdown, safe");
   await send("Show me Markdown");
   assert.equal(await last().locator("table").count(), 1); assert.equal(await last().locator("pre code").count(), 1);
@@ -132,10 +134,13 @@ try {
   await page.locator(".page").getByRole("button", { name: "New chat" }).click(); await send("Hello there");
   assert.ok((await asked()).includes("Speak of ROSES.")); await shot("in-project");
 
+  }
+  if (part("apps")) {
   say("an app: a card, Build, and it comes up beside the chat");
   await page.getByRole("button", { name: "New chat" }).click(); await send("Can you make an app for this?");
   const card = page.locator(".app-card").last(), app = page.frameLocator(".panel iframe"); await card.getByRole("button", { name: "Build", exact: true }).waitFor(); await page.waitForTimeout(400); await shot("app-offer");
   assert.equal(await page.locator(".panel").count(), 0); assert.match(await card.innerText(), /under \$1/);
+  assert.match(await card.innerText(), /asks to reach:\s+tools\.example: what a tool is worth/); assert.match(await card.innerText(), /Look twice: anyone can put files there/); await card.getByLabel(/^files\.example/).uncheck();
   await card.getByRole("button", { name: "Build", exact: true }).click(); await card.getByRole("button", { name: "Follow" }).waitFor(); await shot("app-works");
   await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 }); await app.getByText("no picture").waitFor();
   const reached = await app.locator("#l").innerText(); assert.match(reached, /no parent/); assert.match(reached, /no chat/); assert.match(reached, /no network/); assert.doesNotMatch(reached, /THE CHAT|NETWORK$|PICTURE$/m);
@@ -147,6 +152,25 @@ try {
   await page.getByText("Version 2 is ready.").waitFor({ timeout: 15000 }); await shot("app-ready"); await app.getByText("Tool loans, part 1").waitFor(); await page.getByRole("button", { name: "Show it" }).click();
   await app.getByText("Tool loans, part 2").waitFor({ timeout: 20000 }); await app.locator("#k").getByText("A drill for Bo.").waitFor(); await card.getByText("Part 2 keeps your loans.").waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /^Version 2/ }).click(); await page.getByRole("menuitemradio", { name: /^1\./ }).click(); await shot("app-back"); await page.getByRole("button", { name: "Go back", exact: true }).click(); await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 });
+  say("the chat's model puts something in the app, and it can be undone");
+  await send("Please put one in for Cy"); await app.locator("#k").getByText("A saw for Cy.").waitFor({ timeout: 8000 }); await last().getByText("1 change in Tool loans").waitFor(); assert.match(await last().innerText(), /Tool loans: add note/);
+  await last().locator("summary").first().click(); await shot("app-used"); await last().getByRole("button", { name: "Undo" }).click(); await shot("app-undo"); await page.locator("dialog").getByRole("button", { name: "Undo" }).click();
+  await last().getByText("1 change in Tool loans, undone").waitFor(); await app.locator("#k").getByText("A drill for Bo.").waitFor(); await page.waitForTimeout(500); assert.doesNotMatch(await app.locator("#k").innerText(), /saw/);
+  say("what goes wrong on its page is seen");
+  const wrongs = page.locator(".panel .wrongs"); await wrongs.waitFor(); const had = parseInt(await wrongs.innerText()); await app.getByRole("button", { name: "Remind them" }).click();
+  await page.waitForFunction((n) => parseInt(document.querySelector(".wrongs")?.innerText) > n, had); await wrongs.click(); await page.locator("dialog").getByText("sendReminder is not defined").first().waitFor(); await shot("app-wrong"); await page.locator("dialog").getByLabel("Close").click();
+  say("a click on Point, a click in the app, and the coder gets both");
+  await page.getByRole("button", { name: "Point", exact: true }).click(); await app.getByRole("button", { name: "Remind them" }).hover(); await shot("app-pointing"); await app.getByRole("button", { name: "Remind them" }).click();
+  await page.locator(".composer .file", { hasText: "Button “Remind them”" }).waitFor(); await page.waitForFunction(() => !document.querySelector(".composer .file .dots"), null, { timeout: 12000 });
+  await send("This does nothing"); await page.locator(".question").last().locator("img").waitFor(); await shot("app-pointed");
+  assert.match(await asked(), /what I point at in the app tool-loans-[a-z0-9]{6}[\s\S]{0,40}Button “Remind them”, on the page \/[\s\S]{0,60}its picture: pointed-/);
+  const got = await (await fetch(demo + "/coder")).text(); for (const what of ["== pointed-", "== seen-", "sendReminder is not defined", "Remind them", "Stopped by the page's policy", "The last lines of its log"]) assert.ok(got.includes(what), what + " isn't in what the coder got:\n" + got.slice(0, 3000));
+  assert.match(await asked(), /Later the person undid this/);
+  say("the coder asks for a site, and the person allows it");
+  await card.getByText("asks to reach post.example: to remind people").waitFor({ timeout: 20000 }); await shot("app-wants"); await page.locator(".panel").getByText("It asks to reach post.example.").waitFor(); await card.getByRole("button", { name: "Allow" }).click(); await card.getByRole("button", { name: "Allow" }).waitFor({ state: "hidden" });
+  await page.getByLabel("More for this app").click(); await shot("app-menu"); await page.getByRole("menuitem", { name: /^Allowed sites/ }).click(); const sites = page.locator("dialog"); await sites.locator("li", { hasText: "post.example" }).waitFor(); assert.match(await sites.innerText(), /tools\.example/); assert.doesNotMatch(await sites.innerText(), /files\.example/);
+  await sites.getByLabel("Another site").fill("inside.example"); await sites.getByRole("button", { name: "Allow" }).click(); await sites.getByRole("alert").waitFor(); await shot("app-sites"); await sites.locator("li", { hasText: "post.example" }).getByRole("button", { name: "Remove" }).click(); await sites.locator("li", { hasText: "post.example" }).waitFor({ state: "hidden" }); await sites.getByLabel("Close").click();
+  await page.getByRole("button", { name: /^Version 4/ }).click(); await page.getByRole("menuitemradio", { name: /^1\./ }).click(); await page.getByRole("button", { name: "Go back", exact: true }).click(); await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 });
   say("in a tab of its own, in the list, and after the chat is gone");
   const [tab] = await Promise.all([context.waitForEvent("page"), page.getByLabel("Open in a tab").click()]); await tab.getByText("Tool loans, part 1").waitFor(); await tab.close();
   await page.locator(".panel").getByLabel("Close").click(); await page.getByLabel("More for A chat with a name").first().click(); await page.getByRole("menuitem", { name: "Delete" }).click(); await page.getByText("they stay").or(page.getByText("it stays")).waitFor(); await shot("app-chat-delete");
@@ -163,6 +187,8 @@ try {
   await page.setViewportSize({ width: 390, height: 844 }); await shot("promote-moved-phone"); await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Remove from Chat" }).click(); await page.getByText("The hi app stays.").waitFor(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("None yet.").waitFor();
 
+  }
+  if (part("chat")) {
   say("saved prompts");
   await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("button", { name: "Saved prompts" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("short"); await page.getByLabel("Text", { exact: true }).fill("Say it in one line:"); await page.getByRole("button", { name: "Save", exact: true }).click(); await page.getByText("/short").waitFor();
@@ -231,8 +257,9 @@ try {
   await page.getByRole("menuitem", { name: "Delete" }).click(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click();
   await page.waitForFunction((k) => document.querySelectorAll(".chats li").length === k - 1, count);
 
+  }
   assert.deepEqual(elsewhere, [], "requests to other addresses");
-  const bad = logs.filter((l) => !/Content Security Policy|status of (4\d\d|5\d\d)|ERR_BLOCKED_BY_CSP/.test(l));
+  const bad = logs.filter((l) => !/Content Security Policy|status of (4\d\d|5\d\d)|ERR_BLOCKED_BY_CSP|sendReminder is not defined/.test(l));
   assert.deepEqual(bad, [], "the console");
   console.log("everything works");
 } catch (e) {

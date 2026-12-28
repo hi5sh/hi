@@ -250,6 +250,20 @@ func saveAppSiteFacts(cache appSiteFactsCache) error {
 	return writeJSONFile(appSiteFactsPath(), cache, 0o600)
 }
 
+// appSiteKind is what a host's name says: under a suffix where anyone gets
+// a name, or a site where anyone can put things.
+func appSiteKind(host string) (claimable, open string) {
+	if suffix, icann := publicsuffix.PublicSuffix(host); !icann && strings.Contains(suffix, ".") && host != suffix {
+		claimable = suffix
+	}
+	for _, one := range appSiteOpenHosts {
+		if boxHostAllowed([]string{one}, host) {
+			return claimable, one
+		}
+	}
+	return claimable, ""
+}
+
 // appSiteCheckFacts finds what's known about a site, from the cache or
 // the lookups, in at most 15 seconds.
 func appSiteCheckFacts(host string, now time.Time) appSiteFacts {
@@ -258,15 +272,7 @@ func appSiteCheckFacts(host string, now time.Time) appSiteFacts {
 	if name, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
 		facts.Name = name
 	}
-	if suffix, icann := publicsuffix.PublicSuffix(host); !icann && strings.Contains(suffix, ".") && host != suffix {
-		facts.Claimable = suffix
-	}
-	for _, open := range appSiteOpenHosts {
-		if boxHostAllowed([]string{open}, host) {
-			facts.Open = open
-			break
-		}
-	}
+	facts.Claimable, facts.Open = appSiteKind(host)
 	appSiteFactsMu.Lock()
 	cache := loadAppSiteFacts()
 	appSiteFactsMu.Unlock()
