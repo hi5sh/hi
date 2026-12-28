@@ -990,6 +990,17 @@ button.busy::before {
 .check { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
 .check > input { flex: none; margin-top: 3px; }
 .signin-address { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 12px 0 0; min-width: 0; }
+.signin-whom { margin: 2px 0 6px 26px; }
+.signin-whom[hidden] { display: none; }
+.signin-whom input { width: 100%; box-sizing: border-box; }
+.signin-chosen { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 0 0 6px; }
+.signin-chosen:empty { display: none; }
+.signin-chosen li { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 99px; padding: 0 2px 0 9px; }
+.signin-chosen button { border: 0; background: none; padding: 3px 7px; }
+.signin-finds { list-style: none; padding: 0; margin: 4px 0 0; border: 1px solid var(--line); border-radius: var(--r-sm); max-height: 210px; overflow: auto; }
+.signin-finds li.muted { padding: 7px 10px; }
+.signin-finds button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 6px 10px; overflow-wrap: anywhere; }
+.signin-finds button:hover, .signin-finds button:focus-visible { background: var(--raised); }
 .signin-address legend { font-weight: 600; padding: 0 4px; }
 .list li details { margin-top: 4px; }
 .list li details pre { white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; background: var(--raised); padding: 8px 10px; border-radius: var(--r-sm); margin: 4px 0 0; }

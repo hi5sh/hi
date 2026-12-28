@@ -14,9 +14,10 @@ package cli
 // Each address, Stage and production, has a rule of its own: no sign-in,
 // or who may sign in: the people with a level in the app (owners,
 // developers, contributors) alone, or they and the members of the app's
-// Slack channel, or of the whole Slack workspace (not its guests). hi checks again as people use the app, so
-// someone who leaves the channel or a group, or loses their level, is out
-// within minutes.
+// Slack channel, or people and Slack user groups chosen by name
+// (app_users_chosen.go), or the whole Slack workspace (not its guests). hi
+// checks again as people use the app, so someone who leaves the channel or a
+// group, or loses their level, is out within minutes.
 
 import (
 	"errors"
@@ -48,17 +49,22 @@ type appUsers struct {
 
 // The rule groups, for chosen Slack user groups, was in hi 2.6.297 to
 // 2.6.300 and is no more: one kept reads as team, the closest with a
-// sign-in. The app still gets each person's groups (X-Hi-Groups).
+// sign-in, as an owner has seen it since. chosen is the rule for groups now.
 
 // appUsersRule is who may sign in at an address: the people with a level
 // always, and with Who, more of the app's Slack.
 type appUsersRule struct {
-	Who string `json:"who"` // team, channel, or workspace
+	Who string `json:"who"` // team, channel, chosen, or workspace
+	// People and Groups are those of chosen: Slack members, and Slack user
+	// groups' handles (sales, not @sales).
+	People []appUsersPerson `json:"people,omitempty"`
+	Groups []string         `json:"groups,omitempty"`
 }
 
 const (
 	appUsersApp       = "team"      // the people with a level alone
 	appUsersChannel   = "channel"   // and the app's Slack channel
+	appUsersChosen    = "chosen"    // and the people and Slack user groups chosen
 	appUsersWorkspace = "workspace" // and the Slack workspace's members
 	appUsersOff       = "off"       // no sign-in, in the commands and the page
 )
@@ -88,7 +94,7 @@ func appUsersKnown(rule *appUsersRule) *appUsersRule {
 		return nil
 	}
 	switch rule.Who {
-	case appUsersApp, appUsersChannel, appUsersWorkspace:
+	case appUsersApp, appUsersChannel, appUsersChosen, appUsersWorkspace:
 		return rule
 	}
 	return &appUsersRule{Who: appUsersApp}
@@ -110,15 +116,17 @@ func appSetUsersRule(config *appConfig, slot string, rule *appUsersRule) {
 }
 
 // appParseUsersRule reads a rule as people give it: off, team, channel,
-// or workspace.
-func appParseUsersRule(who string) (*appUsersRule, error) {
+// workspace, or chosen with whom.
+func appParseUsersRule(who string, chosen []string, book *appUsersBook) (*appUsersRule, error) {
 	switch who {
 	case appUsersOff:
 		return nil, nil
 	case appUsersApp, appUsersChannel, appUsersWorkspace:
 		return &appUsersRule{Who: who}, nil
+	case appUsersChosen:
+		return book.rule(chosen)
 	}
-	return nil, fmt.Errorf("%q isn't who may sign in: off, team, channel, or workspace", who)
+	return nil, fmt.Errorf("%q isn't who may sign in: off, team, channel, chosen, or workspace", who)
 }
 
 const (
@@ -441,6 +449,8 @@ func (b *appBroker) usersLevel(config appConfig, slot, user string) string {
 		switch rule.Who {
 		case appUsersChannel:
 			in = b.inUsersChannel(config.Channel, id)
+		case appUsersChosen:
+			in = rule.names(id) || len(rule.Groups) > 0 && slices.ContainsFunc(b.userGroups(id), func(handle string) bool { return slices.Contains(rule.Groups, handle) })
 		case appUsersWorkspace:
 			// A member of the app's workspace: Slack knows them by this
 			// ID, below.
@@ -545,6 +555,8 @@ func appUsersRuleText(rule *appUsersRule) string {
 	switch rule.Who {
 	case appUsersChannel:
 		who += ", and the members of the app's Slack channel"
+	case appUsersChosen:
+		who += ", and " + rule.chosenText()
 	case appUsersWorkspace:
 		who += ", and everyone in the app's Slack workspace (not its guests)"
 	}
@@ -584,11 +596,11 @@ func appUsersSlot(text string) ([]string, bool) {
 	return nil, false
 }
 
-// appUsersCommand is hi app users <app> [stage|production|both off|team|channel|workspace],
+// appUsersCommand is hi app users <app> [stage|production|both off|team|channel|chosen <whom>|workspace],
 // on the machine.
 func appUsersCommand(args []string, stdout io.Writer) error {
-	usage := usageError{"usage: hi app users <app> [stage|production|both off|team|channel|workspace]"}
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") || len(args) == 2 || len(args) > 3 {
+	usage := usageError{"usage: hi app users <app> [stage|production|both off|team|channel|chosen <@group|email>,...|workspace]"}
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") || len(args) == 2 || len(args) > 2 && (len(args) > 3) != (args[2] == appUsersChosen) {
 		return usage
 	}
 	config, err := loadApp(args[0])
@@ -600,7 +612,7 @@ func appUsersCommand(args []string, stdout io.Writer) error {
 		if !ok {
 			return usage
 		}
-		rule, err := appParseUsersRule(args[2])
+		rule, err := appParseUsersRule(args[2], args[3:], appUsersBookOf(args[0]))
 		if err != nil {
 			return err
 		}
@@ -832,16 +844,18 @@ type appUsersView struct {
 }
 
 // appUsersPick is an address's rule as the page shows it: who is off,
-// team, channel, or workspace.
+// team, channel, chosen, or workspace.
 type appUsersPick struct {
-	Who string `json:"who"`
+	Who    string           `json:"who"`
+	People []appUsersPerson `json:"people,omitempty"`
+	Groups []string         `json:"groups,omitempty"`
 }
 
 func appUsersPickOf(rule *appUsersRule) appUsersPick {
 	if rule == nil {
 		return appUsersPick{Who: appUsersOff}
 	}
-	return appUsersPick{Who: rule.Who}
+	return appUsersPick{Who: rule.Who, People: rule.People, Groups: rule.Groups}
 }
 
 func (b *appBroker) usersView(config appConfig) appUsersView {
@@ -867,16 +881,29 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 		}
 		reply(w, http.StatusOK, b.usersView(config))
 	})
+	// The people and Slack groups to choose from, by a part of a name.
+	mux.HandleFunc("GET "+appDevPagePrefix+"api/signin/find", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := builder(w, r); !ok {
+			return
+		}
+		found, err := appUsersBookOf(b.team).find(r.URL.Query().Get("q"))
+		if err != nil {
+			failure(w, http.StatusBadGateway, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"found": found})
+	})
 	mux.HandleFunc("POST "+appDevPagePrefix+"api/signin", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := builder(w, r)
 		if !ok {
 			return
 		}
 		var request struct {
-			Slot string `json:"slot"`
-			Who  string `json:"who"`
+			Slot   string   `json:"slot"`
+			Who    string   `json:"who"`
+			Chosen []string `json:"chosen"`
 		}
-		if err := decodeBody(r, 16<<10, &request); err != nil {
+		if err := decodeBody(r, 64<<10, &request); err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return
 		}
@@ -884,7 +911,7 @@ func (b *appBroker) devUsersRoutes(mux *http.ServeMux, builder func(http.Respons
 			failure(w, http.StatusBadRequest, errors.New("say which address: preview or production"))
 			return
 		}
-		rule, err := appParseUsersRule(request.Who)
+		rule, err := appParseUsersRule(request.Who, request.Chosen, appUsersBookOf(b.team))
 		if err != nil {
 			failure(w, http.StatusBadRequest, err)
 			return

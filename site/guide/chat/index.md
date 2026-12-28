@@ -141,6 +141,10 @@ When an app has become important, **Promote** in its menu makes it a
 a lead, a dev page, Stage and Production, backups, and the network and keys
 it lacks here.
 
+- The form asks **who needs access**: only you to begin with, everyone in the
+  app's Slack channel, people and Slack groups you choose by name, or everyone
+  in Slack but its guests. They sign in with a link from hi. You change it
+  later on the app's dev page, under **Sign-in**.
 - hi moves its code with every version, and what is in it, unless you say
   no. Your chat doesn't go along.
 - It takes a few minutes, and the app is stopped meanwhile. If the new one

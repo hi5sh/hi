@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -259,6 +260,19 @@ func TestAppUsersWhoMay(t *testing.T) {
 	if level := b.usersLevel(config, appSlotProduction, "U07GONE01"); level != "" {
 		t.Fatal("deactivated:", level)
 	}
+	// People and groups chosen by name, and nobody beside them. A guest who
+	// was chosen is in: someone meant them.
+	both(&appUsersRule{Who: appUsersChosen, People: []appUsersPerson{{ID: "U07ELSE01"}, {ID: "U07GUEST1"}, {ID: "U07GONE01"}}, Groups: []string{"quality"}})
+	for id, want := range map[string]string{"U07ELSE01": appLevelUser, "U07GUEST1": appLevelUser, "U07GROUP1": appLevelUser, "U07ANNA01": appLevelUser, "U07GONE01": "", "U07OTHER1": "", "U07CONTRIB": appLevelContributor, "U07OWNER1": appLevelOwner} {
+		if level := b.usersLevel(config, appSlotProduction, id); level != want {
+			t.Errorf("chosen, %s: %q, not %q", id, level, want)
+		}
+	}
+	both(&appUsersRule{Who: appUsersChosen, Groups: []string{"buyers"}})
+	if level := b.usersLevel(config, appSlotProduction, "U07ANNA01"); level != "" {
+		t.Fatal("not in the group:", level)
+	}
+	both(&appUsersRule{Who: appUsersWorkspace})
 	// Each address its own: Stage the team's, production the workspace's.
 	appSetUsersRule(&config, appSlotPreview, &appUsersRule{Who: appUsersApp})
 	if level := b.usersLevel(config, appSlotPreview, "U07ELSE01"); level != "" {
@@ -432,6 +446,83 @@ func TestAppUsersCommand(t *testing.T) {
 	}
 }
 
+// appTestBook is a workspace to choose from.
+func appTestBook(t *testing.T) *appUsersBook {
+	t.Helper()
+	book := &appUsersBook{
+		people: func() ([]adminSlackPerson, error) {
+			return []adminSlackPerson{{ID: "U07ANNA01", Name: "anna", RealName: "Anna Berg", Email: "anna@example.com"}, {ID: "U07BO0001", RealName: "Bo Lind", Email: "bo@example.com"}, {ID: "U07LINDA1", RealName: "Linda Holm"}}, nil
+		},
+		groups: func() ([]appUsersGroup, error) {
+			return []appUsersGroup{{Handle: "sales", Name: "Sales team", Members: 12}, {Handle: "lab", Name: "The lab", Members: 1}}, nil
+		},
+	}
+	was := appUsersBookOf
+	appUsersBookOf = func(string) *appUsersBook { return book }
+	t.Cleanup(func() { appUsersBookOf = was })
+	return book
+}
+
+// People and groups are found by a part of a name, and only those that are
+// there can be chosen.
+func TestAppUsersBook(t *testing.T) {
+	book := appTestBook(t)
+	names := func(text string) string {
+		found, err := book.find(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, one := range found {
+			all = append(all, one.Pick)
+		}
+		return strings.Join(all, " ")
+	}
+	for text, want := range map[string]string{"lind": "U07BO0001 U07LINDA1", "BERG": "U07ANNA01", "@sal": "@sales", "team": "@sales", "bo@": "U07BO0001", "inda": "U07LINDA1", "la": "@lab", "zz": "", " ": ""} {
+		if got := names(text); got != want {
+			t.Errorf("%q finds %q, not %q", text, got, want)
+		}
+	}
+	rule, err := book.rule([]string{"@Sales,anna@example.com", "U07BO0001", "@sales"})
+	if err != nil || rule.Who != appUsersChosen || len(rule.Groups) != 1 || len(rule.People) != 2 || rule.chosenText() != "@sales, Anna Berg and Bo Lind" {
+		t.Fatalf("%+v %v", rule, err)
+	}
+	for _, bad := range [][]string{nil, {""}, {"@nobody"}, {"eve@example.com"}, {"U07NOBODY"}, {"Anna Berg"}, {"sales"}} {
+		if rule, err := book.rule(bad); err == nil {
+			t.Errorf("took %q: %+v", bad, rule)
+		}
+	}
+	// Slack is away: what it said last counts, and with nothing said, nobody
+	// can be chosen.
+	book.people = func() ([]adminSlackPerson, error) { return nil, errors.New("rate_limited") }
+	book.at = time.Now().Add(-time.Hour)
+	if got := names("berg"); got != "U07ANNA01" {
+		t.Fatal(got)
+	}
+	if _, err := (&appUsersBook{people: book.people, groups: book.groups}).rule([]string{"@sales"}); err == nil || !strings.Contains(err.Error(), "rate_limited") {
+		t.Fatal(err)
+	}
+}
+
+func TestAppUsersCommandChosen(t *testing.T) {
+	setupAppTest(t)
+	newAppTestBroker(t)
+	appTestBook(t)
+	var out strings.Builder
+	if err := appUsersCommand([]string{"payments", "production", "chosen", "@sales,bo@example.com"}, &out); err != nil || !strings.Contains(out.String(), "Production: sign-in, for owners, developers, and contributors, and @sales and Bo Lind.") {
+		t.Fatal(out.String(), err)
+	}
+	config, _ := loadApp("payments")
+	if rule := appUsersRuleFor(config, appSlotProduction); rule == nil || !rule.names("U07BO0001") || appUsersRuleFor(config, appSlotPreview) != nil {
+		t.Fatalf("%+v", config.Users)
+	}
+	for _, bad := range [][]string{{"payments", "production", "chosen"}, {"payments", "production", "chosen", "@nobody"}} {
+		if err := appUsersCommand(bad, &out); err == nil {
+			t.Error("took", bad)
+		}
+	}
+}
+
 // The sign-in page: only while the sign-in is on, and it goes back only to
 // a page of this address.
 func TestAppUsersSignInPage(t *testing.T) {
@@ -582,7 +673,8 @@ func TestAppUsersDevPage(t *testing.T) {
 	b.channel = channel
 	saveAppSecrets("payments", appSecrets{})
 	handler := b.devPageHandler()
-	for _, route := range []string{"GET api/signin", "POST api/signin"} {
+	appTestBook(t)
+	for _, route := range []string{"GET api/signin", "GET api/signin/find", "POST api/signin"} {
 		method, path, _ := strings.Cut(route, " ")
 		if appDevDeveloperRoutes[method+" "+appDevPagePrefix+path] {
 			t.Errorf("%s is a developer's", route)
@@ -615,6 +707,16 @@ func TestAppUsersDevPage(t *testing.T) {
 	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"slot": "preview", "who": "team"})
 	if code != 200 || !strings.Contains(body, "Stage: sign-in, for owners, developers, and contributors.") {
 		t.Fatal(code, body)
+	}
+	if code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "GET", "api/signin/find?q=sal", nil); code != 200 || !strings.Contains(body, `{"pick":"@sales","name":"@sales","note":"group, 12 people"}`) {
+		t.Fatal(code, body)
+	}
+	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"slot": "production", "who": "chosen", "chosen": []string{"@sales", "U07BO0001"}})
+	if code != 200 || !strings.Contains(body, `"production":{"who":"chosen","people":[{"id":"U07BO0001","name":"Bo Lind"}],"groups":["sales"]}`) {
+		t.Fatal(code, body)
+	}
+	if code, _ := appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"slot": "production", "who": "chosen"}); code != http.StatusBadRequest {
+		t.Fatal("nobody chosen:", code)
 	}
 	calls := len(channel.calls)
 	code, body = appTestDevPageCall(t, handler, appTestOwnerKey, "POST", "api/signin", map[string]any{"slot": "production", "who": "off"})

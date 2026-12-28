@@ -2,7 +2,7 @@ package cli
 
 // Promote: an app of the chat becomes a hi app (hi_chat_apps.md). An admin
 // starts it; someone else asks, and an admin answers in the server's ops
-// channel. hi moves it without a model, with what the admin page's Create
+// channel, which also hears of an admin's own. hi moves it without a model, with what the admin page's Create
 // does. Until the new app answers, the one in the chat is only stopped: when
 // anything goes wrong, it is back, and the new one is removed.
 
@@ -57,6 +57,8 @@ type chatPromote struct {
 	Channel string `json:"channel,omitempty"`
 	Private bool   `json:"private,omitempty"`
 	Data    bool   `json:"data,omitempty"`
+	// Users is who may use it, beside its owner.
+	Users *appUsersRule `json:"users,omitempty"`
 	// Coder, Model and Effort are the new app's coder.
 	Coder  string    `json:"coder,omitempty"`
 	Model  string    `json:"model,omitempty"`
@@ -139,9 +141,13 @@ type chatPromoteAsk struct {
 	Channel string `json:"channel"`
 	Private bool   `json:"private"`
 	Data    bool   `json:"data"`
-	Coder   string `json:"coder"`
-	Model   string `json:"model"`
-	Effort  string `json:"effort"`
+	// Who may use it: team (its owner alone, to begin with), channel,
+	// workspace, or chosen with whom.
+	Who    string   `json:"who"`
+	Chosen []string `json:"chosen"`
+	Coder  string   `json:"coder"`
+	Model  string   `json:"model"`
+	Effort string   `json:"effort"`
 }
 
 // chatMayPromote says whether someone creates hi apps themselves.
@@ -219,6 +225,57 @@ func (a *chatApps) promoteChannels(person chatPerson) []adminSlackChannel {
 	return list
 }
 
+func chatSlackEveryone() ([]adminSlackPerson, error) {
+	client := chatSlackNow()
+	if client == nil {
+		return nil, errors.New("the server has no Slack app")
+	}
+	return client.everyone()
+}
+
+func chatSlackGroups() ([]appUsersGroup, error) {
+	client := chatSlackNow()
+	if client == nil {
+		return nil, errors.New("the server has no Slack app")
+	}
+	return client.groups()
+}
+
+// promoteFind are people and groups for the form. A guest in Slack doesn't
+// see who else is there, so not here either.
+func (a *chatApps) promoteFind(person chatPerson, text string) ([]appUsersFound, error) {
+	if client := chatSlackNow(); client != nil && person.slackID() != "" {
+		if active, guest, err := client.userActive(person.slackID()); err != nil || !active || guest {
+			return nil, errors.New("Slack doesn't show guests who else is there: take the channel, and ask an admin to add people later")
+		}
+	}
+	return a.book.find(text)
+}
+
+// promoteUsers is the rule of the new app's address, from the form.
+func (a *chatApps) promoteUsers(ask chatPromoteAsk) (*appUsersRule, error) {
+	if ask.Who == "" || ask.Who == appUsersOff {
+		return nil, errors.New("say who needs access")
+	}
+	return appParseUsersRule(ask.Who, ask.Chosen, &a.book)
+}
+
+// chatPromoteUsers says who may use the new app, for people.
+func chatPromoteUsers(rule *appUsersRule) string {
+	if rule == nil {
+		return ""
+	}
+	switch rule.Who {
+	case appUsersChannel:
+		return "everyone in its Slack channel"
+	case appUsersWorkspace:
+		return "everyone in Slack, but not its guests"
+	case appUsersChosen:
+		return "its owner, " + rule.chosenText()
+	}
+	return "its owner"
+}
+
 // promote is the form's button: it starts the move, or asks an admin.
 func (a *chatApps) promote(who chatAsker, app chatApp, ask chatPromoteAsk) error {
 	if !who.config.mayHaveApps(who.person) {
@@ -248,13 +305,17 @@ func (a *chatApps) promote(who chatAsker, app chatApp, ask chatPromoteAsk) error
 			return fmt.Errorf("another app is to be %s already: take another name", ask.Name)
 		}
 	}
+	users, err := a.promoteUsers(ask)
+	if err != nil {
+		return err
+	}
 	may := chatMayPromote(who.person)
-	next := chatPromote{Ask: randomHex(6), State: chatPromoteAsked, Name: ask.Name, Purpose: ask.Purpose, Channel: ask.Channel, Private: ask.Private && ask.Channel == "", Data: ask.Data,
+	next := chatPromote{Users: users, Ask: randomHex(6), State: chatPromoteAsked, Name: ask.Name, Purpose: ask.Purpose, Channel: ask.Channel, Private: ask.Private && ask.Channel == "", Data: ask.Data,
 		Coder: ask.Coder, Model: ask.Model, Effort: ask.Effort, Asked: time.Now().UTC()}
 	if may {
 		next.State, next.By = chatPromoteApproved, who.person.label()
 	}
-	app, err := changeChatApp(app.Person, app.ID, func(app *chatApp) error {
+	app, err = changeChatApp(app.Person, app.ID, func(app *chatApp) error {
 		switch b := app.build(); {
 		case app.left() != nil:
 			return app.left()
@@ -274,11 +335,12 @@ func (a *chatApps) promote(who chatAsker, app chatApp, ask chatPromoteAsk) error
 	if err != nil {
 		return err
 	}
-	if may {
+	ops, ts, err := chatPromoteQuestion(who, app, may)
+	if err != nil && may {
+		a.s.logf("the ops channel: %v", err) // it needs no answer
 		a.moves()
 		return nil
 	}
-	ops, ts, err := chatPromoteQuestion(who, app)
 	_, changed := changeChatApp(app.Person, app.ID, func(app *chatApp) error {
 		if app.Promote == nil || app.Promote.Ask != next.Ask {
 			return nil // taken back meanwhile, and asked anew perhaps
@@ -292,6 +354,9 @@ func (a *chatApps) promote(who chatAsker, app chatApp, ask chatPromoteAsk) error
 	})
 	if err != nil {
 		return fmt.Errorf("the admins couldn't be asked in Slack: %w", err)
+	}
+	if may {
+		a.moves()
 	}
 	return changed
 }
@@ -320,7 +385,9 @@ func (a *chatApps) takeBack(app chatApp) error {
 // ---------------------------------------------------------------------------
 // an admin's answer in Slack
 
-func chatPromoteQuestion(who chatAsker, app chatApp) (channel, ts string, err error) {
+// chatPromoteQuestion tells the server's ops channel of a promotion: with
+// two buttons, or without when an admin's own is on its way.
+func chatPromoteQuestion(who chatAsker, app chatApp, may bool) (channel, ts string, err error) {
 	client := chatSlackNow()
 	if client == nil {
 		return "", "", errors.New("the server has no Slack app")
@@ -330,10 +397,13 @@ func chatPromoteQuestion(who chatAsker, app chatApp) (channel, ts string, err er
 		asker = "<@" + id + ">"
 	}
 	text := fmt.Sprintf("%s has an app in Chat, *%s*, and asks to make it a hi app: `%s`.", asker, slackEscape(app.Name), p.Name)
+	if may {
+		text = fmt.Sprintf("%s makes *%s*, an app from Chat, the hi app `%s`. This takes a few minutes.", asker, slackEscape(app.Name), p.Name)
+	}
 	if p.Purpose != "" {
 		text += "\n>" + slackEscape(p.Purpose)
 	}
-	text += "\n" + asker + " becomes its owner."
+	text += "\n" + asker + " becomes its owner. Who needs access: " + slackEscape(chatPromoteUsers(p.Users)) + "."
 	if p.Data {
 		text += fmt.Sprintf(" What is in it goes along (%s).", appDataSize(chatFolderSize(chatAppData(app.Person, app.ID))))
 	} else {
@@ -346,6 +416,10 @@ func chatPromoteQuestion(who chatAsker, app chatApp) (channel, ts string, err er
 	}
 	text += " A coding agent wrote it, and nobody has read its code."
 	channel = appServerOpsFeed()
+	if may {
+		ts, err = client.askIn(channel, text, nil)
+		return channel, ts, err
+	}
 	ts, err = client.askIn(channel, text, []appSlackButton{{Action: chatPromoteYes, Value: app.ID + ":" + p.Ask, Label: "Create", Primary: true}, {Action: chatPromoteNo, Value: app.ID + ":" + p.Ask, Label: "No"}})
 	return channel, ts, err
 }
@@ -492,15 +566,27 @@ func (a *chatApps) move(ctx context.Context, app chatApp) {
 	if client == nil {
 		return
 	}
+	users := chatPromoteUsers(app.Promote.Users)
+	if users != "" {
+		users = " Who can use it: " + slackEscape(users) + "."
+	}
 	if app.Promote.OpsTS != "" {
-		client.settleIn(app.Promote.Ops, app.Promote.OpsTS, text)
+		owner := slackEscape(person.label())
+		if id := person.slackID(); id != "" {
+			owner = "<@" + id + ">"
+		}
+		client.settleIn(app.Promote.Ops, app.Promote.OpsTS, text+"\n"+owner+" is its owner."+users)
 	}
 	asker := ""
 	if id := person.slackID(); id != "" {
 		asker = " <@" + id + "> is its owner."
-		tell(id, text+"\nWrite to @hi in <#"+config.Channel+"> to talk to its lead; `/hi dev` there opens its dev page, where it is changed from now on.")
+		later := ""
+		if users != "" {
+			later = users + " You change that there, under Sign-in."
+		}
+		tell(id, text+"\nWrite to @hi in <#"+config.Channel+"> to talk to its lead; `/hi dev` there opens its dev page, where it is changed from now on."+later)
 	}
-	ts, err := client.askIn(config.Channel, text+"."+asker+" Write to @hi here to talk to its lead; `/hi dev` here opens its dev page.", nil)
+	ts, err := client.askIn(config.Channel, text+"."+asker+users+" Write to @hi here to talk to its lead; `/hi dev` here opens its dev page.", nil)
 	if err != nil {
 		a.s.logf("the new app's channel: %v", err)
 		return
@@ -614,6 +700,12 @@ func (a *chatApps) promoteDraft(app chatApp, owner chatPerson, by adminPerson) e
 	if _, err := adminChangeDraft(p.Name, func(draft *adminDraft) error {
 		draft.Answers.Purpose = p.Purpose
 		draft.Answers.ChatApp = &appChatSource{Person: app.Person, App: app.ID, Data: p.Data, By: by.Name}
+		if p.Users != nil {
+			// Stage has a copy of the data: only those who work on the app
+			// open it.
+			appSetUsersRule(&draft.Answers.appConfig, appSlotProduction, p.Users)
+			appSetUsersRule(&draft.Answers.appConfig, appSlotPreview, &appUsersRule{Who: appUsersApp})
+		}
 		return nil
 	}); err != nil {
 		return err
@@ -723,6 +815,8 @@ type chatPromoteView struct {
 	Asked time.Time `json:"asked"`
 	Ended time.Time `json:"ended,omitzero"`
 	Kept  time.Time `json:"kept,omitzero"` // the chat's copy, until then
+	// Users is who may use it, as its owner has set it since.
+	Users string `json:"users,omitempty"`
 	// Gone says that the hi app was removed since.
 	Gone bool `json:"gone,omitempty"`
 	chatAppLinks
@@ -763,6 +857,7 @@ func chatPromoteViewOf(app chatApp) *chatPromoteView {
 	}
 	if config, ok := chatMovedApp(app); ok {
 		view.Name, view.chatAppLinks = config.Name, chatMovedLinks(config)
+		view.Users = chatPromoteUsers(appUsersRuleFor(config, appSlotProduction))
 	} else {
 		view.Gone = true
 	}

@@ -168,6 +168,7 @@ function Promotion({ app }) {
   if (p.state === "moved") return p.gone ? <p className="problem">This became the hi app {p.name}, which was removed since.{p.kept && new Date(p.kept) > new Date() ? " Chat has its copy until " + day(p.kept) + ": ask an admin." : ""}</p> : <div role="status">
     <p>This is a hi app now: <b>{p.name}</b>. It is changed on its dev page, or by writing to @hi in its channel.</p>
     <div className="row middle">{out(p.url, "Open the app", "main")}{out(p.dev, "Its dev page")}{out(p.channel, "Its channel")}</div>
+    {p.users && <p className="quiet small">Who can use it: {p.users}. You change that on its dev page, under Sign-in.</p>}
     {p.kept && new Date(p.kept) > new Date() && <p className="quiet small">Chat keeps its own copy, stopped, until {day(p.kept)}.</p>}</div>;
   if (leaving(app)) return <div role="status"><p className="app-now"><span className="dots" /> Becomes the hi app {p.name}</p><p className="quiet small">{p.step || "Starts in a moment"}. This takes a few minutes, and the app is stopped meanwhile.</p></div>;
   if (p.state === "asked") return <p className="quiet small" role="status">An admin was asked to make this the hi app {p.name}. <button type="button" className="link" onClick={tried(async () => keep(await post("/api/apps/" + app.id + "/promote", {}, "DELETE")))}>Take it back</button></p>;
@@ -359,14 +360,34 @@ function Coder({ app, close }) {
     <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" onClick={tried(async () => { close(); await tell(app, "coder", { coder: now.id, model: chosen.model || "", effort: chosen.effort || "" }); say(now.name + " makes the next change."); })}>Save</Button></div></Dialog>;
 }
 const size = (n) => n < 1e6 ? Math.max(1, Math.round((n || 0) / 1e3)) + " kB" : n < 1e9 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e9).toFixed(1) + " GB";
+const needs = [["team", "Only me, to begin with"], ["channel", "Everyone in its Slack channel"], ["chosen", "People and Slack groups I choose"], ["workspace", "Everyone in our Slack, but not its guests"]];
+// People and Slack groups by name: what is typed finds them, a click takes one.
+function Whom({ app, chosen, onChange }) {
+  const [q, setQ] = useState(""), [found, setFound] = useState(null), [why, setWhy] = useState("");
+  useEffect(() => {
+    if (!q.trim()) { setFound(null); setWhy(""); return; }
+    let on = true;
+    const t = setTimeout(() => get("/api/apps/" + app + "/promote/find?q=" + encodeURIComponent(q.trim())).then((r) => { if (on) { setFound(r.found); setWhy(""); } }, (e) => { if (on) { setFound(null); setWhy(e.message); } }), 200);
+    return () => { on = false; clearTimeout(t); };
+  }, [q, app]);
+  const left = found?.filter((f) => !chosen.some((c) => c.pick === f.pick)), take = (f) => { onChange([...chosen, f]); setQ(""); };
+  return <div className="whom">
+    {!!chosen.length && <ul className="chosen">{chosen.map((c) => <li key={c.pick}>{c.name}<button type="button" aria-label={"Take " + c.name + " away"} onClick={() => onChange(chosen.filter((x) => x !== c))}>×</button></li>)}</ul>}
+    <input type="search" aria-label="Find a person or a Slack group" placeholder="A name, an email, or a Slack group" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (left?.length) take(left[0]); } }} />
+    {left && <ul className="finds">{left.map((f) => <li key={f.pick}><button type="button" onClick={() => take(f)}><b>{f.name}</b> <span className="quiet small">{f.note}</span></button></li>)}{!left.length && <li className="quiet small">{found.length ? "Chosen already." : "Nobody by that name."}</li>}</ul>}
+    {why && <p className="problem small" role="alert">{why}</p>}
+  </div>;
+}
 function Promote({ app, close }) {
-  const s = useChat(), view = s.appViews[app], [form, setForm] = useState(null), [ask, setAsk] = useState({ data: true, channel: "", private: false }), [why, setWhy] = useState(""), [busy, setBusy] = useState(false);
+  const s = useChat(), view = s.appViews[app], [form, setForm] = useState(null), [ask, setAsk] = useState({ data: true, channel: "", private: false, who: "", chosen: [] }), [why, setWhy] = useState(""), [busy, setBusy] = useState(false);
   const [chosen, setChosen] = useState({ coder: view.coder || s.firstCoder, model: view.model, effort: view.effort }), now = s.coders.find((c) => c.id === chosen.coder) || s.coders[0];
-  const change = (more) => setAsk((was) => ({ ...was, ...more }));
+  const change = (more) => { setAsk((was) => ({ ...was, ...more })); setWhy(""); };
   useEffect(() => { get("/api/apps/" + app + "/promote").then((f) => { setForm(f); change({ name: f.name, purpose: f.purpose }); }, (e) => setWhy(e.message)); }, [app]);
   const send = async (e) => {
-    e.preventDefault(); setBusy(true); setWhy("");
-    try { await tell(app, "promote", { ...ask, coder: now?.id || "", model: chosen.model || "", effort: chosen.effort || "" }); close(); say(form.may ? "It becomes a hi app now." : "An admin was asked in Slack."); } catch (e) { setWhy(e.message); setBusy(false); }
+    e.preventDefault(); setWhy("");
+    if (ask.who === "chosen" && !ask.chosen.length) { setWhy("Choose who needs access: at least one person or Slack group."); return; }
+    setBusy(true);
+    try { await tell(app, "promote", { ...ask, chosen: ask.who === "chosen" ? ask.chosen.map((c) => c.pick) : [], coder: now?.id || "", model: chosen.model || "", effort: chosen.effort || "" }); close(); say(form.may ? "It becomes a hi app now." : "An admin was asked in Slack."); } catch (e) { setWhy(e.message); setBusy(false); }
   };
   const title = "Make " + view.name + " a hi app";
   if (!form || form.problem) return <Dialog title={title} onClose={close}><p className={why || form ? "problem" : "quiet"}>{why || form?.problem || "…"}</p></Dialog>;
@@ -376,11 +397,15 @@ function Promote({ app, close }) {
     <label>What it is for<textarea rows={2} maxLength={600} value={ask.purpose || ""} onChange={(e) => change({ purpose: e.target.value })} /></label>
     <label>Its Slack channel<select value={ask.channel} onChange={(e) => change({ channel: e.target.value })}><option value="">A new one, #{ask.name || "…"}</option>{form.channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}</select></label>
     {!ask.channel && <label className="check"><input type="checkbox" checked={ask.private} onChange={(e) => change({ private: e.target.checked })} /> A private channel</label>}
+    <fieldset className="choices"><legend>Who needs access?</legend>
+      {needs.map(([id, name]) => <React.Fragment key={id}><label className="check"><input type="radio" name="needs" required checked={ask.who === id} onChange={() => change({ who: id })} /> {name}</label>
+        {id === "chosen" && ask.who === id && <Whom app={app} chosen={ask.chosen} onChange={(chosen) => change({ chosen })} />}</React.Fragment>)}
+      <ul className="plain quiet small">{ask.who === "channel" && !ask.channel && !ask.private && <li>Anyone in Slack can join #{ask.name || "…"}. Make it a private channel to decide who is in it.</li>}<li>They sign in with a link from hi, in Slack.</li><li>You can change this later, on the app's dev page.</li></ul></fieldset>
     <label className="check"><input type="checkbox" checked={ask.data} onChange={(e) => change({ data: e.target.checked })} /> <span>Take along what is in it now ({size(form.bytes)})<small className="quiet block">The people who use the new app may see it.</small></span></label>
     <div className="row middle"><span className="quiet">Its coder</span><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
     <details className="step"><summary>What goes along</summary><div className="step-in"><p>Its code with every version, and the brief below. Your chat doesn't go along.</p><p className="wrapped">{form.brief}</p></div></details>
     {why && <p className="problem" role="alert">{why}</p>}
-    {!form.may && <p className="quiet small">An admin creates it: they are asked in Slack. You become its owner.</p>}
+    {!form.may && <p className="quiet small">An admin creates it: they are asked in Slack, in the server's ops channel. You become its owner.</p>}
     <div className="row end"><Button onClick={close}>Not now</Button><Button kind="main" type="submit" disabled={busy || form.going}>{form.may ? "Create" : "Ask for it"}</Button></div>
   </form></Dialog>;
 }

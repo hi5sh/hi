@@ -10076,3 +10076,17 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] The 3D chat looks at a part again after each correction, three times at
   most. When it didn't see the last one in a picture, it says so. Apps that have
   the 3D chat already get this when they copy the skill's files again.
+
+### v2.6.511 — Promote asks who needs access
+
+- [x] **Promote** in Chat asks who needs access to the new app: only its owner
+  to begin with, everyone in its Slack channel, people and Slack groups chosen
+  by name, or everyone in Slack but its guests. It has no default.
+- [x] The new app asks people to sign in from its first day. Stage, which gets a
+  copy of the data, is open only to those who work on the app.
+- [x] The request in the server's ops channel says who needs access. That channel
+  now also hears when an admin promotes an app of their own.
+- [x] Every hi app can be opened to chosen people and Slack user groups: on the
+  dev page under **Sign-in**, or with `hi app users <app> production chosen
+  @sales,ann@example.com`. Someone who leaves the group is out within minutes.
+- [x] Spec: docs/specs/approved/hi_app_users.md and hi_chat_apps.md.

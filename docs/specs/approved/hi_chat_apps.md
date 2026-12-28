@@ -441,16 +441,24 @@ channel in Slack with its lead.
 ### How it goes
 
 1. **A short form,** filled in as far as hi knows: the name, what it is for,
-   a new channel or one that is there, and whether the data goes along. Who
-   may use it is set in the new app, as for every hi app. It is the form of [Create app](hi_app_from_slack.md)
+   a new channel or one that is there, who needs access, and whether the data
+   goes along. It is the form of [Create app](hi_app_from_slack.md)
    in Slack, with the same defaults.
+   - **Who needs access?** has no default, so it is always answered: only its
+     owner to begin with, everyone in its Slack channel, people and Slack
+     groups chosen by name, or everyone in Slack but its guests. It becomes
+     the new app's own sign-in ([hi_app_users.md](hi_app_users.md)), and is
+     changed there later.
+   - Stage has a copy of the data, so only those who work on the app open it.
 2. **It shows what goes along:** the code with its history, `docs/brief.md`,
    and the data, with its size. They can read all of it first. **The chat
    doesn't go along.** It stays its person's.
 3. **Who may:** the same as today. The server's owner and admins create
    apps. For anyone else, the button says **Ask for it**: the admins get the
-   form's content in the ops channel with **Create** and **No**, and hi tells
-   the person the answer. They become the app's owner.
+   form's content in the server's ops channel, who needs access too, with
+   **Create** and **No**, and hi tells the person the answer. They become the
+   app's owner. When an admin promotes an app of their own, that channel hears
+   of it as well, with nothing to answer.
 4. **hi moves it,** without a model. The coder's settings go along, and can be
    changed in the form:
    - The chat app stops.

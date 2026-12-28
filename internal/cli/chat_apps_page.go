@@ -360,6 +360,15 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/apps/{id}/promote", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
 		replyJSON(w, http.StatusOK, s.apps.promoteForm(who, app))
 	}))
+	// Who can be given it, by a part of a name.
+	mux.HandleFunc("GET /api/apps/{id}/promote/find", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		found, err := s.apps.promoteFind(who.person, r.URL.Query().Get("q"))
+		if err != nil {
+			replyError(w, http.StatusBadGateway, err)
+			return
+		}
+		replyJSON(w, http.StatusOK, map[string]any{"found": found})
+	}))
 	mux.HandleFunc("POST /api/apps/{id}/promote", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
 		var ask chatPromoteAsk
 		if !chatRead(w, r, 16<<10, &ask) {

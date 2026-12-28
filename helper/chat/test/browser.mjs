@@ -187,9 +187,16 @@ try {
   await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Promote…" }).click();
   const form = page.locator("dialog"); await form.getByLabel("Its name").waitFor(); assert.equal(await form.getByLabel("Its name").inputValue(), "tool-loans"); assert.equal(await form.getByLabel("What it is for").inputValue(), "A list of who has which tool.");
   await form.getByText("Your chat doesn't go along").waitFor({ state: "attached" }); await shot("promote");
+  await form.getByRole("button", { name: "Create" }).click(); assert.equal(await form.locator("input[name=needs]:invalid").count() > 0 && await form.isVisible(), true, "it doesn't go before it is said who needs access");
+  await form.getByLabel("Only me, to begin with").check();
   await form.getByLabel("Its name").fill("payments"); await form.getByRole("button", { name: "Create" }).click(); await form.getByRole("alert").getByText("already exists").waitFor(); await form.getByLabel("Its name").fill("loans");
+  await form.getByLabel("Everyone in its Slack channel").check(); await form.getByText("Anyone in Slack can join #loans").waitFor();
+  await form.getByLabel("People and Slack groups I choose").check(); await form.getByRole("button", { name: "Create" }).click(); await form.getByText("at least one person or Slack group").waitFor();
+  const find = form.getByLabel("Find a person or a Slack group"); await find.fill("sal"); await form.getByRole("button", { name: "@sales" }).click(); await find.fill("nobody-at-all"); await form.getByText("Nobody by that name.").waitFor();
+  await find.fill("bo"); await form.locator(".finds button").first().waitFor(); await shot("promote-whom"); await find.press("Enter"); assert.equal(await form.locator(".chosen li").count(), 2); await shot("promote-chosen");
+  await page.setViewportSize({ width: 390, height: 844 }); await shot("promote-chosen-phone"); await page.setViewportSize({ width: 1280, height: 800 });
   await form.getByRole("button", { name: "Create" }).click(); const panel = page.locator(".panel"); await panel.getByText("Becomes the hi app loans").waitFor(); await shot("promote-moving");
-  await panel.getByText("This is a hi app now").waitFor({ timeout: 30000 }); assert.equal(await panel.getByRole("link", { name: "Open the app" }).getAttribute("href"), "https://loans.corp.example"); await shot("promote-moved");
+  await panel.getByText("This is a hi app now").waitFor({ timeout: 30000 }); assert.equal(await panel.getByRole("link", { name: "Open the app" }).getAttribute("href"), "https://loans.corp.example"); await panel.getByText("Who can use it: its owner, @sales and Bo").waitFor(); await shot("promote-moved");
   await page.setViewportSize({ width: 390, height: 844 }); await shot("promote-moved-phone"); await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Remove from Chat" }).click(); await page.getByText("The hi app stays.").waitFor(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("None yet.").waitFor();
 

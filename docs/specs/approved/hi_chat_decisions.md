@@ -315,6 +315,25 @@ click on a button and "make this one dark green" took 33 seconds and $0.15.
 - **An answer in the terminal keeps fields that it doesn't know,** so that the
   page can have new ones without a new `hi` on each person's computer.
 
+### Who needs access (v2.6.511)
+
+The owner asked that Promote's form also asks who, or which group or team,
+needs the app.
+
+- **It is a rule of every hi app, not a field of the form.** hi apps could be
+  opened to those who work on them, to a Slack channel, or to all of Slack.
+  Chosen people and Slack groups are new, and an owner changes them on the dev
+  page. *Easy.*
+- **A team is a Slack user group.** It is followed: who joins the group gets
+  in, who leaves it is out. A team without a group has a channel, which can be
+  the app's. *Easy.*
+- **The form has no default.** The admins decide by this answer, so it should be
+  somebody's. *Easy.*
+- **Stage is for those who work on the app,** whatever is chosen: it has a copy
+  of the data. *Easy.*
+- **A Slack guest can't look people up in the form.** Slack doesn't show guests
+  who else is there. *Easy.*
+
 ### Jobs, keys and the terminal
 
 - **At most one run an hour, 4 at once, and 2 for one person.** *Easy.*

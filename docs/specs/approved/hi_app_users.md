@@ -50,6 +50,7 @@ Stage and production each have a rule of their own, one of:
 | `off` | No sign-in: everyone who can reach the address, and the app isn't told who they are |
 | `team` | Owners, developers, and contributors |
 | `channel` | They, and the members of the app's Slack channel |
+| `chosen` | They, and the people and Slack user groups chosen by name (hi 2.6.511) |
 | `workspace` | They, and anyone in the app's Slack workspace, but its guests |
 
 So Stage can be the team's alone while production is the whole
@@ -71,6 +72,12 @@ until it answers.
 The app knows people by their email, so someone hi has no email for
 (the Slack app lacks `users:read.email`, and the machine doesn't know
 them) isn't let in, and the service's log says why.
+
+`chosen` keeps a person's Slack member ID and a group's handle. A person who
+joins the group gets in within minutes, and one who leaves it is out. A group
+that gets another handle lets nobody in until it is chosen again. A Slack
+guest who was chosen gets in: somebody meant them. Everyone chosen must be in
+the app's Slack workspace.
 
 People who sign in only as users (no level) aren't added to the machine's
 People list; that list stays the people with a level.
@@ -137,9 +144,11 @@ the sign-in made is never replaced by one in `next`.
 **Sign-in**, the shield in the left panel, the owners' (a developer gets
 403, as for Users), hidden in Vibe mode until someone shows it:
 
-- **Stage** and **Production**, each with one choice of four, as radio
+- **Stage** and **Production**, each with one choice of five, as radio
   buttons: No sign-in; Owners, developers, and contributors; Members of
-  the app's Slack channel; Anyone in the app's Slack workspace.
+  the app's Slack channel; People and Slack groups you choose; Anyone in
+  the app's Slack workspace. The fourth has a field that finds people and
+  groups by a part of a name.
 - Turning sign-in on or off for an address asks first; the rest applies
   at once. The app's ops channel hears each change.
 
@@ -148,6 +157,7 @@ the sign-in made is never replaced by one in `next`.
 ```text
 hi app users <app>                                    each address's rule
 hi app users <app> stage|production|both off|team|channel|workspace
+hi app users <app> stage|production|both chosen @sales,ann@example.com
 ```
 
 ## Not in this release
@@ -163,9 +173,11 @@ hi app users <app> stage|production|both off|team|channel|workspace
 
 ## Not chosen
 
-- **A rule for chosen Slack user groups** (hi 2.6.300). The owners took it
-  away: the channel and the workspace are enough to say who gets in, and
-  an app that wants groups reads them in `X-Hi-Groups` and decides itself.
+- **A rule for Slack user groups alone** (hi 2.6.300). The owners took it
+  away: the channel and the workspace were enough to say who gets in. On
+  2026-12-28 the owner wanted Promote in the chat to ask which people, group
+  or team need the app, so `chosen` came, for groups and people alike. A
+  `groups` rule kept from then still reads as `team`.
 
 - **NetBird's identity** (`X-NetBird-User` from its reverse proxy, or
   looking up a device's NetBird address). The proxy is no longer in front

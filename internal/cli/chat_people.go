@@ -184,6 +184,9 @@ type chatSlack interface {
 	askIn(channel, text string, buttons []appSlackButton) (ts string, err error)
 	settleIn(channel, ts, text string) error
 	channelsOf(user string) ([]adminSlackChannel, error)
+	// everyone and groups are who can be given an app, by name.
+	everyone() ([]adminSlackPerson, error)
+	groups() ([]appUsersGroup, error)
 }
 
 type liveChatSlack struct {
@@ -209,7 +212,9 @@ func (s liveChatSlack) settleIn(channel, ts, text string) error {
 func (s liveChatSlack) channelsOf(user string) ([]adminSlackChannel, error) {
 	return adminSlackShared(s.token, user)
 }
-func (s liveChatSlack) byID(id string) (string, string) { return appSlackUserEmail(s.token, id) }
+func (s liveChatSlack) everyone() ([]adminSlackPerson, error) { return adminSlackPeople(s.token) }
+func (s liveChatSlack) groups() ([]appUsersGroup, error)      { return appSlackGroups(s.token) }
+func (s liveChatSlack) byID(id string) (string, string)       { return appSlackUserEmail(s.token, id) }
 
 var chatSlackNow = func() chatSlack {
 	dir := adminOrgDir()

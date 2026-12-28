@@ -65,6 +65,20 @@ func (f *chatFakeSlack) settleIn(channel, ts, text string) error {
 func (f *chatFakeSlack) channelsOf(string) ([]adminSlackChannel, error) {
 	return []adminSlackChannel{{ID: "C0FEED", Name: "ops"}, {ID: "C0LOANS", Name: "loans"}}, nil
 }
+func (f *chatFakeSlack) everyone() ([]adminSlackPerson, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var all []adminSlackPerson
+	for id, one := range f.people {
+		if !f.gone[id] {
+			all = append(all, adminSlackPerson{ID: id, RealName: one.Name, Email: one.Email})
+		}
+	}
+	return all, nil
+}
+func (f *chatFakeSlack) groups() ([]appUsersGroup, error) {
+	return []appUsersGroup{{Handle: "sales", Name: "Sales team", Members: 12}}, nil
+}
 func (f *chatFakeSlack) dm(user, text string) (string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

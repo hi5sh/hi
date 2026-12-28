@@ -2516,6 +2516,7 @@
     ["off", "No sign-in. Everyone who can reach it gets in."],
     ["team", "Owners, developers, and contributors"],
     ["channel", "Members of the app's Slack channel"],
+    ["chosen", "People and Slack groups you choose"],
     ["workspace", "Anyone in the app's Slack workspace"],
   ];
   var signin = null;
@@ -2544,23 +2545,73 @@
       "To let your choice decide there too, ask your IT team: an admin runs hi net entrance add with --gate app.";
   }
   function signInAddress(view, slot, label) {
-    var was = view[slot].who;
+    var pick = view[slot], was = pick.who;
+    var chosen = (pick.groups || []).map(function (handle) { return { pick: "@" + handle, name: "@" + handle }; })
+      .concat((pick.people || []).map(function (one) { return { pick: one.id, name: one.name || one.id }; }));
+    var whom = signInWhom(label, chosen, function (next) { saveSignIn(slot, label, "chosen", was, next); });
+    whom.hidden = was !== "chosen";
     var set = el("fieldset", { class: "signin-address" }, [el("legend", { text: label })]);
     SIGNIN_WHO.forEach(function (option) {
       var radio = el("input", { type: "radio", name: "signin-" + slot, value: option[0], "aria-label": label + ": " + option[1] });
       radio.checked = was === option[0];
-      radio.addEventListener("change", function () { saveSignIn(slot, label, option[0], was); });
+      radio.addEventListener("change", function () {
+        whom.hidden = option[0] !== "chosen";
+        // Whom first: the choice is kept once someone is chosen.
+        if (option[0] === "chosen" && !chosen.length) whom.querySelector("input").focus();
+        else saveSignIn(slot, label, option[0], was, chosen);
+      });
       set.appendChild(el("label", { class: "check" }, [radio, document.createTextNode(option[1])]));
+      if (option[0] === "chosen") set.appendChild(whom);
     });
     return set;
   }
-  function saveSignIn(slot, label, who, was) {
+  // signInWhom is the people and Slack groups chosen, and a field that finds
+  // more by a part of a name.
+  function signInWhom(label, chosen, save) {
+    var list = el("ul", { class: "signin-chosen" }), finds = el("ul", { class: "signin-finds" }), timer = 0, asked = 0;
+    var field = el("input", { type: "search", placeholder: "A name or a Slack group", "aria-label": label + ": find a person or a Slack group", spellcheck: "false", autocomplete: "off" });
+    finds.hidden = true;
+    chosen.forEach(function (one) {
+      var off = el("button", { type: "button", text: "×", "aria-label": label + ": take " + one.name + " away" });
+      off.addEventListener("click", function () {
+        var left = chosen.filter(function (other) { return other !== one; });
+        if (left.length) save(left); else toast("Choose someone else first, or take another choice.");
+      });
+      list.appendChild(el("li", {}, [document.createTextNode(one.name), off]));
+    });
+    function offer(found) {
+      finds.textContent = "";
+      finds.hidden = false;
+      found.filter(function (one) { return !chosen.some(function (other) { return other.pick === one.pick; }); }).forEach(function (one) {
+        var take = el("button", { type: "button" }, [el("b", { text: one.name }), el("span", { class: "muted small", text: one.note ? " " + one.note : "" })]);
+        take.addEventListener("click", function () { save(chosen.concat([one])); });
+        finds.appendChild(el("li", {}, [take]));
+      });
+      if (!finds.firstChild) finds.appendChild(el("li", { class: "muted small", text: found.length ? "Chosen already." : "Nobody by that name." }));
+    }
+    field.addEventListener("input", function () {
+      clearTimeout(timer);
+      var text = field.value.trim(), mine = ++asked;
+      if (!text) { finds.hidden = true; return; }
+      timer = setTimeout(function () {
+        api("GET", "signin/find?q=" + encodeURIComponent(text)).then(function (answer) { if (mine === asked) offer(answer.found); }).catch(function (error) { toast(error.message); });
+      }, 200);
+    });
+    field.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      var first = finds.hidden ? null : finds.querySelector("button");
+      if (first) first.click();
+    });
+    return el("div", { class: "signin-whom" }, [list, field, finds]);
+  }
+  function saveSignIn(slot, label, who, was, chosen) {
     var turning = (was === "off") !== (who === "off");
-    var question = who === "off" ? "Turn off sign-in for " + label + "? Everyone who can reach it gets in. The app does not know who they are. The channel gets a message." :
-      "Turn on sign-in for " + label + "? People must sign in. The app gets who they are with each request. The channel gets a message.";
+    var question = who === "off" ? "Turn off sign-in for " + label + "? Everyone who can reach it gets in. The app does not know who they are. The ops channel gets a message." :
+      "Turn on sign-in for " + label + "? People must sign in. The app gets who they are with each request.";
     (turning ? ask(question) : Promise.resolve("")).then(function (answer) {
       if (answer === null) { renderSignIn(signin); return; }
-      api("POST", "signin", { slot: slot, who: who }).then(function (result) {
+      api("POST", "signin", { slot: slot, who: who, chosen: who === "chosen" ? chosen.map(function (one) { return one.pick; }) : [] }).then(function (result) {
         toast(result.message);
         renderSignIn(result.view);
       }).catch(function (error) { toast(error.message); refreshSignIn(); });

@@ -67,14 +67,17 @@ type chatApps struct {
 	moving map[string]bool
 	plans  map[string]chatPlanSeen
 	doors  chatAppDoors
-	ctx    context.Context
-	all    sync.WaitGroup
+	// book is who can be given an app that is promoted.
+	book appUsersBook
+	ctx  context.Context
+	all  sync.WaitGroup
 }
 
 func (a *chatApps) init(s *chatServer) {
 	a.s, a.ctx = s, context.Background()
 	a.up, a.one, a.going, a.plans = map[string]*chatAppUp{}, map[string]*sync.Mutex{}, map[string]*chatBuilder{}, map[string]chatPlanSeen{}
 	a.moving = map[string]bool{}
+	a.book.people, a.book.groups = chatSlackEveryone, chatSlackGroups
 	a.doors.init()
 }
 

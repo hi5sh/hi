@@ -90,7 +90,7 @@ func chatPromoteAnswers(name string) error {
 }
 
 func (w *chatPromoteWorld) promotes(c *chatTester, id string, more map[string]any) error {
-	ask := map[string]any{"name": "loans", "purpose": "Who has what", "data": true, "coder": "claude"}
+	ask := map[string]any{"name": "loans", "purpose": "Who has what", "data": true, "coder": "claude", "who": "team"}
 	for key, value := range more {
 		ask[key] = value
 	}
@@ -141,10 +141,20 @@ func TestChatAppBecomesAHiApp(t *testing.T) {
 	if err := w.promotes(c, app.ID, map[string]any{"name": "payments"}); err == nil {
 		t.Fatal("another app's name was taken")
 	}
+	for _, bad := range []map[string]any{{"who": ""}, {"who": "off"}, {"who": "anyone"}, {"who": "chosen"}, {"who": "chosen", "chosen": []string{"@nobody"}}, {"who": "chosen", "chosen": []string{"U0NOBODY00"}}} {
+		if err := w.promotes(c, app.ID, bad); err == nil || w.view(c, app.ID).Promote != nil {
+			t.Fatal("it was taken without saying who needs access:", bad, err)
+		}
+	}
 	if err := w.promotes(c, app.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	view := w.promoted(c, app.ID, chatPromoteMoved)
+	// An admin's own is told to the ops channel too, with nothing to answer.
+	if told := w.slack.told("C0FEED"); !strings.Contains(told, "<@U0ANNA0001> makes *Demo loans*, an app from Chat, the hi app `loans`") || strings.Contains(told, chatPromoteYes) ||
+		!strings.Contains(told, "Who needs access: its owner.") || !strings.Contains(told, "changed 1700000000.000100: :package: *Demo loans* from Chat is a hi app now: https://loans.corp.example\n<@U0ANNA0001> is its owner. Who can use it: its owner.") {
+		t.Fatal(told)
+	}
 	if view.URL != "https://loans.corp.example" || view.Gone || view.By != "Anna" {
 		t.Fatalf("%+v", view)
 	}
@@ -155,6 +165,12 @@ func TestChatAppBecomesAHiApp(t *testing.T) {
 	}
 	if config.FromChat == nil || config.FromChat.ID != app.ID || config.Channel != "C0LOANS" || config.Purpose != "Who has what" || appLevel(config, "U0ANNA0001") != appLevelOwner {
 		t.Fatalf("%+v %+v", config.FromChat, config)
+	}
+	// Its address asks for a sign-in, on Stage too: the data is there as well.
+	for _, slot := range []string{appSlotProduction, appSlotPreview} {
+		if rule := appUsersRuleFor(config, slot); rule == nil || rule.Who != appUsersApp {
+			t.Fatalf("%s is open: %+v", slot, config.Users)
+		}
 	}
 	if coder := config.Members["coder"]; coder.Agent != "claude" || appProvider(coder) != appProviderOpenRouter {
 		t.Fatalf("the coder: %+v", coder)
@@ -262,7 +278,11 @@ func TestChatPromoteAsksAnAdmin(t *testing.T) {
 	if err := c.do("DELETE", "/api/apps/"+app.ID+"/promote", nil, nil); err != nil || w.view(c, app.ID).Promote != nil {
 		t.Fatal("taken back", err)
 	}
-	if err := w.promotes(c, app.ID, map[string]any{"channel": "C0LOANS", "data": false}); err != nil {
+	var found struct{ Found []appUsersFound }
+	if err := c.do("GET", "/api/apps/"+app.ID+"/promote/find?q=ann", nil, &found); err != nil || len(found.Found) != 1 || found.Found[0].Pick != "U0ANNA0001" {
+		t.Fatalf("%+v %v", found, err)
+	}
+	if err := w.promotes(c, app.ID, map[string]any{"channel": "C0LOANS", "data": false, "who": "chosen", "chosen": []string{"@sales", "U0ANNA0001"}}); err != nil {
 		t.Fatal(err)
 	}
 	// The first question's buttons are no answer to this one.
@@ -278,8 +298,36 @@ func TestChatPromoteAsksAnAdmin(t *testing.T) {
 	if err != nil || appLevel(config, "U0BOB00001") != appLevelOwner || appLevel(config, "U0ANNA0001") != appLevelNone || config.Channel != "C0LOANS" || len(w.made) != 0 {
 		t.Fatalf("%v %+v %v", err, config, w.made)
 	}
+	if rule := appUsersRuleFor(config, appSlotProduction); rule == nil || rule.Who != appUsersChosen || !rule.names("U0ANNA0001") || !slices.Equal(rule.Groups, []string{"sales"}) {
+		t.Fatalf("%+v", config.Users)
+	}
+	if rule := appUsersRuleFor(config, appSlotPreview); rule == nil || rule.Who != appUsersApp {
+		t.Fatalf("Stage: %+v", config.Users)
+	}
+	if told := w.slack.told("C0FEED"); !strings.Contains(told, "Who needs access: its owner, @sales and Anna") || !strings.Contains(told, "Who can use it: its owner, @sales and Anna.") {
+		t.Fatal(told)
+	}
+	if view := w.view(c, app.ID).Promote; view.Users != "its owner, @sales and Anna" {
+		t.Fatalf("%+v", view)
+	}
 	if fileExists(filepath.Join(appSlotDataDir("loans", appSlotProduction), "notes.txt")) {
 		t.Fatal("its data went along")
+	}
+}
+
+// Slack doesn't show a guest who else is there, and neither does the form.
+func TestChatPromoteFindIsntForGuests(t *testing.T) {
+	w := newChatPromoteWorld(t)
+	c := w.login("U0ANNA0001")
+	app := w.chatAppsWorld.made(c, "Demo loans")
+	w.slack.mu.Lock()
+	w.slack.guests["U0ANNA0001"] = true
+	w.slack.mu.Unlock()
+	if err := w.s.apps.book.read(); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := w.s.apps.promoteFind(mustPerson(t, mustApp(t, app.ID).Person), "bo"); err == nil {
+		t.Fatalf("a guest saw %+v", found)
 	}
 }
 
@@ -456,4 +504,13 @@ func TestChatPromoteTakesEveryVersion(t *testing.T) {
 			t.Errorf("version %d: %q", n+1, text)
 		}
 	}
+}
+
+func mustPerson(t *testing.T, id string) chatPerson {
+	t.Helper()
+	person, ok := loadChatPerson(id)
+	if !ok {
+		t.Fatal("no such person")
+	}
+	return person
 }
