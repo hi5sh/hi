@@ -887,6 +887,7 @@ func (a *chatApps) tend(ctx context.Context) {
 		if on := ok && config.On && config.Apps.On; on {
 			a.follow(config)
 			a.moves()
+			a.tendGuests(config)
 			a.tendAwake(config, n%30 == 0)
 			if n%360 == 0 {
 				a.tendAsleep()

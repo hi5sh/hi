@@ -97,6 +97,19 @@ func (f *chatFakeBoxes) start(box appBox) error {
 		case "/reach":
 			// The app asks a site, as its box would: through its socket.
 			f.reach(w, r, filepath.Join(mount(chatAppOutDir), "out.sock"))
+		case "/slow":
+			select {
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+			}
+		case "/stream":
+			for range 2000 {
+				if _, err := io.WriteString(w, "tick\n"); err != nil || r.Context().Err() != nil {
+					return
+				}
+				http.NewResponseController(w).Flush()
+				time.Sleep(10 * time.Millisecond)
+			}
 		case "/early":
 			w.Header().Set("Link", "<https://elsewhere.example/x>; rel=preload; as=image")
 			w.WriteHeader(http.StatusEarlyHints)

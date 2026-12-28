@@ -76,6 +76,8 @@ type chatAppView struct {
 	Undo    []chatAppUndo `json:"undo,omitempty"`
 	Undone  []string      `json:"undone,omitempty"`
 	Touched time.Time     `json:"touched,omitzero"`
+	// Share is the link that lets others in, while there is one.
+	Share *chatShareView `json:"share,omitempty"`
 }
 
 func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) chatAppView {
@@ -109,6 +111,7 @@ func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) 
 		view.Build = &one
 	}
 	if long {
+		view.Share = chatShareViewOf(who.config, r.Host, app)
 		view.Reach, view.Wants, view.Tools, view.Shut, view.Undo, view.Undone, view.Touched = app.Reach, app.asks(), app.Tools, app.Shut, app.Undo, app.Undone, app.Touched
 		if up := a.isUp(app.ID); up != nil {
 			view.Missed = up.out.missed()
@@ -300,6 +303,24 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 			return
 		}
 		again(w, r, who, app.ID, s.apps.allowSite(app, ask.Site, ask.Allow))
+	}))
+	// The link for others: made, or with another end from now on.
+	mux.HandleFunc("POST /api/apps/{id}/share", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		var ask struct {
+			Hours int  `json:"hours"`
+			Never bool `json:"never"` // it never expires
+		}
+		if !chatRead(w, r, 4<<10, &ask) {
+			return
+		}
+		if ask.Never == (ask.Hours > 0) || ask.Hours < 0 || ask.Hours > int(chatShareMost/time.Hour) {
+			replyError(w, http.StatusBadRequest, errors.New("say for how many hours the link works, or that it never expires"))
+			return
+		}
+		again(w, r, who, app.ID, s.apps.share(app, time.Duration(ask.Hours)*time.Hour))
+	}))
+	mux.HandleFunc("DELETE /api/apps/{id}/share", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		again(w, r, who, app.ID, s.apps.unshare(app))
 	}))
 	// Whether the chat's model may use the app.
 	mux.HandleFunc("POST /api/apps/{id}/hands", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {

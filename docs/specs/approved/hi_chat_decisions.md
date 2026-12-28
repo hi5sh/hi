@@ -272,6 +272,28 @@ five tools for the chat's model. "Find three and put them in" took Sonnet 5.6 16
 seconds and $0.08: it read the list, searched the web once, and added them. A
 click on a button and "make this one dark green" took 33 seconds and $0.15.
 
+### Sharing an app (v2.6.510)
+
+- **A link with a token, and no sign-in.** The owner's decision (2026-12-28): the
+  apps are on the org's network only, and people choose how long a link works,
+  or that it never expires. *Easy.*
+- **One link for each app.** A list of links, with names, is more to look
+  after than a small app needs. *Easy.*
+- **The week is ticked first.** Long enough to be of use, and forgotten links
+  end by themselves. *Easy.*
+- **The link can be shown again.** Its token is computed from hi's key, so the
+  page can show it, and the app's file doesn't hold it.
+- **Each request asks whether the link still works.** A cookie that counts on
+  its own would let people in for days after **Turn off**. What a guest has
+  open, such as a stream, is ended too.
+- **A link ends with its person's right to use Chat.** Otherwise someone who
+  left could keep a way in. If others need the app, Promote it before.
+- **A guest is told apart, not held back.** They do what the app's person does,
+  since hi can't know which button only reads. The app sees the level guest, so
+  a change can hold them back.
+- **Guests don't reach the app's tools at `/mcp`.** An app that holds guests
+  back on its pages may forget to do it there.
+
 ### Jobs, keys and the terminal
 
 - **At most one run an hour, 4 at once, and 2 for one person.** *Easy.*
@@ -345,6 +367,16 @@ fixed, each with a test (`chat_apps_use_test.go`):
   was taken for an app without tools.
 - A change that broke off half-way had no **Undo**.
 - Two changes that waited together could mix up their pictures.
+
+And before v2.6.510, on the links (`chat_apps_share_test.go`):
+
+- A guest was out at the link's first end, also when it had got a later one.
+- An app's own person who opened its link stayed in it as a guest.
+- When a link was turned off, what a guest was just sending got an empty
+  answer that looked like a yes.
+- A guest's open stream went on after the app's person had lost Chat.
+- An app's page could have put a service worker in the browser, which sees the
+  links and tickets that let people in. Apps of the chat can't have one now.
 
 ## What was found while building
 

@@ -26,8 +26,9 @@ Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
 - [ ] Apps in the chat: the chat's model leads, Claude Code or Codex builds.
   Spec: [hi_chat_apps.md](specs/approved/hi_chat_apps.md). Releases 0
   (v2.6.506), 1 (v2.6.507: build it and use it), 2 (v2.6.509: the chat's model
-  uses an app, sites, pointing) and 3 (v2.6.508: promoting one to a hi app) are
-  there. Left: sharing (4), and the org's own models as the coder (5).
+  uses an app, sites, pointing), 3 (v2.6.508: promoting one to a hi app) and 4
+  (v2.6.510: sharing one with a link) are there. Left: the org's own models as
+  the coder (5).
 - [ ] Later, each with a spec of its own: Drive and connectors, the person's
   own computer, pictures and 3D, computer use, ArtCraft.
 

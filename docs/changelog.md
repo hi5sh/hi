@@ -10034,3 +10034,17 @@ which a busy build machine didn't make.
 - [x] Fixed in the dev page's **Point** too: the picture of a part with space
   around it was cut off.
 - [x] Spec: docs/specs/approved/hi_chat_apps.md, release 2.
+
+### v2.6.510 — Share an app from the chat with a link
+
+- [x] **Share**, over an app in Chat, makes a link. Anyone with it can open the
+  app, without signing in: they see and change what is in it.
+- [x] Its person says how long the link works: an hour, a day, a week, 30 days,
+  or without an end. Another end keeps the same link.
+- [x] When the link is turned off or ends, everyone who came by it is out at
+  once. It also ends when its person may not use Chat any more.
+- [x] An app knows a guest from its person, so "guests can only look" is a
+  change to ask for.
+- [x] `hi server chat apps` and the admin page say how many apps are shared.
+- [x] **Open in a tab** is in the menu over the app now.
+- [x] Spec: docs/specs/approved/hi_chat_apps.md, release 4.

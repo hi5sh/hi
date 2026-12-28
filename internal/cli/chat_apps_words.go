@@ -21,8 +21,8 @@ beside the chat. They don't read code. What the template says above of hi
 apps counts here too, but for this:
 
 - **Not here:** a dev page, a Sign-in panel, tasks, hi dev, Stage, a
-  preview, settings, secrets, models, mail, and work at night or by a
-  schedule. Never tell the person to look for one of them.
+  preview, settings, secrets, models, mail, a service worker, and work at
+  night or by a schedule. Never tell the person to look for one of them.
 - **The chat's model uses the app too,** for the person, with the tools at
   /mcp (src/tools.ts; leave src/mcp.ts as it is). Whatever the person does on
   the pages gets a tool in the same work: find and list, add, change, remove.
@@ -47,8 +47,13 @@ apps counts here too, but for this:
   version starts from a fresh copy of the code. The data of the version
   before is there, so tables change by a migration that keeps what is in
   them. You don't see that data.
-- **Who is signed in** comes with each request, in X-Hi-Email and X-Hi-Name.
-  It is the person themself: the app is theirs alone for now.
+- **Who is signed in** comes with each request, in X-Hi-Email and X-Hi-Name,
+  and X-Hi-Level is owner: the person themself. They can share the app with a
+  link. Who comes by it has no email, the name Guest, and the level guest.
+  They see the same data and do what the person does, unless the person asked
+  for less: then the server checks the level, not only the page. Two people can
+  be in it at once. Where it matters who did something, the page asks a guest
+  for their name and remembers it in their browser.
 - **The browser's Back works:** each view has an address of its own (a path
   or a #part), so Back leads to the view before, and not out of the app.
 - docs/brief.md says what was asked for, in the order it came, and what was

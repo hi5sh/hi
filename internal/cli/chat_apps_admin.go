@@ -274,6 +274,7 @@ type chatAppsView struct {
 	// In numbers.
 	Apps    int             `json:"apps"`
 	Awake   int             `json:"awake"`
+	Shared  int             `json:"shared,omitempty"` // with a link that works
 	Working int             `json:"working"`
 	Built   int             `json:"built"` // this month, and what they came to
 	Failed  int             `json:"failed"`
@@ -352,6 +353,9 @@ func chatAppsViewOf(config chatConfig, uses []chatUse, month time.Time) chatApps
 		if !app.moved() { // a hi app now
 			owner.Apps++
 			view.Apps++
+			if app.Share.on() {
+				view.Shared++
+			}
 		}
 		if awake[app.ID] {
 			owner.Awake++
@@ -442,7 +446,7 @@ func chatAppsCommand(args []string, stdin io.Reader, stdout io.Writer, by string
 		if view.Problem != "" {
 			fmt.Fprintln(stdout, view.Problem)
 		}
-		fmt.Fprintf(stdout, "%d apps, %d awake, %d MB. This month: %d builds done, %d failed, %d stopped, %s.\n", view.Apps, view.Awake, view.MB, view.Built, view.Failed, view.Stopped, formatDollars(view.USD))
+		fmt.Fprintf(stdout, "%d apps, %d awake, %d shared by a link, %d MB. This month: %d builds done, %d failed, %d stopped, %s.\n", view.Apps, view.Awake, view.Shared, view.MB, view.Built, view.Failed, view.Stopped, formatDollars(view.USD))
 		return nil
 	}
 	rest := args[1:]

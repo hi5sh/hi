@@ -156,7 +156,7 @@ function Undo({ d, close }) {
   if (at < 0) return <Dialog title="This can't be undone any more" onClose={close}><p>The copy from before it is gone.</p></Dialog>;
   return <Dialog title="Undo what this answer changed?" onClose={close}>
     <p>{app.name} gets back what was in it at {new Date(app.undo[at].at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.</p>
-    <p>What was put in after that goes too, also what you typed in yourself{later ? " and what " + (later === 1 ? "a later answer" : later + " later answers") + " changed" : ""}.</p>
+    <p>What was put in after that goes too, also what you{app.share ? " or others" : ""} typed in{later ? " and what " + (later === 1 ? "a later answer" : later + " later answers") + " changed" : ""}.</p>
     <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" onClick={tried(async () => { close(); await tell(d.app, "undo", { run: d.run }); say("It is as it was before."); })}>Undo</Button></div></Dialog>;
 }
 
@@ -227,9 +227,10 @@ export function AppPanel() {
       {wrongs.length > 0 && <button type="button" className="link problem wrongs" onClick={() => set({ dialog: { what: "app-wrong", app: id } })}>{wrongs.length === 1 ? "1 problem" : wrongs.length + " problems"}</button>}
       {now > 0 && chat && <button type="button" className={"toggle" + (pointing ? " on" : "")} aria-pressed={pointing} disabled={!answers} title="Click a part of the app, and say what you want of it" onClick={point}><Icon name="point" size={16} /> Point</button>}
       {app.versions?.length > 1 && <Menu side="right" button={<button type="button" className="model">Version {now}<Icon name="down" size={14} /></button>}><div className="models">{app.versions.map((v) => <Item key={v.n} on={v.n === now} disabled={v.n === now || !!going} note={new Date(v.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} onClick={() => set({ dialog: { what: "app-back", app: id, version: v } })}>{v.n}. {v.title}</Item>)}</div></Menu>}
-      {now > 0 && <Button icon="out" label="Open in a tab" onClick={() => window.open(app.url, "_blank", "noopener")} />}
+      {now > 0 && <Button icon="share" label={app.share ? "Shared" : "Share"} className={app.share ? "on" : ""} onClick={() => set({ dialog: { what: "app-share", app: id } })} />}
       <Menu side="right" button={<Button icon="more" label="More for this app" />}>
         {state.view !== "chat" && s.chats[app.chat] && <Item icon="edit" onClick={() => { store.openChat(app.chat); set({ page: { app: id } }); }}>Change it, in its chat</Item>}
+        {now > 0 && <Item icon="out" onClick={() => window.open(app.url, "_blank", "noopener")}>Open in a tab</Item>}
         {s.coders.length > 0 && <Item icon="gear" onClick={() => set({ dialog: { what: "app-coder", app: id } })}>Its coder</Item>}
         {now > 0 && <Item icon="globe" note={app.reach?.length ? app.reach.length === 1 ? "It may reach one" : "It may reach " + app.reach.length : "None"} onClick={() => set({ dialog: { what: "app-sites", app: id } })}>Allowed sites</Item>}
         {now > 0 && <Item icon="edit" role="menuitemcheckbox" on={!app.shut} note={app.tools?.length ? "Find, add and change things when you ask" : "Once a change gave it tools for that"} onClick={tried(() => tell(id, "hands", { on: !!app.shut }))}>The chat may use this app</Item>}
@@ -254,7 +255,7 @@ export function Apps() {
   const s = useChat();
   useEffect(() => { refreshApps(); }, []);
   return <div className="page"><header><h1>Apps</h1></header>
-    <p className="quiet">Ask for an app in a chat: a list, a register, a small tool. It is built for you, keeps what you put in, and is yours alone.</p>
+    <p className="quiet">Ask for an app in a chat: a list, a register, a small tool. It is built for you, keeps what you put in, and is yours. You can share it with a link.</p>
     {s.apps.map((a) => <button type="button" key={a.id} className="card" onClick={() => { if (s.chats[a.chat]) store.openChat(a.chat); set({ page: { app: a.id }, side: false }); }}>
       <Icon name="app" size={22} /><span className="grow"><b>{a.name}</b><small>{a.about}</small></span><small>{moved(a) ? "a hi app now" : leaving(a) ? "becomes a hi app" : a.going ? "being built" : a.build?.state === "asks" ? "has a question" : !a.now ? "nothing yet" : when(a.visited && a.visited > a.made ? a.visited : a.made)}</small></button>)}
     {!s.apps.length && <p className="quiet">None yet.</p>}
@@ -318,6 +319,29 @@ function Sites({ app, close }) {
     <form className="row middle" onSubmit={async (e) => { e.preventDefault(); if (await answer(site, true)) setSite(""); }}><input aria-label="Another site" placeholder="api.example.com" value={site} onChange={(e) => setSite(e.target.value)} /><Button type="submit" disabled={!site.trim()}>Allow</Button></form>
     {why && <p className="problem" role="alert">{why}</p>}</Dialog>;
 }
+// How long a link works, in hours; 0 never expires.
+const lengths = [[1, "1 hour"], [24, "1 day"], [168, "1 week"], [720, "30 days"], [0, "Never expires"]];
+function Share({ app, close }) {
+  const view = useApp(app), [hours, setHours] = useState(168), [copied, setCopied] = useState(false), [why, setWhy] = useState(""), [busy, setBusy] = useState(false), link = useRef(null);
+  if (!view || view.gone) return null;
+  const now = view.share, here = now && new URL(now.url).hostname.endsWith(".localhost");
+  const send = async (work) => { setWhy(""); setBusy(true); try { await work(); } catch (e) { setWhy(e.message); } setBusy(false); };
+  const lasts = (n) => send(() => tell(app, "share", n ? { hours: n } : { never: true }));
+  const copy = async () => { link.current.select(); try { await navigator.clipboard.writeText(now.url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setWhy("Copy it from the field."); } };
+  return <Dialog title={"Share " + view.name} onClose={close}>
+    <ul className="plain"><li>Anyone with the link can open the app, without signing in.</li><li>They see and change what is in it, as you do.</li><li>They don't see your chat.</li></ul>
+    {now ? <>
+      <div className="row middle"><input ref={link} className="grow" readOnly aria-label="The link" value={now.url} onFocus={(e) => e.target.select()} /><Button kind="main" icon={copied ? "check" : "copy"} onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>
+      <label className="works"><span>It works</span><select value="" disabled={busy} onChange={(e) => lasts(Number(e.target.value))}><option value="" disabled>{now.ends ? "until " + new Date(now.ends).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "without an end"}</option>{lengths.map(([n, name]) => <option key={n} value={n}>{n ? name + " from now" : name}</option>)}</select></label>
+      {here && <p className="quiet small">Chat runs on this machine only, so the link works on it only.</p>}
+      {why && <p className="problem" role="alert">{why}</p>}
+      <div className="row end"><Button disabled={busy} onClick={() => send(async () => { keep(await post("/api/apps/" + app + "/share", {}, "DELETE")); say("The link doesn't work any more."); })}>Turn off the link</Button><Button onClick={close}>Done</Button></div></>
+    : <form onSubmit={(e) => { e.preventDefault(); lasts(hours); }}>
+      <fieldset className="choices lengths"><legend>How long does the link work?</legend>{lengths.map(([n, name]) => <label key={n} className="check"><input type="radio" name="lasts" checked={hours === n} onChange={() => setHours(n)} /> {name}</label>)}</fieldset>
+      {why && <p className="problem" role="alert">{why}</p>}
+      <div className="row end"><Button onClick={close}>Not now</Button><Button kind="main" type="submit" disabled={busy}>Make a link</Button></div></form>}
+  </Dialog>;
+}
 function Back({ d, close }) {
   const [then, setThen] = useState(false), v = d.version, later = state.appViews[d.app]?.versions.filter((x) => x.n > v.n).length;
   return <Dialog title={"Go back to version " + v.n + "?"} onClose={close}><p>{v.title}. {later === 1 ? "The version after it stays" : "The " + later + " versions after it stay"} in the list.</p>
@@ -366,9 +390,10 @@ export function AppDialogs({ d, close }) {
   if (d.what === "app-log") return <Log app={d.app} close={close} />;
   if (d.what === "app-wrong") return <Wrong app={d.app} close={close} />;
   if (d.what === "app-sites") return <Sites app={d.app} close={close} />;
+  if (d.what === "app-share") return <Share app={d.app} close={close} />;
   if (d.what === "app-undo") return <Undo d={d} close={close} />;
   if (d.what === "app-back") return <Back d={d} close={close} />;
-  if (d.what === "app-delete") return <Dialog title="Delete this app?" onClose={close}>{moved(state.appViews[d.app]) ? <p>The hi app stays. Chat forgets its own copy of <b>{state.appViews[d.app].name}</b>, and the old address leads nowhere.</p> : <p><b>{state.appViews[d.app]?.name}</b>, its code and everything you put in are deleted. They can't be brought back.</p>}<div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await dropApp(d.app); })}>Delete</Button></div></Dialog>;
+  if (d.what === "app-delete") return <Dialog title="Delete this app?" onClose={close}>{moved(state.appViews[d.app]) ? <p>The hi app stays. Chat forgets its own copy of <b>{state.appViews[d.app].name}</b>, and the old address leads nowhere.</p> : <p><b>{state.appViews[d.app]?.name}</b>, its code and everything you put in are deleted. They can't be brought back.{state.appViews[d.app]?.share ? " It is shared: the link stops working." : ""}</p>}<div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await dropApp(d.app); })}>Delete</Button></div></Dialog>;
   if (d.what === "app-found") return <Dialog title="Send this to the coder?" onClose={() => { close(); d.stop(); }}><p>The org asks you to look at this first:</p><ul className="found">{d.found.map((f, i) => <li key={i}><b>{f.what}</b><code>{f.text}</code></li>)}</ul>
     <div className="row end"><Button onClick={() => { close(); d.stop(); }}>Don't send it</Button><Button onClick={() => { close(); d.go(); }}>Send it as it is</Button></div></Dialog>;
   return null;

@@ -224,6 +224,8 @@ type chatApp struct {
 	// them, and Wants those that are asked for (chat_apps_sites.go).
 	Reach []string      `json:"reach,omitempty"`
 	Wants []chatAppWant `json:"wants,omitempty"`
+	// Share is the link that lets others in (chat_apps_share.go).
+	Share *chatAppShare `json:"share,omitempty"`
 	// Tools are what the chat's model can do in the app, unless its person
 	// shut it out. Undo are copies of the data from before an answer
 	// changed something, Undone the answers that were undone, and Touched when the

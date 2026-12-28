@@ -102,8 +102,9 @@ what it would have built. Nothing starts before you press **Build**.
   Click it to see what, and to have it repaired.
 - **Version** has every version, and brings one back: with today's data, or
   as it was then.
-- Each app has an address of its own, which opens for you alone. It sleeps
-  when nobody uses it, and wakes in a second or two.
+- Each app has an address of its own, which opens for you, and for others only
+  by a link you make. It sleeps when nobody uses it, and wakes in a second or
+  two.
 - An app sends no mail and asks no model.
 - Whoever runs the server's machine can read an app's code and data. Your
   chats stay encrypted.
@@ -117,6 +118,16 @@ sea and put them in", or "which of these are late?".
 - What it reads in the app goes to the model you chose. You can turn this off
   for an app in its menu.
 - An app from before v2.6.509 gets such tools with its next change.
+
+**Share** over an app makes a link for others. Anyone with it can open the
+app, without signing in.
+
+- You say how long it works: an hour, a day, a week, 30 days, or without an
+  end. You can change that later, and the link stays the same.
+- They see and change what is in the app, as you do. They don't see your chat.
+- **Turn off the link**, and everyone who came by it is out at once.
+- The app doesn't know who they are. Ask in the chat for what you want of
+  that: "guests can only look", or "ask guests for their name".
 
 **An app reaches no site on the web** until you allow it. When it needs one,
 such as a weather service, the card says which and what for.

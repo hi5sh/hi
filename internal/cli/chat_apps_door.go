@@ -2,8 +2,8 @@ package cli
 
 // An app's own address, <app>.chat-apps.<domain>: its page is a site of its
 // own to the browser, so nothing in it can reach the chat. The chat's
-// service answers there, lets in who the app belongs to, and passes the
-// rest to the app's socket. Signing in is the chat's: a ticket from the
+// service answers there, lets in who the app belongs to and who has its link
+// (chat_apps_share.go), and passes the rest to the app's socket. Signing in is the chat's: a ticket from the
 // chat's page, good once and for a minute, leaves a cookie that counts
 // while the chat's own session does.
 
@@ -46,6 +46,7 @@ type chatAppDoors struct {
 	mu      sync.Mutex
 	tickets map[string]chatAppTicket // by their hash
 	waking  map[string]*chatAppWake
+	guests  map[string]map[*context.CancelFunc]bool // their requests, by app
 }
 
 type chatAppTicket struct {
@@ -60,7 +61,7 @@ type chatAppWake struct {
 }
 
 func (d *chatAppDoors) init() {
-	d.tickets, d.waking = map[string]chatAppTicket{}, map[string]*chatAppWake{}
+	d.tickets, d.waking, d.guests = map[string]chatAppTicket{}, map[string]*chatAppWake{}, map[string]map[*context.CancelFunc]bool{}
 }
 
 // ticket lets someone who is signed in to the chat into their app, once.
@@ -191,8 +192,17 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 		chatAppPage(w, config, http.StatusNotFound, "Nothing here", "No app has this address now.", false)
 		return
 	}
+	// A worker of the app's page would see the addresses that let someone in.
+	if r.Header.Get("Service-Worker") != "" {
+		replyJSON(w, http.StatusForbidden, map[string]string{"error": "an app of the chat has no service worker"})
+		return
+	}
 	if r.URL.Path == chatAppHiPath+"in" && r.Method == http.MethodGet {
 		a.letIn(w, r, config, id)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, chatSharePath) && r.Method == http.MethodGet {
+		a.letGuestIn(w, r, config, id)
 		return
 	}
 	// Another app's page is of the same site, so the browser sends this
@@ -204,10 +214,31 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 		}
 	}
 	app, person, ok := a.visitor(r, config, id)
+	identity, guest := chatAppIdentity(person), false
+	if !ok {
+		var done func()
+		browser := r.Context()
+		if app, r, done, ok = a.guest(r, config, id); ok {
+			defer done()
+			identity, guest = chatGuestIdentity(), true
+			// Cut off when the link was turned off: an empty answer would
+			// look as if what they sent was taken.
+			defer func() {
+				if r.Context().Err() != nil && browser.Err() == nil {
+					panic(http.ErrAbortHandler)
+				}
+			}()
+		}
+	}
 	if !ok {
 		header.Set("Cache-Control", "no-store")
 		if netExposePageLoad(r) || netExposeFrameLoad(r) {
-			http.Redirect(w, r, chatBase(config, r)+"apps/open?"+url.Values{"app": {id}, "to": {chatLocalTarget(r.URL.RequestURI())}}.Encode(), http.StatusSeeOther)
+			back := url.Values{"app": {id}, "to": {chatLocalTarget(r.URL.RequestURI())}}
+			if _, err := r.Cookie(chatShareCookieName(r)); err == nil {
+				back.Set("link", "1") // it had one, which ended
+				chatShareForget(w, r)
+			}
+			http.Redirect(w, r, chatBase(config, r)+"apps/open?"+back.Encode(), http.StatusSeeOther)
 			return
 		}
 		replyJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in first: open the app again from Chat"})
@@ -216,6 +247,10 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 	header.Set("Content-Security-Policy", chatAppPolicy(config, r, app.Reach))
 	if strings.HasPrefix(r.URL.Path, chatAppHiPath) {
 		chatHelperFile(w, r, config)
+		return
+	}
+	if guest && !chatGuestMay(r.URL.Path) {
+		replyJSON(w, http.StatusForbidden, map[string]string{"error": "this is for the app's own person"})
 		return
 	}
 	if app.moved() {
@@ -237,7 +272,9 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 			a.s.logf("an app of the chat doesn't start: %v", err)
 			text := app.Name + " doesn't start: " + err.Error() + "."
 			var start errChatAppStart
-			if errors.As(err, &start) {
+			if guest {
+				text = app.Name + " doesn't start now. Tell the person who shared it."
+			} else if errors.As(err, &start) {
 				text += " Ask for a repair in its chat, or go back to an earlier version there."
 			}
 			chatAppPage(w, config, http.StatusServiceUnavailable, "It doesn't start", text, false)
@@ -245,7 +282,7 @@ func (a *chatApps) serve(w http.ResponseWriter, r *http.Request, config chatConf
 		return
 	}
 	defer up.visit()()
-	a.pass(w, r, config, person, up)
+	a.pass(w, r, config, identity, up)
 }
 
 // chatBase is the chat's own address as this browser reaches it.
@@ -288,6 +325,7 @@ func (a *chatApps) letIn(w http.ResponseWriter, r *http.Request, config chatConf
 		cookie.Secure, cookie.SameSite, cookie.Partitioned = true, http.SameSiteNoneMode, true
 	}
 	http.SetCookie(w, cookie)
+	chatShareForget(w, r) // they are its person, and no guest
 	http.Redirect(w, r, chatLocalTarget(ticket.to), http.StatusSeeOther)
 }
 
@@ -297,6 +335,8 @@ func (s *chatServer) openApp(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	config, _ := loadChatConfig()
 	query := r.URL.Query()
+	// Someone with an app's link, who may be its person.
+	guest := query.Get("guest") != "" && config.Apps.On && chatAppIDPattern.MatchString(query.Get("app"))
 	who, ok := s.asker(r)
 	if !ok {
 		// From a link on another site, such as Slack's, the browser leaves
@@ -309,12 +349,24 @@ func (s *chatServer) openApp(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>Chat</title><meta http-equiv="refresh" content="0;url=%s">`, html.EscapeString(target))
 			return
 		}
+		if guest {
+			http.Redirect(w, r, chatAppURL(config, r.Host, query.Get("app")), http.StatusSeeOther)
+			return
+		}
+		if query.Get("link") != "" {
+			chatShareEnded(w, r, config)
+			return
+		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 	app, ok := loadChatApp(who.person.ID, query.Get("app"))
+	if !ok && guest {
+		http.Redirect(w, r, chatAppURL(config, r.Host, query.Get("app")), http.StatusSeeOther)
+		return
+	}
 	if !ok || !config.Apps.On {
-		chatAppPage(w, config, http.StatusNotFound, "Not here", "You have no app with this address. An app is its maker's alone.", false)
+		chatAppPage(w, config, http.StatusNotFound, "Not here", "You have no app with this address. When someone shares theirs, it opens with the link they send you, until that ends.", false)
 		return
 	}
 	http.Redirect(w, r, s.apps.entry(who, r, app, query.Get("to")), http.StatusSeeOther)
@@ -413,7 +465,7 @@ func (w chatNoHints) WriteHeader(status int) {
 }
 
 // pass hands a request to the app, with who asks in its headers.
-func (a *chatApps) pass(w http.ResponseWriter, r *http.Request, config chatConfig, person chatPerson, up *chatAppUp) {
+func (a *chatApps) pass(w http.ResponseWriter, r *http.Request, config chatConfig, identity http.Header, up *chatAppUp) {
 	// hi's own headers go on the app's answer in the end (ModifyResponse):
 	// Go's proxy clears what is set here when an app sends a 1xx first.
 	ours := w.Header().Clone()
@@ -434,7 +486,7 @@ func (a *chatApps) pass(w http.ResponseWriter, r *http.Request, config chatConfi
 					out.Out.Header.Del(name)
 				}
 			}
-			maps.Copy(out.Out.Header, chatAppIdentity(person))
+			maps.Copy(out.Out.Header, identity)
 			out.Out.Header.Set("X-Forwarded-Host", out.In.Host)
 			out.Out.Header.Set("X-Forwarded-Proto", proto)
 			chatDropCookies(out.Out)
@@ -491,12 +543,12 @@ func chatAppOfHost(config chatConfig, host string) string {
 	return id
 }
 
-// chatDropCookies takes hi's own cookie out of what the app gets.
+// chatDropCookies takes hi's own cookies out of what the app gets.
 func chatDropCookies(r *http.Request) {
 	cookies := r.Cookies()
 	r.Header.Del("Cookie")
 	for _, cookie := range cookies {
-		if cookie.Name != chatAppCookie && cookie.Name != chatAppCookieSecure && cookie.Name != chatCookie && cookie.Name != chatCookieSecure {
+		if cookie.Name != chatAppCookie && cookie.Name != chatAppCookieSecure && cookie.Name != chatCookie && cookie.Name != chatCookieSecure && cookie.Name != chatShareCookie && cookie.Name != chatShareCookieSecure {
 			r.AddCookie(cookie)
 		}
 	}

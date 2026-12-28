@@ -589,12 +589,28 @@ the app, and Undo takes them out.
 *Done when* a chat app with data in it is a hi app in under two minutes, with
 the same page and the same data, and its next change is made on the dev page.
 
-**4. Share.** Colleagues with the link open it, signed in. The app says that
-others see what is in it. Its person sees who has used it, and can stop
-sharing.
+**4. Share.** A link with a token in it opens the app, without a sign-in. The
+apps are on the org's network only, so that is enough (the owner,
+2026-12-28). Its person says how long the link works: an hour, a day, a week,
+30 days, or without an end.
 
-*Done when* a colleague opens it from a link in Slack and the app knows their
-name.
+- **Share** is over the app. An app has one link at a time. The dialog shows
+  it again, gives it another end, which keeps the link, and turns it off.
+- Off, everyone who came by it is out at once, also from what they have open.
+  At its end too, within ten seconds for what is open. The next link is
+  another one.
+- Its person can open the link too: they come in as themself.
+- A guest sees and changes what its person does. The tools at `/mcp` are the
+  person's alone: the chat's model uses them.
+- The app is told `X-Hi-Level: guest`, the name Guest, and no email. So its
+  person can ask for "guests can only look", and the app can ask for a name.
+- The link also ends when its person may not use Chat any more.
+- When the app is made a hi app, the link leads there, and who comes in is
+  decided there.
+- The chat's model knows that an app is shared, and never sees the link.
+
+*Done when* a colleague opens it from a link in Slack, and is out when its
+person turns it off.
 
 **5. The org's own models as the coder.** For lower cost, and for apps whose
 code and brief shouldn't leave the org. It is meant for simple apps.
@@ -619,8 +635,8 @@ models as the lead too, nothing has left the org.
 starting points to choose from; a browser in the coder's box, so that it
 sees its own page.
 
-Promoting comes before sharing on purpose. An app that others depend on is
-better as a hi app.
+An app that others depend on is better as a hi app: it knows who they are, and
+has backups and a place to try changes.
 
 ## Tests
 
