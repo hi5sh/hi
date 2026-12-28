@@ -57,15 +57,15 @@ func chatServe(stderr io.Writer) error {
 	if !ok || !config.On {
 		return errors.New("the chat is off on this machine; hi server chat on turns it on")
 	}
-	if _, err := chatServerKey("part"); err != nil {
-		return err
-	}
 	if err := os.MkdirAll(chatSocketDir(), 0o700); err != nil {
 		return err
 	}
 	s := newChatServer(stderr)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+	if err := chatWaitForVault(ctx, s.logf); err != nil || ctx.Err() != nil {
+		return err
+	}
 	page, err := listenUnix(chatPageSocket())
 	if err != nil {
 		return err
@@ -92,7 +92,7 @@ func chatServe(stderr io.Writer) error {
 		}
 	}()
 	<-ctx.Done()
-	// What is being written now is locked for its person, and waits.
+	// What is being written now is kept for its person.
 	s.runs.end(20 * time.Second)
 	s.boxes.sweep(true)
 	return nil
@@ -147,8 +147,7 @@ func fromChatPage(r *http.Request) bool {
 
 var errChatNotPage = errors.New("this comes from the chat's own page only")
 
-// signedIn is a route for someone who signed in, with the PIN or before
-// it.
+// signedIn is a route for someone who signed in.
 func (s *chatServer) signedIn(handle chatHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !fromChatPage(r) {
@@ -160,19 +159,14 @@ func (s *chatServer) signedIn(handle chatHandler) http.HandlerFunc {
 			replyJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "signin": true})
 			return
 		}
-		handle(w, r, who)
-	}
-}
-
-// opened is a route for someone whose PIN counts now.
-func (s *chatServer) opened(handle chatHandler) http.HandlerFunc {
-	return s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
-		if !who.session.open() || who.person.Lock == nil {
-			replyJSON(w, http.StatusLocked, map[string]any{"error": "your PIN is needed", "locked": true})
+		// A page that is still open as someone else than who signed in here
+		// meanwhile, in another tab, reads and writes nothing.
+		if page := r.Header.Get("Hi-Chat-Person"); page != "" && page != who.person.ID {
+			replyJSON(w, http.StatusUnauthorized, map[string]any{"error": "someone else is signed in here now", "signin": true})
 			return
 		}
 		handle(w, r, who)
-	})
+	}
 }
 
 // chatRead reads a request's JSON, and answers when it isn't.
@@ -257,7 +251,6 @@ func (s *chatServer) routes() http.Handler {
 	mux := http.NewServeMux()
 	s.pageRoutes(mux)
 	s.signinRoutes(mux)
-	s.pinRoutes(mux)
 	s.itemRoutes(mux)
 	s.modelRoutes(mux)
 	s.runRoutes(mux)
@@ -278,16 +271,16 @@ func (s *chatServer) routes() http.Handler {
 
 // modelRoutes say what a person can choose, and what they used.
 func (s *chatServer) modelRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/models", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/models", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		list, problem := chatModels(r.Context(), who.config)
 		replyJSON(w, http.StatusOK, map[string]any{"models": list, "default": chatDefaultModel(who.config, list), "problem": problem})
 	}))
-	mux.HandleFunc("GET /api/use", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/use", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		replyJSON(w, http.StatusOK, chatOwnUse(who.config, who.person.ID, time.Now()))
 	}))
 	// The org's rules, and what they found of this person: all that IT sees
 	// of it.
-	mux.HandleFunc("GET /api/rules", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/rules", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		type rule struct {
 			Name string `json:"name"`
 			Stop bool   `json:"stop"`

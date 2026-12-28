@@ -1,16 +1,12 @@
 package cli
 
 // The org's chat (docs/specs/approved/hi_chat.md): a page at
-// chat.<domain> where everyone in the org talks to models, with their
-// chats encrypted under a PIN of their own. This file is its settings and
-// where its files are. chat_serve.go is its service, chat_people.go who a
-// person is, chat_crypto.go the locks, chat_items.go the encrypted
-// things it keeps, chat_run.go an answer being written, chat_spend.go
-// what it costs, and chat_cmd.go hi server chat.
-//
-// The server never has a person's chat key: the browser makes it, and
-// sends it only locked. What the server reads is the messages of a call,
-// in memory, while the call runs.
+// chat.<domain> where everyone in the org talks to models, with chats of
+// their own. This file is its settings and where its files are.
+// chat_serve.go is its service, chat_people.go who a person is,
+// chat_items.go what it keeps, chat_vault.go how that is encrypted,
+// chat_run.go an answer being written, chat_spend.go what it costs, and
+// chat_cmd.go hi server chat.
 
 import (
 	"errors"
@@ -266,8 +262,8 @@ func chatWhoWords(config chatConfig) string {
 	return "everyone in the Slack workspace but its guests"
 }
 
-// chatLoopback says a host is this machine: a browser gives a page there
-// its encryption without https.
+// chatLoopback says a host is this machine, where nothing goes over the
+// network, so https isn't needed.
 func chatLoopback(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h

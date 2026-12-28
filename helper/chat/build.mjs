@@ -18,14 +18,14 @@ const worker = fs.readFileSync(path.join(here, "node_modules/pdfjs-dist/build/pd
 const workerName = "pdf.worker-" + hash(worker) + ".js";
 fs.writeFileSync(path.join(assets, workerName), worker);
 
-const made = await build({ ...common, entryPoints: { chat: "src/main.jsx" }, outdir: assets, splitting: true, entryNames: "[name]-[hash]", chunkNames: "[name]-[hash]", assetNames: "[name]-[hash]", jsx: "automatic", loader: { ".txt": "text", ".woff2": "empty", ".woff": "empty", ".ttf": "empty" }, external: ["/geist.woff2", "/geist-mono.woff2"], metafile: true, logLevel: "warning",
+const made = await build({ ...common, entryPoints: { chat: "src/main.jsx" }, outdir: assets, splitting: true, entryNames: "[name]-[hash]", chunkNames: "[name]-[hash]", assetNames: "[name]-[hash]", jsx: "automatic", loader: { ".woff2": "empty", ".woff": "empty", ".ttf": "empty" }, external: ["/geist.woff2", "/geist-mono.woff2"], metafile: true, logLevel: "warning",
   define: { ...common.define, __PDF_WORKER__: JSON.stringify("/assets/" + workerName) } });
 const entry = Object.entries(made.metafile.outputs).find(([, o]) => o.entryPoint === "src/main.jsx");
 const js = path.basename(entry[0]), css = path.basename(entry[1].cssBundle);
 fs.writeFileSync(path.join(out, "index.html"), `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><meta name="robots" content="noindex"><meta name="referrer" content="same-origin"><title>Chat</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4h16v12H9l-5 4z' fill='%23d97757'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/assets/${css}"><script type="module" src="/assets/${js}"></script></head><body><div id="root"></div><noscript>Chat needs JavaScript: it opens your chats in this browser.</noscript></body></html>
+<link rel="stylesheet" href="/assets/${css}"><script type="module" src="/assets/${js}"></script></head><body><div id="root"></div><noscript>Chat needs JavaScript.</noscript></body></html>
 `);
 for (const name of fs.readdirSync(assets)) {
   const data = fs.readFileSync(path.join(assets, name));

@@ -257,7 +257,7 @@ The org's chat in a terminal, with the same chats as the page.
 | `hi chat "<question>"` | One question, and its answer |
 | `… \| hi chat "<question>"` | The same, with a program's output as a file |
 | `hi chat ls`, `hi chat models` | Your chats; the models you can use |
-| `hi chat lock`, `hi chat disconnect` | Forget the PIN now; sign this computer out |
+| `hi chat disconnect` | Sign this computer out |
 
 | Option | What it does |
 |---|---|
@@ -604,15 +604,15 @@ With email set up, the dev page, the helper, and the admin page each take an ema
 
 ## hi server chat
 
-The org's chat: one address where people talk to models, each person's chats
-encrypted under their own PIN. See the [guide](/guide/chat/).
+The org's chat: one address where people talk to models, with their chats
+encrypted on the server. See the [guide](/guide/chat/).
 
 | Command | What it does |
 |---|---|
 | `hi server chat` | On or off, its address, and this month in numbers |
 | `hi server chat on [--who workspace\|channel\|team\|admins] [--channel <Slack ID>]` | Turn it on at `chat.<domain>`, and say for whom |
 | `hi server chat on [--name <name> \| --host <host> \| --local] [--entrance <name>]` | Another name under the domain; an address that the IT team's proxy has with TLS; this machine alone; or on one of hi's entrances |
-| `hi server chat off` | Stop it; the chats are kept, locked |
+| `hi server chat off` | Stop it; the chats are kept |
 | `hi server chat limit [<email>\|all] [--warn <dollars>\|off\|default] [--stop <dollars>\|off\|default]` | Dollars a month for each person, for one, or for the whole chat. hi's start is a warning at $20 and a stop at $40 |
 | `hi server chat tokens <count>\|off` | Tokens a day for each person on the org's own models |
 | `hi server chat models [<model>... \| default]` | Which of OpenRouter's models people see; `default` is hi's own pick |
@@ -620,7 +620,7 @@ encrypted under their own PIN. See the [guide](/guide/chat/).
 | `hi server chat search [shared/<name> \| openrouter]` | What searches the web: the org's Firecrawl key, or OpenRouter |
 | `hi server chat code on\|off` | Whether models may run code, in a closed box |
 | `hi server chat people` | Who used it this month, and what it cost |
-| `hi server chat rm <email>` | Delete the chats of someone who left; nobody can open them |
+| `hi server chat rm <email>` | Delete the chats of someone who left |
 
 Suppliers, the org's own rules, and what was used by day are on the admin
 page, in Server → Chat.

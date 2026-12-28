@@ -1,8 +1,7 @@
 package cli
 
 // Changing the chat: what hi server chat and the admin page's Server →
-// Chat both do, and what they show. There is no way here to read a chat,
-// to try a PIN, or to set one.
+// Chat both do, and what they show. There is no way here to read a chat.
 
 import (
 	"context"
@@ -124,7 +123,7 @@ func chatTurnOn(change chatChange, by string) (string, error) {
 	next := chatConfig{Name: change.Name, Host: strings.ToLower(change.Host), Local: change.Local, Entrance: change.Entrance}
 	if !change.Local && change.Host == "" {
 		if _, ok := loadHiDomain(); !ok {
-			return "", errors.New("the chat needs https: a browser gives a page its encryption only then. Give this machine a domain (hi net domain), or name the address the IT team's proxy has with TLS (--host chat.corp.example), or try it on this machine alone (--local)")
+			return "", errors.New("the chat needs https: without it, messages and sign-ins could be read on the network. Give this machine a domain (hi net domain), or name the address the IT team's proxy has with TLS (--host chat.corp.example), or try it on this machine alone (--local)")
 		}
 	}
 	admin, hasPage := loadAdminConfig()
@@ -193,7 +192,7 @@ func chatDo(change chatChange, by string) (string, error) {
 		if err := chatStop(); err != nil {
 			return "", err
 		}
-		return "Chat is off. Everyone's chats are kept, locked as they are.", nil
+		return "Chat is off. Everyone's chats are kept.", nil
 	case "who":
 		if err := checkChatWho(change.Who, change.Channel); err != nil {
 			return "", err
@@ -328,7 +327,7 @@ func chatDo(change chatChange, by string) (string, error) {
 			return "", err
 		}
 		return fmt.Sprintf("%s's chats are deleted. What they used and cost stays in the numbers.", person.label()),
-			set("deleted the chats of "+person.label()+", which nobody could open", func(c *chatConfig) error { delete(c.People, person.ID); return nil })
+			set("deleted the chats of "+person.label(), func(c *chatConfig) error { delete(c.People, person.ID); return nil })
 	}
 	return "", fmt.Errorf("the chat has no change %q", change.What)
 }

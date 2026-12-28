@@ -1,7 +1,7 @@
 package cli
 
 // Letting hi chat in a terminal sign in: the terminal shows a code, its
-// person types it on the page, where they are signed in with their PIN.
+// person types it on the page, where they are signed in.
 // The code goes from the terminal to the page and never the other way, so
 // a link that someone sends can't let that someone in.
 
@@ -75,7 +75,7 @@ func (s *chatServer) deviceRoutes(mux *http.ServeMux) {
 		d.waiting = append(d.waiting, one)
 		replyJSON(w, http.StatusOK, map[string]any{"code": one.code, "secret": one.secret, "until": one.ends})
 	})
-	mux.HandleFunc("POST /api/device/allow", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("POST /api/device/allow", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		var ask struct {
 			Code string `json:"code"`
 		}

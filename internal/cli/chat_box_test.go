@@ -58,8 +58,8 @@ func newChatFakeBox(t *testing.T) *chatFakeBox {
 func TestChatBox(t *testing.T) {
 	w := newChatWorld(t)
 	fake := newChatFakeBox(t)
-	c, bob := w.opened("U0ANNA0001"), w.opened("U0BOB00001")
-	put := func(c *chatClient, path string) error {
+	c, bob := w.login("U0ANNA0001"), w.login("U0BOB00001")
+	put := func(c *chatTester, path string) error {
 		return c.call(t.Context(), http.MethodPut, path, map[string]any{"a": 1}, nil)
 	}
 	if err := put(c, "/api/box/chat0000001/files/data/in.csv"); err != nil {
@@ -132,7 +132,7 @@ func TestChatBoxIsClosed(t *testing.T) {
 
 func TestChatReadsOfficeFiles(t *testing.T) {
 	w := newChatWorld(t)
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	var made bytes.Buffer
 	z := zip.NewWriter(&made)
 	part, _ := z.Create("word/document.xml")

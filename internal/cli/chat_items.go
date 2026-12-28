@@ -1,13 +1,13 @@
 package cli
 
-// What the chat keeps for a person (hi_chat.md, Encryption): boxes that
-// their browser locked, by kind and id. The server knows how large one is
-// and when it came, and no more. An answer that finished without the
-// person is in their inbox, locked with their public key.
+// What the chat keeps for a person, by kind and id: JSON that their page
+// wrote, and files. Each is encrypted on disk (chat_vault.go). An answer
+// that finished without the person is in their inbox.
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -20,7 +20,7 @@ import (
 )
 
 // chatKinds are the kinds of things kept, each with its largest size, and
-// whether a list of them brings the boxes themselves along.
+// whether a list of them brings the things themselves along.
 var chatKinds = map[string]struct {
 	most  int64
 	list  bool
@@ -49,10 +49,10 @@ func chatItemPath(person, kind, id string) string {
 	return filepath.Join(chatItemDir(person, kind), id)
 }
 
-// chatRev is a box's version: its hash, so a change made on an older copy
+// chatRev is a thing's version: its hash, so a change made on an older copy
 // is seen.
-func chatRev(box []byte) string {
-	sum := sha256.Sum256(box)
+func chatRev(data []byte) string {
+	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:12])
 }
 
@@ -61,13 +61,29 @@ type chatItem struct {
 	Rev  string    `json:"rev,omitempty"`
 	At   time.Time `json:"at"`
 	Size int64     `json:"size"`
-	Data []byte    `json:"data,omitempty"`
+	// Value is what the page wrote, in a list that brings it along.
+	Value json.RawMessage `json:"value,omitempty"`
 }
 
-// chatItemList is a person's things of one kind.
-func chatItemList(person, kind string, data bool) []chatItem {
+// chatReadItem is one thing of a person.
+func chatReadItem(person, kind, id string) ([]byte, error) {
+	data, err := chatReadSealed(chatItemPath(person, kind, id), person+"\x00"+kind+"\x00"+id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errChatGone
+	}
+	return data, err
+}
+
+func chatWriteItem(person, kind, id string, data []byte) error {
+	return chatWriteSealed(chatItemPath(person, kind, id), person+"\x00"+kind+"\x00"+id, data)
+}
+
+// chatItemList is a person's things of one kind. One that can't be read
+// takes only itself out of the list, and is the error.
+func chatItemList(person, kind string, values bool) ([]chatItem, error) {
 	entries, _ := os.ReadDir(chatItemDir(person, kind))
 	list := []chatItem{}
+	var unread error
 	for _, entry := range entries {
 		if !chatIDPattern.MatchString(entry.Name()) {
 			continue
@@ -77,16 +93,19 @@ func chatItemList(person, kind string, data bool) []chatItem {
 			continue
 		}
 		item := chatItem{ID: entry.Name(), At: info.ModTime().UTC(), Size: info.Size()}
-		if data {
-			box, err := os.ReadFile(chatItemPath(person, kind, entry.Name()))
+		if values {
+			data, err := chatReadItem(person, kind, entry.Name())
 			if err != nil {
+				if !errors.Is(err, errChatGone) {
+					unread = err
+				}
 				continue
 			}
-			item.Data, item.Rev = box, chatRev(box)
+			item.Value, item.Rev = data, chatRev(data)
 		}
 		list = append(list, item)
 	}
-	return list
+	return list, unread
 }
 
 // chatUsed is how much a person keeps, in bytes.
@@ -138,40 +157,37 @@ var (
 	errChatFull    = errors.New("your chats have no room left: delete some with large files")
 )
 
-// chatPutItem keeps a box. was is the version it changes: "" makes a new
+// chatPutItem keeps a thing. was is the version it changes: "" makes a new
 // one, and any other must be the one that is there.
-func chatPutItem(person, kind, id string, box []byte, was string) (string, error) {
+func chatPutItem(person, kind, id string, data []byte, was string) (string, error) {
 	unlock, err := chatItemLock(person)
 	if err != nil {
 		return "", err
 	}
 	defer unlock()
-	path := chatItemPath(person, kind, id)
-	now, err := os.ReadFile(path)
+	now, err := chatReadItem(person, kind, id)
+	fresh := errors.Is(err, errChatGone)
 	switch {
 	case err == nil && (was == "" || chatRev(now) != was):
-		if chatRev(now) == chatRev(box) {
-			return was, nil // the same, sent again
+		if chatRev(now) == chatRev(data) {
+			return chatRev(data), nil // the same, sent again
 		}
 		return "", errChatChanged
-	case errors.Is(err, fs.ErrNotExist) && was != "":
+	case fresh && was != "":
 		return "", errChatGone
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
+	case err != nil && !fresh:
 		return "", err
 	}
-	if grows := int64(len(box) - len(now)); grows > 0 && !chatHasRoom(person, grows) {
+	if grows := int64(len(data) - len(now)); grows > 0 && !chatHasRoom(person, grows) {
 		return "", errChatFull
 	}
-	if now == nil {
+	if fresh {
 		// Lists are read whole, so there is an end to how long they are.
-		if there, _ := os.ReadDir(filepath.Dir(path)); len(there) >= chatKinds[kind].count {
+		if there, _ := os.ReadDir(chatItemDir(person, kind)); len(there) >= chatKinds[kind].count {
 			return "", errChatFull
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", err
-	}
-	return chatRev(box), writeFileAtomic(path, box, 0o600)
+	return chatRev(data), chatWriteItem(person, kind, id, data)
 }
 
 func chatDropItem(person, kind, id string) error {
@@ -193,32 +209,21 @@ func chatItemLock(person string) (func(), error) {
 	return lockFile(filepath.Join(chatPersonDir(person), ".items.lock"))
 }
 
-// chatDeliver locks something for a person who isn't there, and puts it
-// in their inbox.
-func chatDeliver(person chatPerson, id string, plain []byte) error {
-	if person.Lock == nil {
-		return errors.New("they have no key to lock it with")
-	}
-	box, err := chatSealTo(person.Lock.Public, plain, chatAbout(person.ID, chatInbox, id))
-	if err != nil {
-		return err
-	}
-	unlock, err := chatItemLock(person.ID)
+// chatDeliver puts something in the inbox of a person who isn't there.
+func chatDeliver(person, id string, data []byte) error {
+	unlock, err := chatItemLock(person)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if err := os.MkdirAll(chatItemDir(person.ID, chatInbox), 0o700); err != nil {
-		return err
-	}
-	return writeFileAtomic(chatItemPath(person.ID, chatInbox, id), box, 0o600)
+	return chatWriteItem(person, chatInbox, id, data)
 }
 
 // ---------------------------------------------------------------------------
 // the routes
 
-// itemRoutes are the person's own things: only their own session, open,
-// gets to them.
+// itemRoutes are the person's own things: only their own session gets to
+// them.
 func (s *chatServer) itemRoutes(mux *http.ServeMux) {
 	kindOf := func(w http.ResponseWriter, r *http.Request) (kind, id string, ok bool) {
 		kind, id = r.PathValue("kind"), r.PathValue("id")
@@ -228,24 +233,19 @@ func (s *chatServer) itemRoutes(mux *http.ServeMux) {
 		}
 		return kind, id, true
 	}
-	mux.HandleFunc("GET /api/items/{kind}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/items/{kind}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		if kind, _, ok := kindOf(w, r); ok {
-			replyJSON(w, http.StatusOK, chatItemList(who.person.ID, kind, chatKinds[kind].list))
+			s.sendList(w, who.person.ID, kind, chatKinds[kind].list)
 		}
 	}))
-	mux.HandleFunc("GET /api/items/{kind}/{id}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/items/{kind}/{id}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		kind, id, ok := kindOf(w, r)
 		if !ok {
 			return
 		}
-		box, err := os.ReadFile(chatItemPath(who.person.ID, kind, id))
-		if err != nil {
-			replyError(w, http.StatusNotFound, errChatGone)
-			return
-		}
-		chatSendBox(w, box)
+		s.sendItem(w, who.person.ID, kind, id)
 	}))
-	mux.HandleFunc("PUT /api/items/{kind}/{id}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("PUT /api/items/{kind}/{id}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		kind, id, ok := kindOf(w, r)
 		if !ok {
 			return
@@ -253,14 +253,12 @@ func (s *chatServer) itemRoutes(mux *http.ServeMux) {
 		if !s.wholeBody(w, r, who.person.ID, chatKinds[kind].most, "this is too large to keep") {
 			return
 		}
-		box, _ := io.ReadAll(r.Body)
-		// A page that sends something readable has a bug, and the server
-		// doesn't keep it: every box starts with its version.
-		if len(box) < 29 || box[0] != chatBoxVersion {
-			replyError(w, http.StatusBadRequest, errors.New("only locked things are kept"))
+		data, _ := io.ReadAll(r.Body)
+		if kind != "file" && !json.Valid(data) {
+			replyError(w, http.StatusBadRequest, errors.New("the page sent something that can't be read: reload it"))
 			return
 		}
-		rev, err := chatPutItem(who.person.ID, kind, id, box, strings.Trim(r.Header.Get("If-Match"), `"`))
+		rev, err := chatPutItem(who.person.ID, kind, id, data, strings.Trim(r.Header.Get("If-Match"), `"`))
 		switch {
 		case errors.Is(err, errChatChanged), errors.Is(err, errChatGone):
 			replyJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "gone": errors.Is(err, errChatGone)})
@@ -272,39 +270,59 @@ func (s *chatServer) itemRoutes(mux *http.ServeMux) {
 			replyJSON(w, http.StatusOK, map[string]string{"rev": rev})
 		}
 	}))
-	mux.HandleFunc("DELETE /api/items/{kind}/{id}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("DELETE /api/items/{kind}/{id}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		if kind, id, ok := kindOf(w, r); ok && id != "" {
 			chatDone(w, chatDropItem(who.person.ID, kind, id))
 		}
 	}))
-	mux.HandleFunc("GET /api/inbox", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
-		replyJSON(w, http.StatusOK, chatItemList(who.person.ID, chatInbox, false))
+	mux.HandleFunc("GET /api/inbox", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+		s.sendList(w, who.person.ID, chatInbox, false)
 	}))
-	mux.HandleFunc("GET /api/inbox/{id}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/inbox/{id}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		id := r.PathValue("id")
 		if !chatIDPattern.MatchString(id) {
 			replyError(w, http.StatusNotFound, errChatGone)
 			return
 		}
-		box, err := os.ReadFile(chatItemPath(who.person.ID, chatInbox, id))
-		if err != nil {
-			replyError(w, http.StatusNotFound, errChatGone)
-			return
-		}
-		chatSendBox(w, box)
+		s.sendItem(w, who.person.ID, chatInbox, id)
 	}))
-	mux.HandleFunc("DELETE /api/inbox/{id}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("DELETE /api/inbox/{id}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		if id := r.PathValue("id"); chatIDPattern.MatchString(id) {
 			chatDone(w, chatDropItem(who.person.ID, chatInbox, id))
 		}
 	}))
 }
 
-func chatSendBox(w http.ResponseWriter, box []byte) {
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("ETag", `"`+chatRev(box)+`"`)
-	w.Write(box)
+func (s *chatServer) sendList(w http.ResponseWriter, person, kind string, values bool) {
+	list, err := chatItemList(person, kind, values)
+	if err != nil {
+		s.logf("a list of someone's (%s) isn't whole: %v", kind, err)
+	}
+	replyJSON(w, http.StatusOK, list)
+}
+
+// sendItem answers with one thing. A file is what someone put in a chat,
+// perhaps a web page: it is only ever a download.
+func (s *chatServer) sendItem(w http.ResponseWriter, person, kind, id string) {
+	data, err := chatReadItem(person, kind, id)
+	if errors.Is(err, errChatGone) {
+		replyError(w, http.StatusNotFound, err)
+		return
+	} else if err != nil {
+		s.logf("reading what someone keeps: %v", err)
+		replyError(w, http.StatusInternalServerError, errors.New("this can't be read; tell the IT team"))
+		return
+	}
+	header := w.Header()
+	header.Set("Content-Type", "application/json")
+	if kind == "file" {
+		header.Set("Content-Type", "application/octet-stream")
+		header.Set("Content-Disposition", "attachment")
+		header.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	}
+	header.Set("Cache-Control", "no-store")
+	header.Set("ETag", `"`+chatRev(data)+`"`)
+	w.Write(data)
 }
 
 // chatDone answers a change that has nothing more to say.

@@ -11,14 +11,18 @@ export class Offline extends Error {
 }
 
 let onSession = () => {};
-// whenEnded is told when the server says this browser isn't signed in, or
-// its PIN doesn't count any more.
+// whenEnded is told when the server says this browser isn't signed in.
 export const whenEnded = (tell) => { onSession = tell; };
+
+// Every request says whose page this is: when another tab signed in as
+// someone else meanwhile, the server refuses it.
+let person = "";
+export const pageOf = (id) => { person = id || ""; };
 
 export async function ask(path, options = {}) {
   let answer;
   try {
-    answer = await fetch(path, { credentials: "same-origin", cache: "no-store", redirect: "error", ...options });
+    answer = await fetch(path, { credentials: "same-origin", cache: "no-store", redirect: "error", ...options, headers: { ...options.headers, ...(person ? { "Hi-Chat-Person": person } : {}) } });
   } catch (e) {
     if (e.name === "AbortError") throw e;
     throw new Offline();
@@ -26,7 +30,7 @@ export async function ask(path, options = {}) {
   if (!answer.ok) {
     let body = null;
     try { body = await answer.json(); } catch { /* a proxy's own page */ }
-    if (answer.status === 401 || answer.status === 423) onSession(answer.status);
+    if (answer.status === 401) onSession();
     throw new Refused(answer.status, body);
   }
   return answer;

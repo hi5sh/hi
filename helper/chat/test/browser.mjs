@@ -8,7 +8,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 
 const [port = "8975", executablePath, shots] = process.argv.slice(2);
-const demo = "http://127.0.0.1:" + port, ticket = async () => (await fetch(demo + "/ticket")).text(), asked = async () => (await fetch(demo + "/asked")).text();
+const demo = "http://127.0.0.1:" + port, ticket = async (who = "") => (await fetch(demo + "/ticket?who=" + who)).text(), asked = async () => (await fetch(demo + "/asked")).text();
 const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
 const page = await context.newPage(), logs = [], elsewhere = [];
@@ -27,21 +27,12 @@ const send = async (text) => { const n = await answers(); await page.fill(".comp
 const last = () => page.locator(".answer").last();
 
 try {
-  say("a ticket from Slack signs in, and a PIN is chosen");
+  say("a ticket from Slack signs in, and the page says who sees what");
   await page.goto(await ticket());
-  await page.getByRole("button", { name: "Choose a PIN" }).click(); await shot("setup");
-  await page.getByLabel("Six digits").fill("123456"); await page.getByLabel("The same again").fill("123456");
-  await page.getByRole("button", { name: "Go on" }).click();
-  await page.getByText("one of the first that people try").waitFor();
-  await page.getByLabel("Six digits").fill("482913"); await page.getByLabel("The same again").fill("482913");
-  await page.getByRole("button", { name: "Go on" }).click();
-  await page.locator(".words li").first().waitFor(); await shot("words");
-  const words = await page.locator(".words li").allTextContents();
-  assert.equal(words.length, 24);
-  await page.getByRole("button", { name: "I have saved them" }).click();
-  for (const label of await page.locator("form label").all()) { const n = Number((await label.textContent()).match(/\d+/)[0]); await label.locator("input").fill(words[n - 1]); }
+  await page.getByText("Who can read your chats").waitFor(); assert.equal(new URL(page.url()).hash, ""); await shot("welcome");
   await page.getByRole("button", { name: "Open Chat" }).click();
   await page.locator(".composer textarea").waitFor(); await page.waitForTimeout(500); await shot("empty");
+  await page.reload(); await page.locator(".composer textarea").waitFor();
 
   say("an answer in Markdown, safe");
   await send("Show me Markdown");
@@ -156,26 +147,40 @@ try {
   await page.locator(".chats").getByText("Tell me about tides").first().waitFor({ timeout: 15000 }); await shot("jobs");
   await page.locator(".chats a").first().click(); await page.getByText("You said: Tell me about tides").waitFor();
 
-  say("keys, use, and the PIN's page");
+  say("keys, use, and the sign-in's page");
   await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("button", { name: "Keys", exact: true }).click();
   await page.getByLabel("What it is for").fill("My script"); await page.getByRole("button", { name: "Make the key" }).click(); await page.locator(".notice code").waitFor(); await shot("keys");
   const key = await page.locator(".notice code").innerText();
   const direct = await (await fetch(start + "/v1/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ model: "or:anthropic/claude-sonnet-9", messages: [{ role: "user", content: "by key" }] }) })).json();
   assert.equal(direct.choices?.[0].message.content, "You said: by key", JSON.stringify(direct));
   await page.getByRole("button", { name: "Use and privacy" }).click(); await page.getByText("Project names").first().waitFor(); await shot("use");
-  await page.getByRole("button", { name: "PIN and sign-in" }).click();
-  await page.getByLabel("Old", { exact: true }).fill("482913"); await page.getByLabel("New", { exact: true }).fill("739164"); await page.getByLabel("New again").fill("739164"); await page.getByRole("button", { name: "Change it" }).click(); await page.getByText("Your PIN is changed").waitFor();
+  await page.getByRole("button", { name: "Sign-in and data" }).click(); await shot("signin-data");
+  const saved = page.waitForEvent("download"); await page.getByRole("button", { name: "Download all as a file" }).click();
+  assert.match(fs.readFileSync(await (await saved).path(), "utf8"), /You said: Tell me about tides/);
 
-  say("Lock now, a wrong PIN, and the right one");
-  await page.getByLabel("Lock now").first().click(); await page.getByLabel("Six digits").waitFor(); assert.equal(await page.evaluate(() => localStorage.length), 0);
-  await page.getByLabel("Six digits").fill("111119"); await page.locator(".problem").waitFor(); await shot("pin");
-  await page.getByLabel("Six digits").fill("739164"); await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
+  say("signing out, in a tab beside it too, and in again");
+  const beside = await context.newPage(); await beside.goto(start); await beside.locator(".composer textarea").waitFor();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await page.getByLabel("Your email address at work").waitFor(); await shot("signin");
+  await beside.getByLabel("Your email address at work").waitFor(); assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.goto(await ticket()); await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
 
-  say("the recovery key opens them too");
-  await page.getByLabel("Lock now").first().click(); await page.getByRole("button", { name: "I forgot my PIN" }).click();
-  await page.getByLabel("The 24 words").fill(words.map((w, i) => i + 1 + ". " + w).join("\n")); await page.getByRole("button", { name: "Go on" }).click();
-  await page.getByText("Choose a new PIN").waitFor(); await page.getByLabel("Six digits").fill("604827"); await page.getByLabel("The same again").fill("604827"); await page.getByRole("button", { name: "Open my chats" }).click();
-  await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
+  say("a tab that is open as someone else shows and writes nothing of theirs");
+  await beside.goto(start); await beside.locator(".chats li").first().waitFor();
+  // It asks before it has found out who is signed in now.
+  let tell; const knows = new Promise((go) => { tell = go; });
+  await beside.route("**/api/me", async (route) => { await knows; await route.continue(); });
+  const other = await context.newPage(); other.on("dialog", (d) => d.accept());
+  await other.goto(await ticket("U0BOB00001")); await other.getByText("Before you start").waitFor(); await other.getByRole("button", { name: "Open Chat" }).click(); await other.locator(".composer textarea").waitFor();
+  assert.equal(await other.locator(".chats li").count(), 0);
+  await beside.fill(".composer textarea", "This is Anna's"); await beside.keyboard.press("Enter"); await beside.locator(".question").getByText("This is Anna's").waitFor(); await beside.waitForTimeout(700); tell();
+  await beside.waitForFunction(() => document.querySelector(".composer") && !document.querySelector(".chats li"), null, { timeout: 8000 }); await other.reload(); await other.locator(".composer textarea").waitFor();
+  assert.equal(await other.locator(".chats li").count(), 0, "Anna's question is in Bob's chats"); assert.ok(!(await asked()).includes("This is Anna's"));
+
+  say("everything is deleted");
+  await other.getByRole("button", { name: "Settings" }).click(); await other.getByRole("button", { name: "Sign-in and data" }).click();
+  await other.getByLabel(/^Type:/).fill("delete my chats"); await other.getByRole("button", { name: "Delete everything of mine" }).click(); await other.getByText("Before you start").waitFor();
+  await other.close(); await beside.close();
+  page.once("dialog", (d) => d.accept()); await page.goto(await ticket()); await page.reload(); await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
 
   say("on a phone, and in the light");
   await page.setViewportSize({ width: 390, height: 780 }); await page.locator(".chats a").nth(1).evaluate((a) => a.click()); await page.waitForTimeout(500); await shot("phone");
@@ -193,7 +198,7 @@ try {
   assert.deepEqual(bad, [], "the console");
   console.log("everything works");
 } catch (e) {
-  await shot("failed");
+  if (shots) for (const [i, p] of context.pages().entries()) await p.screenshot({ path: path.join(shots, "failed" + (i || "") + ".png") }).catch(() => {});
   console.error("FAILED at: " + step + "\n" + e.stack.slice(0, 1800) + "\n" + logs.slice(-8).join("\n"));
   process.exitCode = 1;
 } finally { await browser.close(); }

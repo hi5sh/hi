@@ -168,6 +168,20 @@ func (b *chatBoxes) sweep(everything bool) {
 	}
 }
 
+// dropAll removes a person's boxes, and with them their files.
+func (b *chatBoxes) dropAll(person string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for key, box := range b.of {
+		if box.person == person {
+			if box.started.Load() {
+				chatDropBox(box.name)
+			}
+			delete(b.of, key)
+		}
+	}
+}
+
 func (b *chatBoxes) drop(person, chat string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -534,7 +548,7 @@ func (s *chatServer) boxRoutes(mux *http.ServeMux) {
 		return chat, true
 	}
 	// The files the box has, so that the page sends only the others.
-	mux.HandleFunc("GET /api/box/{chat}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/box/{chat}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		chat, ok := chatOf(w, r)
 		if !ok {
 			return
@@ -556,7 +570,7 @@ func (s *chatServer) boxRoutes(mux *http.ServeMux) {
 		}
 		replyJSON(w, http.StatusOK, map[string]any{"files": names})
 	}))
-	mux.HandleFunc("PUT /api/box/{chat}/files/{name...}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("PUT /api/box/{chat}/files/{name...}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		chat, ok := chatOf(w, r)
 		if !ok {
 			return
@@ -580,7 +594,7 @@ func (s *chatServer) boxRoutes(mux *http.ServeMux) {
 		s.boxes.mu.Unlock()
 		chatDone(w, nil)
 	}))
-	mux.HandleFunc("GET /api/box/{chat}/files/{name...}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/box/{chat}/files/{name...}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		chat, ok := chatOf(w, r)
 		if !ok {
 			return

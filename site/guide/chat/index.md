@@ -1,11 +1,11 @@
 ---
 title: Chat
-description: "A chat for the whole org at one address: many models, the org's own among them, each person's chats encrypted under their PIN, with a monthly limit, projects, pages, code, jobs and a terminal."
+description: "A chat for the whole org at one address: many models, the org's own among them, with chats encrypted on your server, a monthly limit, projects, pages, code, jobs and a terminal."
 ---
 
-`hi server chat` gives everyone in the org one place to talk to models. Each
-person's chats are encrypted under a PIN that only they know. The IT team
-sees who used what and what it cost, and can't open a chat.
+`hi server chat` gives everyone in the org one place to talk to models. The
+chats are encrypted on your own server. The IT team sees who used what and
+what it cost, and the admin page shows no chat.
 
 ## Turn it on
 
@@ -28,20 +28,26 @@ own models (`hi server endpoint`) are in the list too.
 
 Tell people what IT sees before they start. The page tells them as well.
 
-## The PIN and the recovery key
+## Signing in, and who can read a chat
 
-- A person signs in with a one-time code or the button in Slack, and then
-  types a six-digit PIN. The browser remembers it for 12 hours.
-- The first time, the page shows a recovery key of 24 words. Save it: it
-  opens the chats when the PIN is forgotten.
-- Without the PIN and the recovery key nobody can open the chats, and
-  nobody can bring them back.
+People sign in as in hi's apps: with a one-time code by Slack or email, or
+straight in with the **Chat** button in Slack. A browser stays signed in for
+two weeks after its last use.
 
-**What it protects from.** A stolen disk, a backup, and an admin who looks
-in the files: none of them has a readable chat. **What it doesn't.** To
-answer a question the server has its text in memory, and the model's
-company gets it. Someone who controls the server while you use it could
-change it to read along.
+The server encrypts everything that people keep in Chat, with a key in its
+[vault](/guide/reference/vault/). The vault opens when the server starts, and
+Chat with it. While the vault is locked, Chat waits, as the apps do.
+
+| Who | Can they read a chat? |
+|---|---|
+| Another person in the org | No |
+| An admin, on the admin page | No, there is no such button |
+| Someone with a copy of the disk or a backup, without the vault's key | No |
+| Someone who runs the server's machine (root, or the `hi` account) | **Yes, they could**: the server has the key |
+| OpenRouter and the company behind the model | What is sent to that model |
+
+The page shows people this table before they start, and what IT sees of
+their use.
 
 ## Models and limits
 
@@ -68,8 +74,7 @@ asks first.
   back charts and files.
 - **Memory** and **saved prompts**, which you type with `/`.
 - **Jobs** run now or on a schedule, at most once an hour, with the page
-  closed. Slack says when one is done, but not what it says. A job's task is
-  readable for the server, which has to run it.
+  closed. Slack says when one is done, but not what it says.
 - **Keys** for your own scripts, at `https://chat.<domain>/v1`, as OpenAI's
   API. They end after a week, and at a limit you choose.
 

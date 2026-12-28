@@ -135,7 +135,7 @@ func (s *chatServer) keyRoutes(mux *http.ServeMux) {
 		Used     time.Time `json:"used,omitzero"`
 		Terminal bool      `json:"terminal,omitempty"`
 	}
-	mux.HandleFunc("GET /api/keys", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/keys", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		keys := []shown{}
 		for _, key := range loadChatKeys() {
 			if key.Person == who.person.ID {
@@ -151,7 +151,7 @@ func (s *chatServer) keyRoutes(mux *http.ServeMux) {
 		}
 		replyJSON(w, http.StatusOK, map[string]any{"keys": keys, "url": chatURL(who.config) + "v1", "days": chatKeyDaysMax})
 	}))
-	mux.HandleFunc("POST /api/keys", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("POST /api/keys", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		var ask struct {
 			Name   string   `json:"name"`
 			Days   int      `json:"days"`
@@ -168,7 +168,7 @@ func (s *chatServer) keyRoutes(mux *http.ServeMux) {
 		}
 		replyJSON(w, http.StatusOK, map[string]string{"key": secret})
 	}))
-	mux.HandleFunc("DELETE /api/keys/{id}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("DELETE /api/keys/{id}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		id := r.PathValue("id")
 		err := changeChatKeys(func(file *chatKeyFile) error {
 			file.Keys = slices.DeleteFunc(file.Keys, func(k chatKey) bool { return k.ID == id && k.Person == who.person.ID })

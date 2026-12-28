@@ -16,11 +16,13 @@ points to a draft in `specs/ideas/`, the draft is approved first.
 ### Now — a chat of the org's own
 
 Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
-(v2.6.503); each decision on the way is in
+(v2.6.503, and v2.6.505 without the PIN); each decision on the way is in
 [hi_chat_decisions.md](specs/approved/hi_chat_decisions.md).
 
-- [ ] Go through the decisions with the owner, and change what they want
-  changed.
+- [ ] Go through the rest of the decisions with the owner, and change what
+  they want changed.
+- [ ] A look at the sign-in and at what keeps people's chats apart, by
+  someone who does this for a living, before many people use it.
 - [ ] The gate: some people use it each day for some weeks before more is
   built.
 - [ ] Later, each with a spec of its own, after the gate: Drive and

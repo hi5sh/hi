@@ -4,7 +4,7 @@ import * as store from "./store.js";
 import { useChat, set, state, tried } from "./store.js";
 import { ChatRuntime, Thread } from "./thread.jsx";
 import { PagePanel } from "./pages.jsx";
-import { SignIn, PIN, SetUp } from "./signin.jsx";
+import { SignIn, Welcome } from "./signin.jsx";
 import { Connect, Jobs, Projects, Settings } from "./settings.jsx";
 import { Button, Dialog, Icon, Item, Menu, when } from "./ui.jsx";
 import "./chat.css";
@@ -38,7 +38,7 @@ function Side() {
   }, [s.chats]);
   const go = (view) => () => set({ view, side: false, page: null });
   return <nav className={"side" + (s.side ? " open" : "")} aria-label="Chats">
-    <div className="side-top"><b className="grow">Chat</b><Button icon="ghost" label="A chat that isn't kept" onClick={() => { store.newChat(null, true); set({ side: false }); }} /><Button icon="lock" label="Lock now" onClick={tried(store.lockNow)} /></div>
+    <div className="side-top"><b className="grow">Chat</b><Button icon="ghost" label="A chat that isn't kept" onClick={() => { store.newChat(null, true); set({ side: false }); }} /></div>
     <Button icon="plus" className="new" onClick={() => { store.newChat(); set({ side: false }); }}>New chat</Button>
     <button type="button" className={"nav" + (s.view === "projects" ? " now" : "")} onClick={go("projects")}><Icon name="folder" /> Projects</button>
     <button type="button" className={"nav" + (s.view === "jobs" ? " now" : "")} onClick={go("jobs")}><Icon name="clock" /> Jobs</button>
@@ -52,7 +52,7 @@ function Side() {
 function Dialogs() {
   const s = useChat(), d = s.dialog, close = () => set({ dialog: null });
   if (!d) return null;
-  if (d.what === "delete") return <Dialog title="Delete this chat?" onClose={close}><p><b>{s.chats[d.chat]?.title}</b> and its files are deleted. Nobody can bring them back, IT neither.</p><div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await store.deleteChat(d.chat); })}>Delete</Button></div></Dialog>;
+  if (d.what === "delete") return <Dialog title="Delete this chat?" onClose={close}><p><b>{s.chats[d.chat]?.title}</b> and its files are deleted. They can't be brought back.</p><div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await store.deleteChat(d.chat); })}>Delete</Button></div></Dialog>;
   if (d.what === "move") {
     const chat = s.chats[d.chat], list = Object.values(s.projects);
     const move = (project) => tried(async () => { close(); const { project: _, ...rest } = chat; await store.saveMeta(d.chat, project ? { ...rest, project } : rest, true); });
@@ -84,7 +84,7 @@ function App() {
   const s = useChat();
   return <>{s.phase === "loading" ? <main className="door"><p className="quiet" role="status">Opening Chat…</p></main>
     : s.phase === "offline" ? <main className="door"><section className="door-card"><h1>Chat can't be reached</h1><p>{s.problem}</p><Button kind="main" onClick={() => store.start()}>Try again</Button></section></main>
-    : s.phase === "signin" ? <SignIn /> : s.phase === "setup" ? <SetUp /> : s.phase === "pin" ? <PIN /> : <Inside />}
+    : s.phase === "signin" ? <SignIn /> : !s.settings.welcomed ? <Welcome /> : <Inside />}
     {s.toast && <div className={"toast" + (s.toast.bad ? " bad" : "")} role="status"><span>{s.toast.text}</span><button type="button" aria-label="Close" onClick={() => set({ toast: null })}><Icon name="x" size={14} /></button></div>}</>;
 }
 

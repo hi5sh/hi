@@ -94,7 +94,7 @@ func TestChatNameIsReserved(t *testing.T) {
 
 func TestChatAdminChanges(t *testing.T) {
 	w := newChatWorld(t)
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	do := func(change chatChange) string {
 		t.Helper()
 		text, err := chatDo(change, "Olga")
@@ -132,7 +132,7 @@ func TestChatAdminChanges(t *testing.T) {
 	if _, err := os.Stat(chatPersonDir(c.person)); err == nil {
 		t.Error("her folder is still there")
 	}
-	if _, err := c.me(context.Background()); err == nil {
+	if me, err := c.me(t.Context()); err != nil || me.SignedIn {
 		t.Error("her session goes on")
 	}
 }

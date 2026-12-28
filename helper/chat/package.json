@@ -4,13 +4,11 @@
   "type": "module",
   "description": "The page of hi server chat. dist/ is built from it and committed, so building hi needs none of this",
   "scripts": {
-    "build": "node build.mjs",
-    "test": "node --test test/vectors.test.mjs"
+    "build": "node build.mjs"
   },
   "dependencies": {
     "@assistant-ui/react": "0.16.0",
     "@assistant-ui/react-markdown": "0.14.31",
-    "hash-wasm": "4.13.0",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",

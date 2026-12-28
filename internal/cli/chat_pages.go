@@ -3,7 +3,7 @@ package cli
 // Pages and memory: tools that change nothing on the server. A page (a
 // document, a drawing, a small program) is what the model wrote in the
 // tool's call; the browser shows it, in a closed frame when it runs. What
-// is remembered is the call too: the browser locks it and keeps it.
+// is remembered is the call too: the browser keeps it.
 
 import (
 	"context"

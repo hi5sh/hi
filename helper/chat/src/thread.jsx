@@ -69,7 +69,7 @@ const files = {
   async remove(attachment) { waiting.delete(attachment.id); },
   async send(attachment) { return { ...attachment, status: { type: "complete" }, content: [] }; },
 };
-// kept locks the pictures and the files as they came, each on its own.
+// kept keeps the pictures and the files as they came, each on its own.
 async function keptParts(attachments) {
   const out = [];
   for (const a of attachments || []) {

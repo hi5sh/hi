@@ -5,7 +5,6 @@ on:
     paths:
       - "helper/chat/**"
       - "internal/cli/chat_*.go"
-      - "internal/cli/vault_words.txt"
       - ".github/workflows/chat.yml"
   pull_request:
     paths:
@@ -34,6 +33,3 @@ jobs:
           git checkout -- 'dist/assets/*.gz'
           git diff --exit-code --stat -- dist
           test -z "$(git status --porcelain -- dist)"
-      - name: The browser's half of the known answers
-        working-directory: helper/chat
-        run: npm test

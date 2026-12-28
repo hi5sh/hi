@@ -175,7 +175,7 @@ On the server box:
                                        says where the Pages part reads, and is <name>/<model> <model> its fallback
   hi server chat [on|off|limit|models|key|people|rm]
                                        The org's chat at chat.<domain>: OpenRouter's models and the org's own, with
-                                       each person's chats encrypted under their PIN; hi server chat help says more
+                                       the chats encrypted on this machine; hi server chat help says more
   hi server devcost [--rate <amount>] [--currency <code>] [--pause|--minimum|--round|--shortest <minutes>] [--daily <hours>]
                                        The hourly cost of the people who build the apps, and how hi counts their
                                        time on the dev pages; --defaults puts hi's rules back

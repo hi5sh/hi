@@ -1,10 +1,8 @@
 package cli
 
 // Jobs and schedules (hi_chat.md, stage 3): a question that is worked on
-// while its person isn't there, once or again and again. The server reads
-// a job's text when it runs, so that is locked with the server's own key
-// and not with the PIN; the page says so. Its results are locked for the
-// person alone, and wait in their inbox.
+// while its person isn't there, once or again and again. Its results wait
+// in their inbox.
 
 import (
 	"context"
@@ -104,7 +102,7 @@ func (w chatWhen) next(after time.Time, where *time.Location) time.Time {
 	return time.Time{}
 }
 
-// chatJob is one job, in a file of its own that only the server opens.
+// chatJob is one job, in a file of its own.
 type chatJob struct {
 	ID     string `json:"id"`
 	Person string `json:"person"`
@@ -186,34 +184,23 @@ func (j *chatJob) keptPath() string {
 	return filepath.Join(chatJobDir(j.Person), j.ID+".run")
 }
 
-func chatWriteLocked(path, about string, value any) error {
+func chatWriteJob(path, about string, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	box, err := chatServerLock("jobs", data, about)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return writeFileAtomic(path, box, 0o600)
+	return chatWriteSealed(path, about, data)
 }
 
-func chatReadLocked(path, about string, into any) error {
-	box, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	data, err := chatServerOpen("jobs", box, about)
+func chatReadJob(path, about string, into any) error {
+	data, err := chatReadSealed(path, about)
 	if err != nil {
 		return err
 	}
 	return json.Unmarshal(data, into)
 }
 
-func (j *chatJob) save() error { return chatWriteLocked(j.path(), "job "+j.Person+" "+j.ID, j) }
+func (j *chatJob) save() error { return chatWriteJob(j.path(), "job "+j.Person+" "+j.ID, j) }
 
 // load reads every job, when the service starts.
 func (a *chatJobs) load(logf func(string, ...any)) {
@@ -224,7 +211,7 @@ func (a *chatJobs) load(logf func(string, ...any)) {
 		for _, path := range paths {
 			id := strings.TrimSuffix(filepath.Base(path), ".job")
 			var job chatJob
-			if err := chatReadLocked(path, "job "+person.ID+" "+id, &job); err != nil {
+			if err := chatReadJob(path, "job "+person.ID+" "+id, &job); err != nil {
 				logf("reading a job: %v", err)
 				continue
 			}
@@ -378,12 +365,12 @@ func (s *chatServer) runJob(service, ctx context.Context, job *chatJob, run *cha
 	person, ok := loadChatPerson(job.Person)
 	config, on := loadChatConfig()
 	fail := func(why string) { run.State, run.Why = "failed", why }
-	if !ok || !on || person.Lock == nil || !s.door.may(config, chatKnown{Email: person.Email, Slack: person.slackID(), Name: person.Name}) {
+	if !ok || !on || !s.door.may(config, chatKnown{Email: person.Email, Slack: person.slackID(), Name: person.Name}) {
 		fail("you may not use Chat now")
 		return
 	}
 	var kept chatJobKept
-	if chatReadLocked(job.keptPath(), "run "+job.ID, &kept) != nil || kept.Run != run.ID {
+	if chatReadJob(job.keptPath(), "run "+job.ID, &kept) != nil || kept.Run != run.ID {
 		kept = chatJobKept{Run: run.ID, Messages: []map[string]any{{"role": "user", "content": job.Task}}}
 	}
 	modelID := firstNonEmpty(run.Model, job.Model)
@@ -411,7 +398,10 @@ func (s *chatServer) runJob(service, ctx context.Context, job *chatJob, run *cha
 			emit: func(event chatEvent) { kept.Events = append(kept.Events, event) }}
 		turn.kept = func(messages []map[string]any) {
 			kept.Messages, kept.Spent = messages, turn.spent
-			if err := chatWriteLocked(job.keptPath(), "run "+job.ID, kept); err != nil {
+			if !s.jobs.has(job.ID) {
+				return // deleted meanwhile
+			}
+			if err := chatWriteJob(job.keptPath(), "run "+job.ID, kept); err != nil {
 				s.logf("keeping how far a job is: %v", err)
 			}
 		}
@@ -468,7 +458,7 @@ func (s *chatServer) runJob(service, ctx context.Context, job *chatJob, run *cha
 	data, err := json.Marshal(map[string]any{"what": "job", "job": job.ID, "run": run.ID, "chat": run.ID, "title": job.Name, "task": job.Task, "model": run.Model, "at": time.Now().UTC(),
 		"events": s.packFiles(quick, person.ID, run.ID, chatJoinEvents(kept.Events))})
 	if err == nil {
-		err = chatDeliver(person, run.ID, data)
+		err = chatDeliver(person.ID, run.ID, data)
 	}
 	if err != nil {
 		s.logf("keeping a job's result: %v", err)
@@ -543,7 +533,7 @@ func (s *chatServer) endJob(service context.Context, job chatJob, run chatJobRun
 // the page's side
 
 func (s *chatServer) jobRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/jobs", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("GET /api/jobs", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		type shown struct {
 			chatJob
 			Running bool `json:"running"`
@@ -554,7 +544,7 @@ func (s *chatServer) jobRoutes(mux *http.ServeMux) {
 		}
 		replyJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
 	}))
-	mux.HandleFunc("POST /api/jobs", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("POST /api/jobs", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		var ask chatJob
 		if !chatRead(w, r, 1<<20, &ask) {
 			return
@@ -571,7 +561,7 @@ func (s *chatServer) jobRoutes(mux *http.ServeMux) {
 		s.jobs.nudge()
 		replyJSON(w, http.StatusOK, map[string]string{"id": job.ID})
 	}))
-	mux.HandleFunc("POST /api/jobs/{id}/{what}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("POST /api/jobs/{id}/{what}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		id, what := r.PathValue("id"), r.PathValue("what")
 		_, err := s.jobs.change(who.person.ID, id, func(job *chatJob) error {
 			switch what {
@@ -604,7 +594,7 @@ func (s *chatServer) jobRoutes(mux *http.ServeMux) {
 		s.jobs.nudge()
 		chatDone(w, nil)
 	}))
-	mux.HandleFunc("DELETE /api/jobs/{id}", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("DELETE /api/jobs/{id}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		s.jobs.mu.Lock()
 		defer s.jobs.mu.Unlock()
 		job := s.jobs.of[r.PathValue("id")]

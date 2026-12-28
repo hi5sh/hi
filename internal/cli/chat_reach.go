@@ -74,7 +74,7 @@ func chatFront(page http.Handler) http.Handler {
 			proto = "https"
 		}
 		if proto == "http" {
-			// A browser gives the page its encryption over https only.
+			// Nothing of a chat goes over the network in the clear.
 			http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
 			return
 		}

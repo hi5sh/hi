@@ -59,7 +59,7 @@ func TestChatManyCallsAtOnce(t *testing.T) {
 		<-go_
 		chatStream(rw, 5, "expensive")
 	})
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	var made struct {
 		Key string `json:"key"`
 	}
@@ -129,7 +129,7 @@ func TestChatKeyFetchesNothing(t *testing.T) {
 
 func TestChatRoom(t *testing.T) {
 	w := newChatWorld(t)
-	anna := w.opened("U0ANNA0001").person
+	anna := w.login("U0ANNA0001").person
 	chatRoom.Lock()
 	chatRoom.of[chatPersonDir("full")] = chatRoomOf{chatQuota - 10, time.Now()}
 	chatRoom.Unlock()
@@ -140,7 +140,7 @@ func TestChatRoom(t *testing.T) {
 	if !chatHasRoom("full", 1) {
 		t.Error("nothing is there, and it is full")
 	}
-	box := append([]byte{chatBoxVersion}, make([]byte, 40)...)
+	box := []byte("{}")
 	most := chatKinds["settings"].count
 	for i := range most {
 		if _, err := chatPutItem(anna, "settings", "settings"+strings.Repeat("x", i+1), box, ""); err != nil {
@@ -164,7 +164,7 @@ func TestChatRuleCleansWhatNobodyWrote(t *testing.T) {
 // A link that someone else sent doesn't sign its reader in as them.
 func TestChatTicketOfAnother(t *testing.T) {
 	w := newChatWorld(t)
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	ticket, err := chatNewTicket("U0BOB00001")
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +186,7 @@ func TestChatWaitingJobLeavesItsPlace(t *testing.T) {
 	if err := saveServerModels(models); err != nil {
 		t.Fatal(err)
 	}
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	for range chatJobsOfOne {
 		w.job(c, map[string]any{"model": "own:dgx/qwen4-35b-a3b"})
 	}

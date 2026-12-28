@@ -2,7 +2,7 @@
 // can, so the server gets only text or a smaller picture, and only when a
 // question is asked.
 import { ask } from "./api.js";
-import * as c from "./crypto.js";
+import * as c from "./bytes.js";
 
 export const accept = "image/*,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.toml,.ini,.log,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.rb,.php,.sh,.sql,.r,.tex,.docx,.xlsx,.pptx";
 const most = 40e6, textMost = 400000;

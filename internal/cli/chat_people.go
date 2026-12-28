@@ -1,12 +1,11 @@
 package cli
 
-// Who a person is in the chat, and their PIN (hi_chat.md, Signing in, and
-// the PIN). A person has one record, which both their email and their
-// Slack member ID lead to; what they lock is bound to the record's own
-// number, so a new email address changes nothing.
+// Who a person is in the chat (hi_chat.md, Signing in). A person has one
+// record, which both their email and their Slack member ID lead to; what
+// they keep is under the record's own number, so a new email address
+// changes nothing.
 
 import (
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"os"
@@ -18,15 +17,7 @@ import (
 	"time"
 )
 
-const (
-	// chatPINTries wrong PINs make a wait, chatPINWait long the first
-	// time and twice as long each time after, to chatPINWaitMost.
-	chatPINTries    = 5
-	chatPINWait     = 15 * time.Minute
-	chatPINWaitMost = 24 * time.Hour
-)
-
-// chatPerson is people/<id>/person.json. Nothing in it opens a chat.
+// chatPerson is people/<id>/person.json.
 type chatPerson struct {
 	ID    string `json:"id"`
 	Name  string `json:"name,omitempty"`
@@ -36,37 +27,6 @@ type chatPerson struct {
 	Slack  []string  `json:"slack,omitempty"`
 	Added  time.Time `json:"added"`
 	Seen   time.Time `json:"seen,omitzero"`
-
-	Lock *chatPersonLock `json:"lock,omitempty"`
-
-	// Tries are the wrong PINs since the last right one or wait, Waits how
-	// many waits in a row, and Wait when the one that runs ends.
-	Tries int       `json:"tries,omitempty"`
-	Waits int       `json:"waits,omitempty"`
-	Wait  time.Time `json:"wait,omitzero"`
-}
-
-// chatPersonLock is what locks a person's chats: there once they have
-// chosen a PIN.
-type chatPersonLock struct {
-	Salt []byte  `json:"salt"`
-	KDF  chatKDF `json:"kdf"`
-	// Part is the server's part, under the server's key.
-	Part []byte `json:"part"`
-	// Verifier checks the PIN, and Recovery the recovery key.
-	Verifier []byte `json:"verifier"`
-	Recovery []byte `json:"recovery,omitempty"`
-	// Key and KeyByRecovery are the chat key, locked under each.
-	Key           []byte `json:"key"`
-	KeyByRecovery []byte `json:"key_by_recovery,omitempty"`
-	// Public is the person's public key, and Private its other half,
-	// locked under the chat key.
-	Public  []byte    `json:"public"`
-	Private []byte    `json:"private"`
-	Set     time.Time `json:"set"`
-	// PINSet and RecoverySet are when each was last chosen.
-	PINSet      time.Time `json:"pin_set,omitzero"`
-	RecoverySet time.Time `json:"recovery_set,omitzero"`
 }
 
 func chatPeopleDir() string           { return filepath.Join(chatDir(), "people") }
@@ -349,105 +309,7 @@ func chatKnownBySlack(id string) chatKnown {
 	return who
 }
 
-// ---------------------------------------------------------------------------
-// the PIN
-
-// chatWaitError is a wait after wrong PINs.
-type chatWaitError struct{ until time.Time }
-
-func (e chatWaitError) Error() string {
-	left := time.Until(e.until).Round(time.Minute)
-	return fmt.Sprintf("too many wrong PINs: try again in %s, or use your recovery key", chatDuration(max(left, time.Minute)))
-}
-
-// chatDuration is a wait as people say it.
-func chatDuration(d time.Duration) string {
-	plural := func(n int, what string) string {
-		if n == 1 {
-			return "1 " + what
-		}
-		return fmt.Sprintf("%d %ss", n, what)
-	}
-	if d >= 2*time.Hour {
-		return plural(int(d.Round(time.Hour)/time.Hour), "hour")
-	}
-	return plural(int(d.Round(time.Minute)/time.Minute), "minute")
-}
-
-type chatWrongPINError struct{ left int }
-
-func (e chatWrongPINError) Error() string {
-	if e.left == 1 {
-		return "that PIN is wrong; one more try before a wait"
-	}
-	return fmt.Sprintf("that PIN is wrong; %d more tries before a wait", e.left)
-}
-
-// chatTryPIN checks a PIN's proof. The try is counted on disk before it is
-// looked at, so many at once are as many tries. waits says that this try
-// began a wait, which the person hears of.
-func chatTryPIN(id string, auth []byte, now time.Time) (person chatPerson, waits bool, err error) {
-	var failed error
-	person, err = changeChatPerson(id, func(p *chatPerson) error {
-		if p.Lock == nil {
-			return errors.New("there is no PIN yet")
-		}
-		if now.Before(p.Wait) {
-			return chatWaitError{p.Wait}
-		}
-		verifier, err := chatVerifier(p.ID, "pin", auth)
-		if err != nil {
-			return err
-		}
-		if subtle.ConstantTimeCompare(verifier, p.Lock.Verifier) == 1 {
-			p.Tries, p.Waits, p.Wait = 0, 0, time.Time{}
-			return nil
-		}
-		p.Tries++
-		if p.Tries < chatPINTries {
-			failed = chatWrongPINError{chatPINTries - p.Tries}
-			return nil
-		}
-		wait := chatPINWaitMost
-		if p.Waits < 7 {
-			wait = min(chatPINWait<<p.Waits, chatPINWaitMost)
-		}
-		p.Tries, p.Waits, p.Wait = 0, p.Waits+1, now.Add(wait).UTC()
-		failed, waits = chatWaitError{p.Wait}, true
-		return nil
-	})
-	if err == nil {
-		err = failed
-	}
-	return person, waits, err
-}
-
-// chatTryRecovery checks a recovery key's proof. It has 256 bits, so
-// nobody guesses it, and wrong ones are not counted.
-func chatTryRecovery(person chatPerson, auth []byte) error {
-	if person.Lock == nil || len(person.Lock.Recovery) == 0 {
-		return errors.New("there is no recovery key for these chats")
-	}
-	verifier, err := chatVerifier(person.ID, "recovery", auth)
-	if err != nil {
-		return err
-	}
-	if subtle.ConstantTimeCompare(verifier, person.Lock.Recovery) != 1 {
-		return errors.New("that isn't your recovery key; a newer one may have replaced it")
-	}
-	return nil
-}
-
-// chatPart is the server's part of a person's lock, opened.
-func chatPart(person chatPerson) ([]byte, error) {
-	if person.Lock == nil {
-		return nil, errors.New("there is no PIN yet")
-	}
-	return chatServerOpen("part", person.Lock.Part, person.ID)
-}
-
-// chatRemovePerson deletes a person and everything of theirs. What was
-// locked can't be read by anyone any more, so there is nothing to keep.
+// chatRemovePerson deletes a person and everything of theirs.
 func chatRemovePerson(id string) error {
 	if !chatIDPattern.MatchString(id) {
 		return errors.New("that isn't a person's number")
@@ -488,19 +350,12 @@ func chatFindPerson(text string) (chatPerson, error) {
 	return chatPerson{}, fmt.Errorf("%d people are called %q: give an email address", len(found), text)
 }
 
-// chatStartOver deletes a person's chats and their locks, and keeps who
-// they are.
-func chatStartOver(id string) error {
-	if !chatIDPattern.MatchString(id) {
-		return errors.New("that isn't a person's number")
+// chatDeleteAll deletes everything a person keeps, and not who they are.
+func chatDeleteAll(id string) error {
+	unlock, err := chatItemLock(id)
+	if err != nil {
+		return err
 	}
-	_, err := changeChatPerson(id, func(p *chatPerson) error {
-		// The locks last: until then a second try can finish it.
-		if err := os.RemoveAll(filepath.Join(chatPersonDir(id), "items")); err != nil {
-			return err
-		}
-		p.Lock, p.Tries, p.Waits, p.Wait = nil, 0, 0, time.Time{}
-		return nil
-	})
-	return err
+	defer unlock()
+	return os.RemoveAll(filepath.Join(chatPersonDir(id), "items"))
 }

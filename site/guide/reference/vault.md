@@ -11,7 +11,9 @@ the **vault**, encrypted on disk:
 - each app's settings (`hi app env`), its OpenRouter key and sign-ins,
   its offsite bucket's keys, and the key its snapshots are encrypted with;
 - the machine's mail settings, its NetBird API token, and its DNS
-  provider's settings (`hi net domain`).
+  provider's settings (`hi net domain`);
+- the key that encrypts people's chats, files and jobs in
+  [Chat](/guide/chat/). While the vault is locked, Chat waits as the apps do.
 
 A copy of the disk, a backup of hi's state, or a VM image holds none of
 them in the clear. Each secret keeps every version, so a change can be
@@ -329,7 +331,7 @@ a beat.
 
 While the machine runs, the vault is open, and hi's server, page, and apps
 all run as the `hi` account: the server holds the key in memory. Root, or anyone who is `hi`, can read the
-secrets, as with OpenBao or Vault on the same machine. The vault protects
+secrets, and the chats in Chat, as with OpenBao or Vault on the same machine. The vault protects
 everything that copies files: backups, VM images, a stolen disk (with the
 TPM), and a state folder sent along by mistake.
 

@@ -57,7 +57,7 @@ func TestChatWhen(t *testing.T) {
 	}
 }
 
-func (w *chatWorld) job(c *chatClient, fields map[string]any) string {
+func (w *chatWorld) job(c *chatTester, fields map[string]any) string {
 	w.t.Helper()
 	ask := map[string]any{"task": "Tell me about the XYLOPHONE", "model": chatTestModel, "when": map[string]any{"every": "now"}, "most": 1}
 	for name, value := range fields {
@@ -72,7 +72,7 @@ func (w *chatWorld) job(c *chatClient, fields map[string]any) string {
 	return made.ID
 }
 
-func (w *chatWorld) ended(c *chatClient, id string, runs int) chatJob {
+func (w *chatWorld) ended(c *chatTester, id string, runs int) chatJob {
 	w.t.Helper()
 	var job chatJob
 	chatEventually(w.t, "the job's end", func() bool {
@@ -89,14 +89,14 @@ func (w *chatWorld) ended(c *chatClient, id string, runs int) chatJob {
 	return job
 }
 
-// A job runs without its person, its result is locked for them, and
+// A job runs without its person, its result waits for them, and
 // neither the files, the log, nor Slack say a word of it.
 func TestChatJobRuns(t *testing.T) {
 	w := newChatWorld(t)
 	w.answers(func(_ map[string]any, rw http.ResponseWriter, _ *http.Request) {
 		chatStream(rw, 0.02, "XYLOPHONE facts")
 	})
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	id := w.job(c, map[string]any{"name": "XYLOPHONE weekly"})
 	w.s.startJobs(t.Context(), time.Now())
 	job := w.ended(c, id, 1)
@@ -119,7 +119,7 @@ func TestChatJobRuns(t *testing.T) {
 		t.Error("the log has a word of the job")
 	}
 	// Someone else has nothing to do with it.
-	bob := w.opened("U0BOB00001")
+	bob := w.login("U0BOB00001")
 	if err := bob.call(t.Context(), http.MethodPost, "/api/jobs/"+id+"/run", map[string]any{}, nil); err == nil {
 		t.Error("another person ran it")
 	}
@@ -137,7 +137,7 @@ func TestChatJobPausesAfterThreeFailures(t *testing.T) {
 		rw.WriteHeader(http.StatusBadGateway)
 		io.WriteString(rw, `{"error":{"message":"no"}}`)
 	})
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	id := w.job(c, map[string]any{"when": map[string]any{"every": "day", "at": "08:00"}})
 	for n := range 3 {
 		w.s.startJobs(t.Context(), time.Now().AddDate(0, 0, 2*(n+1)))
@@ -169,7 +169,7 @@ func TestChatJobLimitAndSecrets(t *testing.T) {
 		chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "c1", "function": map[string]any{"name": "make_page", "arguments": string(args)}}}}, "finish_reason": "tool_calls"}}})
 		io.WriteString(rw, "data: "+string(chunk)+"\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"cost\":0.3}}\n\ndata: [DONE]\n\n")
 	})
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	id := w.job(c, map[string]any{"most": 0.5})
 	w.s.startJobs(t.Context(), time.Now())
 	if job := w.ended(c, id, 1); job.Runs[0].State != "over" || w.models.count() != 2 {
@@ -195,7 +195,7 @@ func TestChatJobGoesOnAfterARestart(t *testing.T) {
 		chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "c1", "function": map[string]any{"name": "make_page", "arguments": string(args)}}}}, "finish_reason": "tool_calls"}}})
 		io.WriteString(rw, "data: "+string(chunk)+"\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"cost\":0.3}}\n\ndata: [DONE]\n\n")
 	})
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	id := w.job(c, nil)
 	service, stop := context.WithCancel(context.Background())
 	w.s.startJobs(service, time.Now())
@@ -231,7 +231,7 @@ func TestChatJobWithoutItsModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	const own = "own:dgx/qwen4-35b-a3b"
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	waits := w.job(c, map[string]any{"model": own})
 	w.s.startJobs(t.Context(), time.Now())
 	chatEventually(t, "the job waits", func() bool {

@@ -35,7 +35,7 @@ function chatBlock() {
   const v = chatView;
   if (!v) return [el("p", { class: "muted" }, "…")];
   const can = orgCanChange(), off = !can;
-  const parts = [el("p", { class: "purpose" }, "The org's chat: everyone talks to models at one address. Each person's chats are encrypted under their own PIN. You see numbers here, and never a chat.")];
+  const parts = [el("p", { class: "purpose" }, "The org's chat: everyone talks to models at one address. The chats are encrypted on this server's disk. You see numbers here, and never a chat.")];
 
   // On, where, and who.
   const people = [["admins", "The server's owner and admins (to try it)"], ["team", "The people in hi people"], ["workspace", "Everyone in the Slack workspace, but no guests"], ["channel", "The members of one Slack channel"]];
@@ -48,14 +48,14 @@ function chatBlock() {
     state.append(el("p", {}, el("a", { href: v.url, target: "_blank", rel: "noopener" }, v.url), el("span", { class: "muted small" }, " · for " + v.who_text)));
     if (v.problem) state.append(el("p", { class: "warn small" }, v.problem));
     if (v.key_problem) state.append(el("p", { class: "warn small" }, "OpenRouter's models are off: " + v.key_problem));
-  } else state.append(el("p", {}, v.has ? "Off. Everyone's chats are kept, locked as they are." : "Chat isn't on yet. Its address will be https://" + v.name + "." + (v.domain || "<the machine's domain>") + "/."));
+  } else state.append(el("p", {}, v.has ? "Off. Everyone's chats are kept." : "Chat isn't on yet. Its address will be https://" + v.name + "." + (v.domain || "<the machine's domain>") + "/."));
   if (can) {
     state.append(el("div", { class: "data-actions chat-row" }, who, channel, v.on
       ? el("button", { class: "small", onclick: () => chatDo({ what: "who", who: who.value, channel: channel.value.trim() }) }, "Save who")
       : el("button", { class: "small primary", onclick: async () => {
         if (await ask({ title: "Turn Chat on?", text: "Tell people before they start: IT sees who used which model, when, how many tokens, and what it cost. IT can't read a chat. The page tells them too.", ok: "Turn it on" })) chatDo({ what: "on", who: who.value, channel: channel.value.trim() });
       } }, "Turn on"),
-    v.on ? el("button", { class: "small", onclick: async () => { if (await ask({ title: "Turn Chat off?", text: "Nobody can open it until it is on again. The chats are kept, locked. Jobs don't run.", ok: "Turn it off" })) chatDo({ what: "off" }); } }, "Turn off") : null));
+    v.on ? el("button", { class: "small", onclick: async () => { if (await ask({ title: "Turn Chat off?", text: "Nobody can open it until it is on again. The chats are kept. Jobs don't run.", ok: "Turn it off" })) chatDo({ what: "off" }); } }, "Turn off") : null));
   }
   parts.push(card("Chat", state));
   if (!v.has) return parts;
@@ -104,7 +104,7 @@ function chatBlock() {
       cell.replaceChildren(el("div", { class: "data-actions chat-row" }, ...pair(chatLimitText(p.warn), chatLimitText(p.stop), p.id), p.own ? el("button", { class: "small", onclick: () => chatDo({ what: "limit", person: p.id, warn: "default", stop: "default" }) }, "As everyone") : null));
     } }, "Change") : null);
     show();
-    return el("tr", {}, el("td", {}, p.name, p.set_up ? null : el("div", { class: "muted small" }, "has no PIN yet")), el("td", {}, String(p.calls)), el("td", {}, chatCount(p.tokens)), el("td", { class: p.stop > 0 && p.usd >= p.stop ? "bad" : p.warn > 0 && p.usd >= p.warn ? "warn" : "" }, chatMoney(p.usd)), el("td", { class: "nowrap" }, chatDay(p.last)), cell,
+    return el("tr", {}, el("td", {}, p.name), el("td", {}, String(p.calls)), el("td", {}, chatCount(p.tokens)), el("td", { class: p.stop > 0 && p.usd >= p.stop ? "bad" : p.warn > 0 && p.usd >= p.warn ? "warn" : "" }, chatMoney(p.usd)), el("td", { class: "nowrap" }, chatDay(p.last)), cell,
       el("td", {}, can ? el("button", { class: "small", onclick: async () => { if (await ask({ title: "Delete " + p.name + "'s chats?", text: "For someone who left. All their chats, files and jobs are deleted, and nobody can bring them back. What they used stays in the numbers.", ok: "Delete them" })) chatDo({ what: "rm", person: p.id }); } }, "Delete…") : null));
   });
   parts.push(card("People", rows.length ? chatTable(["Who", "Calls", "Tokens", "Cost", "Last", "Warn · stop", ""], rows) : el("p", { class: "muted small" }, "Nobody has opened Chat yet.")));

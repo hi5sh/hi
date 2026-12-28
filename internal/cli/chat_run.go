@@ -3,7 +3,7 @@ package cli
 // An answer being written for the page. It belongs to the server, not to
 // the page's connection: the page can close, reload, or lose its network,
 // and the answer goes on. When it is done and no page took it, the server
-// locks it with the person's public key and puts it in their inbox.
+// puts it in the person's inbox.
 
 import (
 	"context"
@@ -31,7 +31,7 @@ const (
 )
 
 // chatAckWait is how long a page has to say that it saved an answer,
-// before the server locks it itself.
+// before the server puts it in their inbox.
 var chatAckWait = 20 * time.Second
 
 // chatTellAfter is how long an answer took before Slack says that it is
@@ -153,7 +153,25 @@ func (a *chatRuns) drop(run *chatRun) {
 	delete(a.of, run.person.ID+"/"+run.ask.Run)
 }
 
-// end stops what is being written, when the service stops; each is locked
+// dropAll ends a person's answers, and keeps nothing of them.
+func (a *chatRuns) dropAll(person string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for key, run := range a.of {
+		if run.person.ID != person {
+			continue
+		}
+		run.stop()
+		run.mu.Lock()
+		run.saved = true // so it isn't put in their inbox
+		close(run.changed)
+		run.changed = make(chan struct{})
+		run.mu.Unlock()
+		delete(a.of, key)
+	}
+}
+
+// end stops what is being written, when the service stops; each is kept
 // for its person first.
 func (a *chatRuns) end(within time.Duration) {
 	a.mu.Lock()
@@ -309,8 +327,8 @@ func chatCheckText(config chatConfig, texts []string) (stops, warns []chatFound)
 }
 
 func (s *chatServer) runRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/runs", s.opened(s.startRun))
-	mux.HandleFunc("GET /api/runs", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("POST /api/runs", s.signedIn(s.startRun))
+	mux.HandleFunc("GET /api/runs", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		type one struct {
 			Run    string `json:"run"`
 			Chat   string `json:"chat"`
@@ -330,7 +348,7 @@ func (s *chatServer) runRoutes(mux *http.ServeMux) {
 		replyJSON(w, http.StatusOK, list)
 	}))
 	of := func(handle func(http.ResponseWriter, *http.Request, *chatRun)) http.HandlerFunc {
-		return s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+		return s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 			run := s.runs.get(who.person.ID, r.PathValue("id"))
 			if run == nil {
 				replyError(w, http.StatusNotFound, errChatGone)
@@ -344,7 +362,7 @@ func (s *chatServer) runRoutes(mux *http.ServeMux) {
 		run.stop()
 		chatDone(w, nil)
 	}))
-	// The page has the answer, locked and kept: the server forgets it.
+	// The page has the answer, and kept it in its chat.
 	mux.HandleFunc("POST /api/runs/{id}/saved", of(func(w http.ResponseWriter, r *http.Request, run *chatRun) {
 		run.mu.Lock()
 		done, left := run.done, run.left
@@ -365,7 +383,7 @@ func (s *chatServer) runRoutes(mux *http.ServeMux) {
 		}
 		chatDone(w, err)
 	}))
-	mux.HandleFunc("POST /api/title", s.opened(s.title))
+	mux.HandleFunc("POST /api/title", s.signedIn(s.title))
 }
 
 func (s *chatServer) startRun(w http.ResponseWriter, r *http.Request, who chatAsker) {
@@ -437,7 +455,7 @@ func (s *chatServer) startRun(w http.ResponseWriter, r *http.Request, who chatAs
 	replyJSON(w, http.StatusOK, map[string]string{"run": ask.Run})
 }
 
-// finishRun waits for a page to say it saved the answer, and locks the
+// finishRun waits for a page to say it saved the answer, and keeps the
 // answer for the person when none does.
 func (s *chatServer) finishRun(run *chatRun) {
 	wait := time.After(chatAckWait)
@@ -466,7 +484,7 @@ func (s *chatServer) finishRun(run *chatRun) {
 	}
 	data, err := json.Marshal(map[string]any{"what": "answer", "run": run.ask.Run, "chat": run.ask.Chat, "parent": run.ask.Parent, "model": run.ask.Model, "at": time.Now().UTC(), "events": s.packFiles(context.Background(), run.person.ID, run.ask.Chat, chatJoinEvents(run.events))})
 	if err == nil {
-		err = chatDeliver(run.person, run.ask.Run, data)
+		err = chatDeliver(run.person.ID, run.ask.Run, data)
 	}
 	if err != nil {
 		s.logf("keeping an answer for someone who left: %v", err)

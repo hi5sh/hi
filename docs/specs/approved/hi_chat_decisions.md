@@ -7,26 +7,37 @@ says what was decided, why, what else was possible, and how hard it is to
 change.
 
 "Easy" is a setting or a few lines, "medium" is some days' work, and "hard"
-means that everyone's chats have to be locked anew.
+means that everyone's chats have to be encrypted anew.
+
+## Changed by the owner on 2026-12-28
+
+**No encryption for each person; the vault's is enough** (v2.6.505). The first
+build locked each person's chats under a PIN and a recovery key, so that the
+org couldn't open them. Now the server encrypts them with a key in hi's vault,
+which opens when the hi server starts, as for the apps. What follows from it:
+
+- **The PIN is gone, and not kept as a screen lock.** A person signs in as in
+  the apps, or with the button in Slack, and is in. A PIN that protects
+  nothing on the server would only look like more than it is. *Easy to add.*
+- **Whoever runs the server's machine can read chats.** The page says so. The
+  admin page still shows none, and has no button for it.
+- **A forgotten PIN can't cost anyone their chats** any more.
+- **The server could search, name and share chats now.** Nothing of that is
+  built; the page still searches in the browser.
+- **A page starts over when its person changes.** Before, another person's
+  chats in the same browser had another key. Now each request says whose page
+  it comes from, and the server refuses it when someone else is signed in.
+- **Going back is hard**: chats from before would have to be encrypted anew.
+  The code is in v2.6.503.
 
 ## The largest, to look at first
 
-1. **The browser holds the key, and the server runs the models.** The
-   server can't open a stored chat. While an answer is made, the text of that
-   question is in the server's memory, because the server calls the model.
-   Whoever controls the server while a person uses it could change it to
-   read along. The page says so. A chat that the server never sees in the
-   clear would need a model in the browser. *Hard to change.*
-2. **A job's task isn't under the PIN.** A job runs while its person is
-   away, so the server must be able to read what to do. The task is locked
-   under a key in the server's vault: a copied disk or a backup can't open
-   it, but a server admin with root could. The page says so where a job is
-   made. The result goes back under the person's key. *Medium.*
-3. **A network admin decides who reaches it.** On NetBird, the people who
+1. **The server has the key to the chats.** See above. *Hard to change.*
+2. **A network admin decides who reaches it.** On NetBird, the people who
    use Chat need access to the machine's admin address on port 443. `--host`
    puts it behind the IT team's own proxy, and `--entrance` on hi's office
    entrance. *Easy.*
-4. **Only the text that leaves the org is checked** for keys and the org's
+3. **Only the text that leaves the org is checked** for keys and the org's
    own words. The org's own models get everything. *Easy.*
 
 ## Decisions
@@ -34,37 +45,19 @@ means that everyone's chats have to be locked anew.
 ### Keys and sign-in
 
 - **Files, one folder a person, and no database.** The draft said SQLite.
-  The server can't search or sort what is locked, so a database would only
-  hold blobs. Files are simple to back up, and one person's are deleted
-  with one folder. *Medium.*
-- **One key a person, locked twice**: under the PIN, and under the recovery
-  key. A new PIN locks that one key again and no chat. *Hard.*
-- **The PIN's lock needs a part from the server.** Six digits are a million
-  tries, seconds for a computer with a copy of the disk. So the browser's
-  half (Argon2id, 64 MB) isn't enough: the server gives its half only for a
-  right PIN, and waits longer after each wrong one. The server's half is
-  locked in its vault. *Hard.*
-- **A try is counted before it is checked,** so that many at once gain
-  nothing. *Easy.*
-- **AES-256-GCM, HKDF and P-256**, because every browser has them built in.
-  X25519 is newer and not in all. The one thing from a package is Argon2, as
-  WebAssembly. The same known answers are tested in Go and in JavaScript.
-  *Hard.*
-- **Each box says whose and what it is,** so the server can't put one chat
-  in another's place unseen. *Hard.*
-- **An answer that ends with the page closed is locked to the person's
-  public key.** The server can lock it, and can't open it again. *Medium.*
+  The page loads its lists itself, so a database would only hold blobs. Files
+  are simple to back up, and one person's are deleted with one folder.
+  *Medium.*
+- **One key for the whole chat, in the vault,** made when the chat is first
+  turned on. While the vault is locked the chat waits, as the apps do.
+  *Medium.*
+- **Each file says whose and what it is,** so one can't take another's place
+  unseen. *Hard.*
 - **Sign-in is hi's own one-time code in Slack, as the apps have.** From
   the button in Slack Home it is a link that works once. Its code is in the
   part of the address that browsers don't send, so no proxy logs it. *Easy.*
-- **The PIN is remembered for 12 hours, by a secret of the session.** The
-  browser keeps the chat key locked under a secret that the server gives to
-  that session only, and forgets at its end. *Easy.*
-- **Easy PINs, such as 123456 or a date, are refused by the page.** Only the
-  page can do it, because the server never sees a PIN. *Easy.*
-- **Starting over deletes everything**: chats, files, jobs and keys, and
-  Slack tells the person. It is for a lost PIN and a lost recovery key.
-  *Easy.*
+- **Delete everything** is in Settings: chats, files, jobs and keys, and
+  Slack tells the person. *Easy.*
 
 ### Models and money
 
@@ -101,8 +94,7 @@ means that everyone's chats have to be locked anew.
 - **PDFs and pictures are read in the browser. Word, Excel and PowerPoint
   files go to the server's memory for a moment,** because hi has readers
   for them there and browsers have none this small. *Medium.*
-- **Search is in the browser,** over chats it has opened itself. The server
-  can't search. A project's files are found by their words, not their
+- **Search is in the browser,** over chats it has opened itself. A project's files are found by their words, not their
   meaning. *Medium.*
 - **When two devices change one chat, both changes stay,** as branches.
   *Medium.*
@@ -155,8 +147,8 @@ means that everyone's chats have to be locked anew.
   *Easy.*
 - **`--who admins` is the first step**, to try it before everyone has it.
   Guests in Slack never have it. *Easy.*
-- **Someone who left is out within minutes.** Their chats stay, locked, until
-  an admin deletes them. *Easy.*
+- **Someone who left is out within minutes.** Their chats stay until an admin
+  deletes them. *Easy.*
 
 ## What was found while building
 
@@ -180,7 +172,6 @@ Left as they are, and known:
 - With `--host`, someone who reaches the machine's port beside the IT team's
   proxy can hide their address from the limit of sign-in tries. The limits
   for each email and for all hold.
-- Keys for programs go on after a new PIN. Slack says so when a PIN changes.
 - A made page's WebRTC, above.
 
 The tests in a real browser found more, also fixed:
@@ -188,7 +179,12 @@ The tests in a real browser found more, also fixed:
 - A job made for "now" ran again each day.
 - Ending what a program left running ended the box too, with the files it
   had made.
-- "Lock now" without a connection didn't lock.
+
+When the encryption was changed, they found one more, in the new code before
+its release:
+
+- A question from a page that was still open as one person could be saved in
+  the chats of another, who had just signed in beside it.
 
 And a real run with one of the org's own models:
 
@@ -198,5 +194,5 @@ And a real run with one of the org's own models:
 - A key that OpenRouter refuses was found by someone's first question. The
   admin page says it now, and people start with an own model.
 
-A person who does this for a living should look at the keys and the sign-in
-before many people use it.
+A person who does this for a living should look at the sign-in, and at what
+keeps people apart, before many people use it.

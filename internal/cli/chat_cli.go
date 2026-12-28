@@ -1,12 +1,10 @@
 package cli
 
 // hi chat: the org's chat in a terminal, with the same chats as the page
-// (hi_chat.md, stage 5). The PIN and the chat key stay on this computer,
-// as they stay in the browser there.
+// (hi_chat.md, stage 5).
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -39,19 +37,16 @@ Options:
 
   hi chat ls                    Your chats
   hi chat models                The models you can use
-  hi chat lock                  Forget the PIN now
   hi chat disconnect            Sign this computer out
 
-Your chats are the same as in the browser. The PIN is asked once in twelve hours.
+Your chats are the same as in the browser.
 `
 
 // chatHome is this computer's own file: where the chat is, and its
-// session. Key is the chat key, locked with a secret that the server
-// gives out for twelve hours after the PIN.
+// session.
 type chatHome struct {
 	URL   string `json:"url"`
 	Token string `json:"token"`
-	Key   string `json:"key,omitempty"`
 	Model string `json:"model,omitempty"`
 	Last  string `json:"last,omitempty"`
 }
@@ -139,18 +134,7 @@ func runChat(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			t.answersOnly = true
 		}
 		what := strings.Join(words, " ")
-		if what == "lock" {
-			t.home.Key = ""
-			if err := t.home.save(); err != nil {
-				return err
-			}
-			if err := t.client.call(ctx, http.MethodPost, "/api/lock", map[string]any{}, nil); err != nil {
-				return err
-			}
-			fmt.Fprintln(stdout, "Locked: hi chat asks for your PIN the next time.")
-			return nil
-		}
-		if err := t.unlock(ctx); err != nil {
+		if err := t.signedIn(ctx); err != nil {
 			return err
 		}
 		switch what {
@@ -260,10 +244,6 @@ func chatConnect(typed string, stdin io.Reader, stdout, stderr io.Writer) error 
 	if err := home.save(); err != nil {
 		return err
 	}
-	t := &chatTerminal{home: home, client: chatClientTo(address, got.Token), in: stdin, out: stdout, errOut: stderr}
-	if err := t.unlock(ctx); err != nil {
-		return err
-	}
 	fmt.Fprintln(stdout, "This computer is in. Try: hi chat")
 	return nil
 }
@@ -294,66 +274,14 @@ func chatDisconnect(stdout io.Writer) error {
 	return nil
 }
 
-// unlock opens the chats: with what this computer kept while the PIN
-// counts, else with the PIN.
-func (t *chatTerminal) unlock(ctx context.Context) error {
+// signedIn says when this computer isn't in the chat any more.
+func (t *chatTerminal) signedIn(ctx context.Context) error {
 	me, err := t.client.me(ctx)
-	if err != nil {
-		var refused chatAnswerError
-		if errors.As(err, &refused) && refused.status == http.StatusUnauthorized || strings.Contains(err.Error(), "isn't signed in") {
-			return fmt.Errorf("this computer isn't signed in any more: hi chat connect %s", t.home.URL)
-		}
-		return err
+	var refused chatAnswerError
+	if err == nil && !me.SignedIn || errors.As(err, &refused) && refused.status == http.StatusUnauthorized {
+		return fmt.Errorf("this computer isn't signed in any more: hi chat connect %s", t.home.URL)
 	}
-	if me.Open && t.home.Key != "" {
-		if box, err := base64.StdEncoding.DecodeString(t.home.Key); err == nil {
-			if key, err := chatOpen(me.Secret, box, chatAbout(me.Person, "key", "terminal")); err == nil {
-				t.client.person, t.client.key = me.Person, key
-				return nil
-			}
-		}
-	}
-	keys, file := t.in, (*os.File)(nil)
-	if one, ok := t.in.(*os.File); ok && term.IsTerminal(int(one.Fd())) {
-		file = one
-	} else if ok {
-		// The question comes through a pipe; the PIN from the keyboard.
-		if tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
-			defer tty.Close()
-			file = tty
-		} else {
-			return errors.New("your PIN is needed: run hi chat once in a terminal first")
-		}
-	}
-	for tries := 0; ; tries++ {
-		fmt.Fprint(t.errOut, "PIN: ")
-		var typed []byte
-		if file != nil {
-			typed, err = readSecret(file, t.errOut)
-		} else {
-			var line string
-			line, err = readLine(keys)
-			typed = []byte(line)
-		}
-		fmt.Fprintln(t.errOut)
-		if err != nil {
-			return errors.New("no PIN")
-		}
-		opened, err := t.client.open(ctx, me, strings.TrimSpace(string(typed)))
-		if err == nil {
-			box, err := chatLock(opened.Secret, t.client.key, chatAbout(me.Person, "key", "terminal"))
-			if err != nil {
-				return err
-			}
-			t.home.Key = base64.StdEncoding.EncodeToString(box)
-			return t.home.save()
-		}
-		var refused chatAnswerError
-		if !errors.As(err, &refused) || refused.body["wait"] != nil || tries >= 2 || file == nil {
-			return err
-		}
-		fmt.Fprintln(t.errOut, err)
-	}
+	return err
 }
 
 func (t *chatTerminal) dim(text string) string {
@@ -515,17 +443,15 @@ func (t *chatTerminal) about(ctx context.Context) string {
 	}
 	if settings.Memory == nil || *settings.Memory {
 		var items []struct {
-			ID   string `json:"id"`
-			Data []byte `json:"data"`
+			Value struct {
+				Text string `json:"text"`
+			} `json:"value"`
 		}
 		var notes []string
 		if t.client.call(ctx, http.MethodGet, "/api/items/memory", nil, &items) == nil {
 			for _, item := range items {
-				var note struct {
-					Text string `json:"text"`
-				}
-				if plain, err := chatOpen(t.client.key, item.Data, chatAbout(t.client.person, "memory", item.ID)); err == nil && json.Unmarshal(plain, &note) == nil && note.Text != "" {
-					notes = append(notes, "- "+note.Text)
+				if item.Value.Text != "" {
+					notes = append(notes, "- "+item.Value.Text)
 				}
 			}
 		}
@@ -639,8 +565,8 @@ func (t *chatTerminal) accepts(refused chatAnswerError) bool {
 	return strings.EqualFold(strings.TrimSpace(line), "y")
 }
 
-// keep locks the chat and saves it. When the page changed it meanwhile,
-// both copies' messages stay.
+// keep saves the chat. When the page changed it meanwhile, both copies'
+// messages stay.
 func (t *chatTerminal) keep(ctx context.Context, first string, answer *chatMessage) error {
 	fresh := t.meta.Made.IsZero()
 	for tries := 0; ; tries++ {

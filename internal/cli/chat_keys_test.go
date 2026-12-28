@@ -34,7 +34,7 @@ func (w *chatWorld) api(key, path string, ask map[string]any) (int, string) {
 func TestChatKeys(t *testing.T) {
 	w := newChatWorld(t)
 	w.set(func(c *chatConfig) { c.Models = []string{"anthropic/claude-sonnet-9", "qwen/qwen4-small"} })
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	var made struct {
 		Key string `json:"key"`
 	}
@@ -129,10 +129,10 @@ func TestChatTerminal(t *testing.T) {
 	saved := chatConnectWait
 	chatConnectWait = 5 * time.Millisecond
 	defer func() { chatConnectWait = saved }()
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	out := &lockedBuffer{}
 	done := make(chan int, 1)
-	go func() { done <- runChat([]string{"connect", w.page.URL}, strings.NewReader("482913\n"), out, out) }()
+	go func() { done <- runChat([]string{"connect", w.page.URL}, strings.NewReader(""), out, out) }()
 	var code string
 	chatEventually(t, "the code", func() bool {
 		for _, line := range strings.Split(out.String(), "\n") {
@@ -184,8 +184,11 @@ func TestChatTerminal(t *testing.T) {
 	if got := run(0, "models"); !strings.Contains(got, chatTestModel) {
 		t.Errorf("%q", got)
 	}
-	run(0, "lock")
-	run(1, "Locked?")
+	// "Sign out everywhere else" on the page is for terminals too.
+	if err := c.call(t.Context(), http.MethodPost, "/api/signout/others", map[string]any{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	run(1, "Still in?")
 	run(0, "disconnect")
 	run(1, "Gone?")
 	for _, typed := range []string{"http://chat.example.com", "ftp://x"} {

@@ -9919,3 +9919,22 @@ which a busy build machine didn't make.
   account's certificate, so hi asks for a new one.
 - [x] The Chat workflow compares the chat's page and not how it is
   compressed.
+
+### v2.6.505 — The chat without a PIN
+
+- [x] Chat has no PIN and no recovery key any more. People sign in as in
+  hi's apps, or straight in with the **Chat** button in Slack.
+- [x] The server encrypts everyone's chats, files and jobs with a key in its
+  vault. The vault opens when the server starts, and Chat with it. While the
+  vault is locked, Chat waits, as the apps do.
+- [x] So whoever runs the server's machine can read chats. Another person
+  can't, the admin page shows none, and a copied disk or backup without the
+  vault's key holds none in the clear. The page says this before someone
+  starts.
+- [x] **Delete everything**, in Chat's settings, deletes all that a person
+  has there.
+- [x] When someone else signs in to Chat in the same browser, the tabs that
+  are open start over, and save nothing for the wrong person.
+- [x] `hi chat lock` is gone, since there is no PIN to forget.
+- [x] Chats made with v2.6.503 or v2.6.504 can't be opened by this version.
+  `hi server chat rm <email>` deletes them, and the person starts again.

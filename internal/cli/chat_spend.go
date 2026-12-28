@@ -406,9 +406,6 @@ type chatPersonUse struct {
 	Warn float64 `json:"warn"`
 	Stop float64 `json:"stop"`
 	Own  bool    `json:"own,omitempty"`
-	// SetUp is whether they have a PIN: someone who only opened the page
-	// has none.
-	SetUp bool `json:"set_up"`
 	// Models are what they used, most first.
 	Models []chatModelUse `json:"models,omitempty"`
 }
@@ -515,7 +512,7 @@ func chatPeopleUse(config chatConfig, uses []chatUse) []chatPersonUse {
 	}
 	list := []chatPersonUse{}
 	add := func(id string, person chatPerson, known bool) {
-		row := chatPersonUse{ID: id, Name: person.label(), Email: person.Email, SetUp: person.Lock != nil}
+		row := chatPersonUse{ID: id, Name: person.label(), Email: person.Email}
 		if !known {
 			row.Name = "someone removed"
 		}

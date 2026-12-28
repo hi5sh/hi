@@ -1,7 +1,10 @@
 # A chat of the org's own, on the hi server
 
-Status: Approved (2026-12-27). Stages 0 to 5 are built (v2.6.503); what was decided on the way is in [hi_chat_decisions.md](hi_chat_decisions.md). The owner's own
-decisions are in [Decided](#decided). Open questions at the end.
+Status: Approved (2026-12-27). Stages 0 to 5 are built (v2.6.503); what was
+decided on the way is in [hi_chat_decisions.md](hi_chat_decisions.md).
+Changed on 2026-12-28 (v2.6.505): no PIN and no encryption for each person;
+the server encrypts the chats with its vault, as everything else. The owner's
+own decisions are in [Decided](#decided). Open questions at the end.
 Stages 0 to 5 are specified here. Stages 6 to 11 are sketches: each gets a
 spec of its own when its turn comes.
 
@@ -24,10 +27,11 @@ The hi server gives everyone in the org a chat at `https://chat.<domain>/`:
 
 - **One model selector:** OpenRouter's models (Claude and the rest) and the
   org's own. Which one gets your text is always your choice.
-- **Private.** A person's chats are encrypted under their PIN. The org has
-  no key to them.
+- **On the org's own server.** Chats are encrypted on its disk, with a key in
+  hi's vault. Nobody else in the org sees them, and the admin page doesn't
+  show them.
 - **Quick to open.** The **Chat** button on hi's Home tab in Slack knows
-  who you are. You type your PIN once, and it is remembered for a while.
+  who you are, and signs you in.
 - **What people expect of a chat today:** projects, files, web search,
   code that runs, tasks on a schedule, and work that goes on with the
   browser closed and tells you in Slack.
@@ -41,14 +45,14 @@ experiments, so everything after stage 5 waits for [the gate](#the-gate).
 
 ## Decided
 
-The owner's, on 2026-12-27:
+The owner's, on 2026-12-27, with 1 to 3 as changed on 2026-12-28:
 
-1. **The org can't open a chat.** It takes the person's ID and their PIN.
-2. **ID + PIN is the way in.** The ID is the person's email or their Slack
-   ID. From Slack it comes by itself. The PIN is 6 digits, typed once and
-   remembered by a temporary cookie.
-3. **The Slack button** opens the chat with the ID filled in. The PIN is
-   asked if the cookie isn't there.
+1. **The vault's encryption is enough.** The chats are encrypted with hi's
+   vault, which opens when the hi server starts, as for the apps. Before, each
+   person had a PIN and a recovery key, and the org couldn't open a chat.
+   That was more than needed for now.
+2. **A person signs in, and is in.** The ID is their email or their Slack ID.
+3. **The Slack button** opens the chat, signed in.
 4. **A model selector**, and going from one of the org's models to
    OpenRouter is an active choice by the user, never automatic.
 5. **OpenRouter, paid per token**, to start with. A setup for other
@@ -60,8 +64,7 @@ The owner's, on 2026-12-27:
 9. **Limits on spending**: a warn limit and a stop limit, set for users on
    the server's web page. To start with, $20 and $40 a month.
 10. **The same login as hi's apps**, with its one-time code, if it fits. It
-   does: see [Signing in](#signing-in-and-the-pin).
-11. **A recovery key** that the person can save.
+   does: see [Signing in](#signing-in).
 
 ## The stages
 
@@ -158,17 +161,16 @@ What may be reused, from the licences and the code itself (2026-12-27):
 | Open WebUI | Its own since April 2025 (v0.6.6) | Code from before that: yes (MIT, BSD-3). Later: only with its name and logo kept, over 50 users. | Look, don't take. |
 | LobeHub | Its own | A derived work that is distributed needs a commercial licence | Look, don't take. (Its parts, `lobe-ui`, are MIT.) |
 
-**Why not take a whole product.** They keep chats on their server and read
-them there: to build the next question, to search, to make titles. With a
-key only the person has, the server can't. That changes the core of any of
-them, and we would carry the change through each of their releases.
+**Why not take a whole product.** Each brings its own server, database,
+accounts and settings. hi's sign-in, vault, limits, queue and boxes would have
+to be fitted into the core of one of them, and carried through each of its
+releases. (When this was chosen, the server also couldn't read the chats,
+which none of them can do.)
 
 **Tried.** A small page on assistant-ui 0.16.0, in Chromium, with a strict
 Content-Security-Policy:
 
 - An answer streamed in, with bold text and a table.
-- The page encrypted the chat before it saved. The server's copy held none
-  of the text. After a reload the chat was back.
 - A script in the answer didn't run, and a picture link to another address
   was blocked.
 - The whole page was 247 KB compressed.
@@ -186,7 +188,7 @@ What comes with this choice:
 
 Before stage 1, two or three people use LibreChat and Open WebUI for a few
 days and note what to copy and what to leave out. **Nothing confidential**
-in them: neither says it encrypts chats with a person's own key.
+in them.
 
 ## Stage 1: the chat
 
@@ -232,85 +234,49 @@ One rule, as an app's production has: `team`, `channel` or `workspace`
 (anyone in the Slack workspace but its guests, the default). A person
 taken out of the workspace is out within minutes.
 
-### Signing in, and the PIN
+### Signing in
 
-Two steps, as the login says who you are and the PIN opens your chats:
-
-| You come | Who you are | Then |
-|---|---|---|
-| From **Chat** on the Home tab in Slack | Slack has said it; your ID is filled in | PIN |
-| To `chat.<domain>`, signed in before | Remembered | PIN |
-| To `chat.<domain>`, not signed in | Your email, then the link or the one-time code | PIN |
-| Any of these, with the PIN's cookie there | | Straight in |
+| You come | Then |
+|---|---|
+| From **Chat** on the Home tab in Slack | Slack has said who you are: straight in |
+| To `chat.<domain>`, signed in before | Straight in |
+| To `chat.<domain>`, not signed in | Your email, then the link or the one-time code |
 
 **The login is the one hi's apps have**, not a new one: the same page, the
 same DM or email with a link and a six-digit code, good once, for 15
 minutes, and the same limits on tries. In the code it is one more
 `mailSigninFlow`, beside the apps', the dev page's and the admin page's. It
-lasts 14 days, as there. Each address has a sign-in of its own, so being
-signed in to an app doesn't sign you in to the chat.
+lasts 14 days after the last use, as there. Each address has a sign-in of its
+own, so being signed in to an app doesn't sign you in to the chat.
 
 - **Email and Slack ID lead to the same chats.** hi keeps one record a
-  person, with both. The encryption uses that record's own number, so a
-  new email address changes nothing.
-- **Why not ID and PIN alone.** An email address isn't a secret. Without
-  the login, anyone on the network could try PINs on a colleague, lock them
-  out, or choose the PIN before they do.
+  person, with both. Everything of theirs is under that record's own number,
+  so a new email address changes nothing.
 - **The Slack button's link** holds a ticket for that person, good once, for
-  15 minutes, made new each time the Home tab opens. It stands for the
-  login only: the PIN is still asked. An old ticket leads to the login page.
-- **Five wrong PINs**: a wait of 15 minutes, then twice as long each time,
-  and a DM to the person. Nothing is deleted. The recovery key works
-  meanwhile.
-- **What the cookie remembers** is a session, never the PIN. The opened key
-  stays in the browser, locked with a secret that the server gives only to
-  that session. After 12 hours, or **Lock now**, the server forgets the
-  session and the PIN is asked again.
+  15 minutes, made new each time the Home tab opens. An old ticket leads to
+  the login page. When someone else is signed in to that browser, the page
+  asks first.
+- **Sign out**, and **Sign out everywhere else**, are in Settings. A page that
+  is still open as one person, when another signs in beside it, starts over.
 
-The first time, a person chooses their PIN, saves the recovery key, and is
-shown the table under [What this protects](#what-this-protects-and-what-it-doesnt).
-
-### The recovery key
-
-24 words that open the chats when the PIN is forgotten. After using it, the
-person chooses a new PIN.
-
-- **Save as a file**, **Copy** (into a password manager) or **Print**. The
-  page asks for two of the words back, so that a person who only clicks past
-  it is stopped once.
-- hi doesn't keep it and doesn't send it by Slack or email: then someone
-  else could open the chats.
-- **New recovery key**, with the chats open, makes another; the old one
-  stops working.
-- It takes a signed-in person as well. Someone who finds the paper can't
-  use it alone.
-- Forgotten PIN and lost recovery key: the chats are gone. Nobody can bring
-  them back, and the page says so before the first message.
+The first time, a person is shown what IT sees and the table under
+[What this protects](#what-this-protects-and-what-it-doesnt).
 
 ### Encryption
 
-| | What it is | Where |
-|---|---|---|
-| **Chat key** | Random, one per person. Everything of theirs is encrypted under it: messages, titles, files, projects. | On the server only in locked copies |
-| **PIN** | 6 digits. The browser makes a key from it (Argon2id). | Never leaves the browser |
-| **Server's part** | Random, one per person. Both this and the PIN are needed. Given only for the right PIN. | The server's vault |
-| **Recovery key** | 24 words, shown once. Opens the chat key when the PIN is forgotten. | With the person |
-| **Key pair** | The server can lock an answer with the public half; only the chat key opens the private half. | Public half on the server |
+The server encrypts everything that people keep: messages, titles, files,
+projects, memory, jobs, and answers that wait. It does so with one key, the
+chat's, which is in hi's vault. There is nothing for a person to do.
 
-- **A message, step by step.** The browser opens the chat and sends the
-  messages the model needs. The server checks the limits, calls the model
-  and streams the answer. The browser encrypts it and saves it. The server
-  keeps the messages in memory only while the call runs, and never writes
-  them to disk or a log, also not on an error.
-- **A new PIN** makes a new locked copy of the chat key. No chat is
-  encrypted again.
-- **Search** runs in the browser, over chats it has opened.
-
-What the server has in the clear: that a chat exists, its size and times,
-and for each call the person, the model, the tokens and the cost.
-
-**Encrypted from the first day.** Adding it later would mean chats that
-were readable once, and are still in old backups.
+- **It opens as everything else does.** When the hi server starts, the vault
+  opens (the TPM, a key file, or a passphrase), and the chat starts. While the
+  vault is locked, the chat waits, and starts by itself once an admin unlocks
+  it.
+- **Each file says whose and what it is.** So one can't take another's place,
+  and a changed one isn't read.
+- **The log holds no word of a chat**, also not on an error.
+- What isn't encrypted: that a chat exists, its size and times, and for each
+  call the person, the model, the tokens and the cost.
 
 ### What this protects, and what it doesn't
 
@@ -318,41 +284,28 @@ The page says it in these words, and never says "end-to-end encrypted":
 
 | Who | Can they read your chats? |
 |---|---|
-| Another person, also with your email address | No |
+| Another person in the org | No |
 | An admin, on the admin page | No, there is no such button |
-| Someone with a copy of the disk or a backup, without the vault's key | No |
-| Someone who controls the server | **Yes, with some work**: by trying every PIN, or by changing hi's code |
+| Someone with a copy of the disk or a backup, without the vault's key | No, they are encrypted |
+| Someone who runs the server's machine | **Yes, they could**: the server has the key, as for everything it keeps |
 | OpenRouter and the company behind the model | What you send to that model |
 | Whoever runs one of the org's model servers | What you send to it, if they log it |
 
-**What 6 digits are worth.** The ID isn't a secret, so the PIN carries all
-of it, and there are a million of them. Measured on one ordinary 24-thread
-machine, with the vault's key in hand, trying them all takes 1 hour with
-Argon2id at 19 MB, and 4 hours at 64 MB, as the vault uses. A graphics card
-is faster. The wait after five wrong tries stops people at the page, not
-someone who controls the server.
-
-So 6 digits keep out colleagues, an admin on the admin page, and whoever
-finds a disk or a backup. Against someone who runs the server and sets out
-to read a chat, "the org can't open a chat" is a rule the org keeps, not a
-lock. The page says that too. Three things follow:
-
-- **The server's part is what protects a copied disk or backup**, so it is
-  in the vault, never beside the chats.
-- hi has no command or button that tries PINs, and never gets one.
-- A person who wants more may get a longer PIN or a passkey later. Nothing
-  in the storage has to change for that.
+hi has no command or button that shows someone else's chat. That is a rule
+the org keeps, and not a lock against its own server's admins. If the org
+wants that lock later, the first build (v2.6.503) has it: a key for each
+person under a PIN. Chats made before would have to be locked anew.
 
 ### Https is needed
 
-Browsers give a page its encryption functions only over https. So the
-chat needs the machine's domain (`hi net domain`), or an IT team's proxy
-that ends TLS. `hi server chat on` refuses a plain http address and says
-why. (The proxy then sees messages pass, and the command says that too.)
+Without it, messages and sign-ins could be read on the network. So the chat
+needs the machine's domain (`hi net domain`), or an IT team's proxy that ends
+TLS. `hi server chat on` refuses a plain http address and says why. (The proxy
+then sees messages pass, and the command says that too.)
 
 ### Keeping the page safe
 
-The browser holds the key, so code that runs in the page can take it.
+Code that runs in the page can do what its person can.
 
 - A strict Content-Security-Policy: only the page's own scripts.
 - An answer is text a model wrote. Its Markdown is cleaned, and **pictures
@@ -408,8 +361,8 @@ shares it. Each person has two limits a month, in dollars:
   approvals; an experiment in the chat must not take them down.
 - **Reached** as the admin page is, over the server's NetBird peer, and
   over the office entrance where there is one. Not public.
-- **Data** in the server's folder: SQLite and encrypted files. It goes in
-  the server's backup, encrypted as it is.
+- **Data** in the server's folder: encrypted files. It goes in the server's
+  backup, encrypted as it is.
 - **Nothing is deleted by age.** A chat goes when its person deletes it.
   Copies in backups go when those backups do.
 
@@ -420,7 +373,7 @@ hi server chat off                          stops it, keeps the chats
 hi server chat models                       which of OpenRouter's models are listed
 hi server chat limit [<email>|all] [--warn <dollars>|off] [--stop <dollars>|off]
                                             everyone's, one person's, or the whole chat's (all)
-hi server chat rm <email>                   someone who left: deletes what nobody can open, after asking
+hi server chat rm <email>                   someone who left: deletes their chats, after asking
 ```
 
 The same is on the admin page, under Server → Chat.
@@ -433,24 +386,21 @@ endpoint` is.
 
 - **Projects.** A project has a name, instructions, files, and its chats.
   Every chat in it starts with the instructions and can read the files.
-  All of it is encrypted as chats are. A project is one person's; sharing
-  one is a later question, since it needs a key that several people have.
+  A project is one person's; sharing one is a later question.
 - **Files in a project** are read once, by hi's reader. A few go to the
   model whole. For many, the browser picks the parts that fit the question,
-  from an index it keeps encrypted: the server can't search what it can't
-  read.
+  from an index it keeps with the project.
 - **Web search**, through hi's web box, with the sources under the answer.
   The page shows the words that are searched for, since they leave the
   org. Off in a chat with **Ours** until turned on.
-- **Memory.** Short notes about you and your work, encrypted, sent with
-  each chat. You see each one when it is saved, and can change or remove
+- **Memory.** Short notes about you and your work, sent with each chat. You see each one when it is saved, and can change or remove
   them, or turn memory off.
 - **Pages.** An HTML page, a document or a drawing the model makes, shown
   beside the chat in a closed frame: no network, no access to the chat.
   Older versions are kept.
 - **Saved prompts**, with `/` in the box.
-- **Close the page, and the answer still finishes.** The server locks it
-  with your public key, and it is there when you come back.
+- **Close the page, and the answer still finishes.** It is there when you come
+  back.
 
 ## Stage 3: compute and schedules
 
@@ -482,21 +432,7 @@ convert a file, check its own sums.
 
 **When it's done, hi tells you in Slack**: "Your job in Chat is done", with
 a link. Not what it was about, unless you gave it a name for Slack: the
-message stays in Slack in the clear. The result waits, locked with your
-public key.
-
-**What the server can read then.** It can't do the work without reading the
-work, and you aren't there to open it. So this is an exception to the
-encryption, and the page says it when you start one:
-
-| | What the server can read | Until |
-|---|---|---|
-| An answer that finishes without you | That chat's messages, in memory | It's done |
-| A job | Its instructions and the files you gave it | It's done |
-| A schedule | The same | You delete it |
-
-They are kept under a key in the vault. Everything else, past chats and
-the rest of a project too, stays closed.
+message stays in Slack in the clear. The result waits in the chat.
 
 **If the model is down when you're away**, the choice is made beforehand:
 **Wait** (the default) or **Use <model> on OpenRouter**. A job that waits
@@ -565,8 +501,7 @@ hi chat -c                                  go on with the last one
 
 - The computer's key is like stage 4's, but lasts 90 days and is renewed
   by use. It is listed under **Keys**, and ended there.
-- Chats are the same as in the browser. The PIN is asked once and
-  remembered for 12 hours. `--no-history` asks for none and saves nothing.
+- Chats are the same as in the browser. `--no-history` saves nothing.
 - It needs no `hi server join`: that is for devices an admin approves.
 - `hi q` stays what it is, a helper for shell commands.
 
@@ -593,9 +528,7 @@ Stage 6 and later start when all of this is true, over four weeks in a row:
 
 - **Google Drive, as the person.** They connect their own account and pick
   files in Google's own dialog. hi sees only what they picked. Their Drive
-  sign-in is kept under their chat key, so it works only while they have
-  the chat open; a schedule that needs Drive is an exception like the ones
-  in stage 3. This is apart from the apps' Drive source
+  sign-in is kept in the vault. This is apart from the apps' Drive source
   (hi_knowledge_drive.md), where the server reads folders for an app.
 - **Folders are harder.** By what others report, picking a folder with
   Google's narrow permission doesn't give the files in it. Whole folders
@@ -611,7 +544,7 @@ Three steps, each only when the one before isn't enough:
 
 | | What it is | Lives |
 |---|---|---|
-| **A page** (stage 2) | One HTML file beside the chat, in a closed frame | In the chat, encrypted |
+| **A page** (stage 2) | One HTML file beside the chat, in a closed frame | In the chat |
 | **A small app** | A box with the app and its data, at an address of its own that you can share in the org | 7 days, then gone; longer if you ask |
 | **A hi app** | **Keep it** hands the code and data to `hi app`: an owner, versions, backups, Slack | For good |
 
@@ -715,16 +648,13 @@ and costs little.
 
 For stage 1:
 
-1. **Argon2id in a browser**, on an old phone, with 64 MB: under 2 seconds,
-   else less memory, never under 19 MB with 2 passes. It runs as
-   WebAssembly, which the page's Content-Security-Policy must allow.
-2. **A long chat**: open one with 500 messages, and search 2,000 chats, in
+1. **A long chat**: open one with 500 messages, and search 2,000 chats, in
    under a second on a phone.
-3. **Slack** doesn't open the Home tab's button links by itself, which
+2. **Slack** doesn't open the Home tab's button links by itself, which
    would use up the ticket.
-4. **The org's model under load**: 20 people at once with pages being read:
+3. **The org's model under load**: 20 people at once with pages being read:
    the time to the first word.
-5. **The local gateway's own logs**: whether it keeps the text of calls.
+4. **The local gateway's own logs**: whether it keeps the text of calls.
 
 For stage 2: a project with 200 files, its index kept and searched in a
 browser: how large, how fast, on a phone.
@@ -735,13 +665,13 @@ browser: how large, how fast, on a phone.
   that has a marker in it: after a normal answer, an error, a closed page,
   and a crash in the middle. The same for a job, once it is done.
 - Another person's session can't fetch a chat, also when they know its ID.
-- A browser with someone's email and right PIN, but no login or ticket,
-  gets nothing, and its tries don't lock the person out.
-- The recovery key opens the chats and sets a new PIN; an old one, and one
-  without a login, open nothing.
+- A file moved to another person's folder, or changed, isn't read.
+- With the vault locked the chat waits, and starts once it is open.
+- A page that is open as one person writes nothing for another who signed in
+  beside it.
 - The same person by Slack and by email sees the same chats, also after
   their email address changed.
-- When the session ends, the key left in the browser opens nothing.
+- When the session ends, the page shows and fetches nothing.
 - One of our models that is down never leads to a call to OpenRouter, from
   the chat, a key, a job or a schedule, unless that was chosen.
 - An answer with a picture link, a script, and an HTML form loads and runs
@@ -755,12 +685,11 @@ browser: how large, how fast, on a phone.
 
 Not yet the owner's word:
 
-1. The PIN is remembered for 12 hours.
-2. assistant-ui as the base, with a build step.
-3. A service of its own, `hi server chat`, not a kind of `hi serve`.
-4. hi's own keys, never OpenRouter's.
-5. IT sees numbers, and people see what IT sees.
-6. "Compute" means code in a closed box. GPUs through `hi compute` later.
+1. assistant-ui as the base, with a build step.
+2. A service of its own, `hi server chat`, not a kind of `hi serve`.
+3. hi's own keys, never OpenRouter's.
+4. IT sees numbers, and people see what IT sees.
+5. "Compute" means code in a closed box. GPUs through `hi compute` later.
 
 ## Open questions
 
@@ -772,24 +701,15 @@ None of these stops stages 0 to 2.
 
 ## Considered and rejected
 
-- **Encryption with a key the server keeps.** Simple, and search and
-  schedules would be easy. But then an admin can read every chat, and the
-  promise is only words.
-- **The PIN in the cookie.** A cookie is sent to the server with every
-  request. The session and a locked key do the same for the person.
-- **ID and PIN alone, without the login.** See "Why not ID and PIN alone".
-- **A longer PIN from the start.** 8 random letters and digits would take
-  over 300 years to try. The owner chose 6 digits, for ease.
-- **A second key for the org**, for when someone leaves. Decided against
-  (1): what nobody can open can only be deleted.
-- **A passkey in place of the PIN.** Stronger, where it works. The function
-  it needs is uneven on Windows and Linux without a password manager. A
-  good addition later, as one more way to open the chat key.
+- **A key for each person, under a PIN of six digits and a recovery key.**
+  Built first (v2.6.503) and taken away again on 2026-12-28, by the owner:
+  more than is needed for now. It kept the org from opening a stored chat, but
+  not from trying every PIN or changing hi's code. It cost a PIN to type each
+  day, chats that nobody can save when both the PIN and the recovery key are
+  lost, and no search or sharing by the server.
 - **The chat as a hi app.** It would get versions and Stage for free. But
   an app's owners can read its data, its models are counted to the app,
   and it can't hand out keys.
-- **One of the existing products with the disk encrypted.** Protects a
-  stolen disk only.
 - **Real OpenRouter keys for people.** They go around the check for
   secrets, and hi sees their use only afterwards.
 
@@ -814,10 +734,6 @@ Read on 2026-12-27.
   https://support.claude.com/en/articles/12111783-create-and-edit-files-with-claude,
   https://docs.openwebui.com/features/,
   https://www.librechat.ai/docs/features
-- Encryption: https://proton.me/blog/lumo-security-model,
-  https://confer.to/blog/2025/12/passkey-encryption,
-  https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto,
-  https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - Folders in a browser: https://caniuse.com/mdn-api_window_showdirectorypicker
 - Slack's link buttons: https://docs.slack.dev/reference/block-kit/block-elements/button-element
 - Computer use: https://github.com/saadkamal/opensky,

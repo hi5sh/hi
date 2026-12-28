@@ -1,8 +1,7 @@
 package cli
 
-// The chat from this side of the lock: what the page does in the browser,
-// in Go, for hi chat in a terminal and for the tests. It has the PIN and
-// the chat key; the server it talks to never does.
+// The chat from the other side: what the page does in the browser, in Go,
+// for hi chat in a terminal and for the tests.
 
 import (
 	"bufio"
@@ -18,7 +17,7 @@ import (
 	"time"
 )
 
-// chatDocument is a chat as it is kept, locked: every message, with the
+// chatDocument is a chat as it is kept: every message, with the
 // one before it, so that an edited question starts a branch.
 type chatDocument struct {
 	V        int                     `json:"v"`
@@ -59,7 +58,7 @@ type chatMessagePart struct {
 	URL string `json:"url,omitempty"`
 }
 
-// chatMeta is what a list of chats needs: its own small box.
+// chatMeta is what a list of chats needs, kept beside the chat.
 type chatMeta struct {
 	Title   string    `json:"title"`
 	Project string    `json:"project,omitempty"`
@@ -201,9 +200,6 @@ type chatClient struct {
 	url   string // without the slash at its end
 	token string
 	http  *http.Client
-	// person and key are there once the PIN opened the chats.
-	person string
-	key    []byte
 }
 
 // chatAnswerError is the server's no.
@@ -267,69 +263,26 @@ func (c *chatClient) call(ctx context.Context, method, path string, ask, into an
 
 func (c *chatClient) me(ctx context.Context) (chatMine, error) {
 	var me chatMine
-	err := c.call(ctx, http.MethodGet, "/api/me", nil, &me)
-	if err == nil && !me.SignedIn {
-		err = errors.New("this computer isn't signed in to the chat any more")
-	}
-	return me, err
-}
-
-// chatOpened is what the server gives for a right PIN.
-type chatOpened struct {
-	Part    []byte    `json:"part"`
-	Key     []byte    `json:"key"`
-	Public  []byte    `json:"public"`
-	Private []byte    `json:"private"`
-	Secret  []byte    `json:"secret"`
-	Until   time.Time `json:"until"`
-}
-
-// open opens the chats with the PIN.
-func (c *chatClient) open(ctx context.Context, me chatMine, pin string) (chatOpened, error) {
-	var opened chatOpened
-	if !me.SetUp || me.KDF == nil {
-		return opened, errors.New("there is no PIN yet: open the chat in a browser first, and choose one there")
-	}
-	if err := me.KDF.check(); err != nil {
-		return opened, err
-	}
-	auth, wrap := chatStretchPIN(pin, me.Salt, *me.KDF)
-	if err := c.call(ctx, http.MethodPost, "/api/open", map[string]any{"auth": auth}, &opened); err != nil {
-		return opened, err
-	}
-	key, err := chatOpen(chatPINLock(wrap, opened.Part), opened.Key, chatAbout(me.Person, "key", "pin"))
-	if err != nil {
-		return opened, err
-	}
-	c.person, c.key = me.Person, key
-	return opened, nil
+	return me, c.call(ctx, http.MethodGet, "/api/me", nil, &me)
 }
 
 // ---------------------------------------------------------------------------
 // what is kept
 
 func (c *chatClient) load(ctx context.Context, kind, id string, into any) (rev string, err error) {
-	box, header, err := c.answered(c.request(ctx, http.MethodGet, "/api/items/"+kind+"/"+id, nil, ""))
+	data, header, err := c.answered(c.request(ctx, http.MethodGet, "/api/items/"+kind+"/"+id, nil, ""))
 	if err != nil {
 		return "", err
 	}
-	plain, err := chatOpen(c.key, box, chatAbout(c.person, kind, id))
-	if err != nil {
-		return "", err
-	}
-	return strings.Trim(header.Get("ETag"), `"`), json.Unmarshal(plain, into)
+	return strings.Trim(header.Get("ETag"), `"`), json.Unmarshal(data, into)
 }
 
 func (c *chatClient) save(ctx context.Context, kind, id, rev string, value any) (string, error) {
-	plain, err := json.Marshal(value)
+	body, err := json.Marshal(value)
 	if err != nil {
 		return "", err
 	}
-	box, err := chatLock(c.key, plain, chatAbout(c.person, kind, id))
-	if err != nil {
-		return "", err
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPut, c.url+"/api/items/"+kind+"/"+id, bytes.NewReader(box))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPut, c.url+"/api/items/"+kind+"/"+id, bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
@@ -362,8 +315,7 @@ func (c *chatClient) chats(ctx context.Context) ([]chatListed, error) {
 	list := []chatListed{}
 	for _, item := range items {
 		one := chatListed{ID: item.ID, Rev: item.Rev}
-		plain, err := chatOpen(c.key, item.Data, chatAbout(c.person, "meta", item.ID))
-		if err == nil && json.Unmarshal(plain, &one.chatMeta) == nil {
+		if json.Unmarshal(item.Value, &one.chatMeta) == nil {
 			list = append(list, one)
 		}
 	}

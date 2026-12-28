@@ -19,7 +19,7 @@ const chatFileMost = 40 << 20
 var chatReading = make(chan struct{}, 3)
 
 func (s *chatServer) readRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/read", s.opened(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
+	mux.HandleFunc("POST /api/read", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
 		if !s.wholeBody(w, r, who.person.ID, chatFileMost, "the file is larger than 40 MB") {
 			return
 		}

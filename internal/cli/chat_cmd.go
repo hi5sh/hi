@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-const chatUsage = `hi server chat is the org's chat: a page where people talk to models, with their
-chats encrypted under a PIN of their own. The org can't open them.
+const chatUsage = `hi server chat is the org's chat: a page where people talk to models, at the
+org's own address. Their chats are encrypted on this machine, with a key in the vault.
 
   hi server chat                       On or off, its address, and this month in numbers
   hi server chat on [--who workspace|channel|team|admins] [--channel <Slack ID>]
@@ -33,7 +33,7 @@ chats encrypted under a PIN of their own. The org can't open them.
                                        What searches the web: the org's Firecrawl key, or OpenRouter
   hi server chat code on|off           Whether models may run code, in a closed box
   hi server chat people                Who used it this month, and what it cost
-  hi server chat rm <email>            Delete the chats of someone who left: nobody can open them
+  hi server chat rm <email>            Delete the chats of someone who left
 
 Suppliers, the org's own rules, and what IT sees are on the admin page: Server → Chat.`
 
@@ -163,7 +163,7 @@ func serverChatCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "Delete every chat of %s (%s)? Nobody can open them, and they can't be brought back. Type yes: ", person.label(), person.Email)
+		fmt.Fprintf(stdout, "Delete every chat of %s (%s)? They can't be brought back. Type yes: ", person.label(), person.Email)
 		answer, _ := bufio.NewReader(stdin).ReadString('\n')
 		if strings.TrimSpace(answer) != "yes" {
 			fmt.Fprintln(stdout, "Nothing was deleted.")

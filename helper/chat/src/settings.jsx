@@ -1,13 +1,13 @@
 // Everything beside the chats: projects, jobs, keys, prompts, memory,
-// what was used, the PIN.
+// what was used, signing in.
 import React, { useEffect, useRef, useState } from "react";
 import * as store from "./store.js";
 import { useChat, state, tried, say, set } from "./store.js";
 import { get, post } from "./api.js";
-import { newID } from "./crypto.js";
+import { newID } from "./bytes.js";
 import { cut } from "./chat.js";
 import { accept, readFile } from "./files.js";
-import { SaveWords, WhatITSees, Protects } from "./signin.jsx";
+import { WhatITSees, Protects } from "./signin.jsx";
 import { Button, Dialog, Icon, Switch, count, dollars } from "./ui.jsx";
 
 const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -66,7 +66,7 @@ function Project({ project, back }) {
     <Form key={project.id} first={{ name: project.name, instructions: project.instructions }} onSave={async (v) => { await store.change("project", project.id, { ...project, name: v.name.trim() || project.name, instructions: v.instructions }); say("Saved."); }}>
       {(field) => <><label>Name<input {...field("name")} maxLength={100} /></label><label>What the model knows and does in every chat here<textarea rows={6} {...field("instructions")} maxLength={20000} /></label></>}</Form>
     <h2>Files</h2>
-    <p className="quiet">A question takes the parts of the files that fit it. The files' text is locked like your chats, and searched in this browser.</p>
+    <p className="quiet">A question takes the parts of the files that fit it. They are searched in this browser.</p>
     <ul className="rows">{(project.files || []).map((f) => <li key={f.id}><Icon name="page" /><span className="grow">{f.name} <small>{Math.ceil(f.letters / 1800)} pages of text</small></span><Sure label={"Remove " + f.name} onSure={tried(async () => { await store.change("project", project.id, { ...project, files: project.files.filter((x) => x.id !== f.id) }); await store.dropIndex(f.id); })}>Remove?</Sure></li>)}</ul>
     <label className="button file-button"><Icon name="plus" />{busy || "Add files"}<input type="file" multiple accept={accept} disabled={!!busy} onChange={(e) => { const list = [...e.target.files]; e.target.value = ""; add(list); }} /></label>
     <h2>Chats</h2>
@@ -103,7 +103,6 @@ export function Jobs() {
       <p className="quiet">{j.paused ? "Paused" + (j.why ? ": " + j.why : "") : whenWords(j.when) + (j.next ? " · next " + moment(j.next) : "")} · {(state.models.find((m) => m.id === j.model) || { name: j.model }).name} · stops at {dollars(j.most)} each time</p>
       {j.runs?.length > 0 && <ul className="rows">{j.runs.slice().reverse().slice(0, 5).map((r) => <li key={r.at}><span className="grow">{moment(r.at)} · {states[r.state] || r.state}{r.why ? ": " + r.why : ""}</span><small>{r.usd ? dollars(r.usd) : ""}</small></li>)}</ul>}
     </article>)}
-    <p className="quiet small">A job's text is locked with the server's key, not with your PIN: the server must read it while you aren't here. Its results are locked for you alone.</p>
   </Page>;
 }
 function JobForm({ job, done }) {
@@ -200,21 +199,16 @@ function Prompts() {
       await store.change("prompt", edit?.id || newID(), { name, text: v.text }); setEdit(null);
     }}>{(field) => <><label>Name<input {...field("name")} maxLength={40} placeholder="summary" /></label><label>Text<textarea rows={5} {...field("text")} maxLength={20000} /></label></>}</Form></>;
 }
-function Safety() {
-  const s = useChat(), [words, setWords] = useState(null), pin = (field, name, label) => <label>{label}<input className="pin" type="password" inputMode="numeric" autoComplete="off" pattern="\d{6}" title="Six digits" maxLength={6} required {...field(name)} /></label>;
-  return <><h1>PIN</h1><p>Your PIN is remembered in this browser until {moment(s.me.until)}. Everyone who uses this computer as you can open your chats until then.</p>
-    <Button icon="lock" onClick={tried(store.lockNow)}>Lock now</Button>
-    <h2>Change the PIN</h2>
-    <Form key={"pin" + s.me.salt} first={{}} label="Change it" onSave={async (v) => { if (v.pin !== v.again) throw new Error("The two new ones aren't the same."); await store.changePIN(v.old, v.pin); say("Your PIN is changed. Other browsers ask for it."); }}>{(field) => <div className="row">{pin(field, "old", "Old")}{pin(field, "pin", "New")}{pin(field, "again", "New again")}</div>}</Form>
-    <h1>Recovery key</h1><p>24 words that open your chats when you forget your PIN. A new one ends the old one.</p>
-    <Form first={{}} label="Make a new one" onSave={async (v) => setWords(await store.newRecovery(v.pin))}>{(field) => pin(field, "pin", "Your PIN")}</Form>
-    {words && <Dialog title="Your new recovery key" wide><SaveWords words={words} label="Done" onDone={async () => { setWords(null); say("The old recovery key doesn't work any more."); }} /></Dialog>}
-    <h1>Signed in</h1><p>As {s.me.name || s.me.email}{s.me.name && s.me.email ? " (" + s.me.email + ")" : ""}.</p>
+function SignedIn() {
+  const s = useChat();
+  return <><h1>Signed in</h1><p>As {s.me.name || s.me.email}{s.me.name && s.me.email ? " (" + s.me.email + ")" : ""}. This browser stays signed in while you use Chat, and for two weeks after. On a computer that others use, sign out when you leave.</p>
     <div className="row"><Button onClick={tried(async () => { await post("/api/signout/others"); say("Every other browser and terminal is signed out."); })}>Sign out everywhere else</Button><Button onClick={tried(store.signOut)}>Sign out</Button></div>
-    <h1>Your chats</h1><p>Chats are kept until you delete them.</p><Button icon="download" onClick={tried(store.exportAll)}>Download all as a file</Button><p className="quiet small">The file isn't locked.</p></>;
+    <h1>Your chats</h1><p>Chats are kept until you delete them.</p><Button icon="download" onClick={tried(store.exportAll)}>Download all as a file</Button>
+    <h2>Delete everything</h2><p className="quiet">Your chats, projects, files, jobs, keys, memory and prompts. They can't be brought back.</p>
+    <Form first={{ sure: "" }} label="Delete everything of mine" onSave={(v) => store.deleteAll(v.sure)}>{(field) => <label>Type: delete my chats<input required autoComplete="off" {...field("sure")} /></label>}</Form></>;
 }
 
-const tabs = [["you", "You", You], ["prompts", "Saved prompts", Prompts], ["keys", "Keys", Keys], ["use", "Use and privacy", Use], ["safety", "PIN and sign-in", Safety]];
+const tabs = [["you", "You", You], ["prompts", "Saved prompts", Prompts], ["keys", "Keys", Keys], ["use", "Use and privacy", Use], ["signin", "Sign-in and data", SignedIn]];
 export function Settings() {
   const s = useChat(), Part = (tabs.find(([id]) => id === s.tab) || tabs[0])[2];
   return <div className="page settings"><nav aria-label="Settings">{tabs.map(([id, name]) => <button key={id} type="button" aria-current={(s.tab || "you") === id ? "page" : undefined} onClick={() => set({ tab: id })}>{name}</button>)}</nav><section><Part /></section></div>;
@@ -223,8 +217,8 @@ export function Settings() {
 // Connect lets a terminal in: the person types the code that it shows.
 export function Connect() {
   const [done, setDone] = useState("");
-  if (done) return <Page title="The terminal is in"><p>{done} asks for your PIN now. You can close this page.</p><Button onClick={() => { history.replaceState(null, "", "/"); set({ view: "chat" }); }}>To my chats</Button></Page>;
-  return <Page title="Let a terminal in" about="Only when you typed “hi chat connect” yourself, just now. Nobody from IT asks you for this code.">
-    <Form first={{ code: "" }} label="Let it in" onSave={async (v) => setDone((await post("/api/device/allow", { code: v.code })).name)}>{(field) => <label>The code in the terminal<input className="pin" autoFocus autoComplete="off" autoCapitalize="characters" maxLength={9} {...field("code")} /></label>}</Form>
+  if (done) return <Page title="The terminal is in"><p>{done} has your chats now. You can close this page.</p><Button onClick={() => { history.replaceState(null, "", "/"); set({ view: "chat" }); }}>To my chats</Button></Page>;
+  return <Page title="Let a terminal in" about="Only when you typed “hi chat connect” yourself, just now. Nobody from IT asks you for this code. A terminal that you let in can read all your chats.">
+    <Form first={{ code: "" }} label="Let it in" onSave={async (v) => setDone((await post("/api/device/allow", { code: v.code })).name)}>{(field) => <label>The code in the terminal<input className="code" autoFocus autoComplete="off" autoCapitalize="characters" maxLength={9} {...field("code")} /></label>}</Form>
   </Page>;
 }

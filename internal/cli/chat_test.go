@@ -128,9 +128,6 @@ func (l *lockedBuffer) String() string {
 func newChatWorld(t *testing.T) *chatWorld {
 	t.Helper()
 	t.Setenv("HI_CHAT_DIR", t.TempDir())
-	saved := chatKDFNow
-	chatKDFNow = chatKDF{Memory: 19 << 10, Passes: 2, Threads: 1}
-	t.Cleanup(func() { chatKDFNow = saved })
 	if err := chatMakeServerKey(); err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +173,13 @@ func newChatWorld(t *testing.T) *chatWorld {
 	w.s = newChatServer(w.log)
 	w.page = httptest.NewServer(w.s)
 	t.Cleanup(w.page.Close)
+	t.Cleanup(func() { // no answer goes on into the next test
+		people, _ := os.ReadDir(chatPeopleDir())
+		for _, person := range people {
+			w.s.runs.dropAll(person.Name())
+		}
+		w.s.runs.all.Wait()
+	})
 	return w
 }
 
@@ -192,8 +196,13 @@ func (w *chatWorld) answers(reply func(ask map[string]any, w http.ResponseWriter
 	w.models.reply = reply
 }
 
-// login is a signed-in client, without the PIN.
-func (w *chatWorld) login(slackID string) *chatClient {
+// chatTester is someone who signed in.
+type chatTester struct {
+	*chatClient
+	person string
+}
+
+func (w *chatWorld) login(slackID string) *chatTester {
 	w.t.Helper()
 	known := chatKnownBySlack(slackID)
 	person, err := chatPersonFor(known.Email, known.Slack, known.Name)
@@ -204,21 +213,15 @@ func (w *chatWorld) login(slackID string) *chatClient {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return &chatClient{url: w.page.URL, token: token, http: w.page.Client()}
+	return &chatTester{&chatClient{url: w.page.URL, token: token, http: w.page.Client()}, person.ID}
 }
 
-// opened is a client with its PIN chosen and its chats open.
-func (w *chatWorld) opened(slackID string) *chatClient {
-	w.t.Helper()
-	c := w.login(slackID)
-	me, err := c.me(context.Background())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	if _, err := c.choose(context.Background(), me, "482913"); err != nil {
-		w.t.Fatal(err)
-	}
-	return c
+// forget has the next question asked of Slack again, as after five
+// minutes.
+func (d *chatDoor) forget() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.seen, d.members = nil, nil
 }
 
 func chatQuestion(run, model, text string) map[string]any {
@@ -264,7 +267,7 @@ func TestChatKeepsNoWordInTheClear(t *testing.T) {
 	w.answers(func(_ map[string]any, rw http.ResponseWriter, _ *http.Request) {
 		chatStream(rw, 0.01, "The ", marker, " is a percussion instrument.")
 	})
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	events, err := c.ask(ctx, chatQuestion("run00000001", chatTestModel, "What is a "+marker+"?"), nil)
 	if err != nil || !strings.Contains(chatEventText_(events), marker) {
 		t.Fatalf("%v %v", err, events)
@@ -314,31 +317,20 @@ func TestChatKeepsNoWordInTheClear(t *testing.T) {
 	if got, err := c.load(ctx, "chat", "chat0000001", &again); err != nil || got != rev || again.branch()[0].text() != chatEventText_(events) && !strings.Contains(again.branch()[0].text(), marker) {
 		t.Fatalf("%v %q %q %+v", err, got, rev, again)
 	}
-	// The answer in the inbox opens with the chat key alone.
-	me, _ := c.me(ctx)
-	opened, err := c.open(ctx, me, "482913")
-	if err != nil {
-		t.Fatal(err)
+	// The page gets the answer that waited, and so does nobody else.
+	var waited struct {
+		Chat   string      `json:"chat"`
+		Events []chatEvent `json:"events"`
 	}
-	private, err := chatOpen(c.key, opened.Private, chatAbout(c.person, "key", "private"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := chatPrivateKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	box, _ := os.ReadFile(inbox)
-	plain, err := chatOpenSealed(key, box, chatAbout(c.person, chatInbox, "run00000003"))
-	if err != nil || !bytes.Contains(plain, []byte(marker)) {
-		t.Fatalf("%v %s", err, plain)
+	if err := c.call(ctx, http.MethodGet, "/api/inbox/run00000003", nil, &waited); err != nil || waited.Chat != "chat0000001" || chatEventText_(waited.Events) != marker {
+		t.Fatalf("%v %+v", err, waited)
 	}
 }
 
 func TestChatPeopleAreApart(t *testing.T) {
 	w := newChatWorld(t)
 	ctx := context.Background()
-	anna, bob := w.opened("U0ANNA0001"), w.opened("U0BOB00001")
+	anna, bob := w.login("U0ANNA0001"), w.login("U0BOB00001")
 	if _, err := anna.save(ctx, "chat", "chat0000001", "", chatDocument{}); err != nil {
 		t.Fatal(err)
 	}
@@ -368,162 +360,100 @@ func TestChatPeopleAreApart(t *testing.T) {
 	if err := anna.call(ctx, http.MethodPost, "/api/runs/run00000001/stop", map[string]any{}, nil); err != nil {
 		t.Error(err)
 	}
-	// A box moved to another person, or another chat, doesn't open.
-	box, _ := os.ReadFile(chatItemPath(anna.person, "chat", "chat0000001"))
-	if _, err := chatOpen(anna.key, box, chatAbout(anna.person, "chat", "chat0000002")); err == nil {
-		t.Error("a box opened as another chat")
-	}
 }
 
-// Someone with an email and the right PIN, but no login, gets nothing,
-// and doesn't lock its owner out.
-func TestChatPINNeedsTheLogin(t *testing.T) {
+// A page that is open as Anna writes nothing for Bob, who signed in beside
+// it in the same browser.
+func TestChatPageOfAnother(t *testing.T) {
 	w := newChatWorld(t)
-	ctx := context.Background()
-	anna := w.opened("U0ANNA0001")
-	stranger := &chatClient{url: w.page.URL, token: "made up", http: w.page.Client()}
-	person, _ := loadChatPerson(anna.person)
-	auth, _ := chatStretchPIN("482913", person.Lock.Salt, person.Lock.KDF)
-	for range 8 {
-		if err := stranger.call(ctx, http.MethodPost, "/api/open", map[string]any{"auth": auth}, nil); chatStatus(err) != http.StatusUnauthorized {
-			t.Fatalf("%v", err)
+	anna, bob := w.login("U0ANNA0001"), w.login("U0BOB00001")
+	for page, want := range map[string]int{anna.person: http.StatusUnauthorized, bob.person: http.StatusOK} {
+		r, _ := http.NewRequest(http.MethodPut, w.page.URL+"/api/items/meta/chat0000001", strings.NewReader(`{"title":"One"}`))
+		r.Header.Set("Authorization", "Bearer "+bob.token)
+		r.Header.Set("Hi-Chat-Person", page)
+		response, err := w.page.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != want {
+			t.Errorf("%s, not %d", response.Status, want)
 		}
 	}
-	if person, _ := loadChatPerson(anna.person); person.Tries != 0 || !person.Wait.IsZero() {
-		t.Errorf("a stranger's tries counted: %+v", person)
-	}
 }
 
-func TestChatWrongPINsMakeAWait(t *testing.T) {
+// Someone deletes all they have; what others have stays.
+func TestChatDeleteEverything(t *testing.T) {
 	w := newChatWorld(t)
 	ctx := context.Background()
-	anna := w.opened("U0ANNA0001")
-	second := w.login("U0ANNA0001")
-	me, _ := second.me(ctx)
-	if me.Open {
-		t.Fatal("a new sign-in is open without the PIN")
+	anna, bob := w.login("U0ANNA0001"), w.login("U0BOB00001")
+	for _, c := range []*chatTester{anna, bob} {
+		if _, err := c.save(ctx, "chat", "chat0000001", "", chatDocument{Head: "x"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.call(ctx, http.MethodPost, "/api/keys", map[string]any{"name": "x", "most": 1}, nil); err != nil {
+			t.Fatal(err)
+		}
+		w.job(c, map[string]any{"when": map[string]any{"every": "day", "at": "08:00"}})
 	}
-	if err := second.call(ctx, http.MethodGet, "/api/items/meta", nil, nil); chatStatus(err) != http.StatusLocked {
+	// An answer that is being written goes too.
+	saved := chatAckWait
+	chatAckWait = 10 * time.Millisecond
+	defer func() { chatAckWait = saved }()
+	w.answers(func(_ map[string]any, rw http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(rw, `data: {"choices":[{"delta":{"content":"half"}}]}`+"\n\n")
+		rw.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	if err := anna.call(ctx, http.MethodPost, "/api/runs", chatQuestion("run00000001", chatTestModel, "hi"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := anna.call(ctx, http.MethodPost, "/api/delete-all", map[string]any{"sure": "yes"}, nil); chatStatus(err) != http.StatusBadRequest {
 		t.Fatalf("%v", err)
 	}
-	for i := range chatPINTries {
-		_, err := second.open(ctx, me, fmt.Sprintf("00000%d", i))
-		want := http.StatusForbidden
-		if i == chatPINTries-1 {
-			want = http.StatusTooManyRequests
+	if err := anna.call(ctx, http.MethodPost, "/api/delete-all", map[string]any{"sure": "Delete my chats"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	w.s.runs.all.Wait()
+	time.Sleep(50 * time.Millisecond)
+	for _, c := range []*chatTester{anna, bob} {
+		keys := slices.DeleteFunc(loadChatKeys(), func(k chatKey) bool { return k.Person != c.person })
+		list, _ := chatItemList(c.person, "chat", false)
+		inbox, _ := chatItemList(c.person, chatInbox, false)
+		want := 0
+		if c == bob {
+			want = 1
 		}
-		if chatStatus(err) != want {
-			t.Fatalf("try %d: %v", i, err)
+		if len(list) != want || len(keys) != want || len(w.s.jobs.list(c.person)) != want || len(inbox) != 0 {
+			t.Errorf("%d chats, %d keys, %d jobs, %d in the inbox; not %d", len(list), len(keys), len(w.s.jobs.list(c.person)), len(inbox), want)
 		}
 	}
-	if _, err := second.open(ctx, me, "482913"); chatStatus(err) != http.StatusTooManyRequests {
-		t.Fatalf("the right PIN counted during the wait: %v", err)
+	if me, err := anna.me(ctx); err != nil || !me.SignedIn {
+		t.Errorf("she was signed out: %v", err)
 	}
-	chatEventually(t, "the DM", func() bool { return strings.Contains(w.slack.told("U0ANNA0001"), "wrong PINs") })
-	// Who has the chats open goes on.
-	if _, err := anna.chats(ctx); err != nil {
-		t.Error(err)
-	}
-	person, _ := loadChatPerson(anna.person)
-	auth, _ := chatStretchPIN("482913", person.Lock.Salt, person.Lock.KDF)
-	later := person.Wait.Add(time.Second)
-	for range chatPINTries {
-		person, _, _ = chatTryPIN(anna.person, randomBytes(32), later)
-	}
-	if wait := person.Wait.Sub(later); wait < 29*time.Minute || wait > 31*time.Minute {
-		t.Errorf("the second wait is %s", wait)
-	}
-	if _, _, err := chatTryPIN(anna.person, auth, person.Wait.Add(time.Second)); err != nil {
-		t.Errorf("after the wait: %v", err)
-	}
+	chatEventually(t, "the DM", func() bool { return strings.Contains(w.slack.told("U0ANNA0001"), "was deleted") })
 }
 
-func TestChatRecoveryKey(t *testing.T) {
-	w := newChatWorld(t)
-	ctx := context.Background()
-	c := w.login("U0ANNA0001")
-	me, _ := c.me(ctx)
-	recovery, err := c.choose(ctx, me, "482913")
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := c.key
-	if _, err := c.save(ctx, "chat", "chat0000001", "", chatDocument{Head: "x"}); err != nil {
-		t.Fatal(err)
-	}
-	// Forgotten: another sign-in, and the 24 words.
-	again := w.login("U0ANNA0001")
-	auth, lock := chatRecoveryKeys(recovery)
-	var got struct {
-		Key []byte `json:"key"`
-	}
-	if err := again.call(ctx, http.MethodPost, "/api/recover", map[string]any{"auth": randomBytes(32)}, nil); chatStatus(err) != http.StatusForbidden {
-		t.Fatalf("a wrong recovery key: %v", err)
-	}
-	if err := again.call(ctx, http.MethodPost, "/api/recover", map[string]any{"auth": auth}, &got); err != nil {
-		t.Fatal(err)
-	}
-	opened, err := chatOpen(lock, got.Key, chatAbout(c.person, "key", "recovery"))
-	if err != nil || !bytes.Equal(opened, key) {
-		t.Fatalf("%v", err)
-	}
-	var start struct {
-		Salt []byte  `json:"salt"`
-		Part []byte  `json:"part"`
-		KDF  chatKDF `json:"kdf"`
-	}
-	if err := again.call(ctx, http.MethodPost, "/api/pin/new", map[string]any{}, &start); err != nil {
-		t.Fatal(err)
-	}
-	newAuth, wrap := chatStretchPIN("771204", start.Salt, start.KDF)
-	locked, _ := chatLock(chatPINLock(wrap, start.Part), opened, chatAbout(c.person, "key", "pin"))
-	if err := again.call(ctx, http.MethodPost, "/api/pin", chatNewPIN{Auth: newAuth, Key: locked}, nil); err == nil {
-		t.Fatal("a new PIN was set without any proof")
-	}
-	if err := again.call(ctx, http.MethodPost, "/api/pin", chatNewPIN{Auth: newAuth, Key: locked, RecoveryAuth: auth}, nil); err != nil {
-		t.Fatal(err)
-	}
-	third := w.login("U0ANNA0001")
-	me, _ = third.me(ctx)
-	if _, err := third.open(ctx, me, "482913"); err == nil {
-		t.Error("the old PIN still opens the chats")
-	}
-	if _, err := third.open(ctx, me, "771204"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := third.load(ctx, "chat", "chat0000001", &chatDocument{}); err != nil {
-		t.Error(err)
-	}
-	// The session that was open with the old PIN has ended.
-	if _, err := c.chats(ctx); chatStatus(err) != http.StatusUnauthorized {
-		t.Errorf("%v", err)
-	}
-}
-
-// The PIN counts for twelve hours, and Lock now ends it.
+// A sign-in ends when it says so, and when its person signs out elsewhere.
 func TestChatSessionEnds(t *testing.T) {
 	w := newChatWorld(t)
 	ctx := context.Background()
-	c := w.opened("U0ANNA0001")
-	me, _ := c.me(ctx)
-	if !me.Open || len(me.Secret) != chatKeySize || time.Until(me.Until) > chatOpenLasts {
-		t.Fatalf("%+v", me)
-	}
-	if err := c.call(ctx, http.MethodPost, "/api/lock", map[string]any{}, nil); err != nil {
+	c, second := w.login("U0ANNA0001"), w.login("U0ANNA0001")
+	if err := c.call(ctx, http.MethodPost, "/api/signout/others", map[string]any{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if me, _ = c.me(ctx); me.Open || me.Secret != nil || !me.SetUp {
-		t.Errorf("after Lock now: %+v", me)
+	if _, err := second.chats(ctx); chatStatus(err) != http.StatusUnauthorized {
+		t.Errorf("the other one is in: %v", err)
 	}
-	if _, err := c.open(ctx, me, "482913"); err != nil {
-		t.Fatal(err)
-	}
-	changeChatSession(c.token, func(s *chatSession) { s.Open = time.Now().Add(-time.Second) })
-	if me, _ = c.me(ctx); me.Open || me.Secret != nil {
-		t.Errorf("after twelve hours: %+v", me)
+	if me, err := c.me(ctx); err != nil || !me.SignedIn || me.Person != c.person {
+		t.Errorf("%+v %v", me, err)
 	}
 	if data, _ := os.ReadFile(chatSessionsPath()); bytes.Contains(data, []byte(c.token)) {
 		t.Error("the sessions' file has a token in it")
+	}
+	changeChatSession(c.token, func(s *chatSession) { s.Ends = time.Now().Add(-time.Second) })
+	if _, err := c.chats(ctx); chatStatus(err) != http.StatusUnauthorized {
+		t.Errorf("it is in after its end: %v", err)
 	}
 }
 
@@ -531,10 +461,10 @@ func TestChatWhoComesIn(t *testing.T) {
 	w := newChatWorld(t)
 	ctx := context.Background()
 	guest := w.login("U0GUEST001")
-	if _, err := guest.me(ctx); err == nil {
+	if me, err := guest.me(ctx); err != nil || me.SignedIn {
 		t.Error("a guest of the workspace came in")
 	}
-	bob := w.opened("U0BOB00001")
+	bob := w.login("U0BOB00001")
 	w.slack.mu.Lock()
 	w.slack.gone["U0BOB00001"] = true
 	w.slack.mu.Unlock()
@@ -544,11 +474,11 @@ func TestChatWhoComesIn(t *testing.T) {
 	}
 	w.set(func(c *chatConfig) { c.Who, c.Channel = chatWhoChannel, "C0123456" })
 	w.slack.channel = []string{"U0ANNA0001"}
-	if _, err := w.login("U0ANNA0001").me(ctx); err != nil {
-		t.Error(err)
+	if me, err := w.login("U0ANNA0001").me(ctx); err != nil || !me.SignedIn {
+		t.Errorf("a member of the channel isn't in: %v", err)
 	}
 	w.set(func(c *chatConfig) { c.Who = chatWhoAdmins })
-	if _, err := w.login("U0ANNA0001").me(ctx); err == nil {
+	if me, err := w.login("U0ANNA0001").me(ctx); err != nil || me.SignedIn {
 		t.Error("someone who isn't an admin came in")
 	}
 }
@@ -581,7 +511,7 @@ func TestChatOnePersonTwoWays(t *testing.T) {
 func TestChatStoreConflicts(t *testing.T) {
 	w := newChatWorld(t)
 	ctx := context.Background()
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	first, err := c.save(ctx, "meta", "chat0000001", "", chatMeta{Title: "One"})
 	if err != nil {
 		t.Fatal(err)
@@ -599,9 +529,9 @@ func TestChatStoreConflicts(t *testing.T) {
 	if _, err := c.save(ctx, "meta", "chat0000001", second, chatMeta{Title: "Four"}); chatStatus(err) != http.StatusConflict {
 		t.Errorf("a change to a deleted chat: %v", err)
 	}
-	response, _ := c.request(ctx, http.MethodPut, "/api/items/meta/chat0000002", strings.NewReader(strings.Repeat("plain text ", 10)), "")
+	response, _ := c.request(ctx, http.MethodPut, "/api/items/meta/chat0000002", strings.NewReader("plain text"), "")
 	if response.StatusCode != http.StatusBadRequest {
-		t.Errorf("something unlocked was kept: %s", response.Status)
+		t.Errorf("something that no page reads was kept: %s", response.Status)
 	}
 	for _, path := range []string{"/api/items/meta/..%2f..%2fperson", "/api/items/person/chat0000001", "/api/items/inbox/chat0000001"} {
 		if err := c.call(ctx, http.MethodGet, path, nil, nil); chatStatus(err) != http.StatusNotFound {
@@ -630,7 +560,7 @@ func TestChatChangesComeFromItsPage(t *testing.T) {
 		w.s.ServeHTTP(answer, r)
 		return answer.Code
 	}
-	if code := ask("POST", "/api/pin/new", map[string]string{"Origin": "http://127.0.0.1:1985"}); code != http.StatusOK {
+	if code := ask("POST", "/api/signout/others", map[string]string{"Origin": "http://127.0.0.1:1985"}); code != http.StatusOK {
 		t.Errorf("the page itself: %d", code)
 	}
 	for _, headers := range []map[string]string{
@@ -639,7 +569,7 @@ func TestChatChangesComeFromItsPage(t *testing.T) {
 		{"Origin": "null"},
 		{"Origin": "http://127.0.0.1:1985", "Sec-Fetch-Site": "same-site"},
 	} {
-		if code := ask("POST", "/api/pin/new", headers); code != http.StatusForbidden {
+		if code := ask("POST", "/api/signout/others", headers); code != http.StatusForbidden {
 			t.Errorf("%v: %d", headers, code)
 		}
 	}
@@ -673,9 +603,9 @@ func TestChatSlackTicket(t *testing.T) {
 	if response.StatusCode != http.StatusOK || len(response.Cookies()) != 1 || !response.Cookies()[0].HttpOnly || response.Cookies()[0].SameSite != http.SameSiteStrictMode {
 		t.Fatalf("%s %v", response.Status, response.Cookies())
 	}
-	session, ok := chatFindSession(response.Cookies()[0].Value)
-	if !ok || session.open() {
-		t.Errorf("a ticket opened the chats without the PIN: %+v", session)
+	session, _ := chatFindSession(response.Cookies()[0].Value)
+	if person, ok := loadChatPerson(session.Person); !ok || !slices.Contains(person.Slack, "U0ANNA0001") {
+		t.Errorf("a ticket signed in someone else: %+v", session)
 	}
 	if response := use(second); response.StatusCode != http.StatusForbidden {
 		t.Errorf("a ticket was good twice: %s", response.Status)
@@ -688,7 +618,7 @@ func TestChatSlackTicket(t *testing.T) {
 func TestChatSecretsStopAMessage(t *testing.T) {
 	w := newChatWorld(t)
 	ctx := context.Background()
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	secret := "sk-ant-" + strings.Repeat("a1B2", 8)
 	_, err := c.ask(ctx, chatQuestion("run00000001", chatTestModel, "Why does "+secret+" fail?"), nil)
 	var answer chatAnswerError
@@ -730,7 +660,7 @@ func TestChatSecretsStopAMessage(t *testing.T) {
 func TestChatLimits(t *testing.T) {
 	w := newChatWorld(t)
 	ctx := context.Background()
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	w.answers(func(_ map[string]any, rw http.ResponseWriter, _ *http.Request) { chatStream(rw, 21, "ok") })
 	for i := range 2 {
 		if _, err := c.ask(ctx, chatQuestion(fmt.Sprintf("run0000000%d", i), chatTestModel, "hi"), nil); err != nil {
@@ -780,7 +710,7 @@ func TestChatOwnModelStaysHere(t *testing.T) {
 	w := newChatWorld(t)
 	w.set(func(c *chatConfig) { c.Models = []string{"anthropic/claude-sonnet-9"} })
 	ctx := context.Background()
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	et.mu.Lock()
 	et.answer = func(rw http.ResponseWriter, _ map[string]any) { chatStream(rw, 0, "From here.") }
 	et.mu.Unlock()
@@ -890,7 +820,7 @@ func TestChatWebTools(t *testing.T) {
 			chatStream(rw, 0.01, "Done.")
 		}
 	})
-	c := w.opened("U0ANNA0001")
+	c := w.login("U0ANNA0001")
 	ask := chatQuestion("run00000001", chatTestModel, "Look it up")
 	ask["tools"] = []string{"web"}
 	events, err := c.ask(ctx, ask, nil)

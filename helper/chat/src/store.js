@@ -1,9 +1,7 @@
-// The page's state, and everything that changes it. What is here in the
-// clear is in this page's memory only; it leaves the page locked, but for
-// the messages of a question on their way to a model.
+// The page's state, and everything that changes it.
 import { useSyncExternalStore } from "react";
-import * as c from "./crypto.js";
-import { ask, get, post, follow, whenEnded, Refused, Offline } from "./api.js";
+import * as c from "./bytes.js";
+import { ask, get, post, follow, pageOf, whenEnded, Refused, Offline } from "./api.js";
 import { emptyChat, branch, textOf, addEvent, forModel, merge, asMarkdown, pick, lastOf } from "./chat.js";
 
 export const state = {
@@ -29,39 +27,19 @@ export function say(text, bad) {
   set({ toast: { text, bad } });
   toastTimer = setTimeout(() => set({ toast: null }), bad ? 9000 : 4000);
 }
-const failed = (e) => { if (!(e instanceof Refused && (e.status === 401 || e.status === 423))) say(e.message, true); };
+const failed = (e) => { if (!(e instanceof Refused && e.status === 401)) say(e.message, true); };
 export const tried = (work) => async (...args) => { try { return await work(...args); } catch (e) { failed(e); return undefined; } };
 
-// ---- the key: raw is the chat key, key its form for the browser
-let raw = null, key = null, privateKey = null, publicKey = null, lockTimer = null;
-const copyName = "hi-chat-key";
 const others = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("hi-chat");
-const me = () => state.me.person;
-const about = (kind, id) => c.about(me(), kind, id);
-export const fromOtherTabs = (tell) => others?.addEventListener("message", (m) => tell(m.data));
-
-function forget() {
-  raw = key = privateKey = publicKey = null;
-  pictures.clear();
-  searchText.clear();
-  clearTimeout(lockTimer);
-}
-async function useKey(chatKey, opened) {
-  raw = chatKey;
-  key = await c.lockKey(raw);
-  // This browser's own copy: only the server's secret for this session
-  // opens it, and it forgets that after twelve hours, or Lock now.
-  localStorage.setItem(copyName, c.toBase64(await c.lock(c.fromBase64(opened.secret), raw, about("key", "browser"))));
-  lockAt(opened.until);
-}
-function lockAt(until) {
-  clearTimeout(lockTimer);
-  const wait = new Date(until) - Date.now();
-  lockTimer = setTimeout(() => start(), Math.max(1000, Math.min(wait + 1000, 2 ** 31 - 1)));
+// over starts the page anew: when its person isn't signed in any more, or
+// someone else is, nothing of theirs stays, and nothing half done goes on.
+let ending = false;
+function over() {
+  ending = true;
+  location.reload();
 }
 
-// start finds out where the person is: not signed in, before their PIN,
-// or straight in.
+// start finds out where the person is: not signed in, or straight in.
 export async function start() {
   try {
     const ticket = new URLSearchParams(location.hash.slice(1)).get("ticket");
@@ -73,133 +51,53 @@ export async function start() {
       }
     }
     const mine = await get("/api/me");
+    if (state.me?.person && mine.person !== state.me.person) return over();
+    pageOf(mine.person);
     set({ me: mine });
-    if (!mine.signed_in) { forget(); wipe(); return set({ phase: "signin" }); }
-    if (!mine.set_up) { forget(); wipe(); return set({ phase: "setup" }); }
-    if (mine.open) {
-      const copy = localStorage.getItem(copyName);
-      if (raw) { lockAt(mine.until); return set({ phase: "open" }); }
-      if (copy) {
-        try {
-          raw = await c.open(c.fromBase64(mine.secret), c.fromBase64(copy), about("key", "browser"));
-          key = await c.lockKey(raw);
-          lockAt(mine.until);
-          return await enter();
-        } catch { localStorage.removeItem(copyName); }
-      }
-    }
-    forget(); wipe();
-    set({ phase: "pin" });
+    if (mine.signed_in) return await enter();
+    set({ phase: "signin" });
   } catch (e) {
     set({ phase: "offline", problem: e.message });
   }
 }
-const wipe = () => set({ chats: {}, docs: {}, running: {}, projects: {}, memories: {}, prompts: {}, settings: {}, revs: {}, dialog: null, page: null, current: null, jobs: [] });
+whenEnded(async () => {
+  if (state.phase !== "open" || ending) return;
+  const mine = await get("/api/me").catch(() => null);
+  if (mine && mine.person !== state.me.person) over();
+});
 
-whenEnded(() => { if (state.phase === "open") start(); });
-
-export async function unlock(pin) {
-  const { auth, wrap } = await c.stretch(pin, c.fromBase64(state.me.salt), state.me.kdf);
-  const opened = await post("/api/open", { auth: c.toBase64(auth) });
-  await useKey(await c.open(await c.pinLock(wrap, c.fromBase64(opened.part)), c.fromBase64(opened.key), about("key", "pin")), opened);
-  others?.postMessage("opened");
-  await enter();
-}
-
-async function pinLocks(pin, chatKey) {
-  const fresh = await post("/api/pin/new");
-  const { auth, wrap } = await c.stretch(pin, c.fromBase64(fresh.salt), fresh.kdf);
-  return { auth: c.toBase64(auth), key: c.toBase64(await c.lock(await c.pinLock(wrap, c.fromBase64(fresh.part)), chatKey, about("key", "pin"))) };
-}
-
-// firstPIN makes the chat key, and locks it under the PIN and under a new
-// recovery key, which it gives back as 24 words. finish sends it all.
-export async function firstPIN(pin) {
-  const chatKey = c.random(32), entropy = c.random(32), pair = await c.newPair();
-  const words = await c.toWords(entropy);
-  const recovery = await c.recoveryKeys(entropy);
-  return {
-    words,
-    finish: async () => {
-      const opened = await post("/api/pin", {
-        ...await pinLocks(pin, chatKey), recovery_auth: c.toBase64(recovery.auth),
-        key_by_recovery: c.toBase64(await c.lock(recovery.lock, chatKey, about("key", "recovery"))),
-        public: c.toBase64(pair.public), private: c.toBase64(await c.lock(chatKey, pair.private, about("key", "private"))),
-      });
-      set({ me: await get("/api/me") });
-      await useKey(chatKey, opened);
-      await enter();
-    },
-  };
-}
-export async function changePIN(old, pin) {
-  const { auth } = await c.stretch(old, c.fromBase64(state.me.salt), state.me.kdf);
-  const opened = await post("/api/pin", { ...await pinLocks(pin, raw), old: c.toBase64(auth) });
-  set({ me: await get("/api/me") });
-  await useKey(raw, opened);
-}
-export async function recover(typed) {
-  const entropy = await c.fromWords(typed);
-  const { auth, lock } = await c.recoveryKeys(entropy);
-  const got = await post("/api/recover", { auth: c.toBase64(auth) });
-  const chatKey = await c.open(lock, c.fromBase64(got.key), about("key", "recovery"));
-  return async (pin) => {
-    const opened = await post("/api/pin", { ...await pinLocks(pin, chatKey), recovery_auth: c.toBase64(auth) });
-    set({ me: await get("/api/me") });
-    await useKey(chatKey, opened);
-    await enter();
-  };
-}
-export async function newRecovery(pin) {
-  const { auth } = await c.stretch(pin, c.fromBase64(state.me.salt), state.me.kdf);
-  const entropy = c.random(32), next = await c.recoveryKeys(entropy);
-  await post("/api/recovery", { auth: c.toBase64(auth), recovery_auth: c.toBase64(next.auth), key_by_recovery: c.toBase64(await c.lock(next.lock, raw, about("key", "recovery"))) });
-  return c.toWords(entropy);
-}
-export async function lockNow() {
-  // The key goes first: without a connection it is locked here all the same.
-  localStorage.removeItem(copyName);
-  others?.postMessage("locked");
-  await flushAll().catch(() => {});
-  await post("/api/lock").catch((e) => { if (!(e instanceof Offline)) throw e; });
-  forget();
-  await start();
-}
 export async function signOut() {
-  // The key goes first: without a connection it is locked here all the same.
-  localStorage.removeItem(copyName);
-  others?.postMessage("locked");
   await flushAll().catch(() => {});
-  await post("/api/signout").catch((e) => { if (!(e instanceof Offline)) throw e; });
-  forget();
-  await start();
+  await post("/api/signout");
+  others?.postMessage("signed out");
+  over();
+}
+export async function deleteAll(sure) {
+  await post("/api/delete-all", { sure });
+  others?.postMessage("signed out"); // the other tabs start anew too
+  history.replaceState(null, "", "/");
+  over();
 }
 others?.addEventListener("message", (m) => {
-  if (m.data === "locked" && state.phase === "open") { forget(); start(); }
-  if (m.data === "opened" && state.phase === "pin") start();
+  if (m.data === "signed out") over();
   if (m.data === "changed" && state.phase === "open") sync().catch(() => {});
 });
 
-// ---- things kept locked
+// ---- things kept
 async function load(kind, id) {
   const answer = await ask("/api/items/" + kind + "/" + id);
-  const box = new Uint8Array(await answer.arrayBuffer());
-  return { plain: await c.open(key, box, about(kind, id)), rev: (answer.headers.get("ETag") || "").replace(/"/g, "") };
+  return { answer, rev: (answer.headers.get("ETag") || "").replace(/^W\/|"/g, "") };
 }
-const loadJSON = async (kind, id) => { const { plain, rev } = await load(kind, id); return { value: JSON.parse(c.text(plain)), rev }; };
-async function put(kind, id, plain, rev) {
-  const answer = await ask("/api/items/" + kind + "/" + id, { method: "PUT", headers: { "Content-Type": "application/octet-stream", ...(rev ? { "If-Match": '"' + rev + '"' } : {}) }, body: await c.lock(key, plain, about(kind, id)) });
+const loadJSON = async (kind, id) => { const { answer, rev } = await load(kind, id); return { value: await answer.json(), rev }; };
+const loadFile = async (id) => new Uint8Array(await (await load("file", id)).answer.arrayBuffer());
+async function put(kind, id, data, rev) {
+  const answer = await ask("/api/items/" + kind + "/" + id, { method: "PUT", headers: { "Content-Type": kind === "file" ? "application/octet-stream" : "application/json", ...(rev ? { "If-Match": '"' + rev + '"' } : {}) }, body: data });
   return (await answer.json()).rev;
 }
 const drop = (kind, id) => post("/api/items/" + kind + "/" + id, {}, "DELETE");
 async function list(kind) {
   const all = {}, revs = {};
-  await Promise.all((await get("/api/items/" + kind)).map(async (item) => {
-    try {
-      all[item.id] = { ...JSON.parse(c.text(await c.open(key, c.fromBase64(item.data), about(kind, item.id)))), id: item.id };
-      revs[item.id] = item.rev;
-    } catch { /* locked with a key from before a new start */ }
-  }));
+  for (const item of await get("/api/items/" + kind)) { all[item.id] = { ...item.value, id: item.id }; revs[item.id] = item.rev; }
   return { all, revs };
 }
 
@@ -211,7 +109,7 @@ async function keep(kind, id, value) {
   const before = saving[name] || Promise.resolve();
   const job = before.catch(() => {}).then(async () => {
     const { id: _, ...plain } = value;
-    const data = c.bytes(JSON.stringify(plain));
+    const data = JSON.stringify(plain);
     for (let tries = 0; ; tries++) {
       try {
         const rev = await put(kind, id, data, state.revs[name]);
@@ -295,16 +193,9 @@ async function catchUp() {
     if (!known || known.messages[run.run]) continue;
     follower(run.run, run.chat, { id: run.run, parent: known.messages[run.parent] ? run.parent : known.head, role: "assistant", at: new Date().toISOString(), model: run.model, parts: [], running: true });
   }
-  const waiting = await get("/api/inbox");
-  if (waiting.length && !privateKey) {
-    const mine = await get("/api/pair");
-    publicKey = c.fromBase64(mine.public);
-    privateKey = await c.open(key, c.fromBase64(mine.private), about("key", "private"));
-  }
-  for (const item of waiting) {
+  for (const item of await get("/api/inbox")) {
     if (state.running[item.id]) continue;
-    const box = new Uint8Array(await (await ask("/api/inbox/" + item.id)).arrayBuffer());
-    const got = JSON.parse(c.text(await c.openSealed(privateKey, publicKey, box, about("inbox", item.id))));
+    const got = await get("/api/inbox/" + item.id);
     if (await take(got)) await post("/api/inbox/" + item.id, {}, "DELETE");
   }
 }
@@ -389,7 +280,7 @@ export function saveChat(id) {
       if (!entry || !state.chats[id]) return;
       const doc = entry.doc;
       try {
-        const rev = await put("chat", id, c.bytes(JSON.stringify(kept(doc))), entry.rev);
+        const rev = await put("chat", id, JSON.stringify(kept(doc)), entry.rev);
         const now = state.docs[id];
         if (now) set({ docs: { ...state.docs, [id]: { ...now, rev, dirty: now.doc !== doc && now.dirty } } });
         searchText.delete(id);
@@ -435,14 +326,14 @@ async function flushAll() {
 setInterval(() => { if (state.phase === "open") flushAll().catch(() => {}); }, 5000);
 setInterval(() => { if (state.phase === "open" && document.visibilityState === "visible") sync().catch(() => {}); }, 60000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.phase === "open") sync().catch(() => {}); });
-window.addEventListener("beforeunload", (e) => { if (Object.values(state.docs).some((d) => d.dirty && !d.unsaved && !Object.values(d.doc.messages).some((m) => m.running))) e.preventDefault(); });
+window.addEventListener("beforeunload", (e) => { if (!ending && Object.values(state.docs).some((d) => d.dirty && !d.unsaved && !Object.values(d.doc.messages).some((m) => m.running))) e.preventDefault(); });
 
-// ---- pictures and files, each a locked box of its own
+// ---- pictures and files, each kept on its own
 const pictures = new Map();
 export async function pictureURL(part) {
   if (part.url) return part.url;
   if (!part.file) return "";
-  if (!pictures.has(part.file)) pictures.set(part.file, load("file", part.file).then(({ plain }) => "data:" + part.mime + ";base64," + c.toBase64(plain)).catch(() => ""));
+  if (!pictures.has(part.file)) pictures.set(part.file, loadFile(part.file).then((data) => "data:" + part.mime + ";base64," + c.toBase64(data)).catch(() => ""));
   return pictures.get(part.file);
 }
 export async function keepFile(data) {
@@ -450,9 +341,9 @@ export async function keepFile(data) {
   await put("file", id, data);
   return id;
 }
-export const readFile = async (id) => (await load("file", id)).plain;
+export const readFile = loadFile;
 export const dropFile = (id) => drop("file", id);
-export async function keepIndex(id, pieces) { await put("index", id, c.bytes(JSON.stringify(pieces))); indexes.set(id, pieces); }
+export async function keepIndex(id, pieces) { await put("index", id, JSON.stringify(pieces)); indexes.set(id, pieces); }
 const indexes = new Map();
 export async function readIndex(id) {
   if (!indexes.has(id)) indexes.set(id, (await loadJSON("index", id)).value);
@@ -625,7 +516,8 @@ function follower(run, chat, message) {
     if (!done.parts.length) done.parts = [{ t: "error", why: "stopped", text: "" }];
     setDoc(chat, { ...entry.doc, messages: { ...entry.doc.messages, [run]: done } });
     await afterAnswer(chat, done);
-    await post("/api/runs/" + run + "/saved");
+    // Another tab may have said it already.
+    await post("/api/runs/" + run + "/saved").catch(() => {});
   }).catch((e) => {
     // The server has the answer, and keeps it for the next time.
     const running = { ...state.running };

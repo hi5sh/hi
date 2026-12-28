@@ -13,9 +13,8 @@ import (
 )
 
 // chatPagePolicy is what the page may do: its own scripts alone, no
-// picture or connection of another address. wasm-unsafe-eval is for
-// Argon2, which is WebAssembly; it lets no JavaScript be made from text.
-const chatPagePolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; manifest-src 'self'"
+// picture or connection of another address.
+const chatPagePolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; manifest-src 'self'"
 
 func (s *chatServer) pageRoutes(mux *http.ServeMux) {
 	page := func(w http.ResponseWriter, r *http.Request) {

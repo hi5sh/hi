@@ -1,10 +1,7 @@
 package cli
 
-// Who is asking (hi_chat.md, Signing in, and the PIN). A session is a
-// browser, or a computer with hi chat, that signed in as someone. It is
-// open for twelve hours after the PIN: until then the server gives it the
-// secret that the chat key in the browser is locked with. After that, or
-// after Lock now, the secret is gone, and with it the way to that key.
+// Who is asking (hi_chat.md, Signing in). A session is a browser, or a
+// computer with hi chat, that signed in as someone.
 
 import (
 	"crypto/subtle"
@@ -21,7 +18,6 @@ import (
 const (
 	chatSigninLasts = 14 * 24 * time.Hour // as an app's sign-in
 	chatDeviceLasts = 90 * 24 * time.Hour // a computer with hi chat
-	chatOpenLasts   = 12 * time.Hour
 	chatTicketLasts = 15 * time.Minute
 	// chatSessionTouch is how often a session in use writes that it is.
 	chatSessionTouch = time.Hour
@@ -41,12 +37,6 @@ type chatSession struct {
 	Used   time.Time `json:"used,omitzero"`
 	// Device is the computer's name, for hi chat; "" is a browser.
 	Device string `json:"device,omitempty"`
-	// Open is until when the PIN counts, and Secret what the browser's
-	// copy of the chat key is locked with, under the server's key.
-	Open   time.Time `json:"open,omitzero"`
-	Secret []byte    `json:"secret,omitempty"`
-	// Part is the server's part for a PIN being chosen the first time.
-	Part []byte `json:"part,omitempty"`
 }
 
 // chatTicket is the Slack button's: it signs in once.
@@ -79,11 +69,6 @@ func changeChatSessions(change func(*chatSessionFile) error) error {
 	now := time.Now()
 	file.Sessions = slices.DeleteFunc(file.Sessions, func(s chatSession) bool { return now.After(s.Ends) })
 	file.Tickets = slices.DeleteFunc(file.Tickets, func(t chatTicket) bool { return now.After(t.Ends) })
-	for i := range file.Sessions {
-		if !file.Sessions[i].Open.IsZero() && now.After(file.Sessions[i].Open) {
-			file.Sessions[i].Open, file.Sessions[i].Secret = time.Time{}, nil
-		}
-	}
 	if err := change(&file); err != nil {
 		return err
 	}
@@ -123,9 +108,6 @@ func chatFindSession(token string) (chatSession, bool) {
 		return chatSession{}, false
 	}
 	session := file.Sessions[i]
-	if !session.Open.IsZero() && now.After(session.Open) {
-		session.Open, session.Secret = time.Time{}, nil
-	}
 	if now.Sub(session.Used) > chatSessionTouch {
 		changeChatSession(token, func(s *chatSession) {
 			lasts := chatSigninLasts
@@ -149,32 +131,6 @@ func changeChatSession(token string, change func(*chatSession)) error {
 	})
 }
 
-// chatOpenSession counts the PIN for twelve hours, and gives the secret
-// that the browser locks its copy of the chat key with.
-func chatOpenSession(token string) ([]byte, time.Time, error) {
-	secret := randomBytes(chatKeySize)
-	sealed, err := chatServerLock("session", secret, "open session")
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	until := time.Now().Add(chatOpenLasts).UTC()
-	return secret, until, changeChatSession(token, func(s *chatSession) { s.Open, s.Secret, s.Part = until, sealed, nil })
-}
-
-// secret is the open session's, for the page that loads again.
-func (s chatSession) secret() []byte {
-	if s.Open.IsZero() || len(s.Secret) == 0 {
-		return nil
-	}
-	secret, err := chatServerOpen("session", s.Secret, "open session")
-	if err != nil {
-		return nil
-	}
-	return secret
-}
-
-func (s chatSession) open() bool { return !s.Open.IsZero() }
-
 // chatEndSessions signs a person out everywhere, but for the session with
 // keep's token.
 func chatEndSessions(person, keep string) error {
@@ -190,7 +146,7 @@ func chatEndSessions(person, keep string) error {
 }
 
 // chatNewTicket is a ticket for the Slack button: it says who opens the
-// link, once, and asks the PIN still. A new one ends the person's others.
+// link, once. A new one ends the person's others.
 func chatNewTicket(slackID string) (string, error) {
 	token := randomToken(24)
 	return token, changeChatSessions(func(file *chatSessionFile) error {
