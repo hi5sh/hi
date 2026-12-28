@@ -169,6 +169,7 @@ let syncing = null;
 export function sync() {
   return syncing ||= (async () => {
     if (state.phase !== "open") return;
+    if (state.modelProblem) refreshModels(); // an admin may have solved it
     const [metas, projects, memories, prompts] = await Promise.all(["meta", "project", "memory", "prompt"].map(list));
     if (state.phase !== "open") return;
     const revs = { ...state.revs };
@@ -335,6 +336,31 @@ export async function pictureURL(part) {
   if (!part.file) return "";
   if (!pictures.has(part.file)) pictures.set(part.file, loadFile(part.file).then((data) => "data:" + part.mime + ";base64," + c.toBase64(data)).catch(() => ""));
   return pictures.get(part.file);
+}
+// withPictures puts the chat's pictures into a page that names them, as
+// chat:<name>: the page's frame has no way to fetch one.
+const pictureKinds = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml" };
+const inPages = new Map();
+export async function withPictures(chat, doc, content) {
+  if (!content.includes("chat:")) return content;
+  const files = new Map();
+  for (const m of branch(doc)) for (const p of m.parts) for (const f of p.t === "tool" ? p.data?.files || [] : p.t === "image" || p.t === "file" ? [p] : []) {
+    const kind = pictureKinds[f.name?.split(".").pop().toLowerCase()] || (p.t === "image" ? p.mime : "");
+    if (kind) files.set(f.name, { ...f, kind, made: p.t === "tool" });
+  }
+  for (const [name, f] of [...files].sort((a, b) => b[0].length - a[0].length)) {
+    const spelled = [...new Set([name, encodeURI(name), encodeURIComponent(name)])].filter((x) => content.includes("chat:" + x));
+    if (!spelled.length) continue;
+    const key = f.file || chat + "/" + name + "/" + f.size;
+    if (!inPages.has(key)) inPages.set(key, (async () => {
+      if (f.url) return f.url;
+      const data = f.file ? await loadFile(f.file) : f.made ? new Uint8Array(await (await ask("/api/box/" + chat + "/files/" + name.split("/").map(encodeURIComponent).join("/"))).arrayBuffer()) : c.bytes(f.text || "");
+      return "data:" + f.kind + ";base64," + c.toBase64(data);
+    })().catch(() => { inPages.delete(key); return ""; }));
+    const url = await inPages.get(key);
+    if (url) for (const x of spelled) content = content.split("chat:" + x).join(url);
+  }
+  return content;
 }
 export async function keepFile(data) {
   const id = c.newID();

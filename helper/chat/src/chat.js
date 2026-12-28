@@ -78,6 +78,8 @@ export async function forModel(list, picture, removed) {
         else if (p.t === "file") parts.push({ type: "text", text: "<file name=\"" + p.name.replace(/["<>]/g, "") + "\">\n" + without(p.text, removed) + "\n</file>" });
         else if (p.t === "image") {
           const url = await picture(p);
+          // By its name a page can show it, and code open it.
+          if (p.name) parts.push({ type: "text", text: "[picture: " + without(p.name, removed) + "]" });
           parts.push(url ? { type: "image_url", image_url: { url } } : { type: "text", text: "[a picture that isn't there any more]" });
         }
       }

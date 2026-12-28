@@ -55,6 +55,13 @@ try {
   await frame.getByText("The page runs again").waitFor(); assert.match(await page.locator(".panel header").innerText(), /2\/2/);
   await page.locator(".panel").getByLabel("Close").click();
 
+  say("a picture from a site that is named, and a page that shows it");
+  await send("Please fetch the red one from lamps.example"); await last().getByText("Fetched red lamp").waitFor(); await last().locator(".made img").waitFor();
+  await send("Show our lamps"); await last().locator(".page-card").waitFor();
+  if (!await page.locator(".panel").count()) await last().locator(".page-card").click();
+  await frame.getByText("shown 1").waitFor(); await shot("page-picture");
+  await page.locator(".panel").getByLabel("Close").click();
+
   say("remembers");
   await send("Please remember this");
   await page.getByRole("button", { name: "Settings" }).click(); await page.getByText("They like short answers.").waitFor(); await shot("settings");

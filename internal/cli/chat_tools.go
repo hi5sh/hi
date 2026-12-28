@@ -17,7 +17,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -37,7 +36,11 @@ func (s *chatServer) toolsFor(turn *chatTurn, ask chatAsk) []chatTool {
 	}
 	var tools []chatTool
 	if slices.Contains(ask.Tools, chatToolWeb) {
-		tools = append(tools, chatWebTools(turn)...)
+		links := newChatLinks(turn.messages)
+		tools = append(tools, chatWebTools(turn, links)...)
+		if ask.Chat != "" {
+			tools = append(tools, s.fetchTool(turn, links, ask.Chat))
+		}
 	}
 	if slices.Contains(ask.Tools, chatToolPages) {
 		tools = append(tools, chatPageTools(turn)...)
@@ -58,48 +61,11 @@ type chatSource struct {
 	URL   string `json:"url"`
 	Title string `json:"title,omitempty"`
 	Text  string `json:"text,omitempty"`
+
+	pictures string // of a page, as lines for the model
 }
 
 const chatPageText = 40_000 // letters of a page that a model gets
-
-// chatLinks are the addresses a turn may read: those in the person's own
-// messages, and those a search or a page brought. A page with bad
-// instructions can't have the model carry the chat away in an address it
-// made up.
-type chatLinks struct {
-	mu    sync.Mutex
-	known map[string]bool
-}
-
-var chatLinkPattern = regexp.MustCompile(`https?://[^\s<>"'\]\x60]+`)
-
-func chatPlainLink(link string) string {
-	parsed, err := url.Parse(strings.TrimRight(link, ".,;:!?)*_"))
-	if err != nil || parsed.Host == "" || parsed.Scheme != "http" && parsed.Scheme != "https" || parsed.User != nil {
-		return ""
-	}
-	parsed.Fragment, parsed.Host = "", strings.ToLower(parsed.Host)
-	if parsed.Path == "" {
-		parsed.Path = "/"
-	}
-	return parsed.String()
-}
-
-func (l *chatLinks) learn(text string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for _, link := range chatLinkPattern.FindAllString(text, 5000) {
-		if plain := chatPlainLink(link); plain != "" {
-			l.known[plain] = true
-		}
-	}
-}
-
-func (l *chatLinks) has(link string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.known[chatPlainLink(link)]
-}
 
 // chatMessageTexts are the texts of a role's messages.
 func chatMessageTexts(messages []map[string]any, roles ...string) []string {
@@ -133,11 +99,7 @@ func chatText(about string) map[string]any {
 	return map[string]any{"type": "string", "description": about}
 }
 
-func chatWebTools(turn *chatTurn) []chatTool {
-	links := &chatLinks{known: map[string]bool{}}
-	for _, text := range chatMessageTexts(turn.messages, "user", "tool") {
-		links.learn(text)
-	}
+func chatWebTools(turn *chatTurn, links *chatLinks) []chatTool {
 	return []chatTool{{
 		Name:  "web_search",
 		About: "Search the web. Use it for what may have changed since you were trained, and for facts you aren't sure of. The words you search for leave the organization: never put names of colleagues, customers, or anything confidential in them. Cite what you use as Markdown links to its address.",
@@ -172,7 +134,7 @@ func chatWebTools(turn *chatTurn) []chatTool {
 		},
 	}, {
 		Name:  "read_page",
-		About: "Read a page on the web, as Markdown. Only an address that the person wrote, that a search found, or that is on a page you read.",
+		About: "Read a page on the web, as Markdown, with a list of its pictures. Only an address that the person wrote, that a search found, or that is on a page you read; on a site that the person named, any page.",
 		Args:  chatObject([]string{"url"}, map[string]any{"url": chatText("The page's address")}),
 		Do: func(ctx context.Context, args json.RawMessage) (string, any, error) {
 			var ask struct {
@@ -186,17 +148,18 @@ func chatWebTools(turn *chatTurn) []chatTool {
 				return "", nil, errors.New("that isn't a web address")
 			}
 			if !links.has(link) {
-				return "", nil, errors.New("this address is neither in the person's messages nor in a search's results, so it isn't opened; ask the person for it, or search")
+				return "", nil, errChatUnknownLink
 			}
 			page, err := chatReadPage(ctx, link)
 			if err != nil {
 				return "", nil, err
 			}
-			links.learn(page.Text)
+			links.learn(page.Text + page.pictures)
 			text := clipRunes(page.Text, chatPageText)
 			if len(text) < len(page.Text) {
 				text += "\n\n[the page goes on]"
 			}
+			text += page.pictures
 			return "# " + page.Title + "\n" + link + "\n\n" + text, []chatSource{{URL: link, Title: page.Title}}, nil
 		},
 	}}
@@ -220,13 +183,14 @@ func chatReadPageLive(ctx context.Context, link string) (chatSource, error) {
 	if slices.ContainsFunc(ips, boxPrivateIP) {
 		return chatSource{}, errors.New("this address is inside the org's network, which web reading never opens")
 	}
-	if answer, _ := appWebAskLocal(ctx, "/v2/scrape", map[string]any{"url": link, "formats": []string{"markdown"}, "onlyMainContent": true}); answer != nil {
+	if answer, _ := appWebAskLocal(ctx, "/v2/scrape", map[string]any{"url": link, "formats": []string{"markdown", "rawHtml"}, "onlyMainContent": true}); answer != nil {
 		page, _ := answer.body["data"].(map[string]any)
 		text, _ := page["markdown"].(string)
 		meta, _ := page["metadata"].(map[string]any)
 		title, _ := meta["title"].(string)
+		raw, _ := page["rawHtml"].(string)
 		if strings.TrimSpace(text) != "" {
-			return chatSource{URL: link, Title: firstNonEmpty(title, parsed.Host), Text: text}, nil
+			return chatSource{URL: link, Title: firstNonEmpty(title, parsed.Host), Text: text, pictures: chatPagePictures([]byte(raw), link)}, nil
 		}
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
@@ -250,7 +214,7 @@ func chatReadPageLive(ctx context.Context, link string) (chatSource, error) {
 	kind := response.Header.Get("Content-Type")
 	switch {
 	case strings.Contains(kind, "html"):
-		return chatSource{URL: link, Title: firstNonEmpty(chatHTMLTitle(data), parsed.Host), Text: knowledgeHTMLText(data, nil)}, nil
+		return chatSource{URL: link, Title: firstNonEmpty(chatHTMLTitle(data), parsed.Host), Text: knowledgeHTMLText(data, nil), pictures: chatPagePictures(data, response.Request.URL.String())}, nil
 	case strings.HasPrefix(kind, "text/"), strings.Contains(kind, "json"), strings.Contains(kind, "xml"):
 		return chatSource{URL: link, Title: parsed.Host, Text: string(data)}, nil
 	}

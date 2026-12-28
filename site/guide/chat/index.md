@@ -67,9 +67,12 @@ asks first.
 ## What it can do
 
 - **Projects** keep chats, files and instructions together.
-- **The web**: search and read, with links to the sources.
+- **The web**: search and read, with links to the sources. Name a site, as
+  `corp.example`, and the model may read its pages and bring its pictures
+  and files into the chat.
 - **Pages**: a model makes a page, a drawing or a text beside the chat. It
-  runs closed in, without a network, and each version is kept.
+  runs closed in, without a network, and each version is kept. It can show
+  the chat's pictures: yours, those from the web, and those that code made.
 - **Code**: a model runs Python on your files in a closed box, and gives
   back charts and files.
 - **Memory** and **saved prompts**, which you type with `/`.

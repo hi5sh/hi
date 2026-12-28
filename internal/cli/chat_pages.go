@@ -103,7 +103,8 @@ func chatPageTools(turn *chatTurn) []chatTool {
 	return []chatTool{{
 		Name: "make_page",
 		About: "Make a page beside the chat: for something to keep, use or read on its own, such as a document, a table to work with, a drawing, a diagram, or a small program. Not for a normal answer. " +
-			"An html page is one file with its style and script inside. It runs in a closed frame: no network at all, so no libraries, fonts or pictures from other addresses, and no storage. Draw charts and diagrams as SVG or on a canvas. It must look right in a narrow and a wide window. " +
+			"An html page is one file with its style and script inside. It runs in a closed frame: no network at all, so no libraries, fonts or pictures from other addresses, and no storage. " +
+			"It can show the pictures of this chat by their name, as <img src=\"chat:red-lamp.jpg\">: those the person gave, that fetch_file brought, and that code made; a markdown page too, as ![A red lamp](chat:red-lamp.jpg). Draw charts and diagrams as SVG or on a canvas. It must look right in a narrow and a wide window. " +
 			"With the id of a page that is there, it is that page's next version. Don't repeat the page's content in your answer.",
 		Args: chatObject([]string{"id", "title", "kind", "content"}, map[string]any{
 			"id":      chatText("A short name in small letters and hyphens"),

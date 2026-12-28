@@ -9938,3 +9938,21 @@ which a busy build machine didn't make.
 - [x] `hi chat lock` is gone, since there is no PIN to forget.
 - [x] Chats made with v2.6.503 or v2.6.504 can't be opened by this version.
   `hi server chat rm <email>` deletes them, and the person starts again.
+
+### v2.6.506 — Chat reads the site you name, and shows its pictures
+
+- [x] A site that a person names without `https://`, as `corp.example`, may
+  be read, with every page on it. Before, the model had to say that the
+  address wasn't in the message.
+- [x] The model can bring a picture or a file from the web into the chat. It
+  gets a list of the pictures on each page it reads.
+- [x] A page that a model makes can show the chat's pictures: those a person
+  put in, those from the web, and those that code made. A downloaded page
+  has them in it.
+- [x] When OpenRouter's models are missing, the model selector says why. The
+  admin page says it beside the list and beside the key, and saving a list
+  that nobody can see says so.
+- [x] Fixed: a web page that leads to an address inside the network could
+  end the chat's service while a model read it. It started again by itself,
+  but the answers being written were lost.
+- [x] Spec: docs/specs/approved/hi_chat_apps.md, release 0.

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -43,6 +45,10 @@ func chatDemoReply(ask map[string]any, w http.ResponseWriter, r *http.Request) {
 		chatStream(w, 0.0001, "A chat with a name")
 	case last["role"] == "tool":
 		chatStream(w, 0.003, "Done: ", text)
+	case strings.Contains(text, "fetch"):
+		tool("fetch_file", map[string]any{"url": "https://lamps.example/red.png", "name": "red lamp"})
+	case strings.Contains(text, "lamps"):
+		tool("make_page", map[string]any{"id": "lamps", "title": "Lamps", "kind": "html", "content": `<!doctype html><h1>Lamps</h1><img src="chat:red lamp.png" alt="a red lamp" onload="document.getElementById('s').textContent='shown '+this.naturalWidth"><p id=s>none</p>`})
 	case strings.Contains(text, "a page"):
 		tool("make_page", map[string]any{"id": "clock", "title": "A clock", "kind": "html", "content": `<!doctype html><title>Clock</title><style>body{font:20px sans-serif;padding:2rem}</style><h1 id=a>waiting</h1><ul id=l></ul><script>
 const say=(t)=>{const l=document.createElement("li");l.textContent=t;document.getElementById("l").append(l)};
@@ -95,6 +101,10 @@ func TestChatDemo(t *testing.T) {
 	chatRealPodman(t)
 	w := newChatWorld(t)
 	w.answers(chatDemoReply)
+	chatFetchFile = func(context.Context, string) (chatWebFile, error) {
+		dot, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+		return chatWebFile{Name: "red.png", Kind: "image/png", Data: dot}, err
+	}
 	w.set(func(c *chatConfig) {
 		c.Rules = []chatRule{{Name: "Project names", Words: []string{"Bluebird"}}}
 	})

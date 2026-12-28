@@ -118,11 +118,14 @@ function chatBlock() {
   const vault = (none) => [["", none], ...v.shared.map((name) => [name, "shared/" + name])];
   const key = chatChoose(v.key || "", vault("the server's own key"), "The key OpenRouter is paid with", off), search = chatChoose(v.search || "", vault("through OpenRouter"), "How the web is searched", off);
   const row = (label, control, save) => el("div", { class: "data-actions chat-row" }, el("b", { class: "small" }, label), control, can ? el("button", { class: "small", onclick: save }, "Save") : null);
-  parts.push(card("Models", el("div", { class: "machine-block" },
+  // Said beside what it is about: the list, and the key.
+  const why = () => v.key_problem ? el("p", { class: "warn small" }, "People don't see OpenRouter's models now. " + v.key_problem + ".") : null;
+  const lost = v.catalog.length ? v.picked.filter((id) => !id.includes(":") && !v.catalog.some((m) => m.id === id)) : [];
+  parts.push(card("Models", el("div", { class: "machine-block" }, why(),
     chatTable(["Model", "Who gets the text", "A question"], v.list.map((m) => el("tr", {}, el("td", {}, m.name), el("td", {}, m.group === "own" ? "the org's own server" + (m.down ? " — down: " + m.down : "") : m.to), el("td", {}, m.group === "own" ? "costs nothing" : m.about ? "about " + chatMoney(m.about) : "")))),
-    el("p", { class: "small" }, el("b", {}, "OpenRouter's models"), el("span", { class: "muted" }, " one in a line; empty is hi's own pick")), picked, el("div", { class: "data-actions chat-row" }, add, el("datalist", { id: "chat-catalog" }, ...v.catalog.map((m) => el("option", { value: m.id }, m.name + (m.note ? ", " + m.note : "")))), can ? el("button", { class: "small", onclick: () => chatDo({ what: "models", models: picked.value.split("\n").map((x) => x.trim()).filter(Boolean) }) }, "Save the list") : null),
+    el("p", { class: "small" }, el("b", {}, "OpenRouter's models"), el("span", { class: "muted" }, " one in a line; empty is hi's own pick")), picked, el("div", { class: "data-actions chat-row" }, add, el("datalist", { id: "chat-catalog" }, ...v.catalog.map((m) => el("option", { value: m.id }, m.name + (m.note ? ", " + m.note : "")))), can ? el("button", { class: "small", onclick: () => chatDo({ what: "models", models: picked.value.split("\n").map((x) => x.trim()).filter(Boolean) }) }, "Save the list") : null), lost.length ? el("p", { class: "warn small" }, "OpenRouter doesn't have these any more, so people don't see them: " + lost.join(", ") + ".") : null,
     row("New people start with", first, () => chatDo({ what: "default", value: first.value })),
-    row("OpenRouter is paid with", key, () => chatDo({ what: "key", value: key.value })),
+    row("OpenRouter is paid with", key, () => chatDo({ what: "key", value: key.value })), why(),
     row("The web is searched", search, () => chatDo({ what: "search", value: search.value })),
     chatBullets("The org's own models are those on the Models page.", "Every model outside gets the whole chat with each question. hi asks OpenRouter only for companies that say they don't keep or train on it.", "One of the org's own that is down is never replaced by itself: the person chooses."))));
 

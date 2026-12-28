@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -355,6 +356,42 @@ func (b *chatBoxes) heldBytes(person string) (all, mine int64) {
 	return all, mine
 }
 
+// hold keeps a file for a chat's box, which gets it at its next run.
+func (b *chatBoxes) hold(person, chat, name string, data []byte) error {
+	place := chatBoxPath(name)
+	if place == "" {
+		return errors.New("a file can't have this name")
+	}
+	if all, mine := b.heldBytes(person); all+int64(len(data)) > chatBoxHeldMost || mine+int64(len(data)) > chatBoxHeldMost/4 {
+		return errChatHeldFull
+	}
+	box := b.ready(person, chat)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	box.held[strings.TrimPrefix(place, "/work/")] = data
+	return nil
+}
+
+var errChatHeldFull = errors.New("the server has no room for more files now")
+
+// read is a file of a chat's box, also one that waits for it.
+func (b *chatBoxes) read(ctx context.Context, person, chat, name string) ([]byte, error) {
+	b.mu.Lock()
+	box := b.of[person+"/"+chat]
+	var held []byte
+	if box != nil {
+		held = box.held[strings.TrimPrefix(chatBoxPath(name), "/work/")]
+	}
+	b.mu.Unlock()
+	switch {
+	case box == nil:
+		return nil, errChatGone
+	case held != nil:
+		return held, nil
+	}
+	return box.read(ctx, name)
+}
+
 type chatBoxFile struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
@@ -584,14 +621,10 @@ func (s *chatServer) boxRoutes(mux *http.ServeMux) {
 			return
 		}
 		data, _ := io.ReadAll(r.Body)
-		if all, mine := s.boxes.heldBytes(who.person.ID); all+int64(len(data)) > chatBoxHeldMost || mine+int64(len(data)) > chatBoxHeldMost/4 {
-			replyError(w, http.StatusServiceUnavailable, errors.New("the server has no room for more files now"))
+		if err := s.boxes.hold(who.person.ID, chat, name, data); err != nil {
+			replyError(w, http.StatusServiceUnavailable, err)
 			return
 		}
-		box := s.boxes.ready(who.person.ID, chat)
-		s.boxes.mu.Lock()
-		box.held[strings.TrimPrefix(chatBoxPath(name), "/work/")] = data
-		s.boxes.mu.Unlock()
 		chatDone(w, nil)
 	}))
 	mux.HandleFunc("GET /api/box/{chat}/files/{name...}", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
@@ -599,12 +632,7 @@ func (s *chatServer) boxRoutes(mux *http.ServeMux) {
 		if !ok {
 			return
 		}
-		box := s.boxes.get(who.person.ID, chat)
-		if box == nil {
-			replyError(w, http.StatusNotFound, errChatGone)
-			return
-		}
-		data, err := box.read(r.Context(), r.PathValue("name"))
+		data, err := s.boxes.read(r.Context(), who.person.ID, chat, r.PathValue("name"))
 		if err != nil {
 			replyError(w, http.StatusNotFound, err)
 			return
@@ -622,8 +650,7 @@ func (s *chatServer) boxRoutes(mux *http.ServeMux) {
 // packFiles puts what code made beside its result, in an answer that
 // waits for its person: the box is gone before they come.
 func (s *chatServer) packFiles(ctx context.Context, person, chat string, events []chatEvent) []chatEvent {
-	box := s.boxes.get(person, chat)
-	if box == nil {
+	if s.boxes.get(person, chat) == nil {
 		return events
 	}
 	packed, left := slices.Clone(events), chatPackMost
@@ -638,7 +665,7 @@ func (s *chatServer) packFiles(ctx context.Context, person, chat string, events 
 		next := make([]chatBoxFile, 0, len(files))
 		for _, file := range files {
 			if !seen[file.Name] && file.Size <= int64(left) {
-				if content, err := box.read(ctx, file.Name); err == nil {
+				if content, err := s.boxes.read(ctx, person, chat, file.Name); err == nil {
 					file.Data = content
 					left -= len(content)
 				}
@@ -646,7 +673,9 @@ func (s *chatServer) packFiles(ctx context.Context, person, chat string, events 
 			seen[file.Name] = true
 			next = append(next, file)
 		}
-		packed[i].Data = map[string]any{"files": next}
+		data = maps.Clone(data)
+		data["files"] = next
+		packed[i].Data = data
 	}
 	return packed
 }

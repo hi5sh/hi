@@ -2,10 +2,10 @@
 // chat, beside it, with its versions. A program runs in a closed frame:
 // its own origin, no network, no way to this page.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
+import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { branch } from "./chat.js";
-import { download, set, useChat } from "./store.js";
+import { download, set, tried, useChat, withPictures } from "./store.js";
 import { Button } from "./ui.jsx";
 
 // pagesOf are the pages of the branch that shows. The server makes the
@@ -42,6 +42,22 @@ function Frame({ kind, content }) {
   return <iframe ref={ref} title="Page" src="/frame" sandbox="allow-scripts" referrerPolicy="no-referrer" />;
 }
 
+// The page with the chat's pictures in it: "" until they are there.
+function useWhole(chat, doc, version) {
+  const [whole, setWhole] = useState({});
+  useEffect(() => {
+    let on = true;
+    if (version) withPictures(chat, doc, version.content).then((content) => { if (on) setWhole({ of: version.call, content }); });
+    return () => { on = false; };
+  }, [version?.call]);
+  return whole.of === version?.call ? whole.content : undefined;
+}
+const inMarkdown = {
+  img: ({ src, alt }) => typeof src === "string" && src.startsWith("data:image/") ? <img src={src} alt={alt || ""} /> : <span>{alt}</span>,
+  a: ({ href, children }) => <a href={/^https?:/.test(href || "") ? href : undefined} target="_blank" rel="noreferrer noopener">{children}</a>,
+};
+const urls = (url) => url.startsWith("data:image/") ? url : defaultUrlTransform(url);
+
 const ends = { html: ".html", svg: ".svg", markdown: ".md", text: ".txt" };
 export function PagePanel() {
   const s = useChat(), doc = s.docs[s.current]?.doc;
@@ -51,15 +67,17 @@ export function PagePanel() {
   // A new version shows when it is there.
   const total = page?.versions.length || 0, seen = useRef(total);
   useEffect(() => { if (total > seen.current && seen.current > 0) set({ page: { id: page.id, version: total - 1 } }); seen.current = total; }, [total]);
+  const at = Math.min(s.page?.version ?? total - 1, total - 1), version = page?.versions[at];
+  const whole = useWhole(s.current, doc, version);
   if (!page) return null;
-  const at = Math.min(s.page.version ?? total - 1, total - 1), version = page.versions[at];
   const run = version.kind === "html" || version.kind === "svg";
   return <aside className="panel" aria-label="Page">
     <header><b>{version.title}</b><span className="grow" />
       {total > 1 && <span className="branches"><Button icon="left" label="Older version" disabled={at === 0} onClick={() => set({ page: { id: page.id, version: at - 1 } })} /><span>{at + 1}/{total}</span><Button icon="right" label="Newer version" disabled={at === total - 1} onClick={() => set({ page: { id: page.id, version: at + 1 } })} /></span>}
       <Button icon="code" label={code ? "Show the page" : "Show how it is written"} aria-pressed={code} onClick={() => setCode(!code)} />
-      <Button icon="download" label="Download" onClick={() => download(version.title.replace(/[\\/:*?"<>|]+/g, " ") + (ends[version.kind] || ".txt"), version.content, "application/octet-stream")} />
+      <Button icon="download" label="Download" onClick={tried(async () => download(version.title.replace(/[\\/:*?"<>|]+/g, " ") + (ends[version.kind] || ".txt"), await withPictures(s.current, doc, version.content), "application/octet-stream"))} />
       <Button icon="x" label="Close" onClick={() => set({ page: null })} /></header>
-    {code || version.kind === "text" ? <pre className="panel-in">{version.content}</pre> : run ? <Frame key={version.call} kind={version.kind} content={version.content} /> : <div className="panel-in md"><Markdown remarkPlugins={[remarkGfm]} components={{ img: ({ alt }) => <span>{alt}</span>, a: ({ href, children }) => <a href={/^https?:/.test(href || "") ? href : undefined} target="_blank" rel="noreferrer noopener">{children}</a> }}>{version.content}</Markdown></div>}
+    {code || version.kind === "text" ? <pre className="panel-in">{version.content}</pre> : whole === undefined ? <p className="panel-in quiet"><span className="dots" /></p>
+      : run ? <Frame key={version.call} kind={version.kind} content={whole} /> : <div className="panel-in md"><Markdown remarkPlugins={[remarkGfm]} urlTransform={urls} components={inMarkdown}>{whole}</Markdown></div>}
   </aside>;
 }

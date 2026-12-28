@@ -222,10 +222,14 @@ func chatDo(change chatChange, by string) (string, error) {
 		if err := set("changed the chat's models", func(c *chatConfig) error { c.Models = models; return nil }); err != nil {
 			return "", err
 		}
-		if len(models) == 0 {
-			return "People see hi's own pick: the newest of each of the well-known families.", nil
+		text := "hi's own pick: the newest of each of the well-known families."
+		if len(models) > 0 {
+			text = strings.Join(models, ", ") + "."
 		}
-		return "People see: " + strings.Join(models, ", ") + ".", nil
+		if err := chatKeyWorks(context.Background(), config); err != nil {
+			return "The list is saved, but people don't see these models yet. " + err.Error() + ". The list: " + text, nil
+		}
+		return "People see: " + text, nil
 	case "default":
 		if change.Value != "" {
 			if _, err := chatFindModel(context.Background(), config, change.Value); err != nil {
@@ -240,11 +244,18 @@ func chatDo(change chatChange, by string) (string, error) {
 			return "", fmt.Errorf("the vault has no shared key %q", name)
 		}
 		if change.What == "key" {
-			err := set("changed the chat's OpenRouter key", func(c *chatConfig) error { c.Key = name; return nil })
-			if name == "" {
-				return "Chat pays OpenRouter with the server's own key.", err
+			if err := set("changed the chat's OpenRouter key", func(c *chatConfig) error { c.Key = name; return nil }); err != nil {
+				return "", err
 			}
-			return "Chat pays OpenRouter with shared/" + name + ".", err
+			text := "Chat pays OpenRouter with the server's own key."
+			if name != "" {
+				text = "Chat pays OpenRouter with shared/" + name + "."
+			}
+			config.Key = name
+			if err := chatKeyWorks(context.Background(), config); err != nil {
+				text += " But people don't see OpenRouter's models yet. " + err.Error() + "."
+			}
+			return text, nil
 		}
 		err := set("changed how the chat searches the web", func(c *chatConfig) error { c.Search = name; return nil })
 		if name == "" {
@@ -547,11 +558,8 @@ func chatViewOf(ctx context.Context, month time.Time) chatView {
 		if view.Version, err = chatVersion(); err != nil {
 			view.Problem = err.Error()
 		}
-		if err := chatKeyWorks(ctx, config); err != nil {
-			view.KeyText = err.Error()
-		}
 	}
-	view.List, _ = chatModels(ctx, config)
+	view.List, view.KeyText = chatModels(ctx, config)
 	if catalog, err := chatCatalog(ctx); err == nil {
 		for _, m := range catalog {
 			if slices.Contains(m.Architecture.Output, "text") && !strings.Contains(m.ID, ":") {

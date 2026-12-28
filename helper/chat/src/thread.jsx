@@ -143,7 +143,7 @@ function Think({ text, status }) {
 
 const names = {
   web_search: (a) => ["globe", "Searched the web for “" + (a.query || "…") + "”"], read_page: (a) => ["globe", "Read " + (a.url || "a page").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)],
-  run_code: () => ["code", "Ran code"], remember: () => ["brain", "Remembered this"],
+  fetch_file: (a) => ["download", "Fetched " + (a.name || (a.url || "a file").replace(/[?#].*$/, "").replace(/^.*\//, "").slice(0, 60))], run_code: () => ["code", "Ran code"], remember: () => ["brain", "Remembered this"],
 };
 function Tool({ toolCallId, toolName, args, result, isError, artifact }) {
   if (toolName === "make_page" || toolName === "change_page") return <PageCard id={toolCallId} done={result !== undefined} failed={isError} args={args} why={result} />;
@@ -156,6 +156,7 @@ function Tool({ toolCallId, toolName, args, result, isError, artifact }) {
         {toolName === "run_code" && <pre>{args?.code}</pre>}
         {toolName === "remember" && <p>{args?.text}</p>}
         {Array.isArray(artifact) && artifact.length > 0 && <ol className="sources">{artifact.map((s) => <li key={s.url}><Link href={s.url}>{s.title || s.url}</Link><small>{hostOf(s.url)}</small></li>)}</ol>}
+        {toolName === "fetch_file" && <p><Link href={args?.url}>{args?.url}</Link></p>}
         {(isError || toolName === "run_code") && result && <pre>{result}</pre>}
       </div>
     </details>
@@ -260,13 +261,16 @@ const groups = [["own", "The org's own", "What you write stays on the org's mach
 export function ModelMenu() {
   const s = useChat(), model = store.chosenModel();
   if (!s.models.length) return <span className="quiet">{s.modelProblem || "Looking for models…"}</span>;
+  // A model that people expect and isn't there: the list says why.
+  const missing = s.modelProblem && !s.models.some((m) => m.group === "openrouter");
   const known = groups.map(([id]) => id), rest = [...new Set(s.models.map((m) => m.group))].filter((g) => !known.includes(g)).map((g) => [g, s.models.find((m) => m.group === g).to || g, "Goes to this supplier"]);
   return <Menu up label={"Model: " + (model?.name || "")} button={<button type="button" className="model">{model?.group === "own" && <Icon name="lock" size={14} />}{model?.name}<Icon name="down" size={14} /></button>}>
     <div className="models">{[...groups, ...rest].map(([id, title, about]) => {
       const list = s.models.filter((m) => m.group === id);
       return list.length > 0 && <div key={id} role="group" aria-label={title}><div className="menu-title">{title}<small>{about}</small></div>
         {list.map((m) => <Item key={m.id} on={m.id === model?.id} disabled={!!m.down} onClick={() => store.chooseModel(m.id)} note={m.down || [m.about ? "about " + dollars(m.about) + " a question" : m.group === "own" ? "costs nothing" : "", m.pictures ? "" : "no pictures"].filter(Boolean).join(" · ")}>{m.name}</Item>)}</div>;
-    })}</div>
+    })}
+    {missing && <div role="group" aria-label="OpenRouter"><div className="menu-title">OpenRouter<small>Its models aren't there now. {s.modelProblem}.</small></div></div>}</div>
   </Menu>;
 }
 

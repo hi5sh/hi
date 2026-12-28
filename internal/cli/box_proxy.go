@@ -135,13 +135,16 @@ func boxHostAllowed(hosts []string, host string) bool {
 	return matched && !slices.Contains(hosts, "!"+host)
 }
 
-// boxNetworkLog appends one line per decision.
+// boxNetworkLog appends one line per decision; nil keeps none.
 type boxNetworkLog struct {
 	mu   sync.Mutex
 	file io.Writer
 }
 
 func (l *boxNetworkLog) record(decision, host string) {
+	if l == nil {
+		return
+	}
 	// One line each: what the box sent (a path, a host) can't hold a line
 	// break, or it could write a line of its own, such as a spend the
 	// watch adds up.

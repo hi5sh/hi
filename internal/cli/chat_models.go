@@ -412,7 +412,7 @@ func chatKeyWorks(ctx context.Context, config chatConfig) error {
 	c.Lock()
 	defer c.Unlock()
 	switch {
-	case c.key == name && time.Since(c.at) < chatKeyCheckFor:
+	case c.key == name && (c.err == nil && time.Since(c.at) < chatKeyCheckFor || time.Since(c.at) < chatCatalogAgain):
 	case c.key == name:
 		// What is known does until OpenRouter has answered.
 		c.at = time.Now()
