@@ -151,6 +151,8 @@ func TestChatAppBecomesAHiApp(t *testing.T) {
 	}
 	view := w.promoted(c, app.ID, chatPromoteMoved)
 	// An admin's own is told to the ops channel too, with nothing to answer.
+	// The word that it's done comes a moment after its state.
+	chatEventually(t, "a word in the ops channel", func() bool { return strings.Contains(w.slack.told("C0FEED"), "is a hi app now") })
 	if told := w.slack.told("C0FEED"); !strings.Contains(told, "<@U0ANNA0001> makes *Demo loans*, an app from Chat, the hi app `loans`") || strings.Contains(told, chatPromoteYes) ||
 		!strings.Contains(told, "Who needs access: its owner.") || !strings.Contains(told, "changed 1700000000.000100: :package: *Demo loans* from Chat is a hi app now: https://loans.corp.example\n<@U0ANNA0001> is its owner. Who can use it: its owner.") {
 		t.Fatal(told)
@@ -304,6 +306,7 @@ func TestChatPromoteAsksAnAdmin(t *testing.T) {
 	if rule := appUsersRuleFor(config, appSlotPreview); rule == nil || rule.Who != appUsersApp {
 		t.Fatalf("Stage: %+v", config.Users)
 	}
+	chatEventually(t, "a word in the ops channel", func() bool { return strings.Contains(w.slack.told("C0FEED"), "Who can use it:") })
 	if told := w.slack.told("C0FEED"); !strings.Contains(told, "Who needs access: its owner, @sales and Anna") || !strings.Contains(told, "Who can use it: its owner, @sales and Anna.") {
 		t.Fatal(told)
 	}
