@@ -532,9 +532,8 @@ function renderMembers(body, d) {
     let chatgpt = false, cl = false;
     for (const role of roles) {
       const r = rows[role];
-      if (r.agent.value === "hermes" && r.provider.value === "chatgpt") chatgpt = true;
-      if (r.agent.value === "codex" && !(m.codex_key && chatgptChoice !== "app")) chatgpt = true;
-      if (r.agent.value === "claude") cl = true;
+      if (r.provider.value === "chatgpt" && !(r.agent.value === "codex" && m.codex_key && chatgptChoice !== "app")) chatgpt = true;
+      if (r.provider.value === "claude") cl = true;
     }
     return { chatgpt, claude: cl };
   };
@@ -564,27 +563,29 @@ function renderMembers(body, d) {
     for (const [v, label] of [["hermes", "Hermes"], ["claude", "Claude Code"], ["codex", "Codex"]]) agent.append(el("option", { value: v, selected: member.agent === v }, label));
     const model = input({ value: member.model || "", placeholder: member.agent === "hermes" && member.provider === "chatgpt" ? "first model of the plan" : "default of the agent", "aria-label": role + ": model" });
     const provider = el("select", { "aria-label": role + ": who pays" });
-    provider.append(el("option", { value: "openrouter", selected: member.provider !== "chatgpt" }, "OpenRouter, per call"), el("option", { value: "chatgpt", selected: member.provider === "chatgpt" }, "A ChatGPT plan, with OpenRouter as fallback"));
+    const pays = (chosen) => provider.replaceChildren(...payers(agent.value).map(([v, text]) => el("option", { value: v, selected: v === chosen }, text)));
+    const plan = () => ({ claude: "claude", codex: "chatgpt" })[agent.value] || "openrouter";
+    pays(member.provider || plan());
     const effort = el("select", { "aria-label": role + ": effort" });
     for (const e of m.efforts) effort.append(el("option", { value: e, selected: (member.effort || "medium") === e }, e));
     const fallback = input({ value: member.fallback || "", placeholder: "the default", "aria-label": role + ": fallback on OpenRouter" });
     // The ChatGPT sign-in is in the query, so signing in reads the plan's list.
     const query = "draft=" + encodeURIComponent(d.name) + "&chatgpt=" + encodeURIComponent(d.chatgpt || "");
-    const source = () => agent.value === "claude" ? "claude" : agent.value === "codex" || provider.value === "chatgpt" ? "chatgpt" : "openrouter";
+    const source = () => provider.value;
     const modelBox = modelSearch(model, query, source), fallbackBox = modelSearch(fallback, query, () => "openrouter");
-    const providerField = field("Who pays", provider);
+    const providerField = field("Who pays", provider), fallbackField = field("Fallback on OpenRouter", fallbackBox, "Only if OpenRouter does not have the default model");
     const sync = () => {
-      providerField.hidden = agent.value !== "hermes";
+      fallbackField.hidden = provider.value === "openrouter";
       model.placeholder = agent.value === "hermes" && provider.value === "chatgpt" ? "first model of the plan" : "default of the agent";
       model.recheck();
       drawSignins();
     };
-    agent.addEventListener("change", () => { model.value = ""; sync(); });
-    provider.addEventListener("change", sync);
+    agent.addEventListener("change", () => { model.value = ""; pays(plan()); sync(); });
+    provider.addEventListener("change", () => { if (agent.value !== "hermes") model.value = ""; sync(); });
     rows[role] = { agent, model, provider, effort, fallback };
     body.append(el("div", { class: "card-box member-card" }, el("div", { class: "card-head pad" }, el("strong", { class: "card-name" }, role)),
-      el("div", { class: "policy-fields" }, field("Agent", agent), field("Model", modelBox), providerField, field("Effort", effort), field("Fallback on OpenRouter", fallbackBox, "Only if OpenRouter does not have the default model"))));
-    providerField.hidden = agent.value !== "hermes";
+      el("div", { class: "policy-fields" }, field("Agent", agent), field("Model", modelBox), providerField, field("Effort", effort), fallbackField)));
+    fallbackField.hidden = provider.value === "openrouter";
   }
   body.append(signin, claude);
   drawSignins();
@@ -592,7 +593,7 @@ function renderMembers(body, d) {
     const members = {};
     for (const role of roles) {
       const r = rows[role];
-      members[role] = { agent: r.agent.value, model: r.model.value.trim(), provider: r.agent.value === "hermes" ? r.provider.value : "", effort: r.effort.value, fallback: r.fallback.value.trim() };
+      members[role] = { agent: r.agent.value, model: r.model.value.trim(), provider: r.provider.value, effort: r.effort.value, fallback: r.fallback.value.trim() };
     }
     return { members, chatgpt_signin: chatgptChoice, claude_token: claudeWay === "own" ? claudeToken.value.trim() : "", claude_machine: claudeWay === "machine", claude_from: claudeWay === "shared" ? claudePick.value() : "" };
   };

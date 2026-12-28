@@ -181,7 +181,7 @@ func planReviewJudges(rv *review) {
 			}
 			return findings[a].Start < findings[b].Start
 		})
-		billing, metered := agentBilling(judge)
+		billing, metered := rv.billing(judge)
 		for start := 0; start < len(findings); start += reviewBatch {
 			n++
 			run := reviewRun{ID: fmt.Sprintf("judge-%d", n), Kind: "adjudicate", Agent: judge, Model: rv.JudgeModels[j], State: "waiting",

@@ -94,6 +94,9 @@ type boxMeta struct {
 	// Session is hi agent --session: the folder that keeps the agent's
 	// conversation across boxes (agent_session.go).
 	Session string `json:"session,omitempty"`
+	// Payer is hi agent --payer: who pays for what the agent asks
+	// (box_payer.go). It has folders in it, and no key.
+	Payer *boxPayer `json:"payer,omitempty"`
 }
 
 type boxOptions struct {
@@ -138,6 +141,8 @@ type boxOptions struct {
 	// effort is hi agent --effort: how hard the agent thinks.
 	effort  string
 	session string
+	// payer is hi agent --payer <file>, for hi's own services.
+	payer *boxPayer
 }
 
 func boxStateFile(parts ...string) string {
@@ -278,6 +283,16 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 			if options.team, err = value(); err == nil {
 				if team, role, ok := strings.Cut(options.team, ":"); !ok || !appNamePattern.MatchString(team) || !appRolePattern.MatchString(role) {
 					err = fmt.Errorf("--team is <team>:<role>, such as payments:coder, not %q", options.team)
+				}
+			}
+		case command == "agent" && (flagIs(arg, "--payer")):
+			if text, err = value(); err == nil {
+				options.payer, err = readBoxPayer(text)
+			}
+		case command == "agent" && (flagIs(arg, "--max-time")):
+			if text, err = value(); err == nil {
+				if options.maxTime, err = time.ParseDuration(text); err != nil || options.maxTime < time.Second {
+					err = fmt.Errorf("--max-time is a time, such as 30m, not %q", text)
 				}
 			}
 		case command == "agent" && (flagIs(arg, "--max-budget-usd")):

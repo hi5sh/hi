@@ -200,12 +200,13 @@ func startReviewRun(rv *review, run *reviewRun, log io.Writer) error {
 		words: []string{task}, from: rv.Commit, maxTime: time.Duration(rv.MaxSeconds) * time.Second}
 	box.name = reviewBoxName(*rv, *run)
 	box.branch = "hi-review/" + rv.ID + "/" + run.ID
-	if _, metered := agentBilling(run.Agent); metered && run.Agent == "claude" && rv.Budget > 0 {
+	box.payer = rv.Payers[run.Agent]
+	if _, metered := rv.billing(run.Agent); metered && run.Agent == "claude" && rv.Budget > 0 {
 		// A share of what is left: the runs that go at one time each got
 		// all of it, and spent the budget once each.
 		atOnce := 0
 		for _, other := range rv.Runs {
-			if _, metered := agentBilling(other.Agent); metered && other.Agent == "claude" && other.Kind == run.Kind && (other.State == "waiting" || other.State == "running") {
+			if _, metered := rv.billing(other.Agent); metered && other.Agent == "claude" && other.Kind == run.Kind && (other.State == "waiting" || other.State == "running") {
 				atOnce++
 			}
 		}
@@ -224,6 +225,14 @@ func startReviewRun(rv *review, run *reviewRun, log io.Writer) error {
 	}
 	run.Box, run.State, run.Started = meta.Name, "running", time.Now().UTC().Format(time.RFC3339)
 	return nil
+}
+
+// billing is what an agent's runs in the review are paid with.
+func (rv *review) billing(kind string) (plan string, metered bool) {
+	if payer := rv.Payers[kind]; payer != nil && payer.Provider == appProviderOpenRouter {
+		return "OpenRouter, per call", true
+	}
+	return agentBilling(kind)
 }
 
 // reviewProjectName is what a review calls the project: --name, the

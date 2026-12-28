@@ -45,6 +45,10 @@ type boxFallback struct {
 	kind                                string
 	keys, model, role, events, upstream string
 	log                                 *boxNetworkLog
+	// transport reaches upstream; nil is the network.
+	transport http.RoundTripper
+	// pays says there is no subscription: OpenRouter is asked first.
+	pays bool
 
 	mu    sync.Mutex
 	until time.Time
@@ -397,9 +401,12 @@ func (f *boxFallback) serve(w http.ResponseWriter, r *http.Request, body []byte,
 	}
 	if key == "" {
 		f.log.record("openrouter-key-problem", "no key to fall back on")
-		if refused != nil {
+		switch {
+		case refused != nil:
 			refused.release()
-		} else {
+		case f.pays:
+			http.Error(w, "hi: there is no OpenRouter key to pay this call with", http.StatusServiceUnavailable)
+		default:
 			http.Error(w, "hi: the subscription refused, and the app has no OpenRouter key to fall back on", http.StatusServiceUnavailable)
 		}
 		return
@@ -435,7 +442,11 @@ func (f *boxFallback) serve(w http.ResponseWriter, r *http.Request, body []byte,
 	request.Header.Set("Authorization", "Bearer "+key)
 	appPlainAnswers(request.Header)
 	f.log.record("openrouter", request.URL.Path)
-	response, err := http.DefaultTransport.RoundTrip(request)
+	transport := f.transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	response, err := transport.RoundTrip(request)
 	if err != nil {
 		http.Error(w, "hi: OpenRouter can't be reached: "+err.Error(), http.StatusBadGateway)
 		return

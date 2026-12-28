@@ -211,7 +211,7 @@ func startAgent(kind string, options boxOptions, stdin io.Reader, stdout, stderr
 		if kind, err = chooseAgent(); err != nil {
 			return err
 		}
-	} else if err := agentReady(kind); err != nil && !appMemberSignedIn(options.team, kind) {
+	} else if err := agentReadyFor(kind, options.payer); err != nil && !appMemberSignedIn(options.team, kind) {
 		return err
 	}
 	if options.model == "" {
@@ -339,33 +339,68 @@ func chooseAgent() (string, error) {
 // agentReady checks that an agent is installed and signed in on this
 // machine, before a box is made for it.
 func agentReady(kind string) error {
+	if err := agentInstalled(kind); err != nil {
+		return err
+	}
 	switch kind {
 	case "claude":
-		if _, err := boxHostBinary("claude"); err != nil {
-			return errors.New("Claude Code is not installed on this machine; install it with hi install claude")
-		}
 		_, err := boxClaudeSecret()
 		return err
 	case "hermes":
 		return hermesReady()
 	case "codex":
-		if _, err := boxHostBinary("codex"); err != nil {
-			return errors.New("Codex is not installed on this machine; install it with hi install codex")
-		}
 		if !fileExists(codexAuthPath()) {
 			return errors.New("Codex is not signed in on this machine; run codex once and sign in")
 		}
 		return nil
 	case "agy":
-		if _, err := boxHostBinary("agy"); err != nil {
-			return errors.New("Antigravity is not installed on this machine; install it with hi install agy")
-		}
 		if !fileExists(agyTokenPath()) {
 			return errors.New("Antigravity is not signed in on this machine; run agy once and sign in with Google")
 		}
 		return nil
 	}
 	return fmt.Errorf("unknown agent %q", kind)
+}
+
+// agentReadyFor is agentReady for an agent somebody else may pay for: with
+// what they bring, it needn't be signed in here.
+func agentReadyFor(kind string, payer *boxPayer) error {
+	err := agentReady(kind)
+	if err == nil || payer == nil || !payer.signsIn(kind) {
+		return err
+	}
+	return agentInstalled(kind)
+}
+
+// agentInstalled checks that an agent is on this machine, signed in or not.
+func agentInstalled(kind string) error {
+	if kind == "hermes" || !agentKinds[kind] {
+		return nil // hermesReady looks itself
+	}
+	if _, err := boxHostBinary(kind); err != nil {
+		return fmt.Errorf("%s is not installed on this machine; install it with hi install %s", agentDisplayName(kind), kind)
+	}
+	return nil
+}
+
+// agentPayer is who pays for an agent's box: what hi agent --payer says, or
+// an app's role; nil is this machine's own sign-in.
+func agentPayer(meta boxMeta) (*boxPayer, error) {
+	if meta.Payer != nil {
+		return meta.Payer, nil
+	}
+	team, role, ok := strings.Cut(meta.Team, ":")
+	if !ok {
+		return nil, nil
+	}
+	if meta.Agent == "codex" && !appCodexViaProxy(team) {
+		// Codex on this machine's API key keeps it, unless OpenRouter pays.
+		if config, err := loadApp(team); err != nil || appProvider(config.Members[role]) != appProviderOpenRouter {
+			return nil, err
+		}
+	}
+	payer, err := appPayer(team, role, meta.Agent)
+	return &payer, err
 }
 
 // agyTokenPath is Antigravity's Google sign-in: an access token and the
@@ -541,10 +576,12 @@ func agentBoxSetup(kind, prompt string, meta boxMeta, homeDir string, run *[]str
 		if err := os.MkdirAll(filepath.Join(homeDir, ".codex"), 0o700); err != nil {
 			return nil, err
 		}
-		if meta.Team != "" && appCodexViaProxy(meta.Team) {
-			// A team's member reaches ChatGPT through its proxy, which puts
-			// the team's token on its calls: no sign-in in the box, and
-			// nothing for the box to refresh (app_subscriptions.go).
+		if payer, err := agentPayer(meta); err != nil {
+			return nil, err
+		} else if payer != nil {
+			// A team's member reaches ChatGPT, or OpenRouter, through its
+			// proxy, which puts the team's token on its calls: no sign-in in
+			// the box, and nothing for the box to refresh (box_payer.go).
 			if err := os.WriteFile(filepath.Join(homeDir, ".codex", "config.toml"), []byte(codexBoxConfig(meta.ProxyIP)), 0o600); err != nil {
 				return nil, err
 			}

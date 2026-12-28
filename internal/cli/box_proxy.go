@@ -191,45 +191,7 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 	}()
 	// A team's dev box: its DNS and the databases' TLS (box_proxy_tls.go).
 	startBoxDatabases(egress)
-	if keyFile, ok := strings.CutPrefix(args[2], "gemini:"); ok {
-		// An Antigravity box's gemini-api (box_gemini.go).
-		go func() {
-			errs <- http.ListenAndServe(fmt.Sprintf(":%d", boxInjectPort), newBoxGeminiInjector(keyFile, geminiAPIUpstream, log))
-		}()
-	} else if env, ok := strings.CutPrefix(args[2], "openrouter:"); ok {
-		var inject http.Handler = boxBudgetGate(newBoxOpenRouterInjector(env, "https://openrouter.ai", log), boxBudgetPath(env), log)
-		if token := os.Getenv(boxChatGPTEnv); token != "" {
-			// A team's roles on ChatGPT call its Codex endpoint here; the
-			// rest is OpenRouter. The lead's calls name Hermes; a member's
-			// name its own agent.
-			var chatgpt http.Handler = newBoxChatGPTInjector(token, chatGPTBackend, os.Getenv(boxOriginatorEnv), log)
-			if keys := os.Getenv(boxFallbackEnv); keys != "" {
-				// A member (Codex): OpenRouter takes over when ChatGPT refuses.
-				chatgpt = newBoxFailover(chatgpt, &boxFallback{kind: appProviderChatGPT, keys: keys, model: os.Getenv(boxFallbackModelEnv),
-					role: os.Getenv(boxRoleEnv), events: os.Getenv(boxEventsEnv), upstream: "https://openrouter.ai", log: log})
-			}
-			inject = boxRouteChatGPT(chatgpt, inject)
-		}
-		go func() {
-			errs <- http.ListenAndServe(fmt.Sprintf(":%d", boxInjectPort), inject)
-		}()
-	} else if args[2] != "-" {
-		var inject http.Handler = newBoxClaudeInjector(args[2], "https://api.anthropic.com", log)
-		if keys := os.Getenv(boxFallbackEnv); keys != "" {
-			// A team's member: OpenRouter takes over when Claude refuses.
-			inject = newBoxFailover(inject, &boxFallback{kind: "claude", keys: keys, model: os.Getenv(boxFallbackModelEnv), role: os.Getenv(boxRoleEnv),
-				events: os.Getenv(boxEventsEnv), upstream: "https://openrouter.ai", log: log})
-		}
-		if token := os.Getenv(boxChatGPTEnv); token != "" {
-			// A team's dev box has Codex beside Claude Code: its calls to
-			// ChatGPT's Codex endpoint go there (app_dev.go).
-			var chatgpt http.Handler = newBoxChatGPTInjector(token, chatGPTBackend, os.Getenv(boxOriginatorEnv), log)
-			if keys := os.Getenv(boxFallbackEnv); keys != "" {
-				chatgpt = newBoxFailover(chatgpt, &boxFallback{kind: appProviderChatGPT, keys: keys, model: os.Getenv(boxFallbackModelEnv),
-					role: os.Getenv(boxRoleEnv), events: os.Getenv(boxEventsEnv), upstream: "https://openrouter.ai", log: log})
-			}
-			inject = boxRouteChatGPT(chatgpt, inject)
-		}
+	if inject := boxInjector(args[2], log); inject != nil {
 		go func() {
 			errs <- http.ListenAndServe(fmt.Sprintf(":%d", boxInjectPort), inject)
 		}()
@@ -243,6 +205,44 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 	err = <-errs
 	fmt.Fprintf(stderr, "hi: %v\n", err)
 	return 1
+}
+
+// boxInjector is what puts a key on the calls the box makes to its models,
+// by the secret the proxy was started with; nil for none.
+func boxInjector(secret string, log *boxNetworkLog) http.Handler {
+	var inject http.Handler
+	if keyFile, ok := strings.CutPrefix(secret, "gemini:"); ok {
+		// An Antigravity box's gemini-api (box_gemini.go).
+		return newBoxGeminiInjector(keyFile, geminiAPIUpstream, log)
+	}
+	env, openRouter := strings.CutPrefix(secret, "openrouter:")
+	switch {
+	case secret == "-":
+		return nil
+	case openRouter:
+		inject = boxBudgetGate(newBoxOpenRouterInjector(env, "https://openrouter.ai", log), boxBudgetPath(env), log)
+	case secret == boxPaidClaude:
+		return boxPaid(newBoxFallback(appProviderClaude, log))
+	case secret == boxPaidCodex:
+		return boxRouteChatGPT(boxPaid(newBoxFallback(appProviderChatGPT, log)), http.NotFoundHandler())
+	case secret == boxChatGPTOnly:
+		inject = http.NotFoundHandler()
+	default:
+		// OpenRouter takes over a team member's calls when Claude refuses.
+		inject = boxPlan(appProviderClaude, newBoxClaudeInjector(secret, "https://api.anthropic.com", log), log)
+	}
+	if token := os.Getenv(boxChatGPTEnv); token != "" {
+		// A team's roles on ChatGPT, a member that is Codex, and the Codex
+		// beside Claude Code in a dev box call ChatGPT's Codex endpoint here;
+		// the rest goes where it went. The lead's calls name Hermes; a
+		// member's name its own agent.
+		inject = boxRouteChatGPT(boxPlan(appProviderChatGPT, newBoxChatGPTInjector(token, chatGPTBackend, os.Getenv(boxOriginatorEnv), log), log), inject)
+	} else if os.Getenv(boxPaidEnv) != "" {
+		// A dev box without a ChatGPT sign-in: Codex works while OpenRouter
+		// pays for it.
+		inject = boxRouteChatGPT(boxPlan(appProviderChatGPT, http.NotFoundHandler(), log), inject)
+	}
+	return inject
 }
 
 // boxEgressProxy is the CONNECT and plain-HTTP proxy.

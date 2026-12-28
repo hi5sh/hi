@@ -312,31 +312,50 @@ function signinNote(kind) {
     el("span", {}, signinLine(g) + (g.why && g.state === "signed-out" ? ": " + g.why : "") + (g.seen ? " (seen " + ago(g.seen) + ")" : "")));
 }
 
+// payers are who can pay for an agent's calls, with OpenRouter first.
+function payers(agent) {
+  const list = [["openrouter", "OpenRouter, per call"]];
+  if (agent !== "claude") list.push(["chatgpt", "A ChatGPT plan, with OpenRouter as fallback"]);
+  if (agent === "claude") list.push(["claude", "A Claude plan, with OpenRouter as fallback"]);
+  return list;
+}
+
+// memberFields are who pays for an agent, its model, fallback and effort: the
+// same for the roles of an app and for the coders of Chat.
+function memberFields(m, query) {
+  const provider = el("select", { "aria-label": m.role + ": who pays" });
+  for (const [v, text] of payers(m.agent)) provider.append(el("option", { value: v, selected: m.provider === v }, text));
+  const model = input({ value: m.model || "", placeholder: "default of the agent", "aria-label": m.role + ": model" });
+  const fallback = input({ value: m.fallback || "", placeholder: "the default", "aria-label": m.role + ": fallback" });
+  const modelBox = modelSearch(model, query, () => provider.value), fallbackBox = modelSearch(fallback, query, () => "openrouter");
+  const effort = el("select", { "aria-label": m.role + ": effort" });
+  for (const e of ["low", "medium", "high", "xhigh", "max"]) effort.append(el("option", { value: e, selected: m.effort === e }, e));
+  const fallbackField = field("Fallback on OpenRouter", fallbackBox);
+  const sync = () => { fallbackField.hidden = provider.value === "openrouter"; };
+  // The names of one payer are not those of another.
+  provider.addEventListener("change", () => { model.value = fallback.value = ""; model.recheck(); sync(); });
+  sync();
+  return {
+    fields: el("div", { class: "policy-fields" }, field("Who pays", provider), field("Model", modelBox), fallbackField, field("Effort", effort)),
+    changed: () => {
+      const fields = {};
+      if (provider.value !== m.provider) fields.provider = provider.value;
+      if (model.value.trim() !== (m.model || "") && model.value.trim()) fields.model = model.value.trim();
+      if (fallback.value.trim() !== (m.fallback || "") && !fallbackField.hidden) fields.fallback = fallback.value.trim();
+      if (effort.value !== m.effort) fields.effort = effort.value;
+      return fields;
+    },
+  };
+}
+
 function sectionAgents(s) {
   const parts = [el("p", { class: "purpose" }, "The model, payer and effort of each role. The app restarts after a change. This is the same as hi app member.")];
   for (const m of s.members) {
-    const provider = el("select", { "aria-label": m.role + ": who pays", disabled: m.agent !== "hermes" });
-    for (const [v, text] of [["openrouter", "OpenRouter, per call"], ["chatgpt", "A ChatGPT plan, with OpenRouter as fallback"], ["claude", "Claude plan"]]) {
-      if (v === "claude" && m.agent !== "claude") continue;
-      if (v !== "claude" && m.agent === "claude") continue;
-      provider.append(el("option", { value: v, selected: m.provider === v }, text));
-    }
-    const model = input({ value: m.model || "", placeholder: "default of the agent", "aria-label": m.role + ": model" });
-    const fallback = input({ value: m.fallback || "", placeholder: "the default", "aria-label": m.role + ": fallback" });
-    const query = "app=" + encodeURIComponent(s.name);
-    const source = () => m.agent === "claude" ? "claude" : m.agent === "codex" || provider.value === "chatgpt" ? "chatgpt" : "openrouter";
-    const modelBox = modelSearch(model, query, source), fallbackBox = modelSearch(fallback, query, () => "openrouter");
-    provider.addEventListener("change", () => model.recheck());
-    const effort = el("select", { "aria-label": m.role + ": effort" });
-    for (const e of ["low", "medium", "high", "xhigh", "max"]) effort.append(el("option", { value: e, selected: m.effort === e }, e));
+    const f = memberFields(m, "app=" + encodeURIComponent(s.name));
     parts.push(el("div", { class: "card-box member-card" }, el("div", { class: "card-head pad" }, el("strong", { class: "card-name" }, m.role), el("span", { class: "muted small" }, m.label)),
-      el("div", { class: "policy-fields" }, field("Who pays", provider), field("Model", modelBox), field("Fallback on OpenRouter", fallbackBox), field("Effort", effort)),
+      f.fields,
       el("div", { class: "data-actions pad" }, el("button", { class: "small", onclick: () => {
-        const fields = { role: m.role };
-        if (m.agent === "hermes" && provider.value !== m.provider) fields.provider = provider.value;
-        if (model.value.trim() !== (m.model || "")) fields.model = model.value.trim();
-        if (fallback.value.trim() !== (m.fallback || "")) fields.fallback = fallback.value.trim();
-        if (effort.value !== m.effort) fields.effort = effort.value;
+        const fields = Object.assign({ role: m.role }, f.changed());
         if (Object.keys(fields).length === 1) { toast("Nothing changed."); return; }
         change("member", fields, "The " + m.role + " changed. The app restarts.");
       } }, "Save"))));

@@ -26,6 +26,8 @@ var environmentPlumbing = map[string]string{
 	"HI_BOX_KEY":            "a box's placeholder key for Codex",
 	"HI_BOX_ORIGINATOR":     "the box proxy: the originator header",
 	"HI_BOX_PUBLIC_ONLY":    "the box proxy: refuse private addresses",
+	"HI_BOX_GATE":           "the box proxy: the socket OpenRouter's calls go through",
+	"HI_BOX_PAID":           "the box proxy: a file with the calls OpenRouter pays for",
 	"HI_BOX_ROLE":           "the box proxy: whose calls these are",
 	"HI_BOX_SELF":           "the box proxy: its own address",
 	"HI_BOX_SLACK_KEYS":     "the box proxy: Slack's tokens",

@@ -155,11 +155,19 @@ func (b *appBroker) launchDeepReview(config appConfig, request appDeepReviewRequ
 	// goes to the one that didn't raise it: a team's reviewer is already
 	// another agent or model than its coder.
 	var agents []string
+	payers := map[string]*boxPayer{}
 	for _, role := range []string{"coder", "reviewer"} {
 		if member, ok := config.Members[role]; ok && agentKinds[member.Agent] {
 			agent := member.Agent
-			if member.Model != "" {
-				agent += ":" + member.Model
+			if model := appRunModel(member); model != "" {
+				agent += ":" + model
+			}
+			if member.Agent != "hermes" && appProvider(member) == appProviderOpenRouter && payers[member.Agent] == nil {
+				payer, err := appPayer(b.team, role, member.Agent)
+				if err != nil {
+					return appDeepReview{}, err
+				}
+				payers[member.Agent] = &payer
 			}
 			if !slices.Contains(agents, agent) {
 				agents = append(agents, agent)
@@ -168,6 +176,14 @@ func (b *appBroker) launchDeepReview(config appConfig, request appDeepReviewRequ
 	}
 	if len(agents) > 0 {
 		args = append(args, "--agents", strings.Join(agents, ","))
+	}
+	if len(payers) > 0 {
+		data, _ := json.Marshal(payers)
+		payersFile := filepath.Join(appReviewsDir(b.team), "payers.json")
+		if err := os.WriteFile(payersFile, data, 0o600); err != nil {
+			return appDeepReview{}, err
+		}
+		args = append(args, "--payers", payersFile)
 	}
 	// Compared with the last review that ended, saying which findings a
 	// merged task set out to fix.

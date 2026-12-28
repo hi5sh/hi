@@ -68,17 +68,19 @@ type appChatGPTGrant struct {
 	Failed string `json:"failed,omitempty"`
 }
 
-// appProvider is who pays for a member's model calls: OpenRouter unless
-// it says otherwise; a ChatGPT plan for Codex, a Claude plan for Claude
-// Code.
+// appProvider is who pays for a member's model calls, as it says. One that
+// says nothing is on a ChatGPT plan as Codex, on a Claude plan as Claude
+// Code, and on OpenRouter else.
 func appProvider(member appMember) string {
-	switch member.Agent {
-	case "codex":
+	switch {
+	case member.Provider != "":
+		return member.Provider
+	case member.Agent == "codex":
 		return appProviderChatGPT
-	case "claude":
-		return "claude"
+	case member.Agent == "claude":
+		return appProviderClaude
 	}
-	return firstNonEmpty(member.Provider, appProviderOpenRouter)
+	return appProviderOpenRouter
 }
 
 // appUsesChatGPT says whether any of the team's members runs on the
@@ -93,10 +95,13 @@ func appChatGPTRoles(config appConfig) []string {
 	codex := -1 // not looked at yet
 	for _, role := range appRoles(config) {
 		member := config.Members[role]
+		if appProvider(member) != appProviderChatGPT {
+			continue
+		}
 		if member.Agent == "codex" && codex == -1 {
 			codex = map[bool]int{true: 1, false: 0}[appCodexViaProxy(config.Name)]
 		}
-		if member.Agent == "hermes" && appProvider(member) == appProviderChatGPT || member.Agent == "codex" && codex == 1 {
+		if member.Agent == "hermes" || member.Agent == "codex" && codex == 1 {
 			roles = append(roles, role)
 		}
 	}
@@ -846,7 +851,7 @@ func (b *appBroker) keepSubscriptions(done <-chan struct{}, stderr io.Writer) {
 func appClaudeRoles(config appConfig) []string {
 	var roles []string
 	for _, role := range appRoles(config) {
-		if config.Members[role].Agent == "claude" {
+		if member := config.Members[role]; member.Agent == "claude" && appProvider(member) == appProviderClaude {
 			roles = append(roles, role)
 		}
 	}
@@ -1004,50 +1009,6 @@ func appFallbackLine(name string) string {
 // members' proxies read before this machine's sign-in.
 const appClaudeKeyFile = "claude-token"
 
-// appMemberProxyArgs gives a team member's proxy what it needs beyond
-// this machine's sign-in: the team's own first, the team's OpenRouter key
-// to fall back on, the role, and where to write fallbacks. A Claude
-// member's proxy reads the team's token, then secret, this machine's; a
-// Codex member's routes its calls to ChatGPT with the team's token, which
-// the team's server keeps fresh, and the rest to OpenRouter.
-func appMemberProxyArgs(meta boxMeta, args []string, secret string) ([]string, string, error) {
-	team, role, _ := strings.Cut(meta.Team, ":")
-	config, err := loadApp(team)
-	if err != nil {
-		return args, secret, err
-	}
-	keys, events := appKeysDir(team), appEventsDir(team)
-	for _, dir := range []string{keys, events} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return args, secret, err
-		}
-	}
-	if meta.Agent == "claude" && secret == "" && !fileExists(filepath.Join(keys, appClaudeKeyFile)) {
-		return args, secret, fmt.Errorf("Claude Code is signed in neither for app %s nor on this machine; hi app signin %s claude", team, team)
-	}
-	args = append(args, "-v", keys+":/secrets/team:ro", "-v", events+":/events")
-	fallback := "/secrets/team/openrouter.env"
-	if fileExists(hermesEnvPath()) {
-		args = append(args, "-v", hermesEnvPath()+":/secrets/hermes.env:ro")
-		fallback += ",/secrets/hermes.env"
-	}
-	args = append(args, "-e", boxFallbackEnv+"="+fallback, "-e", boxRoleEnv+"="+role, "-e", boxEventsEnv+"=/events/"+meta.Name+".log")
-	if model := config.Members[role].Fallback; model != "" {
-		args = append(args, "-e", boxFallbackModelEnv+"="+model)
-	}
-	if meta.Agent == "codex" {
-		// Written by the team's server before the box starts; read again
-		// for each call.
-		if err := prepareAppChatGPT(team, time.Now()); err != nil && !fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
-			return args, secret, fmt.Errorf("the app's ChatGPT sign-in: %w", err)
-		}
-		args = append(args, "-e", boxChatGPTEnv+"=/secrets/team/"+appChatGPTKeyFile)
-		return args, "openrouter:" + fallback, nil
-	}
-	// Read again for each call: a token given later is used at once.
-	return args, strings.TrimSuffix("/secrets/team/"+appClaudeKeyFile+","+secret, ","), nil
-}
-
 // appCodexViaProxy says whether a team's Codex members reach ChatGPT
 // through their proxy, with no sign-in in the box: when the team has its
 // own ChatGPT sign-in, or this machine's Codex is signed in to ChatGPT.
@@ -1071,20 +1032,23 @@ func codexBoxConfig(proxyIP string) string {
 // codexBoxKeyEnv holds the placeholder Codex sends as its key.
 const codexBoxKeyEnv = "HI_BOX_KEY"
 
-// appMemberSignedIn says whether a team's member can sign in without this
-// machine's sign-in: a Claude member of a team with its own token, or a
-// Codex member of one with its own ChatGPT sign-in.
+// appMemberSignedIn says whether a team's member can work without this
+// machine's sign-in: on OpenRouter, a Claude member of a team with its own
+// token, or a Codex member of one with its own ChatGPT sign-in.
 func appMemberSignedIn(team, kind string) bool {
-	name, _, ok := strings.Cut(team, ":")
+	name, role, ok := strings.Cut(team, ":")
 	if !ok {
 		return false
+	}
+	config, err := loadApp(name)
+	if member := config.Members[role]; err == nil && member.Agent == kind && appProvider(member) == appProviderOpenRouter {
+		return true
 	}
 	secrets, err := loadAppSecrets(name)
 	if err != nil {
 		return false
 	}
 	if kind == "claude" {
-		config, _ := loadApp(name)
 		token, _, _ := appOwnClaude(config, secrets)
 		return token != ""
 	}
@@ -1293,28 +1257,28 @@ func appSigninClaude(config appConfig, machine bool, stdin io.Reader, stdout io.
 	return nil
 }
 
+// readMemberChange takes a change of an agent out of a command's words.
+func readMemberChange(args []string) (change memberChange, words []string, ok bool) {
+	flags := map[string]*string{"--provider": &change.Provider, "--model": &change.Model, "--fallback": &change.Fallback, "--effort": &change.Effort}
+	for i := 0; i < len(args); i++ {
+		if target := flags[args[i]]; target == nil {
+			words = append(words, args[i])
+		} else if i++; i < len(args) {
+			*target = args[i]
+		} else {
+			return change, words, false
+		}
+	}
+	return change, words, true
+}
+
 // appMemberCommand is hi app member <name> <role> [--provider P]
 // [--model M] [--fallback M]: a member's provider and models, checked
 // as the wizard checks them. A running team restarts with them.
 func appMemberCommand(args []string, stdin io.Reader, stdout io.Writer) error {
-	usage := usageError{"usage: hi app member <name> <role> [--provider openrouter|chatgpt] [--model <model>] [--fallback <model on OpenRouter>] [--effort <level>]"}
-	var words []string
-	values := map[string]*string{}
-	var provider, model, fallback, effort string
-	flags := map[string]*string{"--provider": &provider, "--model": &model, "--fallback": &fallback, "--effort": &effort}
-	for i := 0; i < len(args); i++ {
-		if target, ok := flags[args[i]]; ok {
-			if i+1 >= len(args) {
-				return usage
-			}
-			*target = args[i+1]
-			values[args[i]] = target
-			i++
-			continue
-		}
-		words = append(words, args[i])
-	}
-	if len(words) != 2 {
+	usage := usageError{"usage: hi app member <name> <role> [--provider openrouter|chatgpt|claude] [--model <model>] [--fallback <model on OpenRouter>] [--effort <level>]"}
+	change, words, ok := readMemberChange(args)
+	if !ok || len(words) != 2 {
 		return usage
 	}
 	name, role := words[0], words[1]
@@ -1326,64 +1290,19 @@ func appMemberCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 	if !ok {
 		return fmt.Errorf("app %s has no %s; its roles are %s", name, role, strings.Join(appRoles(config), ", "))
 	}
-	if len(values) == 0 {
+	if change == (memberChange{}) {
 		fmt.Fprintf(stdout, "%s: %s\n", role, appMemberLabel(member))
 		return nil
 	}
-	if provider != "" {
-		if provider == appProviderOpenRouter {
-			provider = ""
-		}
-		if provider != member.Provider {
-			// Another provider's model names differ.
-			member.Model, member.Fallback = "", ""
-		}
-		member.Provider = provider
-	}
-	if model != "" {
-		member.Model = model
-		if fallback == "" {
-			member.Fallback = ""
-		}
-	}
-	if fallback != "" {
-		member.Fallback = fallback
-	}
-	if effort != "" {
-		if member.Effort = effort; effort == appDefaultEffort {
-			member.Effort = ""
-		}
-	}
-	if appProvider(member) == appProviderChatGPT && (provider != "" || model != "" || fallback != "") {
+	grant := func() (appChatGPTGrant, error) {
 		grant, _, err := appChatGPTGrantFor(name)
 		if err != nil {
-			return fmt.Errorf("%w; or sign the app in: hi app signin %s chatgpt", err, name)
+			return grant, fmt.Errorf("%w; or sign the app in: hi app signin %s chatgpt", err, name)
 		}
-		models, err := chatGPTModels(grant)
-		if err != nil {
-			return err
-		}
-		if member.Model == "" && len(models) > 0 && member.Agent == "hermes" {
-			member.Model = models[0]
-		}
-		if member.Model = openAIOnChatGPT(member.Model); member.Model != "" && len(models) > 0 && !chatGPTOffers(models, member.Model) {
-			return fmt.Errorf("the account's ChatGPT plan doesn't offer %q; it offers %s", member.Model, strings.Join(models, ", "))
-		}
-		if fallback := firstNonEmpty(member.Fallback, appFallbackModel(member)); fallback != "" {
-			if has, err := appOpenRouterHasModel(fallback); err != nil {
-				return err
-			} else if !has {
-				return fmt.Errorf("OpenRouter has no %s to fall back on; give one with --fallback <model on OpenRouter>", fallback)
-			}
-			if member.Agent == "hermes" {
-				member.Fallback = fallback
-			}
-		}
+		return grant, nil
 	}
-	if model != "" || provider != "" {
-		if err := appCheckModelListed(member); err != nil {
-			return err
-		}
+	if err := change.apply(&member, grant); err != nil {
+		return err
 	}
 	config.Members[role] = member
 	if err := validateApp(config); err != nil {

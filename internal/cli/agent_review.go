@@ -77,6 +77,9 @@ type review struct {
 	// picked; each finding goes to the first that didn't raise it.
 	Judges      []string `json:"judges"`
 	JudgeModels []string `json:"judge_models"`
+	// Payers are who pays for an agent that isn't on this machine's own
+	// sign-in, such as an app's coder on OpenRouter (--payers, from hi app).
+	Payers map[string]*boxPayer `json:"payers,omitempty"`
 
 	State  string `json:"state"` // running, done, stopped, or failed
 	Phase  string `json:"phase,omitempty"`
@@ -197,6 +200,7 @@ type reviewFlags struct {
 	areas, agents, judge, passes, ref string
 	context, budget, limit, parallel  string
 	since, compare, out, fixes, name  string
+	payers                            string
 	paths                             []string
 	yes, detach, json, md, rejected   bool
 	sarif, html                       bool
@@ -251,6 +255,8 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			flags.out = value()
 		case is("--fixes"):
 			flags.fixes = value()
+		case is("--payers"):
+			flags.payers = value()
 		case is("--name"):
 			flags.name = value()
 		case arg == "--sarif":

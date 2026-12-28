@@ -734,6 +734,15 @@ func TestAppNewFromFileTakesAChatGPTSignIn(t *testing.T) {
 	}
 }
 
+// appMemberProxyArgs is what a team member's proxy is started with.
+func appMemberProxyArgs(meta boxMeta, args []string, machine string) ([]string, string, error) {
+	payer, err := agentPayer(meta)
+	if err != nil {
+		return args, "", err
+	}
+	return payer.proxyArgs(meta, args, machine)
+}
+
 func TestAppMemberProxyArgs(t *testing.T) {
 	setupAppTest(t)
 	newAppTestBroker(t)

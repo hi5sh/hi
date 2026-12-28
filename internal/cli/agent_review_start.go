@@ -258,7 +258,21 @@ func planReview(folder string, flags reviewFlags, id, source string) (*review, e
 		rv.Context = strings.TrimSpace(string(data))
 	}
 
-	kinds, models, err := bestOfAgents(flags.agents, "")
+	if flags.payers != "" {
+		data, err := os.ReadFile(flags.payers)
+		if err == nil {
+			err = json.Unmarshal(data, &rv.Payers)
+		}
+		for _, payer := range rv.Payers {
+			if err == nil {
+				err = payer.check()
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("--payers: %w", err)
+		}
+	}
+	kinds, models, err := bestOfAgents(flags.agents, "", rv.Payers)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +282,7 @@ func planReview(folder string, flags reviewFlags, id, source string) (*review, e
 	for a, area := range rv.Areas {
 		for pass := 1; pass <= rv.Passes; pass++ {
 			k := (a + pass - 1) % len(kinds)
-			billing, metered := agentBilling(kinds[k])
+			billing, metered := rv.billing(kinds[k])
 			rv.Runs = append(rv.Runs, reviewRun{ID: fmt.Sprintf("%s-%d", area, pass), Kind: "investigate", Area: area,
 				Agent: kinds[k], Model: models[k], State: "waiting", Billing: billing, Metered: metered})
 		}
@@ -281,7 +295,7 @@ func planReview(folder string, flags reviewFlags, id, source string) (*review, e
 		if len(judges) != 1 {
 			return nil, usageError{"--judge names one agent, such as --judge codex"}
 		}
-		if err := agentReady(judges[0]); err != nil {
+		if err := agentReadyFor(judges[0], rv.Payers[judges[0]]); err != nil {
 			return nil, err
 		}
 		rv.Judges, rv.JudgeModels = judges, []string{firstNonEmpty(judgeModels[0], defaultAgentModel(judges[0]))}
@@ -364,7 +378,7 @@ func confirmReview(rv *review, yes bool, stdin io.Reader, w io.Writer) error {
 			continue
 		}
 		seen[kind] = true
-		billing, _ := agentBilling(kind)
+		billing, _ := rv.billing(kind)
 		paid = append(paid, fmt.Sprintf("%s: %s", kind, firstNonEmpty(billing, "unknown")))
 	}
 	fmt.Fprintf(w, "  paid       %s\n", strings.Join(paid, "; "))

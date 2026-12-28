@@ -305,7 +305,7 @@ func prepareAppDevHome(team, proxyIP string, env map[string]string) error {
 		}
 	}
 	// Codex: ChatGPT through the proxy, no approvals, no sandbox of its own.
-	if appCodexViaProxy(team) {
+	if appDevCodexProxied(team) {
 		codex := "# Written by hi on each start of the dev box.\napproval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n" + appDevCodexNotify + codexBoxConfig(proxyIP) + appDevCodexHooks + appDevCodexTrustSection("/box/repo")
 		if err := boxedWriteFile(home, filepath.Join(home, ".codex", "config.toml"), []byte(codex), 0o600); err != nil {
 			return err
@@ -418,6 +418,17 @@ func appDevProxyArgs(team string, args []string) ([]string, string, error) {
 		args = append(args, "-v", source+":/secrets/claude:ro")
 		secrets = append(secrets, "/secrets/claude")
 	}
+	config, err := loadApp(team)
+	if err != nil {
+		return args, "", err
+	}
+	if err := writeAppPaid(config); err != nil {
+		return args, "", err
+	}
+	if len(secrets) == 0 && slices.Contains(appDevPaid(config), appProviderClaude) {
+		// OpenRouter pays for Claude Code here; a token given later counts.
+		secrets = append(secrets, "/secrets/team/"+appClaudeKeyFile)
+	}
 	if len(secrets) == 0 {
 		return args, "", fmt.Errorf("Claude Code is signed in neither for app %s nor on this machine; hi app signin %s claude", team, team)
 	}
@@ -427,13 +438,20 @@ func appDevProxyArgs(team string, args []string) ([]string, string, error) {
 		fallback += ",/secrets/hermes.env"
 	}
 	args = append(args, "-e", boxFallbackEnv+"="+fallback, "-e", boxRoleEnv+"=dev", "-e", boxEventsEnv+"=/events/"+appDevBox(team)+".log",
-		"-e", boxPublicOnlyEnv+"=1", "-e", boxAskEnv+"="+appDevBox(team))
+		"-e", boxPublicOnlyEnv+"=1", "-e", boxAskEnv+"="+appDevBox(team), "-e", boxPaidEnv+"=/secrets/team/"+appPaidFile)
 	if appCodexViaProxy(team) {
 		if err := prepareAppChatGPT(team, time.Now()); err == nil || fileExists(filepath.Join(keys, appChatGPTKeyFile)) {
 			args = append(args, "-e", boxChatGPTEnv+"=/secrets/team/"+appChatGPTKeyFile)
 		}
 	}
 	return args, strings.Join(secrets, ","), nil
+}
+
+// appDevCodexProxied says the dev box's Codex calls its models through the
+// box's proxy: on a ChatGPT plan, or on OpenRouter.
+func appDevCodexProxied(team string) bool {
+	config, _ := loadApp(team)
+	return slices.Contains(appDevPaid(config), appProviderChatGPT) || appCodexViaProxy(team)
 }
 
 // appDevHosts is the dev box's allowlist: what development needs, and

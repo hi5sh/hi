@@ -231,11 +231,11 @@ func appAgyFamily(name string) string {
 	return ""
 }
 
-// appDevCoder is the role whose agent is Claude Code in the dev box, and
-// so whose model and effort each new workspace starts with: the coder,
-// else the first Claude member by name.
-func appDevCoder(config appConfig) (appMember, bool) {
-	if member, ok := config.Members["coder"]; ok && member.Agent == "claude" {
+// appDevMember is the role whose agent is agent in the dev box, and so
+// who pays for it there, and for Claude Code whose model and effort each
+// new workspace starts with: the coder, else the first such member by name.
+func appDevMember(config appConfig, agent string) (appMember, bool) {
+	if member, ok := config.Members["coder"]; ok && member.Agent == agent {
 		return member, true
 	}
 	names := make([]string, 0, len(config.Members))
@@ -244,7 +244,7 @@ func appDevCoder(config appConfig) (appMember, bool) {
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		if config.Members[name].Agent == "claude" {
+		if config.Members[name].Agent == agent {
 			return config.Members[name], true
 		}
 	}
@@ -255,8 +255,8 @@ func appDevCoder(config appConfig) (appMember, bool) {
 // starts with: the coder's, else Opus at medium.
 func appDevStartChoice(config appConfig) (model, effort string) {
 	model, effort = "opus", "medium"
-	if member, ok := appDevCoder(config); ok {
-		model, effort = firstNonEmpty(member.Model, model), firstNonEmpty(member.Effort, effort)
+	if member, ok := appDevMember(config, "claude"); ok {
+		model, effort = firstNonEmpty(appRunModel(member), model), firstNonEmpty(member.Effort, effort)
 	}
 	return model, effort
 }

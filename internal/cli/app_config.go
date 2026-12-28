@@ -350,35 +350,11 @@ func validateApp(config appConfig) error {
 		if !agentKinds[member.Agent] {
 			return fmt.Errorf("%s: the agent is claude, codex, or hermes, not %q", role, member.Agent)
 		}
-		if member.Model != "" && !agentModelName.MatchString(member.Model) {
-			return fmt.Errorf("%s: %q isn't a model name", role, member.Model)
-		}
 		if _, ok := boxPresets[member.Network]; member.Network != "" && !ok {
 			return fmt.Errorf("%s: the network is locked, dev, or open, not %q", role, member.Network)
 		}
-		switch member.Provider {
-		case "", appProviderOpenRouter, "claude":
-			if member.Provider == "claude" && member.Agent != "claude" {
-				return fmt.Errorf("%s: a Claude plan is for Claude Code, not %s", role, agentDisplayName(member.Agent))
-			}
-			if member.Fallback != "" && member.Agent == "hermes" {
-				return fmt.Errorf("%s: a fallback is for a member on a subscription; on OpenRouter it has none", role)
-			}
-		case appProviderChatGPT:
-			if member.Agent != "hermes" && member.Agent != "codex" {
-				return fmt.Errorf("%s: a ChatGPT plan is for Hermes or Codex, not %s", role, agentDisplayName(member.Agent))
-			}
-			if member.Model == "" && member.Agent == "hermes" {
-				return fmt.Errorf("%s: name the ChatGPT model, such as gpt-6.1-sol", role)
-			}
-		default:
-			return fmt.Errorf("%s: the provider is openrouter, chatgpt, or claude, not %q", role, member.Provider)
-		}
-		if member.Effort != "" && !slices.Contains(agentEfforts, member.Effort) {
-			return fmt.Errorf("%s: the effort is %s, not %q", role, strings.Join(agentEfforts, ", "), member.Effort)
-		}
-		if member.Fallback != "" && !agentModelName.MatchString(member.Fallback) {
-			return fmt.Errorf("%s: %q isn't a model name", role, member.Fallback)
+		if err := member.checkPayer(); err != nil {
+			return fmt.Errorf("%s: %w", role, err)
 		}
 	}
 	if !slices.Contains(serverThinkings, config.MemoryThinking) {
@@ -391,6 +367,38 @@ func validateApp(config appConfig) error {
 	reviewer, hasReviewer := config.Members["reviewer"]
 	if hasCoder && hasReviewer && coder.Agent == reviewer.Agent && coder.Model == reviewer.Model {
 		return errors.New("the reviewer must be a different agent or model from the coder")
+	}
+	return nil
+}
+
+// checkPayer checks who pays for a member, and its models and effort.
+func (m appMember) checkPayer() error {
+	switch m.Provider {
+	case "", appProviderOpenRouter, appProviderClaude:
+		if m.Provider == appProviderClaude && m.Agent != "claude" {
+			return fmt.Errorf("a Claude plan is for Claude Code, not %s", agentDisplayName(m.Agent))
+		}
+		if m.Fallback != "" && appProvider(m) == appProviderOpenRouter {
+			return errors.New("a fallback is for a member on a subscription; on OpenRouter it has none")
+		}
+	case appProviderChatGPT:
+		if m.Agent != "hermes" && m.Agent != "codex" {
+			return fmt.Errorf("a ChatGPT plan is for Hermes or Codex, not %s", agentDisplayName(m.Agent))
+		}
+		if m.Model == "" && m.Agent == "hermes" {
+			return errors.New("name the ChatGPT model, such as gpt-6.1-sol")
+		}
+	default:
+		return fmt.Errorf("the provider is openrouter, chatgpt, or claude, not %q", m.Provider)
+	}
+	if m.Model != "" && !agentModelName.MatchString(m.Model) {
+		return fmt.Errorf("%q isn't a model name", m.Model)
+	}
+	if m.Effort != "" && !slices.Contains(agentEfforts, m.Effort) {
+		return fmt.Errorf("the effort is %s, not %q", strings.Join(agentEfforts, ", "), m.Effort)
+	}
+	if m.Fallback != "" && !agentModelName.MatchString(m.Fallback) {
+		return fmt.Errorf("%q isn't a model name", m.Fallback)
 	}
 	return nil
 }

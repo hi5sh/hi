@@ -146,6 +146,7 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 	if agent {
 		meta.Model, meta.Untrusted, meta.BudgetUSD = options.model, options.untrusted, options.budgetUSD
 		meta.NoProjectSettings, meta.Team, meta.Effort, meta.Session = options.noProjectSettings, options.team, options.effort, options.session
+		meta.Payer = options.payer
 	}
 	// Agents get a worktree in a git repository, and work in place outside
 	// one.
@@ -445,27 +446,36 @@ func startBoxNetwork(engine boxEngine, meta *boxMeta, stateDir string, kind stri
 	secret := "-"
 	switch kind {
 	case "claude":
-		source, err := boxClaudeSecret()
-		if err == nil {
-			args = append(args, "-v", source+":/secrets/claude:ro")
-			secret = "/secrets/claude"
-		}
-		if meta.Team != "" {
-			// A team's member: its own sign-in first, and OpenRouter when
-			// Claude refuses.
-			var appErr error
-			if args, secret, appErr = appMemberProxyArgs(*meta, args, secret); appErr != nil {
-				return appErr
-			}
-		} else if err != nil {
+		payer, err := agentPayer(*meta)
+		if err != nil {
 			return err
 		}
+		machine := ""
+		if payer == nil || payer.Provider == appProviderClaude {
+			// This machine's sign-in, after the payer's own when it has one.
+			source, err := boxClaudeSecret()
+			if err == nil {
+				args = append(args, "-v", source+":/secrets/claude:ro")
+				machine = "/secrets/claude"
+			} else if payer == nil {
+				return err
+			}
+		}
+		secret = machine
+		if payer != nil {
+			if args, secret, err = payer.proxyArgs(*meta, args, machine); err != nil {
+				return err
+			}
+		}
 	case "codex":
-		if meta.Team != "" && appCodexViaProxy(meta.Team) {
-			// A team's member: ChatGPT through its proxy, with no sign-in
-			// in the box, and OpenRouter when ChatGPT refuses.
-			var err error
-			if args, secret, err = appMemberProxyArgs(*meta, args, ""); err != nil {
+		// With a payer, its models are asked through the proxy, and no
+		// sign-in is in the box.
+		payer, err := agentPayer(*meta)
+		if err != nil {
+			return err
+		}
+		if payer != nil {
+			if args, secret, err = payer.proxyArgs(*meta, args, ""); err != nil {
 				return err
 			}
 		}

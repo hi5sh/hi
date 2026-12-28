@@ -293,16 +293,22 @@ func appModelLists(chatgpt []string, grant *appChatGPTGrant, claudeToken string)
 }
 
 // appCheckModelListed checks a role's model is one its agent can run: on
-// OpenRouter's list for Hermes on OpenRouter, on Anthropic's (or an
-// alias) for Claude Code. ChatGPT's plan is checked where its models are
+// OpenRouter's list for a role on OpenRouter, on Anthropic's (or an alias)
+// for Claude Code on a Claude plan. ChatGPT's plan is checked where its models are
 // read. A list that can't be read doesn't stop the role.
 func appCheckModelListed(member appMember) error {
 	if member.Model == "" {
 		return nil
 	}
 	switch {
-	case member.Agent == "hermes" && appProvider(member) == appProviderOpenRouter:
+	case appProvider(member) == appProviderOpenRouter:
 		model := openAIOnOpenRouter(member.Model)
+		if base, _, _ := strings.Cut(model, "["); member.Agent == "claude" {
+			if slices.Contains(claudeAliases, base) {
+				return nil // Claude Code's own name for the newest
+			}
+			model = claudeOpenRouterModel(model)
+		}
 		has, err := appOpenRouterHasModel(model)
 		if err != nil {
 			return err

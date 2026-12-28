@@ -1008,10 +1008,12 @@ func appMemberLabel(member appMember) string {
 		label += " on ChatGPT, falling back to OpenRouter"
 	case appProvider(member) == appProviderChatGPT:
 		label += " on ChatGPT, falling back to " + firstNonEmpty(member.Fallback, appFallbackModel(member)) + " on OpenRouter"
-	case member.Agent == "claude" && member.Fallback != "":
+	case appProvider(member) == appProviderClaude && member.Fallback != "":
 		label += " on Claude, falling back to " + member.Fallback + " on OpenRouter"
-	case member.Agent == "claude":
+	case appProvider(member) == appProviderClaude:
 		label += " on Claude, falling back to OpenRouter"
+	case member.Agent != "hermes":
+		label += " on OpenRouter, per call"
 	}
 	if effort := appEffort(member); effort != appDefaultEffort {
 		label += ", effort " + effort

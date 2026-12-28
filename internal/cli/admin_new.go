@@ -679,8 +679,11 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 		}
 		member.Agent, member.Model = strings.TrimSpace(given.Agent), strings.TrimSpace(given.Model)
 		member.Provider, member.Fallback = "", strings.TrimSpace(given.Fallback)
-		if member.Agent == "hermes" && given.Provider == appProviderChatGPT {
+		switch {
+		case member.Agent == "hermes" && given.Provider == appProviderChatGPT:
 			member.Provider, member.Model = appProviderChatGPT, openAIOnChatGPT(member.Model)
+		case member.Agent != "hermes" && given.Provider == appProviderOpenRouter:
+			member.Provider, member.Fallback = appProviderOpenRouter, ""
 		}
 		member.Effort = ""
 		if given.Effort != "" && given.Effort != appDefaultEffort {
@@ -705,7 +708,10 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 	needsChatGPT, codexKey := false, false
 	for _, role := range appRoles(trial) {
 		member := members[role]
-		if member.Agent == "hermes" && member.Provider == appProviderChatGPT {
+		if appProvider(member) != appProviderChatGPT {
+			continue
+		}
+		if member.Agent == "hermes" {
 			needsChatGPT = true
 		}
 		if member.Agent == "codex" {
@@ -754,7 +760,7 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 		// Each model on ChatGPT is one the plan runs, an alias among them.
 		for _, role := range appRoles(trial) {
 			member := members[role]
-			onPlan := member.Agent == "hermes" && member.Provider == appProviderChatGPT || member.Agent == "codex" && !codexKey
+			onPlan := appProvider(member) == appProviderChatGPT && (member.Agent == "hermes" || !codexKey)
 			if !onPlan || member.Model == "" || len(models) == 0 || chatGPTOffers(models, member.Model) {
 				continue
 			}
@@ -764,7 +770,7 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 	// Claude: the app's own token, a shared one, or this machine's sign-in.
 	usesClaude := false
 	for _, member := range members {
-		if member.Agent == "claude" {
+		if appProvider(member) == appProviderClaude {
 			usesClaude = true
 		}
 	}
@@ -802,6 +808,8 @@ func adminSaveMembers(draft *adminDraft, input adminStepInput) error {
 		switch {
 		case member.Agent == "hermes" && member.Provider == appProviderChatGPT:
 			usual = appFallbackModel(member)
+		case member.Agent != "hermes" && appProvider(member) == appProviderOpenRouter:
+			continue
 		case member.Agent == "codex" && !codexKey:
 			model := firstNonEmpty(member.Model, defaultAgentModel("codex"))
 			if model != "" {

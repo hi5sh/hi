@@ -89,6 +89,9 @@ func writeAppKeys(name string, secrets appSecrets) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	if err := writeAppPaid(config); err != nil {
+		return err
+	}
 	// The team's Claude token, which members' proxies read before this
 	// machine's sign-in (app_subscriptions.go).
 	claude := filepath.Join(dir, appClaudeKeyFile)
@@ -472,23 +475,36 @@ func newAppModelsProxyFor(team, upstream, slot string, only bool) http.Handler {
 // runAppFirst is hi team __app, an app box's first process: it relays
 // 127.0.0.1:<port> to the models socket, holds the slot's workers' lock
 // for the box (--workers, app_workers.go), then runs the app's command
-// and ends as it does.
+// and ends as it does. An app without a port on the machine is reached
+// through a socket (--serve), which leads to its $PORT. Without a models
+// socket ("-") it has no models.
 func runAppFirst(args []string, stderr io.Writer) int {
-	workers, box := "", ""
-	for len(args) >= 2 && (args[0] == "--workers" || args[0] == "--box") {
-		if args[0] == "--workers" {
+	workers, box, serve := "", "", ""
+	for len(args) >= 2 && (args[0] == "--workers" || args[0] == "--box" || args[0] == "--serve") {
+		switch args[0] {
+		case "--workers":
 			workers = args[1]
-		} else {
+		case "--serve":
+			serve = args[1]
+		default:
 			box = args[1]
 		}
 		args = args[2:]
 	}
 	if len(args) != 3 {
-		fmt.Fprintln(stderr, "usage: hi app __app [--workers <dir> --box <name>] <models socket> <port> <command>")
+		fmt.Fprintln(stderr, "usage: hi app __app [--workers <dir> --box <name>] [--serve <socket>] <models socket> <port> <command>")
 		return 2
 	}
 	socket, port, command := args[0], args[1], args[2]
-	if listener, err := net.Listen("tcp", "127.0.0.1:"+port); err != nil {
+	if serve != "" {
+		if err := appServeSocket(serve, "127.0.0.1:"+os.Getenv("PORT")); err != nil {
+			fmt.Fprintf(stderr, "hi: the app's socket: %v\n", err)
+			return 1
+		}
+	}
+	if socket == "-" {
+		// no models
+	} else if listener, err := net.Listen("tcp", "127.0.0.1:"+port); err != nil {
 		fmt.Fprintf(stderr, "hi: models aren't at 127.0.0.1:%s this time: %v\n", port, err)
 	} else {
 		go func() {
@@ -565,9 +581,30 @@ func runAppRelay(args []string, stderr io.Writer) int {
 	}
 }
 
-func appRelay(conn net.Conn, socket string) {
+// appServeSocket leads a socket to an address in the box: how hi reaches
+// an app that has no port on the machine.
+func appServeSocket(socket, address string) error {
+	listener, err := listenUnix(socket)
+	if err != nil {
+		return err
+	}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go appRelayTo(conn, "tcp", address)
+		}
+	}()
+	return nil
+}
+
+func appRelay(conn net.Conn, socket string) { appRelayTo(conn, "unix", socket) }
+
+func appRelayTo(conn net.Conn, network, address string) {
 	defer conn.Close()
-	upstream, err := net.Dial("unix", socket)
+	upstream, err := net.Dial(network, address)
 	if err != nil {
 		return
 	}

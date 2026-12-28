@@ -76,7 +76,7 @@ func startBestOf(options boxOptions, flags bestOfFlags, stdin io.Reader, stdout,
 	if err != nil {
 		return err
 	}
-	kinds, models, err := bestOfAgents(flags.agents, kind)
+	kinds, models, err := bestOfAgents(flags.agents, kind, nil)
 	if err != nil {
 		return err
 	}
@@ -192,8 +192,9 @@ func startBestOf(options boxOptions, flags bestOfFlags, stdin io.Reader, stdout,
 
 // bestOfAgents is the agents to take in turn: --agents, else the brief's
 // agent, else the first one ready. Each comes with the model it named
-// after a colon, such as hermes:qwen/qwen3.8-max-0902, or "".
-func bestOfAgents(list, kind string) ([]string, []string, error) {
+// after a colon, such as hermes:qwen/qwen3.8-max-0902, or "". payers are
+// those that aren't on this machine's own sign-in.
+func bestOfAgents(list, kind string, payers map[string]*boxPayer) ([]string, []string, error) {
 	if list == "" {
 		if kind == "" {
 			chosen, err := chooseAgent()
@@ -209,7 +210,7 @@ func bestOfAgents(list, kind string) ([]string, []string, error) {
 	for _, name := range kinds {
 		if !checked[name] {
 			checked[name] = true
-			if err := agentReady(name); err != nil {
+			if err := agentReadyFor(name, payers[name]); err != nil {
 				return nil, nil, err
 			}
 		}

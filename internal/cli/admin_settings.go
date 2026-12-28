@@ -221,7 +221,7 @@ func (s *adminServer) appSettings(name string) (adminAppSettings, error) {
 		member := config.Members[role]
 		view.Members = append(view.Members, adminMemberSetting{Role: role, Agent: member.Agent, Model: member.Model,
 			Provider: appProvider(member), Fallback: member.Fallback, Effort: appEffort(member), Label: appMemberLabel(member)})
-		if member.Agent == "claude" {
+		if appProvider(member) == appProviderClaude {
 			view.UsesClaude = true
 		}
 	}
@@ -725,7 +725,7 @@ func adminMachineKeysOf() adminMachineKeys {
 			use.OpenRouter = config.OpenRouterFrom
 		}
 		for _, member := range config.Members {
-			if member.Agent == "claude" {
+			if appProvider(member) == appProviderClaude {
 				use.Claude = map[bool]string{true: "own", false: "machine"}[secrets.ClaudeToken != ""]
 				if config.ClaudeFrom != "" {
 					use.Claude = config.ClaudeFrom

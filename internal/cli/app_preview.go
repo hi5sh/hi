@@ -381,9 +381,9 @@ func (b *appBroker) show(next appPreview, ref string, keep time.Duration) (appPr
 	if exposed {
 		still = fmt.Sprintf(" The address still shows %s.", firstNonEmpty(current.Label, current.Source))
 	}
-	if out, err := appShell(b.repo, fmt.Sprintf("git archive %s | tar -x -C %s", shellQuote(next.Commit), shellQuote(next.App))); err != nil {
+	if err := appCopyCommit(b.repo, next.Commit, next.App); err != nil {
 		discard()
-		return appPreview{}, fmt.Errorf("copying %s: %s", ref, qFirstLine(out, err.Error()))
+		return appPreview{}, fmt.Errorf("copying %s: %w", ref, err)
 	}
 	next.Command, err = appRunCommand(next.App)
 	if err != nil {
@@ -860,31 +860,64 @@ func (b *appBroker) startApp(slot, name, src, data, address, command string, por
 	if err != nil {
 		return err
 	}
-	run := []string{"run", "-d", "--init", "--name", name, "--hostname", b.team + "-app",
-		"-p", fmt.Sprintf("127.0.0.1:%d:%d", hostPort, port)}
-	run = append(run, engine.userArgs()...)
-	// Its lookups go through the team's resolver, which logs them
-	// (app_resolver.go).
-	run = append(run, appBoxNetworkArgs(b.team, slot, engine)...)
 	config, _ := loadApp(b.team)
-	run = append(run, boxHardening(appBoxMemory(config, appBoxApp))...)
-	run = append(run, "-v", src+":/app", "-w", "/app")
-	run = append(run, appBoxDataMount(b.team, slot, data)...)
-	run = append(run, "-v", address+":"+filepath.Dir(appBoxAddressFile)+":ro",
+	mounts := append(appBoxDataMount(b.team, slot, data),
+		"-v", address+":"+filepath.Dir(appBoxAddressFile)+":ro",
 		"-v", models+":"+appBoxModelsDir,
 		"-v", jobs+":"+appBoxJobsDir,
 		"-v", workers+":"+appBoxWorkersDir,
 		"-v", settings+":"+appBoxSettingsMount+":ro",
 		"-v", filepath.Join(settings, "files")+":"+appBoxFilesDir+":ro",
-		"-v", b.hi+":"+appBoxRelay+":ro",
 		"-v", b.hi+":"+appBoxHiEnv+":ro")
-	run = append(run, appSolidcraftMount()...)
-	run = append(run, "--env-file", envFile,
-		image, appBoxRelay, "app", "__app", "--workers", appBoxWorkersDir, "--box", name,
-		appBoxModelsDir+"/"+appModelsSocket, strconv.Itoa(appBoxModelsPort), command)
+	return appBox{
+		Name: name, Hostname: b.team + "-app", Src: src, Hi: b.hi, Memory: appBoxMemory(config, appBoxApp),
+		// Its lookups go through the team's resolver, which logs them
+		// (app_resolver.go).
+		Network: append([]string{"-p", fmt.Sprintf("127.0.0.1:%d:%d", hostPort, port)}, appBoxNetworkArgs(b.team, slot, engine)...),
+		Mounts:  append(mounts, appSolidcraftMount()...),
+		EnvFile: envFile,
+		First: []string{"--workers", appBoxWorkersDir, "--box", name,
+			appBoxModelsDir + "/" + appModelsSocket, strconv.Itoa(appBoxModelsPort), command},
+	}.start(engine, image)
+}
+
+// appBox is the box an app runs in: a slot of a hi app, or an app of the
+// chat (chat_apps_run.go). It has the hardening of every box and no
+// credentials; what more it has is in Mounts and Network.
+type appBox struct {
+	Name, Hostname string
+	// Src is the app's copy of its commit, at /app, and Hi this hi, which
+	// is its first process (runAppFirst, with First as its words).
+	Src, Hi string
+	Memory  string
+	// Network and Mounts are the engine's own words for them, and More
+	// what else it is started with.
+	Network, Mounts, More []string
+	EnvFile               string
+	First                 []string
+}
+
+func (box appBox) start(engine boxEngine, image string) error {
+	run := []string{"run", "-d", "--init", "--name", box.Name, "--hostname", box.Hostname}
+	run = append(run, engine.userArgs()...)
+	run = append(run, box.Network...)
+	run = append(run, boxHardening(box.Memory)...)
+	run = append(run, box.More...)
+	run = append(run, "-v", box.Src+":/app", "-w", "/app", "-v", box.Hi+":"+appBoxRelay+":ro")
+	run = append(run, box.Mounts...)
+	run = append(run, "--env-file", box.EnvFile, image, appBoxRelay, "app", "__app")
+	run = append(run, box.First...)
 	name, args := appOutsideService(engine.bin, run)
 	if out, err := exec.Command(name, args...).CombinedOutput(); err != nil {
 		return fmt.Errorf("%s: %s", engine.name, qFirstLine(strings.TrimSpace(string(out)), err.Error()))
+	}
+	return nil
+}
+
+// appCopyCommit puts a commit's files in a folder, without git's own.
+func appCopyCommit(repo, commit, dir string) error {
+	if out, err := appShell(repo, fmt.Sprintf("git archive %s | tar -x -C %s", shellQuote(commit), shellQuote(dir))); err != nil {
+		return errors.New(qFirstLine(out, err.Error()))
 	}
 	return nil
 }
