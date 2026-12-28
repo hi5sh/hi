@@ -176,14 +176,15 @@ func saveAppSlot(team string, state appPreview) error {
 // run, else the start script, with Bun when the project has a bun.lock
 // and npm otherwise.
 func appRunCommand(dir string) (string, error) {
-	if data, err := os.ReadFile(filepath.Join(dir, "Makefile")); err == nil {
+	// The project's files are a coder's: a link among them stays inside.
+	if data, err := boxedReadFile(dir, filepath.Join(dir, "Makefile")); err == nil {
 		for _, target := range []string{"hi-run", "run"} {
 			if regexp.MustCompile(`(?m)^` + target + `\s*:`).Match(data) {
 				return "make " + target, nil
 			}
 		}
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil {
+	if data, err := boxedReadFile(dir, filepath.Join(dir, "package.json")); err == nil {
 		var pkg struct {
 			Scripts map[string]string `json:"scripts"`
 		}
@@ -970,9 +971,15 @@ var errAppStopped = errors.New("the app stopped")
 // appWaitApp waits for an app to answer at url, for as long as limit
 // while running says it still runs.
 func appWaitApp(url string, running func() bool, limit time.Duration) error {
-	client := &http.Client{Timeout: 3 * time.Second}
+	return appWaitAnswer(&http.Client{Timeout: 3 * time.Second}, url, 2*time.Second, running, limit)
+}
+
+// appWaitAnswer is appWaitApp through a client of its own, looking every
+// so often.
+func appWaitAnswer(client *http.Client, url string, every time.Duration, running func() bool, limit time.Duration) error {
 	deadline := time.Now().Add(limit)
-	for checks := 0; ; checks++ {
+	asked := time.Now()
+	for {
 		response, err := client.Get(url)
 		if err == nil {
 			response.Body.Close()
@@ -981,11 +988,13 @@ func appWaitApp(url string, running func() bool, limit time.Duration) error {
 		if time.Now().After(deadline) {
 			return err
 		}
-		// Asking the engine every 10 seconds is enough.
-		if checks%5 == 4 && !running() {
-			return errAppStopped
+		// Asking the engine every few looks is enough.
+		if time.Since(asked) >= 5*every {
+			if asked = time.Now(); !running() {
+				return errAppStopped
+			}
 		}
-		time.Sleep(2 * time.Second)
+		time.Sleep(every)
 	}
 }
 

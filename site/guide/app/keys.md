@@ -72,6 +72,18 @@ the lead's model, through OpenRouter.
 hi counts what each of these calls cost from OpenRouter's answer, asking
 for it when the caller didn't.
 
+**Claude Code or Codex on OpenRouter.** The coder and the reviewer run on a
+plan unless you say otherwise. To pay for each call instead, with no plan
+at all:
+
+```sh
+hi app member payments coder --provider openrouter --model anthropic/claude-sonnet-5.6
+hi app member payments coder --provider claude      # back to the plan
+```
+
+The same choice is **Who pays**, on the app's **Agents** on the admin page
+and in the form for a new app.
+
 **Claude Code on the app's Claude plan.** Claude Code in the dev box,
 and the app's Claude members in a deep review, run on this machine's
 Claude sign-in unless the app has a token of its own, from

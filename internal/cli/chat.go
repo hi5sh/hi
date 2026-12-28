@@ -83,9 +83,11 @@ type chatConfig struct {
 	// Suppliers are other OpenAI-compatible services (chat_models.go).
 	Suppliers []chatSupplier `json:"suppliers,omitempty"`
 	// NoCode turns off code that runs in a box.
-	NoCode bool      `json:"no_code,omitempty"`
-	Since  time.Time `json:"since,omitzero"`
-	By     string    `json:"by,omitempty"`
+	NoCode bool `json:"no_code,omitempty"`
+	// Apps are the apps that a coder builds in the chat (chat_apps.go).
+	Apps  chatAppsConfig `json:"apps,omitzero"`
+	Since time.Time      `json:"since,omitzero"`
+	By    string         `json:"by,omitempty"`
 }
 
 // chatLimits are dollars a month. nil is what everyone has, or hi's start
@@ -265,9 +267,15 @@ func chatWhoWords(config chatConfig) string {
 // chatLoopback says a host is this machine, where nothing goes over the
 // network, so https isn't needed.
 func chatLoopback(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
+	host = hostOnly(host)
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	return host == "localhost" || ip != nil && ip.IsLoopback()
+}
+
+// hostOnly is a host without its port.
+func hostOnly(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
+	}
+	return host
 }

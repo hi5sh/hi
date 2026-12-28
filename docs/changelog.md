@@ -9956,3 +9956,35 @@ which a busy build machine didn't make.
   end the chat's service while a model read it. It started again by itself,
   but the answers being written were lost.
 - [x] Spec: docs/specs/approved/hi_chat_apps.md, release 0.
+
+### v2.6.507 — Apps in the chat
+
+- [x] Ask for a small app in Chat: a list, a register, a tool. The model
+  shows a card with what it would have built, and nothing starts before
+  **Build**. A coder builds it in a closed box, usually in two to six
+  minutes, and it runs beside the chat. It keeps what you put in.
+- [x] The first part shows while the coder goes on. **Follow** shows what it
+  does, **Stop** ends it, and Slack says when it is ready, if you closed the
+  page.
+- [x] Changes go the same way, in the chat or with a click on a suggestion.
+  The version you use stays until the new one runs. **Version** brings back
+  an earlier one, with today's data or as it was then.
+- [x] Each app has an address of its own, `<app>.chat-apps.<domain>`, which
+  opens for its maker alone. It sleeps when nobody uses it.
+- [x] An admin turns it on under **Chat** on the admin page, or with
+  `hi server chat apps on`: for the server's admins first, or for everyone
+  who has Chat. There an admin also says who pays each coder (OpenRouter, or
+  a Claude or ChatGPT plan), which models people may choose, and the limits:
+  $5 and 30 minutes a build to begin with.
+- [x] OpenRouter's key is in no box: a build has a key of its own, which
+  counts what it costs and ends with it.
+- [x] In hi apps, the coder and the reviewer can be paid by OpenRouter for
+  each call, with no plan: `hi app member <name> coder --provider openrouter`,
+  or **Who pays** on the app's **Agents**.
+- [x] Fixed in `hi agent` and `hi box`: an agent in a worktree could have
+  git run a command on this machine, outside its box, when hi looked at what
+  had changed. And links in an agent's home folder could make hi read files
+  outside it. Update if agents work on code or pages that you don't trust.
+- [x] `hi box` and `hi agent` have `--no-devcontainer`, to leave a
+  repository's dev container aside.
+- [x] Spec: docs/specs/approved/hi_chat_apps.md, release 1.

@@ -73,6 +73,8 @@ asks first.
 - **Pages**: a model makes a page, a drawing or a text beside the chat. It
   runs closed in, without a network, and each version is kept. It can show
   the chat's pictures: yours, those from the web, and those that code made.
+- **Apps**: a model has a small app built for you, which keeps what you put
+  in. See [Apps](#apps).
 - **Code**: a model runs Python on your files in a closed box, and gives
   back charts and files.
 - **Memory** and **saved prompts**, which you type with `/`.
@@ -80,6 +82,47 @@ asks first.
   closed. Slack says when one is done, but not what it says.
 - **Keys** for your own scripts, at `https://chat.<domain>/v1`, as OpenAI's
   API. They end after a week, and at a limit you choose.
+
+## Apps
+
+Ask for something that you come back to: a list of what is lent out, a
+register, a small tool. The model asks what matters and shows a card with
+what it would have built. Nothing starts before you press **Build**.
+
+- A coder, Claude Code or Codex, builds it in a closed box. That usually
+  takes two to six minutes and costs under a dollar. You can close the page:
+  Slack says when it is ready.
+- The first part shows beside the chat while the coder goes on.
+- For a change, say it in the chat, or click one of the coder's
+  suggestions. The version you use stays until the new one runs, and what
+  you put in stays too.
+- **Version** has every version, and brings one back: with today's data, or
+  as it was then.
+- Each app has an address of its own, which opens for you alone. It sleeps
+  when nobody uses it, and wakes in a second or two.
+- An app has no network, sends no mail and asks no model.
+- Whoever runs the server's machine can read an app's code and data. Your
+  chats stay encrypted.
+
+An admin turns apps on, under **Chat** on the admin page or with a command.
+They begin with the server's admins:
+
+```sh
+hi server chat apps on                                  # for the admins, to try it
+hi server chat apps on --who all                        # for everyone who has Chat
+hi server chat apps coder claude --provider claude      # on a Claude plan
+hi server chat apps coder claude --provider openrouter  # paid by the call
+hi server chat apps limit dollars 3                     # the most a build may cost
+```
+
+On OpenRouter a build counts in the person's month. On a plan it costs them
+nothing; hi uses a plan for builds up to 80% of its week, and then goes on
+with OpenRouter, or waits with `--fallback off`. Use a plan only if its
+terms allow it for the people who build.
+
+The apps' addresses, `<app>.chat-apps.<domain>`, need a name and a
+certificate of their own. hi makes both when it runs the domain. Behind the
+IT team's own proxy (`--host`) there are no apps yet.
 
 ## In a terminal
 

@@ -4,9 +4,10 @@ import * as store from "./store.js";
 import { useChat, set, state, tried } from "./store.js";
 import { ChatRuntime, Thread } from "./thread.jsx";
 import { PagePanel } from "./pages.jsx";
+import { AppDialogs, AppPanel, Apps, dropApp, refreshApps } from "./apps.jsx";
 import { SignIn, Welcome } from "./signin.jsx";
 import { Connect, Jobs, Projects, Settings } from "./settings.jsx";
-import { Button, Dialog, Icon, Item, Menu, when } from "./ui.jsx";
+import { Button, Dialog, Icon, Item, Menu, Switch, when } from "./ui.jsx";
 import "./chat.css";
 
 function ChatRow({ chat }) {
@@ -42,6 +43,7 @@ function Side() {
     <Button icon="plus" className="new" onClick={() => { store.newChat(); set({ side: false }); }}>New chat</Button>
     <button type="button" className={"nav" + (s.view === "projects" ? " now" : "")} onClick={go("projects")}><Icon name="folder" /> Projects</button>
     <button type="button" className={"nav" + (s.view === "jobs" ? " now" : "")} onClick={go("jobs")}><Icon name="clock" /> Jobs</button>
+    {(s.me.apps || s.apps.length > 0) && <button type="button" className={"nav" + (s.view === "apps" ? " now" : "")} onClick={go("apps")}><Icon name="app" /> Apps</button>}
     <label className="find"><Icon name="search" size={16} /><input type="search" placeholder="Search your chats" aria-label="Search your chats" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
     <div className="chats">{found ? <ul>{found.map((c) => <ChatRow key={c.id} chat={c} />)}{!found.length && <li className="quiet none">Nothing found.</li>}</ul> : parts.map(([g, list]) => <section key={g}><h2>{g}</h2><ul>{list.map((c) => <ChatRow key={c.id} chat={c} />)}</ul></section>)}
       {!found && !parts.length && <p className="quiet none">Your chats will be here.</p>}</div>
@@ -49,10 +51,19 @@ function Side() {
   </nav>;
 }
 
+// Deleting a chat asks about its apps: they can stay without it.
+function DeleteChat({ chat, close }) {
+  const s = useChat(), apps = s.apps.filter((a) => a.chat === chat), [too, setToo] = useState(false);
+  return <Dialog title="Delete this chat?" onClose={close}><p><b>{s.chats[chat]?.title}</b> and its files are deleted. They can't be brought back.</p>
+    {apps.length > 0 && <Switch on={too} onChange={setToo} note={"Else " + (apps.length > 1 ? "they stay" : "it stays") + " under Apps, but can't be changed any more."}>Delete {apps.map((a) => a.name).join(", ")} too, with everything in {apps.length > 1 ? "them" : "it"}</Switch>}
+    <div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); if (too) for (const a of apps) await dropApp(a.id); await store.deleteChat(chat); })}>Delete</Button></div></Dialog>;
+}
+
 function Dialogs() {
   const s = useChat(), d = s.dialog, close = () => set({ dialog: null });
   if (!d) return null;
-  if (d.what === "delete") return <Dialog title="Delete this chat?" onClose={close}><p><b>{s.chats[d.chat]?.title}</b> and its files are deleted. They can't be brought back.</p><div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await store.deleteChat(d.chat); })}>Delete</Button></div></Dialog>;
+  if (d.what.startsWith("app-")) return <AppDialogs d={d} close={close} />;
+  if (d.what === "delete") return <DeleteChat chat={d.chat} close={close} />;
   if (d.what === "move") {
     const chat = s.chats[d.chat], list = Object.values(s.projects);
     const move = (project) => tried(async () => { close(); const { project: _, ...rest } = chat; await store.saveMeta(d.chat, project ? { ...rest, project } : rest, true); });
@@ -71,12 +82,14 @@ function Dialogs() {
 
 function Inside() {
   const s = useChat();
+  useEffect(() => { refreshApps(); }, []);
+  const panel = s.page && (s.view === "chat" || s.view === "apps" && s.page.app);
   if (s.connect) return <main className="work"><Connect /></main>;
-  return <div className={"inside" + (s.page && s.view === "chat" ? " with-panel" : "")}>
+  return <div className={"inside" + (panel ? " with-panel" : "")}>
     <Side />{s.side && <div className="shade" onClick={() => set({ side: false })} />}
     <main className="work"><div className="top"><Button icon="menu" label="Chats" className="menu-button" onClick={() => set({ side: true })} /><span className="top-title">{s.view === "chat" ? s.unsaved ? "Not kept" : s.chats[s.current]?.title : ""}</span></div>
-      {s.view === "chat" ? <ChatRuntime key={s.current || "new"}><Thread /></ChatRuntime> : s.view === "projects" ? <Projects /> : s.view === "jobs" ? <Jobs /> : <Settings />}</main>
-    {s.page && s.view === "chat" && <PagePanel />}<Dialogs />
+      {s.view === "chat" ? <ChatRuntime key={s.current || "new"}><Thread /></ChatRuntime> : s.view === "projects" ? <Projects /> : s.view === "jobs" ? <Jobs /> : s.view === "apps" ? <Apps /> : <Settings />}</main>
+    {panel && (s.page.app ? <AppPanel key={s.page.app} /> : <PagePanel />)}<Dialogs />
   </div>;
 }
 

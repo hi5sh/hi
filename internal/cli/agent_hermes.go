@@ -411,7 +411,7 @@ type hermesSession struct {
 func readHermesSession(home string) (hermesSession, bool) {
 	var session hermesSession
 	db := filepath.Join(home, ".hermes", "state.db")
-	if !fileExists(db) {
+	if _, err := boxedStat(home, db); err != nil {
 		return session, false
 	}
 	out, err := exec.Command("python3", "-c", hermesSessionScript, db).Output()

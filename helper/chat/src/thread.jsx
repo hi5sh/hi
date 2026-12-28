@@ -13,6 +13,7 @@ import { textOf } from "./chat.js";
 import { accept, readFile } from "./files.js";
 import { Button, Icon, Item, Menu, count, dollars } from "./ui.jsx";
 import { pagesOf } from "./pages.jsx";
+import { AppCard } from "./apps.jsx";
 
 // ---- our messages, as assistant-ui has them
 const shapes = new WeakMap();
@@ -144,9 +145,11 @@ function Think({ text, status }) {
 const names = {
   web_search: (a) => ["globe", "Searched the web for “" + (a.query || "…") + "”"], read_page: (a) => ["globe", "Read " + (a.url || "a page").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)],
   fetch_file: (a) => ["download", "Fetched " + (a.name || (a.url || "a file").replace(/[?#].*$/, "").replace(/^.*\//, "").slice(0, 60))], run_code: () => ["code", "Ran code"], remember: () => ["brain", "Remembered this"],
+  app_state: () => ["app", "Looked how the app stands"], stop_build: () => ["stop", "Stopped the coder"],
 };
 function Tool({ toolCallId, toolName, args, result, isError, artifact }) {
   if (toolName === "make_page" || toolName === "change_page") return <PageCard id={toolCallId} done={result !== undefined} failed={isError} args={args} why={result} />;
+  if (toolName === "build_app" || toolName === "tell_coder") return <AppCard id={toolCallId} args={args} done={result !== undefined} failed={isError} why={result} show={artifact} />;
   const [icon, title] = (names[toolName] || (() => ["gear", toolName]))(args || {});
   const data = artifact || {};
   return <>

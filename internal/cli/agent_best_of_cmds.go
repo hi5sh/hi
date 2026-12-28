@@ -185,10 +185,10 @@ func keepBestOf(options boxOptions, stdin io.Reader, stdout io.Writer) error {
 	// Work the agent left uncommitted goes on the branch too, as it was
 	// before the check ran, so git merge takes all of it.
 	if meta, err := loadBoxMeta(kept.Name); err == nil && kept.Snapshot != "" && fileExists(meta.Workdir) {
-		head := boxGit(meta.Workdir, "rev-parse", "HEAD")
-		if head != "" && boxGit(meta.Workdir, "rev-parse", "HEAD^{tree}") != kept.Snapshot {
+		head := boxWorkGit(meta, "rev-parse", "HEAD")
+		if head != "" && boxWorkGit(meta, "rev-parse", "HEAD^{tree}") != kept.Snapshot {
 			if commit, err := bestOfCommitTree(meta.Root, kept.Snapshot, head, "Work "+kept.Name+" left uncommitted\n\nCommitted by hi agent best-of keep."); err == nil {
-				boxGit(meta.Workdir, "reset", "-q", commit)
+				boxWorkGit(meta, "reset", "-q", commit)
 				fmt.Fprintf(stdout, "Committed the work %s left uncommitted as %s.\n", kept.Name, commit[:min(12, len(commit))])
 			}
 		}

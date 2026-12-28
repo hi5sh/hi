@@ -26,6 +26,7 @@ const (
 	chatForSchedule = "schedule"
 	chatForKey      = "key"
 	chatForSearch   = "search"
+	chatForBuild    = "build" // the coder of an app
 )
 
 // chatUse is one call.
@@ -199,17 +200,22 @@ func chatHold(config chatConfig, person string, key *chatKey, m chatModel, field
 		}
 		about = float64(chatTextSize(asked, len(data)))/4*m.in + out*m.out
 	}
+	return chatHoldAbout(config, person, key, m.own(), about, now)
+}
+
+// chatHoldAbout is chatHold for a call that costs about so much.
+func chatHoldAbout(config chatConfig, person string, key *chatKey, own bool, about float64, now time.Time) (func(), error) {
 	chatHeld.Lock()
 	defer chatHeld.Unlock()
 	if chatHeld.calls[person] >= chatCallsMost {
 		return nil, errChatBusy
 	}
-	if err := chatMayCallHeld(config, person, m.own(), now); err != nil {
+	if err := chatMayCallHeld(config, person, own, now); err != nil {
 		return nil, err
 	}
 	names := []string{person, ""}
 	if key != nil {
-		if spent := chatKeyTotal(*key, now) + chatHeld.usd[key.ID]; !m.own() && spent >= key.Most {
+		if spent := chatKeyTotal(*key, now) + chatHeld.usd[key.ID]; !own && spent >= key.Most {
 			return nil, chatOverError{text: fmt.Sprintf("this key has used its %s", formatDollars(key.Most))}
 		}
 		names = append(names, key.ID)

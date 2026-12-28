@@ -236,8 +236,8 @@ func bestOfLineCounts(meta boxMeta) (added, removed int) {
 	if !fileExists(meta.Workdir) || meta.Base == "" {
 		return 0, 0
 	}
-	added, removed = numstatTotals(boxGit(meta.Workdir, "diff", "--numstat", meta.Base))
-	for _, path := range boxUntracked(meta.Workdir) {
+	added, removed = numstatTotals(boxWorkGit(meta, "diff", "--numstat", meta.Base))
+	for _, path := range boxUntracked(meta) {
 		// The box wrote these: a link there isn't followed, so a file of
 		// the machine's is never read for its lines.
 		if info, err := os.Lstat(filepath.Join(meta.Workdir, path)); err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {

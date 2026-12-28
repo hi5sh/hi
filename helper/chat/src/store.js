@@ -10,6 +10,7 @@ export const state = {
   running: {}, models: [], modelProblem: "", defaultModel: "", use: null,
   settings: {}, projects: {}, memories: {}, prompts: {}, revs: {},
   dialog: null, toast: null, view: "chat", page: null, jobs: [],
+  apps: [], appViews: {}, coders: [], firstCoder: "", appLimits: {}, mayApps: false,
 };
 const listeners = new Set();
 let version = 0;
@@ -420,7 +421,7 @@ async function aboutText(chat, question) {
   return parts.join("\n\n");
 }
 
-async function giveFiles(chat, list) {
+export async function giveFiles(chat, list) {
   const files = new Map();
   for (const m of list) for (const p of m.parts) if (p.t === "file" || p.t === "image") files.set(p.name, p);
   if (!files.size) return;
@@ -474,9 +475,10 @@ export async function answer(chat, parent, { model: asked, accept, fresh, quiet 
   try {
     const before = branch(doc, parent), question = textOf(doc.messages[parent]);
     const s = state.settings;
-    const tools = [...(webOn(model) ? ["web"] : []), ...(s.pages === false ? [] : ["pages"]), ...(s.memory === false || unsaved ? [] : ["memory"]), ...(s.code === false || state.me.no_code ? [] : ["code"])];
-    // Code gets the chat's files; those it has already aren't sent again.
-    if (tools.includes("code")) await giveFiles(chat, before);
+    const tools = [...(webOn(model) ? ["web"] : []), ...(s.pages === false ? [] : ["pages"]), ...(s.memory === false || unsaved ? [] : ["memory"]), ...(s.code === false || state.me.no_code ? [] : ["code"]), ...(state.me.apps && !unsaved ? ["apps"] : [])];
+    // Code gets the chat's files, and so may a coder; those that are there
+    // already aren't sent again.
+    if (tools.includes("code") || tools.includes("apps")) await giveFiles(chat, before);
     await post("/api/runs", {
       run, chat, parent, model: model.id, messages: await forModel(before, pictureURL, doc.removed), about: await aboutText(chat, question),
       tools, effort: s.effort || "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone, unsaved: !!unsaved, accept: !!accept, tell: s.tell !== false,

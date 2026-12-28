@@ -81,12 +81,18 @@ A member gets a provider beside its agent and model:
 
 | Provider     | Pays with                         | Agents        |
 |--------------|-----------------------------------|---------------|
-| `openrouter` | the team's key, else the machine's | hermes        |
+| `openrouter` | the team's key, else the machine's | hermes, claude, codex |
 | `chatgpt`    | a ChatGPT plan (Plus, Pro, Team…) | hermes, codex |
 | `claude`     | a Claude subscription             | claude        |
 
 Claude's subscription is for Claude Code only, so Hermes never gets
 `claude`. Copilot and others can join later as rows of the same table.
+
+Claude Code and Codex on `openrouter` (2026-12-28) call OpenRouter from the
+first call on, with no plan asked first and none needed. Their model is one
+of OpenRouter's, as `anthropic/claude-sonnet-5.6`. The proxy does it: the
+agents run as they do on a plan, with a placeholder. A settings file from
+before, which names no provider for them, still means the plan.
 
 `team.json` gains `provider` on a member; empty means what the agent used
 before (OpenRouter for Hermes, the machine's sign-in for Claude and Codex),

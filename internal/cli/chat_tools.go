@@ -53,6 +53,10 @@ func (s *chatServer) toolsFor(turn *chatTurn, ask chatAsk) []chatTool {
 			tools = append(tools, s.codeTool(turn.person.ID, ask.Chat))
 		}
 	}
+	// An app belongs to a chat that is kept, and a job doesn't start one.
+	if slices.Contains(ask.Tools, chatToolApps) && !ask.Unsaved && turn.for_ == chatForAnswer && turn.config.mayHaveApps(turn.person) {
+		tools = append(tools, s.appTools(turn, ask)...)
+	}
 	return tools
 }
 

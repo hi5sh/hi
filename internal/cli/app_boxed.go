@@ -178,6 +178,59 @@ func boxedRemoveAll(base, path string) error {
 	return root.RemoveAll(rel)
 }
 
+// boxedGlob is filepath.Glob under base, for a pattern that is relative to
+// it: nothing that a link out of base leads to.
+func boxedGlob(base, pattern string) []string {
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	names, _ := fs.Glob(root.FS(), pattern)
+	for i, name := range names {
+		names[i] = filepath.Join(base, name)
+	}
+	return names
+}
+
+// boxedStat is a regular file's info under base.
+func boxedStat(base, path string) (fs.FileInfo, error) {
+	root, rel, err := boxedOpen(base, path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	info, err := root.Stat(rel)
+	if err == nil && !info.Mode().IsRegular() {
+		return nil, &fs.PathError{Op: "stat", Path: rel, Err: errors.New("not a regular file")}
+	}
+	return info, err
+}
+
+// boxedCopyOut copies a regular file under base to target, a new file of
+// hi's own; one over limit isn't copied.
+func boxedCopyOut(base, path, target string, limit int64) error {
+	in, err := boxedOpenFile(base, path)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if info, err := in.Stat(); err != nil {
+		return err
+	} else if info.Size() > limit {
+		return &fs.PathError{Op: "copy", Path: path, Err: errBoxedTooLarge}
+	}
+	out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, io.LimitReader(in, limit))
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
 // boxedReadlink is a link's target under base.
 func boxedReadlink(base, path string) (string, error) {
 	root, rel, err := boxedOpen(base, path)

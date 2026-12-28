@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -61,11 +62,8 @@ func chatFront(page http.Handler) http.Handler {
 			page.ServeHTTP(w, r)
 			return
 		}
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if name := chatHost(config); name == "" || !strings.EqualFold(host, name) {
+		host := hostOnly(r.Host)
+		if name := chatHost(config); (name == "" || !strings.EqualFold(host, name)) && !chatAppsServed(config, host) {
 			page.ServeHTTP(w, r)
 			return
 		}
@@ -89,11 +87,11 @@ func chatFront(page http.Handler) http.Handler {
 	})
 }
 
-// chatEntranceName says a name asked at an entrance is the chat's: at the
-// entrance it was put on.
+// chatEntranceName says a name asked at an entrance is the chat's, or one of
+// its apps': at the entrance it was put on.
 func chatEntranceName(entrance, host string) bool {
 	config, ok := loadChatConfig()
-	return ok && config.On && !config.Local && config.Entrance == entrance && strings.EqualFold(host, chatHost(config))
+	return ok && config.On && !config.Local && config.Entrance == entrance && (strings.EqualFold(host, chatHost(config)) || chatAppsServed(config, host))
 }
 
 // chatTarget is the address the chat's name leads to: its entrance's, or
@@ -140,9 +138,9 @@ func chatKeepName(logf func(string, ...any)) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	old, _ := netip.ParseAddr(record.IP)
-	drop := func(keep string) {
+	drop := func(keep ...string) {
 		for _, was := range record.Names {
-			if was != keep && strings.HasSuffix(was, "."+domain.Domain) {
+			if !slices.Contains(keep, was) && strings.HasSuffix(was, "."+domain.Domain) {
 				if err := hiDomainDrop(ctx, dns, domain, []string{was}, old, appHTTPSTTL); err != nil {
 					logf("removing %s from %s: %v", was, domain.Zone, err)
 				}
@@ -150,7 +148,7 @@ func chatKeepName(logf func(string, ...any)) error {
 		}
 	}
 	if !wanted {
-		drop("")
+		drop()
 		return os.Remove(chatRecordFile())
 	}
 	admin, _ := loadAdminConfig()
@@ -158,24 +156,27 @@ func chatKeepName(logf func(string, ...any)) error {
 	if err != nil {
 		return err
 	}
-	name := chatHost(config)
+	names := []string{chatHost(config)}
+	if config.Apps.On {
+		names = append(names, "*."+chatAppsDomain(config)) // each app is a name under it
+	}
 	from := ""
 	if record.Mark != "" && record.Mark != hiMachineID() {
 		from = record.Mark // restored here from another machine
 	}
-	if strings.Join(record.Names, " ") == name && record.IP == ip.String() && from == "" {
+	if slices.Equal(record.Names, names) && record.IP == ip.String() && from == "" {
 		return nil
 	}
 	if why := hiDomainTakenNow(chatTakenFile()); why != "" {
 		return errors.New(why)
 	}
-	err = hiDomainKeep(ctx, dns, domain, []string{name}, ip, nil, from, appHTTPSTTL)
+	err = hiDomainKeep(ctx, dns, domain, names, ip, nil, from, appHTTPSTTL)
 	hiDomainNoteTaken(chatTakenFile(), err)
 	if err != nil {
 		return err
 	}
-	drop(name)
-	return writeJSONFile(chatRecordFile(), appHTTPSRecord{Names: []string{name}, IP: ip.String(), Marked: true, Mark: hiMachineID(), Set: time.Now().UTC()}, 0o600)
+	drop(names...)
+	return writeJSONFile(chatRecordFile(), appHTTPSRecord{Names: names, IP: ip.String(), Marked: true, Mark: hiMachineID(), Set: time.Now().UTC()}, 0o600)
 }
 
 // ---------------------------------------------------------------------------

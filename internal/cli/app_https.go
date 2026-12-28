@@ -122,6 +122,9 @@ type appHTTPSCerts struct {
 	domain hiDomain
 	config *certmagic.Config
 	ready  bool
+	// chatApps has the certificate of the addresses of the chat's apps,
+	// where there are some (chat_apps_door.go).
+	chatApps *appHTTPSCerts
 	// failed is when getting the certificate last failed: Let's Encrypt
 	// takes few failures an hour, so the next try waits.
 	failed time.Time
@@ -228,6 +231,7 @@ func (c *appHTTPSCerts) forget() {
 
 // getCertificate answers the TLS handshake with the domain's certificate.
 func (c *appHTTPSCerts) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	c = c.forName(hello.ServerName)
 	c.mu.Lock()
 	config := c.config
 	c.mu.Unlock()

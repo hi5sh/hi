@@ -732,14 +732,19 @@ func prepareAppChatGPT(name string, now time.Time) error {
 		os.Remove(file)
 		return err
 	}
-	if mkErr := os.MkdirAll(filepath.Dir(file), 0o700); mkErr != nil {
-		return mkErr
-	}
-	data, _ := json.Marshal(map[string]string{"access_token": grant.AccessToken, "account_id": grant.AccountID})
-	if writeErr := writeFileAtomic(file, data, 0o600); writeErr != nil {
+	if writeErr := writeChatGPTToken(file, grant); writeErr != nil {
 		return writeErr
 	}
 	return err
+}
+
+// writeChatGPTToken gives the proxies a sign-in's access token.
+func writeChatGPTToken(file string, grant appChatGPTGrant) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	data, _ := json.Marshal(map[string]string{"access_token": grant.AccessToken, "account_id": grant.AccountID})
+	return writeFileAtomic(file, data, 0o600)
 }
 
 // ---------------------------------------------------------------------------

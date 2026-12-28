@@ -45,6 +45,8 @@ func chatDemoReply(ask map[string]any, w http.ResponseWriter, r *http.Request) {
 		chatStream(w, 0.0001, "A chat with a name")
 	case last["role"] == "tool":
 		chatStream(w, 0.003, "Done: ", text)
+	case strings.Contains(text, "an app"):
+		tool("build_app", map[string]any{"name": "Tool loans", "about": "A list of who has which tool.", "brief": "One page with the loans. Add one, mark it returned."})
 	case strings.Contains(text, "fetch"):
 		tool("fetch_file", map[string]any{"url": "https://lamps.example/red.png", "name": "red lamp"})
 	case strings.Contains(text, "lamps"):
@@ -90,6 +92,36 @@ const i=new Image();i.onload=()=>say("PICTURE");i.onerror=()=>say("no picture");
 	}
 }
 
+// chatDemoPage is what the demo's coder builds: an app that keeps notes,
+// and tries what it may not do.
+const chatDemoPage = `<!doctype html><title>Loans</title><style>body{font:18px sans-serif;padding:1.5rem}</style><h1>Tool loans, part %d</h1>
+<form><input id=n aria-label="A loan" name=n><button>Add</button></form><p id=k></p><ul id=l></ul><script>
+const say=(t)=>{const l=document.createElement("li");l.textContent=t;document.getElementById("l").append(l)};
+const show=async()=>{document.getElementById("k").textContent=await(await fetch("/notes")).text()};show();
+document.forms[0].onsubmit=async(e)=>{e.preventDefault();await fetch("/notes",{method:"POST",body:n.value+". "});n.value="";show()};
+try{say("parent "+parent.document.title)}catch{say("no parent")}
+fetch(document.referrer||"http://127.0.0.1:"+location.port+"/api/me").then(()=>say("THE CHAT")).catch(()=>say("no chat"));
+fetch("https://example.com/").then(()=>say("NETWORK")).catch(()=>say("no network"));
+const i=new Image();i.onload=()=>say("PICTURE");i.onerror=()=>say("no picture");i.src="https://example.com/x.png";
+</script>`
+
+// chatDemoCoder builds what is asked for, in seconds.
+func chatDemoCoder(w *chatAppsWorld) {
+	for n := 1; ; n++ {
+		for w.coder.count() < n {
+			time.Sleep(50 * time.Millisecond)
+		}
+		run := w.coder.run(n)
+		time.Sleep(1500 * time.Millisecond)
+		if !w.coder.running(run.box) {
+			continue
+		}
+		w.coder.commit(run, fmt.Sprintf(chatDemoPage, n), fmt.Sprintf("Part %d", n))
+		time.Sleep(1500 * time.Millisecond)
+		w.coder.ends(run, "", map[string]any{"status": "completed", "summary": fmt.Sprintf("Part %d keeps your loans.", n), "tests": "pass", "follow_ups": []string{"Show the late ones in red"}})
+	}
+}
+
 // TestChatDemo is a chat to look at, and what helper/chat/test/browser.mjs
 // tests: HI_CHAT_DEMO=<port> go test -run TestChatDemo -timeout 0 . It
 // has invented people and an invented model.
@@ -99,8 +131,9 @@ func TestChatDemo(t *testing.T) {
 		t.Skip("HI_CHAT_DEMO isn't set")
 	}
 	chatRealPodman(t)
-	w := newChatWorld(t)
+	w := newChatAppsWorld(t)
 	w.answers(chatDemoReply)
+	go chatDemoCoder(w)
 	chatFetchFile = func(context.Context, string) (chatWebFile, error) {
 		dot, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 		return chatWebFile{Name: "red.png", Kind: "image/png", Data: dot}, err

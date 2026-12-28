@@ -277,10 +277,16 @@ func appClaudeCred(name string, config appConfig, secrets appSecrets) appSigninC
 		cred.key = "claude:" + firstNonEmpty(config.ClaudeFrom, signinHash(secrets.ClaudeToken))
 		return cred
 	}
-	cred.source, cred.key = "machine", "claude:machine"
+	return machineClaudeCred("neither the app nor this machine has a Claude sign-in")
+}
+
+// machineClaudeCred is this machine's own Claude sign-in; none says that
+// there is none.
+func machineClaudeCred(none string) appSigninCred {
+	cred := appSigninCred{kind: "claude", source: "machine", key: "claude:machine"}
 	path, err := boxClaudeSecret()
 	if err != nil {
-		cred.problem = "neither the app nor this machine has a Claude sign-in"
+		cred.problem = none
 		return cred
 	}
 	if info, err := os.Stat(path); err == nil {

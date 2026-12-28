@@ -71,7 +71,7 @@ func boxShortStat(meta boxMeta) string {
 	if !fileExists(meta.Workdir) {
 		return ""
 	}
-	stat := boxGit(meta.Workdir, "diff", "--shortstat", meta.Base)
+	stat := boxWorkGit(meta, "diff", "--shortstat", meta.Base)
 	number := func(pattern string) string {
 		if match := regexp.MustCompile(`(\d+) ` + pattern).FindStringSubmatch(stat); match != nil {
 			return match[1]
@@ -82,7 +82,7 @@ func boxShortStat(meta boxMeta) string {
 	if stat != "" {
 		parts = append(parts, fmt.Sprintf("%s files +%s -%s", number("files? changed"), number("insertions?"), number("deletions?")))
 	}
-	if untracked := boxUntracked(meta.Workdir); len(untracked) > 0 {
+	if untracked := boxUntracked(meta); len(untracked) > 0 {
 		parts = append(parts, fmt.Sprintf("%d new", len(untracked)))
 	}
 	return strings.Join(parts, ", ")
@@ -128,11 +128,11 @@ func diffBox(meta boxMeta, full bool, stdout io.Writer) error {
 	if !fileExists(meta.Workdir) {
 		return fmt.Errorf("the worktree %s is gone", meta.Workdir)
 	}
-	commits := boxGit(meta.Workdir, "log", "--oneline", meta.Base+"..HEAD")
+	commits := boxWorkGit(meta, "log", "--oneline", meta.Base+"..HEAD")
 	// Unquoted, tab-separated, and no renames: a path with a space, an
 	// accent, or moved is read whole, so its warning shows.
-	files := boxGit(meta.Workdir, "-c", "core.quotePath=false", "diff", "--no-renames", "--name-status", meta.Base)
-	for _, path := range boxUntracked(meta.Workdir) {
+	files := boxWorkGit(meta, "diff", "--no-renames", "--name-status", meta.Base)
+	for _, path := range boxUntracked(meta) {
 		files = strings.TrimSpace(files + "\nnew\t" + path)
 	}
 	if commits == "" && files == "" {
@@ -143,7 +143,7 @@ func diffBox(meta boxMeta, full bool, stdout io.Writer) error {
 	if commits != "" {
 		fmt.Fprintf(stdout, "\nCommits\n%s\n", qIndent(commits, "  "))
 	}
-	if uncommitted := boxGit(meta.Workdir, "status", "--porcelain"); uncommitted != "" {
+	if uncommitted := boxWorkGit(meta, "status", "--porcelain"); uncommitted != "" {
 		fmt.Fprintln(stdout, "\nNot committed yet: the files marked below include work in the worktree.")
 	}
 	fmt.Fprintln(stdout, "\nFiles")
@@ -167,7 +167,7 @@ func diffBox(meta boxMeta, full bool, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "\nThe work is on the branch %s in %s. Merge it there after review:\n  git merge %s\n", meta.Branch, meta.Root, meta.Branch)
 	if full {
 		var out bytes.Buffer
-		boxCommand(nil, &out, io.Discard, "git", "-C", meta.Workdir, "diff", meta.Base)
+		boxWorkGitTo(meta, &out, "diff", meta.Base)
 		fmt.Fprintf(stdout, "\n%s", out.String())
 	}
 	return nil
@@ -188,7 +188,7 @@ func teardownBox(engine boxEngine, meta boxMeta) {
 
 func removeBox(engine boxEngine, meta boxMeta, force bool, stdout io.Writer) error {
 	if meta.Worktree && fileExists(meta.Workdir) && !force {
-		if !boxWorktreeClean(meta.Workdir) {
+		if !boxWorktreeClean(meta) {
 			return fmt.Errorf("%s has work that isn't committed in %s, or git can't say (git -C %s status); commit it on the branch, or remove the box anyway with --force", meta.Name, meta.Workdir, meta.Workdir)
 		}
 	}
@@ -214,11 +214,13 @@ func removeBoxWorktree(meta boxMeta, force bool) {
 	if !meta.Worktree || meta.Workdir == "" {
 		return
 	}
-	args := []string{"worktree", "remove", meta.Workdir}
-	if force {
-		args = []string{"worktree", "remove", "--force", meta.Workdir}
+	// Always by force: without it, git runs its status in the worktree, with
+	// the settings it finds there. Whoever calls this without force has
+	// looked already (boxWorktreeClean).
+	boxGit(meta.Root, "worktree", "remove", "--force", meta.Workdir)
+	if own := boxStateFile(meta.Name); boxInside(meta.Workdir, own) {
+		os.RemoveAll(meta.Workdir) // git leaves one whose .git was changed
 	}
-	boxGit(meta.Root, args...)
 	boxGit(meta.Root, "worktree", "prune")
 	// A box that never started, or is removed by force, takes its branch
 	// when nothing was committed on it: the next start makes the same one.
@@ -284,8 +286,8 @@ func allowBox(options boxOptions, stdout io.Writer) error {
 
 // boxUntracked lists new files the box hasn't added to git, without
 // touching its index.
-func boxUntracked(dir string) []string {
-	out := boxGit(dir, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard")
+func boxUntracked(meta boxMeta) []string {
+	out := boxWorkGit(meta, "ls-files", "--others", "--exclude-standard")
 	if out == "" {
 		return nil
 	}
@@ -313,7 +315,7 @@ func removeAllBoxes(options boxOptions, stdin io.Reader, stdout io.Writer) error
 	var remove []boxMeta
 	fmt.Fprintln(stdout, "hi box rm --all removes these boxes, with their containers and worktrees:")
 	for _, meta := range boxes {
-		dirty := meta.Worktree && fileExists(meta.Workdir) && !boxWorktreeClean(meta.Workdir)
+		dirty := meta.Worktree && fileExists(meta.Workdir) && !boxWorktreeClean(meta)
 		note := ""
 		switch {
 		case dirty && !options.force:

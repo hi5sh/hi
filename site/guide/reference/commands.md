@@ -385,7 +385,7 @@ See [Apps](/guide/app/): [set up an app](/guide/app/setup/) and [how the app wor
 | `hi app signin <name> claude [--machine]` | The app's own Claude token, from `claude setup-token` (asked for): Claude Code in the dev box, and the app's Claude members, use it before this machine's sign-in, and fall back to OpenRouter when Claude refuses |
 | `hi app signin <name> claude --from shared/<name>` | The app's Claude members use a shared key from the vault as their token, by reference: a new value there reaches them within a minute |
 | `hi app signin <name> agy --file <token> \| --machine \| --unset` | Antigravity (agy) in the dev box, as the app's own Google account: its `~/.gemini/antigravity-cli/antigravity-oauth-token`. The box holds it, so anyone with SSH into the box can copy it; `--machine` uses this machine's agy sign-in, `--unset` none |
-| `hi app member <name> <role> [--provider openrouter\|chatgpt] [--model M] [--fallback M] [--effort L]` | A member's provider, models, and effort (low, medium, high, xhigh, max; medium unless set); on ChatGPT the fallback, the same model on OpenRouter unless given, takes over when the plan refuses; a running app restarts |
+| `hi app member <name> <role> [--provider openrouter\|chatgpt\|claude] [--model M] [--fallback M] [--effort L]` | Who pays for a member, its models, and effort (low, medium, high, xhigh, max; medium unless set). On a plan the fallback, the same model on OpenRouter unless given, takes over when the plan refuses; a running app restarts |
 | `hi app knowledge <name>` | The app's knowledge: the Slack channels it records without taking part, and how far each is; see [Record Slack channels](/guide/app/slack-channels/). `hi app slack ingest` is the same |
 | `hi app knowledge <name> add <channel> --by <owner> [--label <name>] [--from now\|7d\|30d\|90d\|all\|<date>] [--yes]` | Record a channel, for an owner of the app who is in it: `@hi` posts a welcome there. With history, it first says how much there is; `--yes` adds it |
 | `hi app knowledge <name> remove <channel>` | Stop recording it; `@hi` says goodbye there, and the log stays |
@@ -499,8 +499,8 @@ the owners build in the dev box and release from the dev page.
 
 Options when starting: `--name`, `--network locked|dev|open`,
 `--allow <domain>`, `--gpu`, `--data` (your team's data through the server),
-`--worktree`, `--here`, `--image`, `--memory`, and `--bundle a,b`. A
-project's `devcontainer.json` can set `network`, `domains`, `gpu`, `data`,
+`--worktree`, `--here`, `--image`, `--memory`, `--no-devcontainer`, and
+`--bundle a,b`. A project's `devcontainer.json` can set `network`, `domains`, `gpu`, `data`,
 and `bundles` under `customizations.hi`. See
 [Run code in a box](/guide/box/).
 
@@ -619,6 +619,10 @@ encrypted on the server. See the [guide](/guide/chat/).
 | `hi server chat key [shared/<name> \| server]` | The key OpenRouter is paid with |
 | `hi server chat search [shared/<name> \| openrouter]` | What searches the web: the org's Firecrawl key, or OpenRouter |
 | `hi server chat code on\|off` | Whether models may run code, in a closed box |
+| `hi server chat apps [on\|off] [--who admins\|all]` | Apps that people have built in the chat: whether, for whom, how many, and what they cost this month. Off keeps them |
+| `hi server chat apps coder [claude\|codex] [on\|off] [--default] [--provider openrouter\|claude\|chatgpt] [--model M] [--fallback M\|off] [--effort L]` | The coders, and who pays each, as in `hi app member`. `--fallback off` waits for the plan. `--models` and `--efforts` are what people may choose, and `--from shared/<name>` is a shared Claude token for the plan |
+| `hi server chat apps limit <which> <number>\|default` | `apps`, `awake`, `builds` for each person, `awake-all` and `builds-all`, `dollars` and `minutes` for a build, `plan` in percent of its week, `memory` and `data` in MB |
+| `hi server chat apps rm <email> [<app>]` | Delete someone's apps, or one, with their data |
 | `hi server chat people` | Who used it this month, and what it cost |
 | `hi server chat rm <email>` | Delete the chats of someone who left |
 

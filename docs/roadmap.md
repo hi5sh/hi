@@ -23,10 +23,11 @@ Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
   they want changed.
 - [ ] A look at the sign-in and at what keeps people's chats apart, by
   someone who does this for a living, before many people use it.
-- [ ] Apps in the chat: the chat's model leads, Claude Code or Codex builds,
-  and an app can be promoted to a hi app. The coder is paid by OpenRouter or a
-  plan, as an admin sets it; the org's own models as its last release. Spec,
-  approved: [hi_chat_apps.md](specs/approved/hi_chat_apps.md).
+- [ ] Apps in the chat: the chat's model leads, Claude Code or Codex builds.
+  Spec: [hi_chat_apps.md](specs/approved/hi_chat_apps.md). Releases 0
+  (v2.6.506) and 1 (v2.6.507: build it and use it) are there. Left: pointing
+  at a part of an app and sites for a running one (2), promoting one to a hi
+  app (3), sharing (4), and the org's own models as the coder (5).
 - [ ] Later, each with a spec of its own: Drive and connectors, the person's
   own computer, pictures and 3D, computer use, ArtCraft.
 

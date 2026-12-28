@@ -5,6 +5,7 @@ package cli
 // address.
 
 import (
+	"fmt"
 	"net/http"
 	"path"
 	"strings"
@@ -13,8 +14,9 @@ import (
 )
 
 // chatPagePolicy is what the page may do: its own scripts alone, no
-// picture or connection of another address.
-const chatPagePolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; manifest-src 'self'"
+// picture or connection of another address. The frames it shows are its
+// own, and those of the person's apps.
+const chatPagePolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'%s; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; manifest-src 'self'"
 
 func (s *chatServer) pageRoutes(mux *http.ServeMux) {
 	page := func(w http.ResponseWriter, r *http.Request) {
@@ -25,13 +27,14 @@ func (s *chatServer) pageRoutes(mux *http.ServeMux) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Content-Security-Policy", chatPagePolicy)
+		w.Header().Set("Content-Security-Policy", fmt.Sprintf(chatPagePolicy, chatAppFrames(r)))
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Write(data)
 	}
 	mux.HandleFunc("GET /{$}", page)
 	mux.HandleFunc("GET /c/{id}", page)  // a chat's own address
 	mux.HandleFunc("GET /connect", page) // where a terminal is let in
+	mux.HandleFunc("GET /apps/open", s.openApp)
 	mux.HandleFunc("GET /assets/{file}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("file")
 		data, err := hi.ChatPage.ReadFile("helper/chat/dist/assets/" + name)

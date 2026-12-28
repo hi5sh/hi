@@ -119,7 +119,7 @@ func chatUsed(person string) int64 {
 		}
 		return nil
 	})
-	return total
+	return total + chatAppsUsed(person)
 }
 
 // chatRoom remembers what each person keeps, so that not every small change

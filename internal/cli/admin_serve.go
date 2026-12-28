@@ -136,6 +136,7 @@ func adminServe(stderr io.Writer) error {
 		go s.serveOn(local)
 	}
 	go s.keepReach(ctx)
+	go s.certs.keepChatApps(ctx, s.logf)
 	go s.latestVersion()
 	// The apps' sign-ins, told in the server's channel (admin_signin_health.go).
 	go s.keepSigninNews(ctx)

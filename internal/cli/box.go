@@ -53,13 +53,18 @@ var boxNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
 // boxMeta is box.json in the box's state folder.
 type boxMeta struct {
-	Name       string    `json:"name"`
-	Agent      string    `json:"agent"` // claude, codex, hermes, agy, shell, or run
-	Root       string    `json:"root"`
-	Workdir    string    `json:"workdir"`
-	Worktree   bool      `json:"worktree"`
-	Branch     string    `json:"branch,omitempty"`
-	Base       string    `json:"base,omitempty"`
+	Name     string `json:"name"`
+	Agent    string `json:"agent"` // claude, codex, hermes, agy, shell, or run
+	Root     string `json:"root"`
+	Workdir  string `json:"workdir"`
+	Worktree bool   `json:"worktree"`
+	Branch   string `json:"branch,omitempty"`
+	Base     string `json:"base,omitempty"`
+	// GitDir and GitCommon are the worktree's git folder and the project's,
+	// as hi made them: the box can write the files that say where they are
+	// (boxWorkGit).
+	GitDir     string    `json:"git_dir,omitempty"`
+	GitCommon  string    `json:"git_common,omitempty"`
 	Network    string    `json:"network"`
 	GPU        bool      `json:"gpu,omitempty"`
 	Data       bool      `json:"data,omitempty"`
@@ -143,6 +148,9 @@ type boxOptions struct {
 	session string
 	// payer is hi agent --payer <file>, for hi's own services.
 	payer *boxPayer
+	// noDevcontainer leaves the project's devcontainer.json out: an agent
+	// may have written it, and its image is built outside the box.
+	noDevcontainer bool
 }
 
 func boxStateFile(parts ...string) string {
@@ -251,6 +259,8 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 			options.worktree = true
 		case arg == "--here":
 			options.here = true
+		case arg == "--no-devcontainer":
+			options.noDevcontainer = true
 		case arg == "--gpu":
 			options.gpu = true
 		case arg == "--data":

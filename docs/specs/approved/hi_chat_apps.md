@@ -2,6 +2,8 @@
 
 Status: Approved (2026-12-28). The owner's own decisions are in
 [Decided](#decided). This is stage 7 of [hi_chat.md](hi_chat.md), specified.
+Release 0 is v2.6.506 and release 1 is v2.6.507; what was decided while
+building them is in [hi_chat_decisions.md](hi_chat_decisions.md#apps).
 
 Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits,
 its sign-in), [hi_agent.md](hi_agent.md) (one task for Claude
@@ -85,7 +87,7 @@ always say "make it an app".
    │ search, late ones first, download as CSV.            │
    │                                                      │
    │ Coder  Claude Code · Sonnet 5.6 ▾                    │
-   │ Usually 2 to 5 minutes and under $1. Stops at $5.    │
+   │ Usually 2 to 6 minutes and under $1. Stops at $5.    │
    │                                                      │
    │ [Build]   What the coder gets ▸                      │
    └──────────────────────────────────────────────────────┘
@@ -150,7 +152,8 @@ here:
 ### The coder's run
 
 It is `hi agent` as it is today: one run without a terminal, in a box, with
-a report at its end.
+a report at its end. It works in a clone of the app's repository, and hi takes
+its commits from there.
 
 - **The conversation goes on.** The next change resumes the same session
   (`--session`), so the coder knows the project already.
@@ -415,7 +418,7 @@ what hi app does.
 ```text
 <server's folder>/chat/apps/<person>/<app>/
   chatapp.json      name, chat, versions, sites, last visit
-  repo/             the project
+  repo/             the project; the coder has a clone, elsewhere
   data/             $HI_DATA_DIR
   copies/           the data before each new version
   session/          the coder's conversation

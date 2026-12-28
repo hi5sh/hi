@@ -131,6 +131,7 @@ func netEntranceServe(stdout, stderr io.Writer) error {
 	}
 	if needCert {
 		go server.keepCertificate(ctx, stderr)
+		go server.certs.keepChatApps(ctx, func(format string, args ...any) { fmt.Fprintf(stderr, "hi: "+format+"\n", args...) })
 	}
 	var servers []*http.Server
 	errs := make(chan error, 2*len(entrances)+1)

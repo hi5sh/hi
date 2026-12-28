@@ -613,7 +613,7 @@ func (s *chatServer) boxRoutes(mux *http.ServeMux) {
 			return
 		}
 		name := r.PathValue("name")
-		if chatBoxPath(name) == "" || who.config.NoCode {
+		if chatBoxPath(name) == "" || who.config.NoCode && !who.config.Apps.On {
 			replyError(w, http.StatusBadRequest, errors.New("a file can't have this name"))
 			return
 		}

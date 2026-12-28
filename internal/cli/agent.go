@@ -965,8 +965,8 @@ func agentChangedFiles(meta boxMeta) []string {
 		return files
 	}
 	seen := map[string]bool{}
-	changed := boxGit(meta.Workdir, "diff", "--name-only", meta.Base)
-	for _, path := range append(strings.Split(changed, "\n"), boxUntracked(meta.Workdir)...) {
+	changed := boxWorkGit(meta, "diff", "--name-only", meta.Base)
+	for _, path := range append(strings.Split(changed, "\n"), boxUntracked(meta)...) {
 		if path != "" && !seen[path] {
 			seen[path] = true
 			files = append(files, path)

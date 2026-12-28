@@ -146,9 +146,6 @@ func appIsTemplate(catalog *templateCatalog, name string) bool {
 }
 
 func newAppRepo(config appConfig, repo string, empty bool) error {
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		return err
-	}
 	var entries []initEntry
 	if empty {
 		files := map[string]string{
@@ -165,12 +162,20 @@ func newAppRepo(config appConfig, repo string, empty bool) error {
 			return err
 		}
 	}
+	return appStartRepo(config.Name, repo, entries, "Start the "+config.Name+" app's project")
+}
+
+// appStartRepo makes a repository with its first files, on main.
+func appStartRepo(name, repo string, entries []initEntry, message string) error {
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		return err
+	}
 	if err := writeInitFiles(repo, entries); err != nil {
 		return err
 	}
-	author := []string{"-c", "user.name=" + firstNonEmpty(boxGit(".", "config", "user.name"), "hi app "+config.Name),
-		"-c", "user.email=" + firstNonEmpty(boxGit(".", "config", "user.email"), "team-"+config.Name+"@hi.invalid")}
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, append(author, "commit", "-q", "-m", "Start the "+config.Name+" app's project")} {
+	author := []string{"-c", "user.name=" + firstNonEmpty(boxGit(repo, "config", "user.name"), "hi app "+name),
+		"-c", "user.email=" + firstNonEmpty(boxGit(repo, "config", "user.email"), "team-"+name+"@hi.invalid")}
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, append(author, "commit", "-q", "-m", message)} {
 		if out, err := appGitCommand(repo, args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("git %s: %s", args[0], qFirstLine(string(out), err.Error()))
 		}
@@ -188,6 +193,12 @@ const hiAppTemplate = "hi-app"
 // the lead's specs folder. The template's skills are left out: they are
 // about hi, which the members' boxes don't have.
 func hiAppEntries(config appConfig) ([]initEntry, error) {
+	return hiProjectEntries(config, titleName(config.Name), appAgentsFile, map[string]string{appSpecsPath + "/README.md": appSpecsReadme(config)})
+}
+
+// hiProjectEntries are the template's files with a title, the rules for
+// the coders, and more files of their own.
+func hiProjectEntries(config appConfig, title, rules string, more map[string]string) ([]initEntry, error) {
 	composed, catalog, err := appComposeTemplate(config)
 	if err != nil {
 		return nil, err
@@ -195,13 +206,15 @@ func hiAppEntries(config appConfig) ([]initEntry, error) {
 	composed.Skills = nil
 	readme := string(composed.Files["README.md"])
 	_, rest, _ := strings.Cut(readme, "\n\n")
-	head := "# " + titleName(config.Name) + "\n\n"
+	head := "# " + title + "\n\n"
 	if config.Purpose != "" {
 		head += config.Purpose + "\n\n"
 	}
 	composed.Files["README.md"] = []byte(head + rest)
-	composed.Files["AGENTS.md"] = append(composed.Files["AGENTS.md"], "\n"+appAgentsFile...)
-	composed.Files[appSpecsPath+"/README.md"] = []byte(appSpecsReadme(config))
+	composed.Files["AGENTS.md"] = append(composed.Files["AGENTS.md"], "\n"+rules...)
+	for path, text := range more {
+		composed.Files[path] = []byte(text)
+	}
 	entries, skillSources, err := templateEntries(catalog, composed)
 	if err != nil {
 		return nil, err

@@ -32,6 +32,7 @@ type chatServer struct {
 	runs    chatRuns
 	boxes   chatBoxes
 	jobs    chatJobs
+	apps    chatApps
 	// devices are the terminals that wait to be let in.
 	devices chatDevices
 	mux     http.Handler
@@ -41,6 +42,7 @@ func newChatServer(log io.Writer) *chatServer {
 	s := &chatServer{log: log}
 	s.runs.init()
 	s.jobs.init()
+	s.apps.init(s)
 	s.mux = s.routes()
 	return s
 }
@@ -81,6 +83,7 @@ func chatServe(stderr io.Writer) error {
 	go chatModels(ctx, config) // the list is there when the first person comes
 	go s.boxes.tend(ctx, s.logf)
 	go s.tendJobs(ctx)
+	go s.apps.tend(ctx)
 	go func() {
 		for tick := time.NewTicker(time.Hour); ; {
 			s.tendKeys(time.Now())
@@ -218,6 +221,11 @@ func (s *chatServer) wholeBody(w http.ResponseWriter, r *http.Request, person st
 // the routes
 
 func (s *chatServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	config, _ := loadChatConfig()
+	if app, is := chatAppHost(config, r.Host); is {
+		s.apps.serve(w, r, config, app) // an app's address is not the chat's
+		return
+	}
 	header := w.Header()
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "no-referrer")
@@ -239,10 +247,7 @@ func (s *chatServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // chatHostKnown says the request names the chat's own address, or this
 // machine.
 func chatHostKnown(r *http.Request) bool {
-	host := r.Host
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
+	host := hostOnly(r.Host)
 	config, _ := loadChatConfig()
 	return chatLoopback(host) || strings.EqualFold(host, chatHost(config))
 }
@@ -258,6 +263,7 @@ func (s *chatServer) routes() http.Handler {
 	s.readRoutes(mux)
 	s.boxRoutes(mux)
 	s.jobRoutes(mux)
+	s.appRoutes(mux)
 	s.keyRoutes(mux)
 	s.deviceRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

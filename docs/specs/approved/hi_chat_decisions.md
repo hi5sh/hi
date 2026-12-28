@@ -119,6 +119,75 @@ which opens when the hi server starts, as for the apps. What follows from it:
   that a rule of the org stops. The same goes for what an own model said
   before, when the chat moves to a model outside. *Easy.*
 
+### Apps
+
+Release 1 of [hi_chat_apps.md](hi_chat_apps.md), v2.6.507. What the owner
+decided is in the spec; these came up while building it.
+
+- **The coder is hi's own `hi agent`, and the app's box is a hi app's.** The
+  chat starts both as a person at a terminal would, so there is one way to
+  run a coder and one way to run an app. *Medium.*
+- **An app has no port on this machine, but a socket in a folder.** The spec
+  said a port on 127.0.0.1. Every user of the machine could open that, and
+  the app would believe whoever they said they were. *Medium.*
+- **An app has no network at all,** not even to look up a name. Its packages
+  are fetched before it starts, in another box that has the registries and
+  not the data. *Easy.*
+- **A build's calls to OpenRouter go through a gate in the chat's service.**
+  The coder's proxy has a key that is good for one build. The gate puts the
+  chat's key on the call, asks for the chosen model whatever the box asks
+  for, counts what it cost, and stops at the limits. So OpenRouter's key is
+  neither in the box nor in its proxy, and a build is counted as it goes and
+  not at its end. *Medium.*
+- **The coder works in a clone, and hi never runs git in it.** A coder can
+  write what it wants in the project's git folder, also settings that git runs
+  as commands. So a box without a network, which has only that clone, packs the
+  new commits, and hi takes them into the app's repository, which no box can
+  write in. *Medium.*
+- **What a box can write, hi reads without following links out of it:** the
+  coder's log, the project's files, the app's socket. *Medium.*
+- **A change of version is noted before it begins.** If the service ends in
+  the middle, the next one first puts the data back as it was. *Easy.*
+- **On a plan, the plan's own limits count, and 80% of its week.** What the
+  plan refuses goes to OpenRouter through the same gate, at the person's
+  cost, unless an admin says that builds wait. *Easy.*
+- **The first build shows each commit; a change shows its end.** Someone who
+  waits for a new app wants to see it grow. Someone who uses one doesn't want
+  it to change three times under their hands. While they type in it, a new
+  version waits for a click. *Easy.*
+- **A version that doesn't start goes back to the coder once, with the log.**
+  After that the old one stays, with its data as it was. *Easy.*
+- **Each version keeps a copy of the data as it left it,** the last five and
+  200 MB together. Going back is a version of its own, so nothing is lost by
+  it. *Easy.*
+- **A coder starts where it left off,** in the same conversation. Another
+  coder begins anew and reads the project. *Easy.*
+- **A repository's dev container isn't used for a coder's box.** A coder
+  could write one, and the next build would run what it says. *Easy.*
+- **The sign-in of an app hangs on that of the chat.** Its address gives a
+  ticket for a minute, good once, and then a cookie for this address alone.
+  Who signs out of the chat is out of the apps too. *Medium.*
+- **A second wildcard, `*.chat-apps.<domain>`, with a certificate of its
+  own.** One for each app would write every app's name into the public list of
+  certificates. Behind the IT team's own proxy there are no apps until it can
+  pass that name on. *Medium.*
+- **The lead sees no code and gets no word when a build ends.** It can look
+  when it is asked. An answer to nobody's question would cost money and say
+  what the card says. *Easy.*
+- **An app's code and data aren't encrypted one by one, as chats are.** A
+  database that runs can't be. The first card says so. *Hard.*
+
+Known, and left: an app's page can't load from or send to other sites, but
+two ways have no rule in any browser: WebRTC, and an address that the page
+opens. An app is its maker's alone in this release, so it would be their own
+data that a coder with bad intent sent out.
+
+Measured on 2026-12-28, on OpenRouter: a list with a form, search and a
+history took Claude Code on Sonnet 5.6 2 to 3 minutes and $0.50 to $0.65,
+with a first part to look at after 90 seconds. A change took 99 seconds and
+$0.38. A list by Codex took 6 minutes and $0.61. An app that is awake uses
+about 20 MB of memory.
+
 ### Jobs, keys and the terminal
 
 - **At most one run an hour, 4 at once, and 2 for one person.** *Easy.*
@@ -149,6 +218,33 @@ which opens when the hi server starts, as for the apps. What follows from it:
   Guests in Slack never have it. *Easy.*
 - **Someone who left is out within minutes.** Their chats stay until an admin
   deletes them. *Easy.*
+
+## What was found while building the apps
+
+Before v2.6.507 was released, an agent that hadn't written the code looked at
+it, as for the chat. It found these. All are fixed, each with a test
+(`chat_apps_untrusted_test.go`):
+
+- A coder could have hi run a command on the machine, through the settings of
+  the git folder it works in. **This was also so for `hi agent`** in a
+  worktree, since long before the chat.
+- With links in its home folder, a coder could read files of the machine, or
+  another person's conversation with a coder. Also in `hi agent`.
+- "Download the code" could give out another repository on the machine.
+- An app could put a link in the place of its socket, and so show another
+  person's app.
+- One line in a project could fill the service's memory, and a package
+  install that never ends could hold up everyone's builds.
+- A restart in the middle of a change could lose the data as it was before.
+- An app's page could get around its policy, through one of hi's own answers
+  or an early hint (HTTP 103).
+- Some calls weren't counted when they were cut off, and what was asked for
+  while a build failed was forgotten.
+
+The same agent then attacked the fixes, and found no new way to the machine.
+It found that a log or a project of the coder's could still grow without a
+limit, and that work was lost when a coder wrote its last commit anew or its
+person pressed Stop at the wrong moment. Those are fixed too.
 
 ## What was found while building
 

@@ -40,6 +40,8 @@ type chatChange struct {
 	// rule and supplier
 	Rule     *chatRule     `json:"rule,omitempty"`
 	Supplier *chatSupplier `json:"supplier,omitempty"`
+	// Apps is for apps, apps-coder, apps-limits and apps-rm.
+	Apps *chatAppsChange `json:"apps,omitempty"`
 }
 
 // chatUnitText is the service's unit.
@@ -192,7 +194,10 @@ func chatDo(change chatChange, by string) (string, error) {
 		if err := chatStop(); err != nil {
 			return "", err
 		}
+		chatStopAllApps()
 		return "Chat is off. Everyone's chats are kept.", nil
+	case "apps", "apps-coder", "apps-limits", "apps-rm":
+		return chatAppsDo(change, by)
 	case "who":
 		if err := checkChatWho(change.Who, change.Channel); err != nil {
 			return "", err
@@ -509,6 +514,7 @@ type chatView struct {
 	Matches   []chatMatchView `json:"matches"`
 	// Keys are the people's own, without their names, which are theirs.
 	Keys    []chatKeyView       `json:"keys"`
+	Apps    chatAppsView        `json:"apps"`
 	Catalog []map[string]string `json:"catalog"`
 }
 
@@ -568,6 +574,7 @@ func chatViewOf(ctx context.Context, month time.Time) chatView {
 		}
 	}
 	view.Matches = chatMatchesOf(month)
+	view.Apps = chatAppsViewOf(config, uses, month)
 	view.Keys = []chatKeyView{}
 	for _, key := range loadChatKeys() {
 		person, _ := loadChatPerson(key.Person)
@@ -615,7 +622,7 @@ func (s *adminServer) chatAdminRoutes(mux *http.ServeMux, signedIn func(func(htt
 			replyError(w, http.StatusBadRequest, err)
 			return
 		}
-		if change.What == "on" {
+		if change.What == "on" || change.What == "apps" {
 			s.wakeReach() // its name goes in DNS now
 		}
 		replyJSON(w, http.StatusOK, map[string]any{"text": text, "view": chatViewOf(r.Context(), time.Now())})

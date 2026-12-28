@@ -36,7 +36,7 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 		return meta, fmt.Errorf("run hi box in a project folder, not in %s: the box gets the whole folder", firstNonEmpty(root, "/"))
 	}
 	var devcontainer *boxDevcontainer
-	if !options.untrusted {
+	if !options.untrusted && !options.noDevcontainer {
 		if devcontainer, err = readBoxDevcontainer(root); err != nil {
 			return meta, err
 		}
@@ -173,6 +173,7 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 			return meta, fmt.Errorf("git worktree add: %s", qFirstLine(out.String(), err.Error()))
 		}
 		meta.Workdir = work
+		meta.GitDir, meta.GitCommon = boxGit(work, "rev-parse", "--absolute-git-dir"), gitCommon
 		mounts = append(mounts, work+":"+work)
 		if dirty := boxGit(root, "status", "--porcelain"); dirty != "" && options.from == "" {
 			fmt.Fprintln(stdout, "Note: the box starts from your last commit; uncommitted changes in the project are not in it.")
@@ -601,15 +602,46 @@ func boxGitDirs(gitCommon string) []string {
 	return dirs
 }
 
-// boxWorktreeClean says a worktree has nothing uncommitted. A git that
-// fails to say, such as on a worktree whose project moved, isn't clean:
-// boxGit's "" for a failure read as no changes, and rm removed the work.
-func boxWorktreeClean(dir string) bool {
+// boxWorktreeClean says a box's worktree has nothing uncommitted. A git
+// that fails to say, such as on a worktree whose project moved, isn't
+// clean: boxGit's "" for a failure read as no changes, and rm removed the
+// work.
+func boxWorktreeClean(meta boxMeta) bool {
 	var out bytes.Buffer
-	if err := boxCommand(nil, &out, io.Discard, "git", "-C", dir, "status", "--porcelain"); err != nil {
+	if err := boxWorkGitTo(meta, &out, "status", "--porcelain"); err != nil {
 		return false
 	}
 	return strings.TrimSpace(out.String()) == ""
+}
+
+// boxWorkGit is boxGit in a box's worktree, which the box can write in. A
+// git that looks for its settings there finds the box's: a .git, or a
+// commondir, that leads to a folder with a config of the box's own, whose
+// core.fsmonitor or filter is a command that git runs, on this machine. So
+// git is told where the project's git folder is, whose config the box
+// can't write, and looks into no repository inside the worktree.
+func boxWorkGit(meta boxMeta, args ...string) string {
+	var out bytes.Buffer
+	if err := boxWorkGitTo(meta, &out, args...); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out.String())
+}
+
+func boxWorkGitTo(meta boxMeta, out io.Writer, args ...string) error {
+	all := []string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", args[0]}
+	if args[0] == "status" || args[0] == "diff" {
+		all = append(all, "--ignore-submodules=dirty")
+	}
+	all = append(all, args[1:]...)
+	if meta.GitDir == "" || meta.GitCommon == "" {
+		// A box from before hi kept them.
+		return boxCommand(nil, out, io.Discard, "git", append([]string{"-C", meta.Workdir}, all...)...)
+	}
+	command := exec.Command("git", append([]string{"-C", meta.Workdir}, all...)...)
+	command.Env = append(os.Environ(), "GIT_DIR="+meta.GitDir, "GIT_COMMON_DIR="+meta.GitCommon, "GIT_WORK_TREE="+meta.Workdir)
+	command.Stdout = out
+	return command.Run()
 }
 
 func boxGit(dir string, args ...string) string {

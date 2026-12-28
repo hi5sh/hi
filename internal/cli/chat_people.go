@@ -322,7 +322,7 @@ func chatRemovePerson(id string) error {
 	if err := os.RemoveAll(chatPersonDir(id)); err != nil {
 		return err
 	}
-	if err := chatDropKeys(id); err != nil {
+	if err := errors.Join(chatDropKeys(id), chatDropApps(id)); err != nil {
 		return err
 	}
 	return chatEndSessions(id, "")

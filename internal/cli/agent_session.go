@@ -227,7 +227,7 @@ func prepareAgentSession(kind string, meta boxMeta, homeDir string) (string, err
 // loadAgentResumed is what a box's run resumed, if it resumed a session.
 func loadAgentResumed(homeDir string) (agentResumed, bool) {
 	var resumed agentResumed
-	data, err := os.ReadFile(filepath.Join(homeDir, agentResultDir, agentResumedFile))
+	data, err := boxedReadFileLimit(homeDir, filepath.Join(homeDir, agentResultDir, agentResumedFile), 64<<10)
 	if err != nil || json.Unmarshal(data, &resumed) != nil || resumed.ID == "" || !filepath.IsLocal(resumed.File) {
 		return agentResumed{}, false
 	}
@@ -244,13 +244,15 @@ func keepAgentSession(meta boxMeta, id string) error {
 	var pattern string
 	switch meta.Agent {
 	case "claude":
-		pattern = filepath.Join(homeDir, ".claude", "projects", "*", id+".jsonl")
+		pattern = ".claude/projects/*/" + id + ".jsonl"
 	case "codex":
-		pattern = filepath.Join(homeDir, ".codex", "sessions", "*", "*", "*", "rollout-*"+id+".jsonl")
+		pattern = ".codex/sessions/*/*/*/rollout-*" + id + ".jsonl"
 	default:
 		return nil
 	}
-	matches, _ := filepath.Glob(pattern)
+	// The home folder is the box's: a link in it may lead anywhere, and
+	// what is kept here goes into the next box.
+	matches := boxedGlob(homeDir, pattern)
 	if len(matches) == 0 {
 		return fmt.Errorf("the session's file isn't in the box")
 	}
@@ -268,11 +270,11 @@ func keepAgentSession(meta boxMeta, id string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}
-	if err := appCopyFile(source, target); err != nil {
+	if err := boxedCopyOut(homeDir, source, target, agentSessionMost); err != nil {
 		return err
 	}
-	if extra := strings.TrimSuffix(source, ".jsonl"); meta.Agent == "claude" && fileExists(extra) {
-		if err := agentCopyTree(extra, strings.TrimSuffix(target, ".jsonl")); err != nil {
+	if extra := strings.TrimSuffix(source, ".jsonl"); meta.Agent == "claude" && boxedExists(homeDir, extra) {
+		if err := agentCopyBoxed(homeDir, extra, strings.TrimSuffix(target, ".jsonl")); err != nil {
 			return err
 		}
 	}
@@ -289,7 +291,7 @@ func agentReportedWindow(homeDir string) int {
 			ContextWindow int `json:"contextWindow"`
 		} `json:"modelUsage"`
 	}
-	data, err := os.ReadFile(filepath.Join(homeDir, agentResultDir, "result.json"))
+	data, err := boxedReadFile(homeDir, filepath.Join(homeDir, agentResultDir, "result.json"))
 	if err != nil || json.Unmarshal(data, &result) != nil {
 		return 0
 	}
@@ -298,6 +300,44 @@ func agentReportedWindow(homeDir string) int {
 		window = max(window, usage.ContextWindow)
 	}
 	return window
+}
+
+// agentSessionMost is the most of a session that hi keeps.
+const agentSessionMost = 512 << 20
+
+// agentCopyBoxed copies the regular files of a folder in a box's home to a
+// new folder of hi's own.
+func agentCopyBoxed(homeDir, from, to string) error {
+	root, rel, err := boxedOpen(homeDir, from)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	total := int64(0)
+	return fs.WalkDir(root.FS(), filepath.ToSlash(rel), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(rel, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(to, name)
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0o700)
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if total += info.Size(); total > agentSessionMost {
+			return errBoxedTooLarge
+		}
+		return boxedCopyOut(homeDir, filepath.Join(homeDir, path), target, agentSessionMost)
+	})
 }
 
 // agentCopyTree copies a folder's regular files, keeping its layout.

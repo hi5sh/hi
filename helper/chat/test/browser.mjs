@@ -15,7 +15,7 @@ const page = await context.newPage(), logs = [], elsewhere = [];
 const start = new URL(await ticket()).origin;
 page.on("pageerror", (e) => logs.push("ERROR " + e.message));
 page.on("console", (m) => { if (["error", "warning"].includes(m.type())) logs.push(m.text().slice(0, 300)); });
-context.on("request", (q) => { if (!q.url().startsWith(start) && !/^(data|blob):/.test(q.url())) elsewhere.push(q.url()); });
+context.on("request", (q) => { if (!q.url().startsWith(start) && !/^(data|blob):/.test(q.url()) && !/^http:\/\/[a-z0-9-]+\.localhost:/.test(q.url())) elsewhere.push(q.url()); });
 // The made page tries, and its policy stops it before it leaves.
 context.on("requestfailed", (q) => { const at = elsewhere.indexOf(q.url()); if (at >= 0 && /csp/i.test(q.failure()?.errorText || "")) elsewhere.splice(at, 1); });
 let step = "";
@@ -131,6 +131,28 @@ try {
   await page.locator(".file-button input").setInputFiles(text); await page.locator(".rows").getByText("notes.txt").waitFor(); await shot("project");
   await page.locator(".page").getByRole("button", { name: "New chat" }).click(); await send("Hello there");
   assert.ok((await asked()).includes("Speak of ROSES.")); await shot("in-project");
+
+  say("an app: a card, Build, and it comes up beside the chat");
+  await page.getByRole("button", { name: "New chat" }).click(); await send("Can you make an app for this?");
+  const card = page.locator(".app-card").last(), app = page.frameLocator(".panel iframe"); await card.getByRole("button", { name: "Build", exact: true }).waitFor(); await page.waitForTimeout(400); await shot("app-offer");
+  assert.equal(await page.locator(".panel").count(), 0); assert.match(await card.innerText(), /under \$1/);
+  await card.getByRole("button", { name: "Build", exact: true }).click(); await card.getByRole("button", { name: "Follow" }).waitFor(); await shot("app-works");
+  await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 }); await app.getByText("no picture").waitFor();
+  const reached = await app.locator("#l").innerText(); assert.match(reached, /no parent/); assert.match(reached, /no chat/); assert.match(reached, /no network/); assert.doesNotMatch(reached, /THE CHAT|NETWORK$|PICTURE$/m);
+  await app.getByLabel("A loan").fill("A drill for Bo"); await page.keyboard.press("Enter"); await app.locator("#k").getByText("A drill for Bo.").waitFor();
+  await card.getByText("Part 1 keeps your loans.").waitFor({ timeout: 15000 }); await shot("app-done");
+  say("a change, with a click, keeps what is in it");
+  await card.getByRole("button", { name: "Show the late ones in red" }).click(); await card.locator(".app-now, .waiting, .dots").first().waitFor(); await app.locator("body").click();
+  // Someone who uses the app isn't thrown out of it.
+  await page.getByText("Version 2 is ready.").waitFor({ timeout: 15000 }); await shot("app-ready"); await app.getByText("Tool loans, part 1").waitFor(); await page.getByRole("button", { name: "Show it" }).click();
+  await app.getByText("Tool loans, part 2").waitFor({ timeout: 20000 }); await app.locator("#k").getByText("A drill for Bo.").waitFor(); await card.getByText("Part 2 keeps your loans.").waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /^Version 2/ }).click(); await page.getByRole("menuitemradio", { name: /^1\./ }).click(); await shot("app-back"); await page.getByRole("button", { name: "Go back", exact: true }).click(); await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 });
+  say("in a tab of its own, in the list, and after the chat is gone");
+  const [tab] = await Promise.all([context.waitForEvent("page"), page.getByLabel("Open in a tab").click()]); await tab.getByText("Tool loans, part 1").waitFor(); await tab.close();
+  await page.locator(".panel").getByLabel("Close").click(); await page.getByLabel("More for A chat with a name").first().click(); await page.getByRole("menuitem", { name: "Delete" }).click(); await page.getByText("they stay").or(page.getByText("it stays")).waitFor(); await shot("app-chat-delete");
+  await page.getByRole("button", { name: "Delete", exact: true }).click(); await page.locator(".hello").waitFor();
+  await page.getByRole("button", { name: "Apps", exact: true }).click(); await page.locator(".page .card", { hasText: "Tool loans" }).click(); await app.getByText("Tool loans, part 1").waitFor(); await shot("app-list");
+  await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Delete" }).click(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("None yet.").waitFor();
 
   say("saved prompts");
   await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("button", { name: "Saved prompts" }).click();

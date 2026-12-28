@@ -158,7 +158,7 @@ func (s *chatServer) signinRoutes(mux *http.ServeMux) {
 		s.jobs.dropAll(who.person.ID)
 		s.runs.dropAll(who.person.ID)
 		s.boxes.dropAll(who.person.ID)
-		if err := errors.Join(chatDropKeys(who.person.ID), chatDeleteAll(who.person.ID)); err != nil {
+		if err := errors.Join(s.apps.dropAll(who.person.ID), chatDropKeys(who.person.ID), chatDeleteAll(who.person.ID)); err != nil {
 			replyError(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -179,10 +179,12 @@ type chatMine struct {
 	Name     string `json:"name,omitempty"`
 	Email    string `json:"email,omitempty"`
 	NoCode   bool   `json:"no_code,omitempty"`
+	// Apps says that they may have apps built.
+	Apps bool `json:"apps,omitempty"`
 }
 
 func chatMe(who chatAsker) chatMine {
-	return chatMine{SignedIn: true, Version: version, Person: who.person.ID, Name: who.person.Name, Email: who.person.Email, NoCode: who.config.NoCode}
+	return chatMine{SignedIn: true, Version: version, Person: who.person.ID, Name: who.person.Name, Email: who.person.Email, NoCode: who.config.NoCode, Apps: who.config.mayHaveApps(who.person)}
 }
 
 func chatEndSession(token string) error {

@@ -32,6 +32,8 @@ org's own address. Their chats are encrypted on this machine, with a key in the 
   hi server chat search [shared/<name> | openrouter]
                                        What searches the web: the org's Firecrawl key, or OpenRouter
   hi server chat code on|off           Whether models may run code, in a closed box
+  hi server chat apps                  The apps people have built in the chat: who may, the coders and who pays them,
+                                       and the limits (hi server chat apps help)
   hi server chat people                Who used it this month, and what it cost
   hi server chat rm <email>            Delete the chats of someone who left
 
@@ -152,6 +154,8 @@ func serverChatCommand(args []string, stdin io.Reader, stdout io.Writer) error {
 			return err
 		}
 		return say(chatDo(chatChange{What: args[0], Value: value}, by))
+	case "apps":
+		return chatAppsCommand(rest, stdin, stdout, by)
 	case "people":
 		return chatPeopleCommand(stdout)
 	case "rm":

@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +22,8 @@ type agentProgress struct {
 	steps           int
 	step            string
 	model           string
+	// turn says that the last step is over: the model thinks, or writes.
+	turn bool
 }
 
 // agentProgressReader follows the newest session log in a box's home
@@ -47,9 +49,9 @@ func newAgentProgressReader(kind, home string) *agentProgressReader {
 
 func (r *agentProgressReader) pattern() string {
 	if r.kind == "claude" {
-		return filepath.Join(r.home, ".claude", "projects", "*", "*.jsonl")
+		return ".claude/projects/*/*.jsonl"
 	}
-	return filepath.Join(r.home, ".codex", "sessions", "*", "*", "*", "rollout-*.jsonl")
+	return ".codex/sessions/*/*/*/rollout-*.jsonl"
 }
 
 // poll reads what the log gained since the last call.
@@ -61,9 +63,10 @@ func (r *agentProgressReader) poll() agentProgress {
 		return r.agentProgress
 	}
 	newest, newestTime := "", time.Time{}
-	matches, _ := filepath.Glob(r.pattern())
-	for _, match := range matches {
-		if info, err := os.Stat(match); err == nil && info.ModTime().After(newestTime) {
+	// The home folder is the box's: no link leads out of it, and a FIFO
+	// holds nobody.
+	for _, match := range boxedGlob(r.home, r.pattern()) {
+		if info, err := boxedStat(r.home, match); err == nil && info.ModTime().After(newestTime) {
 			newest, newestTime = match, info.ModTime()
 		}
 	}
@@ -77,7 +80,7 @@ func (r *agentProgressReader) poll() agentProgress {
 			r.offset, r.base = resumed.Offset, agentTokens{Input: resumed.Input, Cached: resumed.Cached, Output: resumed.Output}
 		}
 	}
-	file, err := os.Open(r.path)
+	file, err := boxedOpenFile(r.home, r.path)
 	if err != nil {
 		return r.agentProgress
 	}
@@ -85,23 +88,14 @@ func (r *agentProgressReader) poll() agentProgress {
 	if _, err := file.Seek(r.offset, io.SeekStart); err != nil {
 		return r.agentProgress
 	}
-	data, _ := io.ReadAll(file)
-	r.offset += int64(len(data))
-	data = append(r.carry, data...)
-	last := strings.LastIndexByte(string(data), '\n')
-	if last < 0 {
-		r.carry = data
-		return r.agentProgress
-	}
-	r.carry = append([]byte(nil), data[last+1:]...)
-	scanner := bufio.NewScanner(strings.NewReader(string(data[:last])))
-	scanner.Buffer(make([]byte, 1<<20), 64<<20)
-	for scanner.Scan() {
-		if r.kind == "claude" {
-			r.claudeLine(scanner.Bytes())
-		} else {
-			r.codexLine(scanner.Bytes())
+	// In pieces: the log is the box's, and may be of any size.
+	for read := 0; read < agentPollMost; {
+		data, _ := io.ReadAll(io.LimitReader(file, agentPollPiece))
+		if len(data) == 0 {
+			break
 		}
+		read, r.offset = read+len(data), r.offset+int64(len(data))
+		r.take(append(r.carry, data...))
 	}
 	if r.kind == "claude" {
 		r.in, r.out, r.cached = 0, 0, 0
@@ -112,6 +106,31 @@ func (r *agentProgressReader) poll() agentProgress {
 		}
 	}
 	return r.agentProgress
+}
+
+const (
+	agentPollPiece = 16 << 20
+	agentPollMost  = 256 << 20 // in one look
+)
+
+// take reads the whole lines of data, and carries the rest to the next
+// piece. A line over appBoxLineMax is passed over.
+func (r *agentProgressReader) take(data []byte) {
+	last := bytes.LastIndexByte(data, '\n')
+	if last < 0 {
+		if r.carry = data; len(data) > appBoxLineMax {
+			r.carry = nil
+		}
+		return
+	}
+	r.carry = append([]byte(nil), data[last+1:]...)
+	for _, line := range bytes.Split(data[:last], []byte{'\n'}) {
+		if r.kind == "claude" {
+			r.claudeLine(line)
+		} else {
+			r.codexLine(line)
+		}
+	}
 }
 
 func (r *agentProgressReader) claudeLine(line []byte) {
@@ -129,7 +148,13 @@ func (r *agentProgressReader) claudeLine(line []byte) {
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
 	}
-	if json.Unmarshal(line, &entry) != nil || entry.Type != "assistant" {
+	if json.Unmarshal(line, &entry) != nil {
+		return
+	}
+	if entry.Type == "user" {
+		r.turn = true
+	}
+	if entry.Type != "assistant" {
 		return
 	}
 	if usage := entry.Message.Usage; usage != nil && entry.Message.ID != "" {
@@ -145,6 +170,7 @@ func (r *agentProgressReader) claudeLine(line []byte) {
 	}
 	json.Unmarshal(entry.Message.Content, &blocks)
 	for _, block := range blocks {
+		r.turn = block.Type != "tool_use"
 		switch block.Type {
 		case "tool_use":
 			r.steps++
@@ -198,6 +224,9 @@ func (r *agentProgressReader) codexLine(line []byte) {
 		return
 	}
 	payload := entry.Payload
+	if entry.Type == "response_item" {
+		r.turn = !strings.HasSuffix(payload.Type, "_call")
+	}
 	switch {
 	case entry.Type == "turn_context" && payload.Model != "":
 		r.model = payload.Model

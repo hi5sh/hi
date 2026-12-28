@@ -31,6 +31,62 @@ function chatChoose(value, choices, label, disabled) {
 }
 const chatLimitText = (n) => n > 0 ? String(n) : "off";
 
+// chatAppsCard is apps in the chat: a switch, who, the coders and who pays
+// them, limits and numbers. No app's name, and nothing of what is in one.
+function chatAppsCard(v, can) {
+  const a = v.apps, off = !can, box = el("div", { class: "machine-block" });
+  box.append(el("p", { class: "small" }, "People ask for an app in a chat. A coder, Claude Code or Codex, builds it in a closed box, and it runs for that person alone."));
+  if (a.problem) box.append(el("p", { class: a.on ? "warn small" : "muted small" }, a.problem));
+  const who = chatChoose(a.who, [["admins", "The server's owner and admins (to try it)"], ["all", "Everyone who has Chat"]], "Who may have apps", off);
+  if (can) box.append(el("div", { class: "data-actions chat-row" }, who, a.on ? el("button", { class: "small", onclick: () => chatDo({ what: "apps", apps: { who: who.value } }) }, "Save who") : null,
+    el("button", { class: a.on ? "small" : "small primary", onclick: async () => {
+      if (a.on && !(await ask({ title: "Turn apps off?", text: "Every app stops, and every coder. The apps and what is in them are kept until they are on again.", ok: "Turn them off" }))) return;
+      chatDo({ what: "apps", apps: { switch: a.on ? "off" : "on", who: who.value } });
+    } }, a.on ? "Turn off" : "Turn on")));
+  else box.append(el("p", { class: "small" }, a.on ? "On, for " + a.who_text + "." : "Off."));
+  if (a.on && a.domain) box.append(el("p", { class: "muted small" }, "Each app has an address of its own: <app>." + a.domain));
+
+  // The coders: the fields of an app's role, and what people may choose.
+  for (const c of a.coders) {
+    const f = memberFields(c, ""), efforts = ["low", "medium", "high", "xhigh", "max"].map((e) => { const b = el("input", { type: "checkbox", disabled: off }); b.checked = c.efforts.includes(e); b.value = e; return b; });
+    const models = input({ value: c.models.join(", "), placeholder: "none: they get the model above", "aria-label": c.role + ": models people may choose", disabled: off });
+    const waits = el("input", { type: "checkbox", disabled: off }); waits.checked = !!c.no_fallback;
+    const from = chatChoose(a.from || "machine", [["machine", "this machine's sign-in"], ...v.shared.map((name) => ["shared/" + name, "shared/" + name])], "The Claude plan's token", off);
+    const save = () => {
+      const member = f.changed(), body = { coder: c.agent, member };
+      const list = models.value.split(/[\s,]+/).filter(Boolean), chosen = efforts.filter((b) => b.checked).map((b) => b.value);
+      if (list.join() !== c.models.join() && !(member.provider && list.join() === c.models.join())) body.models = list;
+      if (chosen.join() !== c.efforts.join()) body.efforts = chosen;
+      if (waits.checked !== !!c.no_fallback) body.no_fallback = waits.checked;
+      if (c.agent === "claude" && from.value !== (a.from || "machine")) body.from = from.value;
+      chatDo({ what: "apps-coder", apps: body });
+    };
+    const plan = c.provider !== "openrouter";
+    box.append(el("details", { class: "chat-coder" }, el("summary", {}, el("b", {}, c.role), el("span", { class: "muted small" }, " " + (c.off ? "off" : c.text.replace(c.role + " runs", "runs")))), f.fields,
+      el("div", { class: "policy-fields" }, field("Models people may choose", models), c.agent === "claude" && plan ? field("The plan's token", from) : null),
+      el("div", { class: "data-actions chat-row" }, el("span", { class: "small muted" }, "Efforts people may choose"), ...efforts.map((b) => el("label", { class: "check small" }, b, " " + b.value))),
+      plan ? el("label", { class: "check small" }, waits, " When the plan is used up, builds wait, and don't go on with OpenRouter") : null,
+      can ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: save }, "Save"), c.first || c.off ? null : el("button", { class: "small", onclick: () => chatDo({ what: "apps-coder", apps: { coder: c.agent, first: true } }) }, "Make it the first choice"),
+        el("button", { class: "small", onclick: () => chatDo({ what: "apps-coder", apps: { coder: c.agent, switch: c.off ? "on" : "off" } }) }, c.off ? "Turn on" : "Turn off")) : null));
+  }
+  // The limits.
+  const names = [["apps", "Apps, a person"], ["awake", "Awake at once, a person"], ["awake_all", "Awake at once, all"], ["builds", "Builds at once, a person"], ["builds_all", "Builds at once, all"], ["usd", "Dollars, a build"], ["minutes", "Minutes, a build"], ["plan", "A plan's week builds may use, %"], ["memory_mb", "Memory of an app, MB"], ["data_mb", "What an app keeps, MB"]];
+  const boxes = names.map(([key]) => input({ value: String(a.limits[key]), inputmode: "decimal", "aria-label": names.find((n) => n[0] === key)[1], disabled: off }));
+  box.append(el("details", { class: "chat-coder" }, el("summary", {}, el("b", {}, "Limits"), el("span", { class: "muted small" }, " " + a.limits.apps + " apps a person, " + a.limits.builds_all + " builds at once, " + chatMoney(a.limits.usd) + " and " + a.limits.minutes + " minutes a build")),
+    el("div", { class: "policy-fields" }, ...names.map(([, text], i) => field(text, boxes[i]))),
+    can ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => {
+      const limits = {};
+      for (const [i, [key, text]] of names.entries()) { const n = Number(boxes[i].value.trim().replace(",", ".")); if (!(n > 0) || (key !== "usd" && n % 1)) { toast(text + ": give a number above 0.", true); return; } limits[key] = n; }
+      chatDo({ what: "apps-limits", apps: { limits } });
+    } }, "Save the limits")) : null));
+  // The numbers.
+  if (a.apps) box.append(el("p", { class: "small" }, a.apps + (a.apps === 1 ? " app, " : " apps, ") + a.awake + " awake, " + a.working + " being built. This month: " + a.built + " built" + (a.seconds ? ", " + Math.max(1, Math.round(a.seconds / 60)) + " min each" : "") + (a.failed ? ", " + a.failed + " failed" : "") + (a.stopped ? ", " + a.stopped + " stopped" : "") + ", " + chatMoney(a.usd) + "."),
+    chatTable(["Who", "Apps", "Awake", "Keeps", "Cost", ""], a.people.map((p) => el("tr", {}, el("td", {}, p.name), el("td", {}, String(p.apps)), el("td", {}, String(p.awake)), el("td", {}, p.mb + " MB"), el("td", {}, chatMoney(p.usd)),
+      el("td", {}, can ? el("button", { class: "small", onclick: async () => { if (await ask({ title: "Delete " + p.name + "'s apps?", text: "All their apps are deleted, with everything in them. Nobody can bring them back.", ok: "Delete them" })) chatDo({ what: "apps-rm", person: p.id }); } }, "Delete…") : null)))));
+  box.append(chatBullets("Use a plan only if its terms allow it for these people. A plan of one person is for that person.", "On OpenRouter a build counts in the person's month. On a plan it costs them nothing.", "An app has no way out to the network. A coder has only what it needs to build.", "Whoever runs this machine can read an app's code and data. The chats stay encrypted."));
+  return card("Apps", box);
+}
+
 function chatBlock() {
   const v = chatView;
   if (!v) return [el("p", { class: "muted" }, "…")];
@@ -153,6 +209,8 @@ function chatBlock() {
     v.matches.length ? el("details", {}, el("summary", { class: "small" }, "Found this month: " + v.matches.length), chatTable(["When", "Who", "What", ""], v.matches.map((m) => el("tr", {}, el("td", { class: "nowrap" }, new Date(m.at).toLocaleString()), el("td", {}, m.name), el("td", {}, m.rule), el("td", {}, m.did))))) : null,
     row("Code that a model writes", code, () => chatDo({ what: "code", value: code.value })),
     chatBullets("The rules count for models outside the org only.", "You see that a rule found something, for whom, and when. You never see the text.", "Code runs in a closed box on this machine, without a network, one for each chat."))));
+
+  if (v.apps) parts.push(chatAppsCard(v, can));
 
   if (v.keys.length) parts.push(card("People's own keys", chatTable(["Whose", "Made", "Ends", "Last used", "Cost"], v.keys.map((k) => el("tr", {}, el("td", {}, k.name), el("td", {}, chatDay(k.made)), el("td", {}, chatDay(k.ends)), el("td", {}, k.used ? chatDay(k.used) : "not yet"), el("td", {}, chatMoney(k.usd) + " of " + chatMoney(k.most)))))));
   return parts;

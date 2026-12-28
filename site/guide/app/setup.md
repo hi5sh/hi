@@ -292,6 +292,7 @@ Hermes.
 ```sh
 hi app member payments lead --provider chatgpt     # the lead on the app's ChatGPT plan
 hi app member payments coder --model opus           # the coder's model
+hi app member payments coder --provider openrouter  # paid by the call, with no plan
 hi app member payments lead --effort high           # how hard the lead thinks
 ```
 
