@@ -205,6 +205,20 @@ try {
   await page.getByLabel("Search your chats").fill("fortytwo"); await page.locator(".chats li").first().waitFor(); await page.getByText("Nothing found").waitFor({ state: "hidden" });
   assert.ok(await page.locator(".chats li a").count() >= 1); await page.getByLabel("Search your chats").fill("");
 
+  say("a chat whose model is gone waits for its person to choose");
+  await page.locator(".chats li a").first().click(); await page.locator(".answer").first().waitFor(); await settled();
+  const model = page.locator(".composer").getByRole("button", { name: /^(Model: |Choose a model)/ }), was = (await model.getAttribute("aria-label")).replace("Model: ", ""), chatAt = page.url();
+  await page.route("**/api/models", (route) => route.fulfill({ json: { models: [{ id: "sup:firm/other", name: "Another one", group: "firm", to: "Firm" }], default: "sup:firm/other" } }));
+  await page.goto(chatAt); await page.getByText("isn't in Chat now. Choose another one below.").waitFor(); assert.equal(await model.getAttribute("aria-label"), "Choose a model"); assert.ok(await page.getByRole("button", { name: "Send", exact: true }).isDisabled());
+  const answered = await answers(); await page.locator(".composer").getByRole("button", { name: "Add files or pictures" }).waitFor();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".composer").getByRole("button", { name: "Add files or pictures" }).click()]); await chooser.setFiles({ name: "secret.txt", mimeType: "text/plain", buffer: Buffer.from("Only for the org too") });
+  await page.locator(".composer").getByText("secret.txt").waitFor(); await page.fill(".composer textarea", "Only for the org"); await shot("model-gone"); await page.keyboard.press("Enter"); await page.waitForTimeout(800);
+  assert.equal(await page.locator(".composer .file").count(), 1, "the file stays");
+  assert.equal(await answers(), answered); assert.equal(await page.inputValue(".composer textarea"), "Only for the org", "the draft stays"); assert.ok(!(await asked()).includes("Only for the org"));
+  await model.click(); await page.getByRole("menuitemradio", { name: /Another one/ }).or(page.getByRole("menuitem", { name: /Another one/ })).click(); await page.getByText("isn't in Chat now").waitFor({ state: "hidden" }); assert.ok(await page.getByRole("button", { name: "Send", exact: true }).isEnabled());
+  await page.unroute("**/api/models"); await page.fill(".composer textarea", ""); await page.waitForTimeout(500); await page.reload(); await page.getByText("isn't in Chat now").waitFor();
+  await model.click(); await page.getByRole("menuitemradio", { name: was }).or(page.getByRole("menuitem", { name: was })).first().click(); await send("And with this one?");
+
   say("a chat that isn't kept");
   const before = await page.locator(".chats li").count();
   await page.getByLabel("A chat that isn't kept").click(); await send("Nobody keeps this"); assert.equal(await page.locator(".chats li").count(), before);

@@ -302,9 +302,9 @@ func TestChatKeepsNoWordInTheClear(t *testing.T) {
 	if events, err := c.ask(ctx, chatQuestion("run00000002", chatTestModel, marker), nil); err != nil || events[0].T != chatEventError {
 		t.Fatal(err, events)
 	}
-	saved := chatAckWait
-	chatAckWait = 10 * time.Millisecond
-	defer func() { chatAckWait = saved }()
+	saved := chatAckWait.Load()
+	chatAckWait.Store(int64(10 * time.Millisecond))
+	defer func() { chatAckWait.Store(saved) }()
 	w.answers(func(_ map[string]any, rw http.ResponseWriter, _ *http.Request) { chatStream(rw, 0, marker) })
 	if err := c.call(ctx, http.MethodPost, "/api/runs", chatQuestion("run00000003", chatTestModel, marker), nil); err != nil {
 		t.Fatal(err)
@@ -411,9 +411,9 @@ func TestChatDeleteEverything(t *testing.T) {
 		w.job(c, map[string]any{"when": map[string]any{"every": "day", "at": "08:00"}})
 	}
 	// An answer that is being written goes too.
-	saved := chatAckWait
-	chatAckWait = 10 * time.Millisecond
-	defer func() { chatAckWait = saved }()
+	saved := chatAckWait.Load()
+	chatAckWait.Store(int64(10 * time.Millisecond))
+	defer func() { chatAckWait.Store(saved) }()
 	w.answers(func(_ map[string]any, rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, `data: {"choices":[{"delta":{"content":"half"}}]}`+"\n\n")
 		rw.(http.Flusher).Flush()
@@ -848,7 +848,7 @@ func TestChatWebTools(t *testing.T) {
 		t.Error("a secret on a page went to the model")
 	}
 	parts, _ := chatPartsOf(events)
-	messages := chatForModel([]*chatMessage{{Role: "user", Parts: []chatMessagePart{{T: "text", Text: "Look it up"}}}, {Role: "assistant", Parts: parts}})
+	messages := chatForModel([]*chatMessage{{Role: "user", Parts: []chatMessagePart{{T: "text", Text: "Look it up"}}}, {Role: "assistant", Parts: parts}}, nil)
 	if len(messages) != 6 || messages[5]["content"] != "Done." {
 		t.Errorf("%d messages: %v", len(messages), messages)
 	}

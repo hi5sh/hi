@@ -421,11 +421,6 @@ export async function stateOf(run: Command): Promise<State> {
   return { measure, holes };
 }
 
-// sameState is whether nothing was changed that can be measured.
-export function sameState(before: State, after: State): boolean {
-  return JSON.stringify(before) === JSON.stringify(after);
-}
-
 // changesOf says what a change did, from measuring the part before and
 // after. A model can say "done" and be wrong: show people this too.
 export function changesOf(before: State, after: State): string[] {

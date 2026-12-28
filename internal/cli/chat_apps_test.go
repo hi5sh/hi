@@ -188,6 +188,13 @@ func (f *chatFakeBoxes) mcp(w http.ResponseWriter, r *http.Request, notes string
 				result = text("a note has a text", true)
 				break
 			}
+			if params.Arguments.Text == "SLOW" {
+				select {
+				case <-r.Context().Done(): // its box was stopped
+					return
+				case <-time.After(5 * time.Second):
+				}
+			}
 			os.WriteFile(notes, []byte(chatTestRead(notes)+params.Arguments.Text+". "), 0o600)
 			if params.Arguments.Text == "BREAK" {
 				panic(http.ErrAbortHandler) // it did it, and says nothing

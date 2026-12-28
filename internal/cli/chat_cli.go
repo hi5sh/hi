@@ -83,6 +83,10 @@ type chatTerminal struct {
 	model       string
 	models      []chatModel
 	defaultID   string
+	chosen      string // by --model, for this time
+	// forced is a chat that goes on with chosen, and picked one whose model
+	// was changed with /model, which isn't saved yet.
+	forced, picked bool
 
 	id   string
 	rev  string
@@ -143,15 +147,24 @@ func runChat(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		case "models":
 			return t.listModels(ctx)
 		}
-		if err := t.pickModel(ctx, firstNonEmpty(t.model, home.Model)); err != nil {
-			return err
-		}
-		if *goOn {
-			if err := t.goOn(ctx, home.Last); err != nil {
+		if *model != "" {
+			if err := t.pickModel(ctx, *model); err != nil {
 				return err
 			}
+			t.chosen = t.model
+		}
+		if *goOn {
+			err = t.goOn(ctx, home.Last, t.chosen)
 		} else {
 			t.fresh()
+			err = t.startModel(ctx)
+		}
+		// Without a question someone is there to choose another.
+		var gone errChatModelGone
+		if errors.As(err, &gone) && what == "" && !t.answersOnly {
+			t.aside("%v", err)
+		} else if err != nil {
+			return err
 		}
 		// A pipe's text is a file of the question.
 		var parts []chatMessagePart
@@ -387,6 +400,62 @@ func (t *chatTerminal) pickModel(ctx context.Context, wanted string) error {
 	return fmt.Errorf("%q fits more than one: %s", wanted, strings.Join(fits, ", "))
 }
 
+// errChatModelGone says that the model someone chose isn't there any more.
+// Another one may send the chat to somebody else, so it is theirs to choose.
+type errChatModelGone struct{ id string }
+
+func (e errChatModelGone) Error() string {
+	if e.id == "" {
+		return "no model is chosen: choose one with /model <name>, or with --model; hi chat models lists them"
+	}
+	_, name, _ := strings.Cut(e.id, ":")
+	return fmt.Sprintf("the model %s isn't in the chat now: choose another with /model <name>, or with --model; hi chat models lists them", chatPlainLine(name))
+}
+
+// follow takes the chat's model again, which may have been changed on the page
+// since the last question.
+func (t *chatTerminal) follow(ctx context.Context) error {
+	if t.unkept || t.meta.Made.IsZero() || t.forced || t.picked {
+		return nil
+	}
+	var now chatMeta
+	rev, err := t.client.load(ctx, "meta", t.id, &now)
+	if err != nil {
+		return err
+	}
+	was := t.meta.Model
+	if t.meta, t.mrev = now, rev; now.Model == was || now.Model == "" {
+		return nil
+	}
+	if err := t.takeModel(ctx, now.Model); err != nil {
+		return err
+	}
+	t.aside("This chat's model was changed on the page: %s.", t.modelNow().Name)
+	return nil
+}
+
+// takeModel takes the model with this ID and no other.
+func (t *chatTerminal) takeModel(ctx context.Context, id string) error {
+	if err := t.readModels(ctx); err != nil {
+		return err
+	}
+	if id == "" || !slices.ContainsFunc(t.models, func(m chatModel) bool { return m.ID == id }) {
+		t.model = ""
+		return errChatModelGone{id}
+	}
+	t.model = id
+	return nil
+}
+
+// startModel is what a new chat starts with: what the person chose, else the
+// chat's first choice.
+func (t *chatTerminal) startModel(ctx context.Context) error {
+	if err := t.readModels(ctx); err != nil {
+		return err
+	}
+	return t.takeModel(ctx, firstNonEmpty(t.chosen, t.home.Model, t.defaultID))
+}
+
 func (t *chatTerminal) modelNow() chatModel {
 	for _, model := range t.models {
 		if model.ID == t.model {
@@ -398,11 +467,13 @@ func (t *chatTerminal) modelNow() chatModel {
 
 func (t *chatTerminal) fresh() {
 	t.id, t.rev, t.mrev = newChatID(), "", ""
+	t.forced, t.picked = false, false
 	t.doc, t.meta = chatDocument{V: 1, Messages: map[string]*chatMessage{}}, chatMeta{}
 }
 
-// goOn loads a chat, or with "" the newest.
-func (t *chatTerminal) goOn(ctx context.Context, id string) error {
+// goOn loads a chat, or with "" the newest. It goes on with its own model,
+// unless model is one that was chosen for it now.
+func (t *chatTerminal) goOn(ctx context.Context, id, model string) error {
 	chats, err := t.client.chats(ctx)
 	if err != nil {
 		return err
@@ -422,11 +493,23 @@ func (t *chatTerminal) goOn(ctx context.Context, id string) error {
 	if t.doc.Messages == nil {
 		t.doc.Messages = map[string]*chatMessage{}
 	}
-	if t.home.Model == "" && t.meta.Model != "" {
-		t.pickModel(ctx, t.meta.Model)
-	}
 	t.aside("Going on with: %s", chatPlainLine(t.meta.Title))
-	return nil
+	was := t.meta.Model
+	t.forced, t.picked = model != "", false
+	if model == "" && was == "" {
+		return t.startModel(ctx)
+	}
+	err = t.takeModel(ctx, firstNonEmpty(model, was))
+	if err == nil && t.leaves(was) {
+		t.aside("%s: your next question sends this whole chat so far to %s.", t.modelNow().Name, t.modelNow().To)
+	}
+	return err
+}
+
+// leaves says whether the chat goes from one of the org's own models to one
+// outside.
+func (t *chatTerminal) leaves(was string) bool {
+	return strings.HasPrefix(was, chatViaOwn+":") && t.modelNow().Group != "own" && len(t.doc.Messages) > 0
 }
 
 // about is what every chat gets of its person: their own words about
@@ -465,6 +548,12 @@ func (t *chatTerminal) about(ctx context.Context) string {
 // question asks one question in the chat, shows the answer as it comes,
 // and keeps both.
 func (t *chatTerminal) question(ctx context.Context, text string, extra []chatMessagePart) error {
+	if err := t.follow(ctx); err != nil {
+		return err
+	}
+	if t.model == "" {
+		return errChatModelGone{t.meta.Model}
+	}
 	now := time.Now().UTC()
 	question := &chatMessage{ID: newChatID(), Parent: t.doc.Head, Role: "user", At: now, Parts: append(extra, chatMessagePart{T: "text", Text: text})}
 	t.doc.Messages[question.ID] = question
@@ -475,7 +564,7 @@ func (t *chatTerminal) question(ctx context.Context, text string, extra []chatMe
 	if t.web {
 		tools = append(tools, chatToolWeb)
 	}
-	ask := map[string]any{"run": run, "chat": t.id, "parent": question.ID, "model": t.model, "messages": chatForModel(t.doc.branch()), "about": t.about(ctx), "tools": tools, "unsaved": t.unkept, "zone": time.Now().Location().String()}
+	ask := map[string]any{"run": run, "chat": t.id, "parent": question.ID, "model": t.model, "messages": chatForModel(t.doc.branch(), t.doc.Removed), "about": t.about(ctx), "tools": tools, "unsaved": t.unkept, "zone": time.Now().Location().String()}
 	if ask["zone"] == "Local" {
 		ask["zone"] = ""
 	}
@@ -565,6 +654,15 @@ func (t *chatTerminal) accepts(refused chatAnswerError) bool {
 	return strings.EqualFold(strings.TrimSpace(line), "y")
 }
 
+func chatBoth(ours, theirs []string) []string {
+	for _, one := range theirs {
+		if !slices.Contains(ours, one) {
+			ours = append(ours, one)
+		}
+	}
+	return ours
+}
+
 // keep saves the chat. When the page changed it meanwhile, both copies'
 // messages stay.
 func (t *chatTerminal) keep(ctx context.Context, first string, answer *chatMessage) error {
@@ -586,6 +684,8 @@ func (t *chatTerminal) keep(ctx context.Context, first string, answer *chatMessa
 		if t.rev, err = t.client.load(ctx, "chat", t.id, &theirs); err != nil {
 			return err
 		}
+		// What was taken out on the page stays out here too.
+		t.doc.Removed, t.doc.Accepted = chatBoth(t.doc.Removed, theirs.Removed), chatBoth(t.doc.Accepted, theirs.Accepted)
 		for id, message := range theirs.Messages {
 			if t.doc.Messages[id] == nil {
 				t.doc.Messages[id] = message
@@ -593,7 +693,10 @@ func (t *chatTerminal) keep(ctx context.Context, first string, answer *chatMessa
 		}
 	}
 	now := time.Now().UTC()
-	t.meta.Changed, t.meta.Model = now, t.model
+	t.meta.Changed = now
+	if fresh || t.picked || t.meta.Model == "" {
+		t.meta.Model = t.model
+	}
 	if fresh {
 		line, _, _ := strings.Cut(strings.TrimSpace(first), "\n")
 		t.meta.Made, t.meta.Title = now, clipRunes(line, 60)
@@ -608,19 +711,23 @@ func (t *chatTerminal) keep(ctx context.Context, first string, answer *chatMessa
 	for tries := 0; ; tries++ {
 		rev, err := t.client.save(ctx, "meta", t.id, t.mrev, t.meta)
 		if err == nil {
-			t.mrev = rev
+			t.mrev, t.picked = rev, false
 			break
 		}
 		var refused chatAnswerError
 		if !errors.As(err, &refused) || refused.status != http.StatusConflict || tries > 3 {
 			return err
 		}
-		// A new name from the page stays; what is ours is the time.
+		// A new name or model from the page stays; ours is the time, and a
+		// model that was chosen here.
 		var theirs chatMeta
 		if t.mrev, err = t.client.load(ctx, "meta", t.id, &theirs); err != nil {
 			return err
 		}
-		theirs.Changed, theirs.Model = t.meta.Changed, t.meta.Model
+		theirs.Changed = t.meta.Changed
+		if t.picked {
+			theirs.Model = t.model
+		}
 		t.meta = theirs
 	}
 	if t.home.Last != t.id {
@@ -675,6 +782,7 @@ func (t *chatTerminal) slash(ctx context.Context, line string) (left bool, err e
 	case "new", "clear":
 		t.fresh()
 		t.aside("A new chat.")
+		return false, t.startModel(ctx)
 	case "ls":
 		return false, t.list(ctx)
 	case "open":
@@ -686,7 +794,9 @@ func (t *chatTerminal) slash(ctx context.Context, line string) (left bool, err e
 		if _, err := fmt.Sscanf(rest, "%d", &n); err != nil || n < 1 || n > len(chats) {
 			return false, errors.New("open which? /ls numbers them")
 		}
-		if err := t.goOn(ctx, chats[n-1].ID); err != nil {
+		err = t.goOn(ctx, chats[n-1].ID, "")
+		var gone errChatModelGone
+		if err != nil && !errors.As(err, &gone) {
 			return false, err
 		}
 		for _, message := range t.doc.branch() {
@@ -696,6 +806,7 @@ func (t *chatTerminal) slash(ctx context.Context, line string) (left bool, err e
 			}
 			fmt.Fprintf(t.out, "%s%s\n\n", who, chatPlainLine(message.text()))
 		}
+		return false, err
 	case "models":
 		return false, t.listModels(ctx)
 	case "model":
@@ -703,12 +814,12 @@ func (t *chatTerminal) slash(ctx context.Context, line string) (left bool, err e
 			t.aside("%s; /model <name> changes it, /models lists them", t.modelNow().Name)
 			return false, nil
 		}
-		was := t.modelNow()
+		was := firstNonEmpty(t.model, t.meta.Model)
 		if err := t.pickModel(ctx, rest); err != nil {
 			return false, err
 		}
-		t.home.Model = t.model
-		if next := t.modelNow(); was.Group == "own" && next.Group != "own" && len(t.doc.Messages) > 0 {
+		t.home.Model, t.chosen, t.forced, t.picked = t.model, "", false, true
+		if next := t.modelNow(); t.leaves(was) {
 			t.aside("%s: your next question sends this whole chat so far to %s.", next.Name, next.To)
 		} else {
 			t.aside("%s", next.Name)

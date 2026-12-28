@@ -139,7 +139,8 @@ const answer = await chat.ask("Remove this", { model, at, look });
   at once.
 - **Show `answer.changes` beside the model's text.** They are measured: "1
   hole gone: 3.5 mm wide", "The volume is 151.29 mm³ more". A model can
-  say "done" and be wrong.
+  say "done" and be wrong. "Not checked in a picture" is among them when the
+  model didn't see its last change.
 - Show the new GLB after each answer, and an Undo button.
 - **Match an assembly's parts again after a change**, by name and place.
   SolidCraft adds a level at the top, and can split a part in two, so a

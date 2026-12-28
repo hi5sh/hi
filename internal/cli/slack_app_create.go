@@ -427,9 +427,10 @@ func appCreateJobLastLine(id string) string {
 // appCreateHello asks the new app's service for the lead's hello, once
 // the service is there, in the background.
 func appCreateHello(name string, request appGreetRequest, log interface{ Write([]byte) (int, error) }) {
+	greet, every, lasts := appCreateGreet, appCreateGreetEvery, appCreateGreetFor
 	go func() {
-		for start := time.Now(); time.Since(start) < appCreateGreetFor; time.Sleep(appCreateGreetEvery) {
-			ok, err := appCreateGreet(name, request)
+		for start := time.Now(); time.Since(start) < lasts; time.Sleep(every) {
+			ok, err := greet(name, request)
 			if !ok {
 				continue
 			}
@@ -438,6 +439,6 @@ func appCreateHello(name string, request appGreetRequest, log interface{ Write([
 			}
 			return
 		}
-		fmt.Fprintf(log, "slack: app %s's service didn't start within %s, so its lead said no hello\n", name, appCreateGreetFor)
+		fmt.Fprintf(log, "slack: app %s's service didn't start within %s, so its lead said no hello\n", name, lasts)
 	}()
 }

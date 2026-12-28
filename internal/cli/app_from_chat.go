@@ -61,6 +61,10 @@ func appRulesFromChat(text string) string {
 	return before + appAgentsFile
 }
 
+// appChatVersions are the versions from the chat, in the new app's repository:
+// git show refs/hi/chat/3.
+const appChatVersions = "refs/hi/chat/"
+
 // appTakeChatApp makes a chat app's project and data the new app's: its
 // repository in repo, with one more commit for the rules, released as v1.
 // The chat's service holds the app stopped meanwhile. What it copies was
@@ -89,9 +93,18 @@ func appTakeChatApp(config *appConfig, from appChatSource, repo string, stdout i
 		}
 		return nil
 	}
-	if boxGit(repo, "rev-parse", "--verify", "-q", v.Commit+"^{commit}") == "" {
-		if err := git("fetch", "-q", "--no-tags", source, fmt.Sprintf("refs/hi/versions/%d", v.N)); err != nil {
-			return err
+	// Each version its person saw, also one that isn't in main's history: a
+	// coder can write a commit anew.
+	if err := git("fetch", "-q", "--no-tags", source, "+refs/hi/versions/*:"+appChatVersions+"*"); err != nil {
+		return err
+	}
+	for _, one := range app.Versions {
+		if at := boxGit(repo, "rev-parse", "--verify", "-q", fmt.Sprintf("%s%d^{commit}", appChatVersions, one.N)); at != one.Commit {
+			if err := git("update-ref", fmt.Sprintf("%s%d", appChatVersions, one.N), one.Commit); err != nil && one.N == v.N {
+				return fmt.Errorf("its version %d isn't whole: %w", one.N, err)
+			} else if err != nil {
+				fmt.Fprintf(stdout, "Its version %d isn't there any more.\n", one.N)
+			}
 		}
 	}
 	// The files are those of the version in use, whatever came after it.

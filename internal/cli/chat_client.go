@@ -27,6 +27,7 @@ type chatDocument struct {
 	// and Accepted the rules whose warning they saw.
 	Removed  []string `json:"removed,omitempty"`
 	Accepted []string `json:"accepted,omitempty"`
+	kept     chatKept
 }
 
 type chatMessage struct {
@@ -37,6 +38,7 @@ type chatMessage struct {
 	Model  string            `json:"model,omitempty"`
 	Parts  []chatMessagePart `json:"parts"`
 	Use    *chatEventUse     `json:"use,omitempty"`
+	kept   chatKept
 }
 
 // chatMessagePart is a piece of a message. The page has more kinds than
@@ -56,6 +58,19 @@ type chatMessagePart struct {
 	Done bool `json:"done,omitempty"`
 	// URL is a picture that isn't kept.
 	URL string `json:"url,omitempty"`
+	// Point is the part of an app that the person pointed at (chat.js).
+	Point *chatPartPoint `json:"point,omitempty"`
+	kept  chatKept
+}
+
+// chatPartPoint is a part of an app, in the app's own words. Ref is for its
+// coder.
+type chatPartPoint struct {
+	App   string          `json:"app"`
+	Label string          `json:"label"`
+	Page  string          `json:"page"`
+	Ref   json.RawMessage `json:"ref,omitempty"`
+	kept  chatKept
 }
 
 // chatMeta is what a list of chats needs, kept beside the chat.
@@ -71,6 +86,7 @@ type chatMeta struct {
 	Untitled bool   `json:"untitled,omitempty"`
 	Job      string `json:"job,omitempty"`
 	Unread   bool   `json:"unread,omitempty"`
+	kept     chatKept
 }
 
 // branch is the messages from the first to the head.
@@ -101,18 +117,29 @@ func (m *chatMessage) text() string {
 
 // chatForModel is a branch as a model takes it. A tool's use is an
 // assistant's message with the calls, and one more for each result.
-func chatForModel(branch []*chatMessage) []map[string]any {
+// Texts that the person had taken out stay out.
+func chatForModel(branch []*chatMessage, removed []string) []map[string]any {
 	messages := []map[string]any{}
+	without := func(text string) string {
+		for _, secret := range removed {
+			if secret != "" {
+				text = strings.ReplaceAll(text, secret, "[removed]")
+			}
+		}
+		return text
+	}
 	for _, message := range branch {
 		if message.Role == "user" {
 			var texts []string
 			for _, part := range message.Parts {
-				switch part.T {
-				case "text":
-					texts = append(texts, part.Text)
-				case "file":
-					texts = append(texts, "<file name=\""+part.Name+"\">\n"+part.Text+"\n</file>")
-				case "image", "point":
+				switch {
+				case part.Point != nil: // in the app's words, so as a file
+					texts = append(texts, "<file name=\"what I point at in the app "+part.Point.App+"\">\n"+without(part.Point.Label+", on the page "+part.Point.Page)+"\n</file>")
+				case part.T == "text":
+					texts = append(texts, without(part.Text))
+				case part.T == "file":
+					texts = append(texts, "<file name=\""+part.Name+"\">\n"+without(part.Text)+"\n</file>")
+				case part.T == "image":
 					texts = append(texts, "[a picture: "+part.Name+"]")
 				}
 			}

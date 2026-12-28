@@ -374,7 +374,8 @@ func chatFindModel(ctx context.Context, config chatConfig, id string) (chatModel
 }
 
 // chatDefaultModel is what a new person starts with: the admin's, else
-// the first that is up.
+// the first that is up. When the admin's is one of the org's own and is gone,
+// it is another of those, or none: leaving the org is someone's choice.
 func chatDefaultModel(config chatConfig, list []chatModel) string {
 	for _, m := range list {
 		if m.ID == config.Default {
@@ -382,7 +383,7 @@ func chatDefaultModel(config chatConfig, list []chatModel) string {
 		}
 	}
 	for _, m := range list {
-		if m.Down == "" {
+		if m.Down == "" && (m.own() || !strings.HasPrefix(config.Default, chatViaOwn+":")) {
 			return m.ID
 		}
 	}

@@ -24,7 +24,6 @@ import {
   pointedAt,
   type Ray,
   type State,
-  sameState,
   stateOf,
 } from "./pointing";
 import { type Measure, ModelError, runSolidcraft, solidcraft, solidcraftEnv } from "./solidcraft";
@@ -40,6 +39,17 @@ const given = new Set([
   "body_topology",
   "screenshot",
   "skill_reference",
+]);
+
+// These leave the part as it is.
+const readers = new Set([
+  "find_commands",
+  "inspect_design",
+  "measure",
+  "body_topology",
+  "screenshot",
+  "skill_reference",
+  "list_openings",
 ]);
 
 const mostOpen = 3;
@@ -58,6 +68,9 @@ const openingsTool: Tool = {
 const pictureSize = { width: 800, height: 600 };
 
 const mostSteps = 40; // calls to the model for one answer
+// How often it looks at the part again after a correction.
+const mostLooks = 3;
+const notSeen = "Not checked in a picture: look at it yourself.";
 const idleMinutes = 10;
 const open = new Map<string, DesignChat>();
 
@@ -68,7 +81,8 @@ export type Answer = {
   // null while there is nothing in the design.
   measure: Measure | null;
   // What the answer did to the part, measured, in words for people. The
-  // text is what the model says it did, which can be wrong.
+  // text is what the model says it did, which can be wrong. It says too when
+  // the model didn't see the result in a picture.
   changes: string[];
   // US dollars, when the models' service says it.
   cost: number;
@@ -210,11 +224,11 @@ export class DesignChat {
         this.messages.push(asked);
         this.look = look;
         this.pictures.set(asked, state.measure ? await this.view("before", look) : []);
-        const { said, cost, now } = await this.work(model, state, look, onStep);
+        const { said, cost, now, unseen } = await this.work(model, state, look, onStep);
         this.tidy(before);
         const files = await this.keep(now);
         this.state = now;
-        return { ...files, text: said, changes: changesOf(state, now), cost };
+        return { ...files, text: said, changes: [...changesOf(state, now), ...(unseen ? [notSeen] : [])], cost };
       } catch (error) {
         // Half an exchange would break the next message, and half a change
         // the part.
@@ -281,7 +295,12 @@ export class DesignChat {
     let cost = 0;
     // The part as it was last measured, until a tool is used again.
     let now: State | undefined;
-    let compared = false;
+    // Whether the model changed something since it last saw the part in a
+    // picture, and how often it looked. Measuring isn't enough to tell: what
+    // is moved has the same size.
+    let changed = false;
+    let shown = true;
+    let looks = 0;
     let reminded = false;
     for (let step = 0; step < mostSteps; step++) {
       const { message, spent } = await this.think(model);
@@ -299,23 +318,35 @@ export class DesignChat {
       }
       if (!message.tool_calls?.length) {
         now ??= await stateOf(this.command);
-        if (compared || !now.measure || sameState(before, now)) {
-          return { said: message.content ?? "", cost, now };
+        const said = message.content ?? "";
+        if (!now.measure || (looks === 0 && !changed)) {
+          return { said, cost, now, unseen: false };
         }
-        // It changed the part: it looks at what it made before it answers.
-        compared = true;
+        // There must be a step left for what it says after a look.
+        if (!changed || looks === mostLooks || step === mostSteps - 1) {
+          return { said, cost, now, unseen: changed || !shown };
+        }
+        // It changed the part: it looks at what it made before it answers,
+        // and again at what it corrected.
+        looks++;
+        changed = false;
         onStep?.("look");
+        const after = await this.view("after", look);
+        shown = after.length > 0;
         const check: Message = {
           role: "user",
-          content: `[From the page, not the person] The part after your change, in the same view. Measured: ${changesOf(before, now).join(" ")}\nCompare it with the pictures before and with what the person asked: the right feature, in the right place, and nothing else. A picture can't show a small error in size: go by the measurements for that. When something is wrong, correct it now. Then give the person your answer, complete, without mentioning this check.`,
+          content: `[From the page, not the person] The part after your change, in the same view. Measured: ${changesOf(before, now).join(" ")}\n${shown ? "Compare it with the pictures before" : "No picture could be taken. Compare the measurements with the part before"} and with what the person asked: the right feature, in the right place, and nothing else. A picture can't show a small error in size: go by the measurements for that. When something is wrong, correct it now. Then give the person your answer, complete, without mentioning this check.`,
         };
         this.messages.push(check);
-        this.pictures.set(check, await this.view("after", look));
+        this.pictures.set(check, after);
         continue;
       }
       now = undefined;
       const looked: Picture[] = [];
       for (const call of message.tool_calls) {
+        changed ||=
+          !readers.has(call.function.name) &&
+          !/"id"\s*:\s*"inspect\./.test(call.function.arguments);
         const { said, pictures } = await this.use(
           call.function.name,
           call.function.arguments,

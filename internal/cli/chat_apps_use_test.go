@@ -516,3 +516,113 @@ func TestChatSeenAndNoAreKept(t *testing.T) {
 		t.Fatalf("%v %d", added, len(record.asks()))
 	}
 }
+
+// An answer whose changes were undone puts nothing more in the app: neither
+// what it was just doing, nor what it does next.
+func TestChatUndoneAnswerStopsWriting(t *testing.T) {
+	w := newChatAppsWorld(t)
+	c := w.login("U0ANNA0001")
+	app := w.made(c, "Loans")
+	v := w.opens(c, app.ID)
+	first, second, third := w.lead(c, "run0000001"), w.lead(c, "run0000002"), w.lead(c, "run0000003")
+	add := func(lead func(string, string) (string, any, error), text string) (chatHandShow, error) {
+		_, show, err := lead("use_app", `{"app":"`+app.ID+`","tool":"add_note","args":{"text":"`+text+`"}}`)
+		return show.(chatHandShow), err
+	}
+	for _, err := range []error{second2(add(first, "A")), second2(add(second, "B1"))} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	up := w.s.apps.isUp(app.ID)
+	slow := make(chan error, 1)
+	go func() { slow <- second2(add(second, "SLOW")) }()
+	time.Sleep(300 * time.Millisecond)
+	if err := c.do("POST", "/api/apps/"+app.ID+"/undo", map[string]any{"run": "run0000001"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-slow; err == nil || !strings.Contains(err.Error(), "started anew") {
+		t.Errorf("what was under way: %v", err)
+	}
+	if up.over.Err() == nil {
+		t.Error("the app from before still takes calls")
+	}
+	if show, err := add(second, "B2"); err == nil || !strings.Contains(err.Error(), "undid") || show.Changed {
+		t.Errorf("it writes on: %+v %v", show, err)
+	}
+	if _, _, err := second("use_app", `{"app":"`+app.ID+`","tool":"list_notes"}`); err != nil {
+		t.Errorf("it can't look: %v", err)
+	}
+	_, notes := v.ask("GET", "/notes", "")
+	view := w.view(c, app.ID)
+	if notes != "" || len(view.Undo) != 0 || !slices.Equal(view.Undone, []string{"run0000001", "run0000002"}) {
+		t.Errorf("%q, to undo %v, undone %v", notes, view.Undo, view.Undone)
+	}
+	// Another answer goes on.
+	if _, err := add(third, "C"); err != nil {
+		t.Error(err)
+	}
+	if _, notes = v.ask("GET", "/notes", ""); notes != "C." {
+		t.Errorf("%q", notes)
+	}
+}
+
+func second2[A any](_ A, err error) error { return err }
+
+// Three answers can be undone in a large app too; in a very large one the
+// last.
+func TestChatUndoInALargeApp(t *testing.T) {
+	for _, one := range []struct{ mb, answers, kept int }{{101, 3, 3}, {201, 3, 3}, {500, 3, 3}, {700, 3, 2}, {1100, 2, 1}} {
+		app := chatApp{ID: "loans-abc123", Person: strings.Repeat("a", 32)}
+		t.Setenv("HI_CHAT_DIR", t.TempDir())
+		for n := range one.answers {
+			run := fmt.Sprintf("run000000%d", n)
+			dir := filepath.Join(chatAppUndoDir(app), run)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			testWrite(t, filepath.Join(dir, "large"), "", 0o600)
+			if err := os.Truncate(filepath.Join(dir, "large"), int64(one.mb)<<20); err != nil {
+				t.Fatal(err)
+			}
+			app.Undo = append(app.Undo, chatAppUndo{Run: run, At: time.Now()})
+		}
+		if chatDropUndo(&app, time.Now()); len(app.Undo) != one.kept || app.Undo[len(app.Undo)-1].Run != fmt.Sprintf("run000000%d", one.answers-1) {
+			t.Errorf("%d MB: %d of %d: %v", one.mb, len(app.Undo), one.answers, app.Undo)
+		}
+	}
+}
+
+// When a new version comes in the middle of an answer, the answer can't be
+// undone any more: Undo would put back only its second half.
+func TestChatUndoIsWholeOrNotAtAll(t *testing.T) {
+	w := newChatAppsWorld(t)
+	c := w.login("U0ANNA0001")
+	app := w.made(c, "Loans")
+	v := w.opens(c, app.ID)
+	first, second := w.lead(c, "run0000001"), w.lead(c, "run0000002")
+	add := func(lead func(string, string) (string, any, error), text string) {
+		t.Helper()
+		if _, _, err := lead("use_app", `{"app":"`+app.ID+`","tool":"add_note","args":{"text":"`+text+`"}}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(first, "A1")
+	if _, err := changeChatApp(c.person, app.ID, func(app *chatApp) error { app.cutUndo(nil); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	add(first, "A2")
+	if view := w.view(c, app.ID); len(view.Undo) != 0 {
+		t.Errorf("%+v", view.Undo)
+	}
+	if err := c.do("POST", "/api/apps/"+app.ID+"/undo", map[string]any{"run": "run0000001"}, nil); err == nil {
+		t.Error("half of it was undone")
+	}
+	add(second, "B")
+	if err := c.do("POST", "/api/apps/"+app.ID+"/undo", map[string]any{"run": "run0000002"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, notes := v.ask("GET", "/notes", ""); notes != "A1.A2." {
+		t.Errorf("%q", notes)
+	}
+}

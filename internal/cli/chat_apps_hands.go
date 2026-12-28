@@ -31,6 +31,9 @@ const (
 	// chatUndoMost is how many answers can be undone, for chatUndoLasts.
 	chatUndoMost  = 3
 	chatUndoLasts = 7 * 24 * time.Hour
+	// chatUndoCopies is what the copies before the newest may weigh together:
+	// an app with up to 500 MB in it has all three.
+	chatUndoCopies = 1 << 30
 	// chatAppStatusTool is the template's own: an app with nothing else has
 	// no tools yet.
 	chatAppStatusTool = "app_status"
@@ -178,7 +181,13 @@ func (a *chatApps) useTool(ctx context.Context, config chatConfig, app chatApp, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, chatHandLasts)
 	defer cancel()
+	// Undo, or a new version, ends what is under way: it would write into
+	// the data that was just put back.
+	defer context.AfterFunc(up.over, cancel)()
 	answer, err := up.mcp.ask(ctx, chatAppMCP, appMCPMessage{JSONRPC: "2.0", ID: json.RawMessage(`"hi-chat"`), Method: "tools/call", Params: params})
+	if err != nil && up.over.Err() != nil {
+		err = errors.New("the app was started anew in the middle of this, by Undo or a new version. Look at what is in it before you go on")
+	}
 	if err != nil {
 		return "", changed, err
 	}
@@ -224,6 +233,13 @@ func (a *chatApps) keepBefore(app chatApp, up *chatAppUp, run, tool string) erro
 	if !ok {
 		return errChatAppGone
 	}
+	if slices.Contains(app.Undone, run) {
+		// Half of an answer would be in the app, and the page says undone.
+		return errors.New("the person undid what this answer changed in the app, so nothing was changed now. Stop changing it, and ask them what they want")
+	}
+	if slices.Contains(app.Cut, run) {
+		return nil
+	}
 	is := func(undo chatAppUndo) bool { return undo.Run == run }
 	if !slices.ContainsFunc(app.Undo, is) {
 		err := chatAppBoxes.still(chatAppBoxName(app.ID), func() error {
@@ -247,6 +263,16 @@ func (a *chatApps) keepBefore(app chatApp, up *chatAppUp, run, tool string) erro
 	return err
 }
 
+// cutUndo leaves an app only these copies.
+func (app *chatApp) cutUndo(kept []chatAppUndo) {
+	for _, undo := range app.Undo {
+		if !slices.ContainsFunc(kept, func(one chatAppUndo) bool { return one.Run == undo.Run }) {
+			app.Cut = append(app.Cut, undo.Run)
+		}
+	}
+	app.Undo, app.Cut = kept, app.Cut[max(0, len(app.Cut)-20):]
+}
+
 // chatDropUndo keeps the copies of the last answers, within their limits:
 // the newest whatever its size.
 func chatDropUndo(app *chatApp, now time.Time) {
@@ -257,12 +283,12 @@ func chatDropUndo(app *chatApp, now time.Time) {
 		if len(kept) > 0 {
 			total += chatFolderSize(filepath.Join(dir, undo.Run))
 		}
-		if len(kept) < chatUndoMost && total <= chatAppCopiesMost && now.Sub(undo.At) < chatUndoLasts {
+		if len(kept) < chatUndoMost && total <= chatUndoCopies && now.Sub(undo.At) < chatUndoLasts {
 			kept = append(kept, undo)
 		}
 	}
 	slices.Reverse(kept)
-	app.Undo = kept
+	app.cutUndo(kept)
 	entries, _ := os.ReadDir(dir)
 	for _, entry := range entries {
 		if !slices.ContainsFunc(kept, func(undo chatAppUndo) bool { return undo.Run == entry.Name() }) {

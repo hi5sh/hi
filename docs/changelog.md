@@ -10048,3 +10048,31 @@ which a busy build machine didn't make.
 - [x] `hi server chat apps` and the admin page say how many apps are shared.
 - [x] **Open in a tab** is in the menu over the app now.
 - [x] Spec: docs/specs/approved/hi_chat_apps.md, release 4.
+
+Fixed, after an independent review of v2.6.484 to v2.6.509:
+
+- [x] A chat whose model was taken away went on with the first model there was,
+  which could be one at OpenRouter. Now it waits until its person chooses
+  another, on the page and in `hi chat`. On the page a newer model of the same
+  maker may still take its place.
+- [x] A model chosen for a chat stays chosen, when the page is just reading what
+  other devices changed, when another chat is opened while a message is on its
+  way, and when the chat is open in a terminal too.
+- [x] `hi chat` goes on with a chat's own model, and no longer with the one
+  chosen last. `--model` is for this time; `/model` changes the chat's.
+- [x] An admin's **Create** or **No** in Slack counts only for the request it was
+  asked with.
+- [x] Promote takes every version along, also one that the coder has written
+  anew since: `git show refs/hi/chat/3` in the app's repository.
+- [x] After Undo, the answer that was undone can't put more in the app, and what
+  it was just doing is ended.
+- [x] Undo in one app no longer tells the model that another app was undone too.
+- [x] The last three answers can be undone in an app with up to 500 MB. In a
+  larger one the older copies go first, and the chat says which answer can't be
+  undone any more. When a new version comes in the middle of an answer, that
+  answer can't be undone.
+- [x] An answer in `hi chat` keeps what you pointed at on the page, and leaves out
+  what you had taken out of the chat.
+- [x] The 3D chat looks at a part again after each correction, three times at
+  most. When it didn't see the last one in a picture, it says so. Apps that have
+  the 3D chat already get this when they copy the skill's files again.

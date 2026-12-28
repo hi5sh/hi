@@ -89,6 +89,17 @@ type chatAppUp struct {
 	mu   sync.Mutex
 	used time.Time
 	open int // requests being answered
+	// over ends with this start of the app: another one may be behind the
+	// same socket by then.
+	over context.Context
+	end  context.CancelFunc
+}
+
+func newChatAppUp(app chatApp, version int, socket string) *chatAppUp {
+	up := &chatAppUp{person: app.Person, version: version, http: chatAppTransport(socket), used: time.Now()}
+	up.mcp = chatAppMCPServer(app, up.http)
+	up.over, up.end = context.WithCancel(context.Background())
+	return up
 }
 
 func (u *chatAppUp) visit() (done func()) {
@@ -409,8 +420,8 @@ func (a *chatApps) start(ctx context.Context, config chatConfig, app chatApp, v 
 		out.close()
 		return nil, err
 	}
-	up := &chatAppUp{person: app.Person, version: v.N, http: chatAppTransport(socket), out: out, used: time.Now()}
-	up.mcp = chatAppMCPServer(app, up.http)
+	up := newChatAppUp(app, v.N, socket)
+	up.out = out
 	client := &http.Client{Timeout: 10 * time.Second, Transport: up.http, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	fail := func(text string) (*chatAppUp, error) {
 		log := strings.TrimSpace(chatAppBoxes.logs(name, 25))
@@ -602,7 +613,7 @@ func (a *chatApps) takeOver(ctx context.Context, config chatConfig, app chatApp,
 			v.Kept = kept != ""
 		}
 		app.Versions, app.Now, app.Full = append(app.Versions, next), next.N, false
-		app.Undo = nil // Go back has the data from now on
+		app.cutUndo(nil) // Go back has the data from now on
 		if len(app.Versions) > 100 {
 			app.Versions = slices.Clone(app.Versions[len(app.Versions)-100:])
 		}
@@ -733,6 +744,7 @@ func (a *chatApps) letGo(id string, only *chatAppUp) {
 	}
 	delete(a.up, id)
 	a.mu.Unlock()
+	up.end()
 	up.http.CloseIdleConnections()
 	up.out.close()
 }
@@ -789,13 +801,12 @@ func (a *chatApps) adopt(app chatApp) bool {
 	if !readJSONFile(filepath.Join(run, "up.json"), &was) || was.Version != app.Now || !was.Out || !chatAppBoxes.running(chatAppBoxName(app.ID)) {
 		return false
 	}
-	up := &chatAppUp{person: app.Person, version: app.Now, http: chatAppTransport(filepath.Join(run, "s", "app.sock")), used: time.Now()}
+	up := newChatAppUp(app, app.Now, filepath.Join(run, "s", "app.sock"))
 	response, err := (&http.Client{Timeout: 5 * time.Second, Transport: up.http}).Get("http://app/")
 	if err != nil {
 		return false
 	}
 	response.Body.Close()
-	up.mcp = chatAppMCPServer(app, up.http)
 	if up.out, err = openChatAppOut(app); err != nil {
 		a.s.logf("an app's way to its sites: %v", err)
 		return false

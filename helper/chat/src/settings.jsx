@@ -107,7 +107,7 @@ export function Jobs() {
 }
 function JobForm({ job, done }) {
   const s = useChat(), model = store.chosenModel(), now = new Date();
-  const first = { name: "", task: "", model: model?.id, most: 1, web: true, code: false, instead: "", ...job, ...(job.tools ? { web: job.tools.includes("web"), code: job.tools.includes("code") } : {}), ...(job.when || { every: "day", at: "08:00", day: 1, on: now.toLocaleDateString("sv") }) };
+  const first = { name: "", task: "", model: model?.id || "", most: 1, web: true, code: false, instead: "", ...job, ...(job.tools ? { web: job.tools.includes("web"), code: job.tools.includes("code") } : {}), ...(s.models.some((m) => m.id === job.model) ? {} : job.id ? { model: "" } : {}), ...(job.when || { every: "day", at: "08:00", day: 1, on: now.toLocaleDateString("sv") }) };
   return <Form first={first} onCancel={done} label={(v) => job.id ? "Save" : v.every === "now" ? "Start" : "Make the job"} onSave={async (v) => {
     const save = (accept) => post("/api/jobs", { accept, about: s.settings.about || "", id: job.id, name: v.name.trim() || v.task.trim().split("\n")[0].slice(0, 60), task: v.task, model: v.model, most: Number(v.most), instead: v.instead, tools: [...(v.web ? ["web"] : []), ...(v.code ? ["code"] : [])], when: { every: v.every, at: v.at, day: Number(v.day), on: v.on }, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     try { await save(false); } catch (e) {
@@ -127,7 +127,7 @@ function JobForm({ job, done }) {
         {v.every === "month" && <label>Day<input type="number" min={1} max={28} {...field("day")} /></label>}
         {v.every === "hour" && <label>Minutes past the hour<input type="number" required min={0} max={59} value={Number(v.at.slice(3))} onChange={(e) => patch({ at: v.at.slice(0, 3) + String(Math.min(59, Math.max(0, Math.floor(Number(e.target.value))))).padStart(2, "0") })} /></label>}
         {v.every !== "now" && v.every !== "hour" && <label>Time<input type="time" required {...field("at")} /></label>}</div>
-      <label>Model<select {...field("model")}>{s.models.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.group === "own" ? "the org's own" : m.to}</option>)}</select></label>
+      <label>Model<select required {...field("model")}>{!mine && <option value="">Choose a model</option>}{s.models.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.group === "own" ? "the org's own" : m.to}</option>)}</select></label>
       {mine?.group === "own" && <label>When the org's model doesn't answer<select {...field("instead")}><option value="">Wait, and try again for a day</option>{outside.map((m) => <option key={m.id} value={m.id}>Use {m.name}: the task goes to {m.to}</option>)}</select></label>}
       <label>Stop each time at (dollars)<input type="number" min={0.05} max={20} step={0.05} {...field("most")} /></label>
       <Switch on={v.web} onChange={(web) => patch({ web })} note="The words it searches for leave the org">It may search the web</Switch>

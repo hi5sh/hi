@@ -143,13 +143,14 @@ export function Changes({ message }) {
   const by = {};
   // One that failed may have changed something before it did.
   for (const p of message.parts) if (p.t === "tool" && p.name === "use_app" && p.done && p.data?.changed) (by[p.data.app] ||= { ...p.data, n: 0 }).n += p.why ? 0 : 1;
-  return Object.values(by).map((one) => <Change key={one.app} run={message.id} one={one} />);
+  return Object.values(by).map((one) => <Change key={one.app} message={message} one={one} />);
 }
-function Change({ run, one }) {
-  const app = useApp(one.app), open = app?.now > 0 && !app.gone && !leaving(app) && !moved(app);
-  return <p className="changes" role="status"><Icon name="app" size={15} /> {one.n === 0 ? "Something may have changed" : one.n === 1 ? "1 change" : one.n + " changes"} in {one.name}{app?.undone?.includes(run) ? ", undone" : ""}
+function Change({ message, one }) {
+  const run = message.id, app = useApp(one.app), open = app?.now > 0 && !app.gone && !leaving(app) && !moved(app);
+  const can = app?.undo?.some((u) => u.run === run), undone = app?.undone?.includes(run);
+  return <p className="changes" role="status"><Icon name="app" size={15} /> {one.n === 0 ? "Something may have changed" : one.n === 1 ? "1 change" : one.n + " changes"} in {one.name}{undone ? ", undone" : open && !can && !message.running ? ", can't be undone any more" : ""}
     {open && state.page?.app !== one.app && <Button onClick={() => set({ page: { app: one.app } })}>Open</Button>}
-    {open && app.undo?.some((u) => u.run === run) && <Button icon="undo" onClick={() => set({ dialog: { what: "app-undo", app: one.app, run } })}>Undo</Button>}</p>;
+    {open && can && !undone && <Button icon="undo" onClick={() => set({ dialog: { what: "app-undo", app: one.app, run } })}>Undo</Button>}</p>;
 }
 function Undo({ d, close }) {
   const app = state.appViews[d.app], at = app.undo?.findIndex((u) => u.run === d.run) ?? -1, later = at < 0 ? 0 : app.undo.length - at - 1;

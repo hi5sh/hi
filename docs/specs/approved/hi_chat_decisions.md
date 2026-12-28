@@ -294,6 +294,27 @@ click on a button and "make this one dark green" took 33 seconds and $0.15.
 - **Guests don't reach the app's tools at `/mcp`.** An app that holds guests
   back on its pages may forget to do it there.
 
+### After an independent review (v2.6.510)
+
+- **A chat whose model is gone waits for a choice.** *Instead of:* going on with
+  the first model there is. *Why:* the next model may send the whole chat to
+  someone else. The org's first choice still takes its place when the chat then
+  goes to nobody new, which means the same maker: behind OpenRouter are many. One
+  of the org's own doesn't either: people would write what is for the org only,
+  and it would go out when the other model is back.
+- **The page and the terminal save only what they changed in a chat's record.**
+  *Instead of:* the whole record, last one wins. *Why:* an old copy could put
+  back the model that was chosen before.
+- **Nor do new chats start outside** when an admin's first choice was one of the
+  org's own and it is gone.
+- **An answer that was undone is stopped,** and doesn't get to finish.
+  *Instead of:* Undo waiting for it. *Why:* a person who presses Undo wants it to
+  end, and half an answer in the app is worse than none.
+- **1 GB for the older Undo copies of an app.** *Instead of:* 200 MB, which left
+  one copy in a large app. *Cost:* disk, for a week at most.
+- **An answer in the terminal keeps fields that it doesn't know,** so that the
+  page can have new ones without a new `hi` on each person's computer.
+
 ### Jobs, keys and the terminal
 
 - **At most one run an hour, 4 at once, and 2 for one person.** *Easy.*

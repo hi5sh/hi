@@ -5,11 +5,13 @@ on:
     paths:
       - "helper/chat/**"
       - "internal/cli/chat_*.go"
+      - "skills/hi/app/hi-dev-3d/**"
       - ".github/workflows/chat.yml"
   pull_request:
     paths:
       - "helper/chat/**"
       - "internal/cli/chat_*.go"
+      - "skills/hi/app/hi-dev-3d/**"
 
 permissions:
   contents: read
@@ -33,3 +35,6 @@ jobs:
           git checkout -- 'dist/assets/*.gz'
           git diff --exit-code --stat -- dist
           test -z "$(git status --porcelain -- dist)"
+      - name: The page's logic, and the 3D skill's
+        working-directory: helper/chat
+        run: node test/unit.mjs

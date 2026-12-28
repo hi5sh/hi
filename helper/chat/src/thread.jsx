@@ -80,7 +80,7 @@ const files = {
   async send(attachment) { return { ...attachment, status: { type: "complete" }, content: [] }; },
 };
 // kept keeps the pictures and the files as they came, each on its own.
-async function keptParts(attachments) {
+async function keptParts(attachments, unsaved) {
   const out = [];
   for (const a of attachments || []) {
     const got = waiting.get(a.id);
@@ -88,7 +88,7 @@ async function keptParts(attachments) {
     waiting.delete(a.id);
     let original;
     for (const { data, ...p } of got.parts) {
-      if (state.unsaved) { out.push(p); continue; }
+      if (unsaved) { out.push(p); continue; }
       if (p.t === "image") { const { url: _, ...rest } = p; out.push({ ...rest, file: await store.keepFile(data) }); }
       else if (p.point || /^text\/|json|xml/.test(p.mime || "text/") || p.size > 25e6) out.push(p);
       else { original ||= await store.keepFile(new Uint8Array(await got.file.arrayBuffer())); out.push({ ...p, file: original }); }
@@ -108,7 +108,12 @@ export function ChatRuntime({ children }) {
     setMessages: (messages) => { if (s.current && messages.length) store.goTo(s.current, messages[messages.length - 1].id); },
     onNew: tried(async (message) => {
       const text = message.content.filter((p) => p.type === "text").map((p) => p.text).join("\n");
-      await store.send({ text, parts: await keptParts(message.attachments) });
+      const at = store.here(), files = (message.attachments || []).map((a) => waiting.get(a.id)?.file).filter(Boolean);
+      try { await store.ready({ text, files, chat: at.chat }); } catch (e) {
+        for (const a of message.attachments || []) waiting.delete(a.id); // they are in the box again, as new ones
+        throw e;
+      }
+      await store.send({ text, parts: await keptParts(message.attachments, at.unsaved), at });
     }),
     onEdit: tried(async (message) => {
       const was = state.docs[state.current].doc.messages[message.sourceId];
@@ -280,7 +285,7 @@ export function ModelMenu() {
   // A model that people expect and isn't there: the list says why.
   const missing = s.modelProblem && !s.models.some((m) => m.group === "openrouter");
   const known = groups.map(([id]) => id), rest = [...new Set(s.models.map((m) => m.group))].filter((g) => !known.includes(g)).map((g) => [g, s.models.find((m) => m.group === g).to || g, "Goes to this supplier"]);
-  return <Menu up label={"Model: " + (model?.name || "")} button={<button type="button" className="model">{model?.group === "own" && <Icon name="lock" size={14} />}{model?.name}<Icon name="down" size={14} /></button>}>
+  return <Menu up label={model ? "Model: " + model.name : "Choose a model"} button={<button type="button" className="model">{model?.group === "own" && <Icon name="lock" size={14} />}{model?.name || "Choose a model"}<Icon name="down" size={14} /></button>}>
     <div className="models">{[...groups, ...rest].map(([id, title, about]) => {
       const list = s.models.filter((m) => m.group === id);
       return list.length > 0 && <div key={id} role="group" aria-label={title}><div className="menu-title">{title}<small>{about}</small></div>
@@ -329,9 +334,17 @@ function Composer() {
       {model?.tools && <button type="button" className={"toggle" + (web ? " on" : "")} aria-pressed={web} title={web ? "The model may search the web. The words it searches for leave the org." : "The model doesn't search the web"} onClick={() => store.setWeb(!web)}><Icon name="globe" size={16} /> Web</button>}
       <span className="grow" />
       <ModelMenu />
-      {running ? <ComposerPrimitive.Cancel asChild><Button icon="stop" label="Stop" kind="main" /></ComposerPrimitive.Cancel> : <ComposerPrimitive.Send asChild disabled={reading || undefined}><Button icon="up" label="Send" kind="main" /></ComposerPrimitive.Send>}
+      {running ? <ComposerPrimitive.Cancel asChild><Button icon="stop" label="Stop" kind="main" /></ComposerPrimitive.Cancel> : <ComposerPrimitive.Send asChild disabled={reading || (s.models.length > 0 && !model) || undefined}><Button icon="up" label="Send" kind="main" /></ComposerPrimitive.Send>}
     </div>
   </ComposerPrimitive.AttachmentDropzone></ComposerPrimitive.Root>;
+}
+
+// Gone says that the chat's model isn't there any more. Another could send the
+// chat to somebody else, so the person chooses it.
+function Gone() {
+  const s = useChat(), gone = store.goneModel();
+  if (!gone) return null;
+  return <p className="limit" role="status">The model “{gone}” isn't in Chat now. Choose another one below.{s.modelProblem && " " + s.modelProblem + "."}</p>;
 }
 
 function Limit() {
@@ -353,7 +366,7 @@ export function Thread() {
       <ThreadPrimitive.Messages components={{ UserMessage: Question, AssistantMessage: Answer, UserEditComposer: Edit }} />
       <ThreadPrimitive.ViewportFooter className="foot">
         <ThreadPrimitive.ScrollToBottom asChild><Button icon="down" label="To the end" className="to-end" /></ThreadPrimitive.ScrollToBottom>
-        <Limit /><Composer /><p className="quiet small">Models make mistakes. Check what matters.</p>
+        <Limit /><Gone /><Composer /><p className="quiet small">Models make mistakes. Check what matters.</p>
       </ThreadPrimitive.ViewportFooter>
     </ThreadPrimitive.Viewport>
   </ThreadPrimitive.Root>;

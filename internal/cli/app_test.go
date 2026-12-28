@@ -39,6 +39,7 @@ func (f fakeAppSlack) channel(_, channel string) (string, bool, error) {
 // an OpenRouter key, and a git identity.
 func setupAppTest(t *testing.T) string {
 	t.Helper()
+	appDevSpacesForget() // what the test before saw
 	dir := t.TempDir()
 	// A broker's background work that ends after its test (a fix round, a
 	// deep review) writes to the test run's own home (TestMain), not to

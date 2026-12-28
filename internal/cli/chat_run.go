@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,7 +33,11 @@ const (
 
 // chatAckWait is how long a page has to say that it saved an answer,
 // before the server puts it in their inbox.
-var chatAckWait = 20 * time.Second
+var chatAckWait = func() *atomic.Int64 {
+	wait := new(atomic.Int64)
+	wait.Store(int64(20 * time.Second))
+	return wait
+}()
 
 // chatTellAfter is how long an answer took before Slack says that it is
 // ready: a short one is no news.
@@ -464,7 +469,7 @@ func (s *chatServer) startRun(w http.ResponseWriter, r *http.Request, who chatAs
 // finishRun waits for a page to say it saved the answer, and keeps the
 // answer for the person when none does.
 func (s *chatServer) finishRun(run *chatRun) {
-	wait := time.After(chatAckWait)
+	wait := time.After(time.Duration(chatAckWait.Load()))
 	for {
 		run.mu.Lock()
 		saved, changed := run.saved, run.changed

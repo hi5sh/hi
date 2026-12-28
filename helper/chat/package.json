@@ -4,7 +4,8 @@
   "type": "module",
   "description": "The page of hi server chat. dist/ is built from it and committed, so building hi needs none of this",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node test/unit.mjs"
   },
   "dependencies": {
     "@assistant-ui/react": "0.16.0",

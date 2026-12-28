@@ -67,9 +67,9 @@ export function addEvent(message, event) {
 const without = (text, removed) => (removed || []).reduce((t, secret) => t.split(secret).join("[removed]"), text);
 
 // forModel is a branch as a model takes it. picture gives a picture's
-// data: URL. undone are the answers whose changes in an app were undone: the
-// model would look for them there.
-export async function forModel(list, picture, removed, undone = []) {
+// data: URL. undone has, by app, the answers whose changes in it were undone:
+// the model would look for them there.
+export async function forModel(list, picture, removed, undone = {}) {
   const out = [];
   for (const message of list) {
     if (message.role === "user") {
@@ -105,7 +105,7 @@ export async function forModel(list, picture, removed, undone = []) {
       if (p.t === "text") { if (calls.length) flush(); text += p.text; }
       else if (p.t === "tool") {
         calls.push({ id: p.id, type: "function", function: { name: p.name, arguments: JSON.stringify(p.args || {}) } });
-        results.push({ role: "tool", tool_call_id: p.id, content: (p.text || "stopped before it was done") + (p.data?.changed && undone.includes(message.id) ? "\n[Later the person undid this: it isn't in the app any more.]" : "") });
+        results.push({ role: "tool", tool_call_id: p.id, content: (p.text || "stopped before it was done") + (p.data?.changed && undone[p.data.app]?.includes(message.id) ? "\n[Later the person undid this: it isn't in the app any more.]" : "") });
       }
     }
     flush();

@@ -377,7 +377,11 @@ through the app's socket.
 - **A tool that only reads makes no copy.** Whether it only reads is what the
   app says of it (`readOnlyHint`).
 - hi keeps the copies of the last three answers for a week. A new version ends
-  them: from then on, **Go back** has the data.
+  them: from then on, **Go back** has the data. The copies before the newest may
+  weigh 1 GB together, so an app with up to 500 MB has all three. In a larger one
+  the oldest goes first, and the chat says that it can't be undone any more.
+- An answer that was undone can put nothing more in the app: what it is just
+  doing ends, and the lead is told to ask the person.
 - The app beside the chat loads again when something was changed in it.
 - An app from before gets its tools with its next change.
 

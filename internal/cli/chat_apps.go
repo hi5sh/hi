@@ -230,12 +230,15 @@ type chatApp struct {
 	// shut it out. Undo are copies of the data from before an answer
 	// changed something, Undone the answers that were undone, and Touched when the
 	// data was changed from outside the app's page (chat_apps_hands.go).
-	Tools   []chatAppTool `json:"tools,omitempty"`
-	Shut    bool          `json:"shut,omitempty"`
-	Undo    []chatAppUndo `json:"undo,omitempty"`
-	Undone  []string      `json:"undone,omitempty"`
-	Touched time.Time     `json:"touched,omitzero"`
-	Visited time.Time     `json:"visited,omitzero"`
+	Tools  []chatAppTool `json:"tools,omitempty"`
+	Shut   bool          `json:"shut,omitempty"`
+	Undo   []chatAppUndo `json:"undo,omitempty"`
+	Undone []string      `json:"undone,omitempty"`
+	// Cut are answers whose copy is gone: what they change from then on can't
+	// be undone, since Undo would put back only half of it.
+	Cut     []string  `json:"cut,omitempty"`
+	Touched time.Time `json:"touched,omitzero"`
+	Visited time.Time `json:"visited,omitzero"`
 	// Full says the app keeps more than it may, and so doesn't run.
 	Full bool `json:"full,omitempty"`
 	// Promote is its way to a hi app (chat_apps_promote.go).

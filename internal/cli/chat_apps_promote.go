@@ -48,6 +48,8 @@ var (
 
 // chatPromote is an app's way to a hi app, in its record.
 type chatPromote struct {
+	// Ask is this request: an admin's click counts for the one they saw.
+	Ask     string `json:"ask,omitempty"`
 	State   string `json:"state"`
 	Name    string `json:"name"` // the hi app's
 	Purpose string `json:"purpose,omitempty"`
@@ -247,7 +249,7 @@ func (a *chatApps) promote(who chatAsker, app chatApp, ask chatPromoteAsk) error
 		}
 	}
 	may := chatMayPromote(who.person)
-	next := chatPromote{State: chatPromoteAsked, Name: ask.Name, Purpose: ask.Purpose, Channel: ask.Channel, Private: ask.Private && ask.Channel == "", Data: ask.Data,
+	next := chatPromote{Ask: randomHex(6), State: chatPromoteAsked, Name: ask.Name, Purpose: ask.Purpose, Channel: ask.Channel, Private: ask.Private && ask.Channel == "", Data: ask.Data,
 		Coder: ask.Coder, Model: ask.Model, Effort: ask.Effort, Asked: time.Now().UTC()}
 	if may {
 		next.State, next.By = chatPromoteApproved, who.person.label()
@@ -278,9 +280,12 @@ func (a *chatApps) promote(who chatAsker, app chatApp, ask chatPromoteAsk) error
 	}
 	ops, ts, err := chatPromoteQuestion(who, app)
 	_, changed := changeChatApp(app.Person, app.ID, func(app *chatApp) error {
+		if app.Promote == nil || app.Promote.Ask != next.Ask {
+			return nil // taken back meanwhile, and asked anew perhaps
+		}
 		if err != nil {
 			app.Promote = nil // nobody was asked
-		} else if app.Promote != nil {
+		} else {
 			app.Promote.Ops, app.Promote.OpsTS = ops, ts
 		}
 		return nil
@@ -341,7 +346,7 @@ func chatPromoteQuestion(who chatAsker, app chatApp) (channel, ts string, err er
 	}
 	text += " A coding agent wrote it, and nobody has read its code."
 	channel = appServerOpsFeed()
-	ts, err = client.askIn(channel, text, []appSlackButton{{Action: chatPromoteYes, Value: app.ID, Label: "Create", Primary: true}, {Action: chatPromoteNo, Value: app.ID, Label: "No"}})
+	ts, err = client.askIn(channel, text, []appSlackButton{{Action: chatPromoteYes, Value: app.ID + ":" + p.Ask, Label: "Create", Primary: true}, {Action: chatPromoteNo, Value: app.ID + ":" + p.Ask, Label: "No"}})
 	return channel, ts, err
 }
 
@@ -356,13 +361,17 @@ func (b *slackBridge) chatPromoteAnswer(callback slack.InteractionCallback) {
 		return
 	}
 	yes := action.ActionID == chatPromoteYes
-	app, there := chatAppByID(action.Value)
+	id, ask, _ := strings.Cut(action.Value, ":")
+	app, there := chatAppByID(id)
 	name := firstNonEmpty(person.Name, person.Email)
 	if there {
 		var err error
 		if app, err = changeChatApp(app.Person, app.ID, func(app *chatApp) error {
 			if !app.promoteIn(chatPromoteAsked) {
 				return errors.New("this was answered already, or taken back")
+			}
+			if app.Promote.Ask != ask {
+				return errors.New("this request was taken back, and there is a newer one: answer that")
 			}
 			app.Promote.State, app.Promote.By = chatPromoteRefused, name
 			if yes {

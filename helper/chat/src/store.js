@@ -102,9 +102,9 @@ async function list(kind) {
   return { all, revs };
 }
 
-// keep saves one of the small things (a chat's title, a project, a
-// memory). The last change wins; they are small, and one person's.
-const saving = {};
+// keep saves one of the small things (a project, a memory). The last change
+// wins; they are small, and one person's.
+const saving = {}, busy = new Set();
 async function keep(kind, id, value) {
   const name = kind + "/" + id;
   const before = saving[name] || Promise.resolve();
@@ -118,14 +118,18 @@ async function keep(kind, id, value) {
         return;
       } catch (e) {
         if (!(e instanceof Refused && e.status === 409) || tries > 3) throw e;
-        if (e.body.gone) { delete state.revs[name]; if (kind === "meta") return; continue; }
+        if (e.body.gone) { delete state.revs[name]; continue; }
         state.revs[name] = (await load(kind, id)).rev;
       }
     }
   });
-  saving[name] = job;
-  await job;
+  await inTurn(name, job);
   others?.postMessage("changed");
+}
+async function inTurn(name, job) {
+  saving[name] = job;
+  busy.add(name);
+  try { await job; } finally { if (saving[name] === job) busy.delete(name); }
 }
 const kinds = { project: "projects", memory: "memories", prompt: "prompts" };
 export async function change(kind, id, value) {
@@ -152,6 +156,7 @@ async function enter() {
   const [metas, projects, memories, prompts, settings] = await Promise.all(["meta", "project", "memory", "prompt", "settings"].map(list));
   const revs = {};
   for (const [kind, got] of [["meta", metas], ["project", projects], ["memory", memories], ["prompt", prompts], ["settings", settings]]) for (const id in got.revs) revs[kind + "/" + id] = got.revs[id];
+  metaKnown = metas.all; metaChanged = {};
   set({ phase: "open", chats: metas.all, projects: projects.all, memories: memories.all, prompts: prompts.all, settings: settings.all.settings || {}, revs });
   const wanted = (location.pathname.match(/^\/c\/([a-z0-9]{8,40})$/) || [])[1];
   if (wanted && metas.all[wanted]) openChat(wanted); else if (wanted) history.replaceState(null, "", "/");
@@ -171,14 +176,22 @@ export function sync() {
   return syncing ||= (async () => {
     if (state.phase !== "open") return;
     if (state.modelProblem) refreshModels(); // an admin may have solved it
+    const revsBefore = { ...state.revs };
     const [metas, projects, memories, prompts] = await Promise.all(["meta", "project", "memory", "prompt"].map(list));
     if (state.phase !== "open") return;
     const revs = { ...state.revs };
-    for (const [kind, got] of [["meta", metas], ["project", projects], ["memory", memories], ["prompt", prompts]]) for (const id in got.revs) revs[kind + "/" + id] = got.revs[id];
+    // What was saved here since the lists were asked for is newer than they are.
+    for (const [kind, got, ours] of [["meta", metas, metaKnown], ["project", projects, state.projects], ["memory", memories, state.memories], ["prompt", prompts, state.prompts]]) for (const id of new Set([...Object.keys(got.all), ...Object.keys(ours)])) {
+      const name = kind + "/" + id;
+      if (!busy.has(name) && state.revs[name] === revsBefore[name]) { if (got.revs[id]) revs[name] = got.revs[id]; }
+      else if (ours[id]) got.all[id] = ours[id];
+      else delete got.all[id];
+    }
+    metaKnown = metas.all;
     const before = state.chats;
+    const chats = Object.fromEntries(Object.entries(metas.all).map(([id, meta]) => [id, { ...patched(meta, metaChanged[id]), id }]));
     // A chat that isn't saved yet is only here.
-    const chats = { ...metas.all };
-    for (const id in before) if (!chats[id] && (state.docs[id]?.dirty || Object.values(state.running).includes(id))) chats[id] = before[id];
+    for (const id in before) if (!chats[id] && (busy.has("meta/" + id) || state.docs[id]?.dirty || Object.values(state.running).includes(id))) chats[id] = before[id];
     set({ chats, projects: projects.all, memories: memories.all, prompts: prompts.all, revs });
     for (const id in state.docs) if (chats[id] && before[id] && chats[id].changed > before[id].changed && !state.docs[id].dirty) await loadChat(id, true).catch(() => {});
     if (state.current && !chats[state.current] && !state.docs[state.current]?.unsaved) newChat();
@@ -302,16 +315,55 @@ export function saveChat(id) {
     }
   });
 }
+// A chat's name, model and so on may be changed on another device, or in a
+// terminal, at the same time. So only what was changed here is written:
+// metaKnown is what the server has, and metaChanged what it hasn't got yet.
+let metaKnown = {}, metaChanged = {};
+function patched(meta, patch) {
+  const next = { ...meta, ...patch };
+  for (const key in next) if (next[key] === undefined) delete next[key];
+  return next;
+}
 export async function saveMeta(id, meta, quiet) {
-  const next = { ...meta, ...(quiet ? {} : { changed: new Date().toISOString() }) };
-  set({ chats: { ...state.chats, [id]: { ...next, id } } });
-  await keep("meta", id, next);
+  const next = { ...meta, ...(quiet ? {} : { changed: new Date().toISOString() }), id }, was = state.chats[id] || {}, patch = {};
+  for (const key of new Set([...Object.keys(was), ...Object.keys(next)])) if (key !== "id" && JSON.stringify(was[key]) !== JSON.stringify(next[key])) patch[key] = next[key];
+  metaChanged[id] = { ...metaChanged[id], ...patch };
+  set({ chats: { ...state.chats, [id]: next } });
+  const name = "meta/" + id, before = saving[name] || Promise.resolve();
+  await inTurn(name, before.catch(() => {}).then(() => writeMeta(id, name)));
+  others?.postMessage("changed");
+}
+async function writeMeta(id, name) {
+  const mine = metaChanged[id];
+  if (!mine) return; // it went with the one before
+  delete metaChanged[id];
+  try {
+    for (let tries = 0; ; tries++) {
+      const { id: _, ...value } = patched(metaKnown[id], mine);
+      try {
+        const rev = await put("meta", id, JSON.stringify(value), state.revs[name]);
+        state.revs[name] = rev;
+        metaKnown = { ...metaKnown, [id]: { ...value, id } };
+        if (state.chats[id]) set({ chats: { ...state.chats, [id]: { ...patched(value, metaChanged[id]), id } } });
+        return;
+      } catch (e) {
+        if (!(e instanceof Refused && e.status === 409) || tries > 3) throw e;
+        if (e.body.gone) { delete state.revs[name]; delete metaKnown[id]; return; }
+        const theirs = await loadJSON("meta", id);
+        state.revs[name] = theirs.rev;
+        metaKnown = { ...metaKnown, [id]: { ...theirs.value, id } };
+      }
+    }
+  } catch (e) {
+    metaChanged[id] = { ...mine, ...metaChanged[id] }; // it goes with the next
+    throw e;
+  }
 }
 export async function deleteChat(id) {
   const doc = await loadChat(id).catch(() => null);
   for (const [run, chat] of Object.entries(state.running)) if (chat === id) stopped.add(run), post("/api/runs/" + run + "/stop").catch(() => {});
   const chats = { ...state.chats }, docs = { ...state.docs };
-  delete chats[id]; delete docs[id];
+  delete chats[id]; delete docs[id]; delete metaKnown[id]; delete metaChanged[id];
   set({ chats, docs });
   if (state.current === id) newChat();
   await drop("chat", id);
@@ -380,16 +432,30 @@ export const dropIndex = (id) => { indexes.delete(id); return drop("index", id);
 
 // ---- asking
 export function modelOf(id) { return state.models.find((m) => m.id === id); }
-export function chosenModel() {
-  const wanted = state.current && state.chats[state.current]?.model || state.docs[state.current]?.model || state.settings.model;
-  return modelOf(wanted) || modelOf(state.defaultModel) || state.models[0];
+const wantedModel = (chat = state.current) => state.chats[chat]?.model || state.docs[chat]?.model || state.settings.model || "";
+// sourceOf is who gets what a model is asked: the org itself (own), the maker
+// behind OpenRouter (or:openai), or another supplier (sup:firm).
+const sourceOf = (id) => id.startsWith("own:") ? "own" : id.replace(":~", ":").split("/")[0];
+// chosenModel is what answers next in a chat. When the one that was chosen
+// isn't there any more, the org's first choice takes its place only if the
+// chat then goes to nobody new, or is empty and wasn't to stay in the org.
+// Else it is undefined, and the person chooses.
+export function chosenModel(chat = state.current) {
+  const wanted = wantedModel(chat), found = modelOf(wanted), start = modelOf(state.defaultModel);
+  if (found || !wanted) return found || start;
+  if (!start || sourceOf(wanted) === "own") return undefined;
+  const empty = !state.chats[chat] && !Object.keys(state.docs[chat]?.doc.messages || {}).length;
+  return empty || sourceOf(start.id) === sourceOf(wanted) ? start : undefined;
 }
+// goneModel is the name of the chosen one that isn't there, while the person
+// has to choose.
+export const goneModel = (chat) => state.models.length && !chosenModel(chat) ? wantedModel(chat).replace(/^[a-z]+:/, "") : "";
 export function chooseModel(id) {
   const chat = state.current;
   if (chat && state.docs[chat]) {
     // From the org's own to one outside: the whole chat goes there.
-    const was = chosenModel(), next = modelOf(id);
-    if (was?.group === "own" && next && next.group !== "own" && Object.keys(state.docs[chat].doc.messages).length) say("The next message sends this whole chat so far to " + next.to + ".");
+    const was = chosenModel()?.id || wantedModel(), next = modelOf(id);
+    if (sourceOf(was) === "own" && next && next.group !== "own" && Object.keys(state.docs[chat].doc.messages).length) say("The next message sends this whole chat so far to " + next.to + ".");
     set({ docs: { ...state.docs, [chat]: { ...state.docs[chat], model: id } } });
     if (state.chats[chat]) tried(() => saveMeta(chat, { ...state.chats[chat], model: id }, true))();
   }
@@ -433,24 +499,29 @@ export async function giveFiles(chat, list) {
   }
 }
 
+const noModel = (chat) => state.models.length ? (goneModel(chat) ? "The model “" + goneModel(chat) + "” isn't in Chat now. " : "") + "Choose a model for this chat first." : state.modelProblem || "There is no model to ask.";
 const stopped = new Set();
+// here is where the person is: what they send goes there, also when they open
+// another chat before it is on its way.
+export const here = () => ({ chat: state.current, unsaved: state.unsaved, project: state.project });
+// ready says that a chat has a model to ask, or throws and puts what was
+// written back in the box, with its files.
+export async function ready({ text, files = [], chat }) {
+  if (!chosenModel(chat)) await refreshModels(); // asked before the list came
+  if (chosenModel(chat)) return;
+  if (state.current === chat) set({ draft: { text, at: Date.now() }, pointed: [...state.pointed, ...files] });
+  throw new Error(noModel(chat));
+}
 // send asks a new question: under the chat's head, or as an edit beside
 // another one.
-export async function send({ text, parts = [], parent, model }) {
-  if (!model && !chosenModel()) {
-    // Asked before the list of models came.
-    await refreshModels();
-    if (!chosenModel()) {
-      set({ draft: { text, at: Date.now() } });
-      throw new Error(state.modelProblem || "There is no model to ask.");
-    }
-  }
-  let chat = state.current;
+export async function send({ text, parts = [], parent, model, at = here() }) {
+  let { chat } = at;
+  if (!model) await ready({ text, chat });
   const fresh = !chat || !state.docs[chat];
   if (chat && fresh) await loadChat(chat);
   if (!chat) {
     chat = c.newID();
-    set({ docs: { ...state.docs, [chat]: { doc: emptyChat(), dirty: false, unsaved: state.unsaved, project: state.project, model: chosenModel()?.id } }, current: chat });
+    set({ docs: { ...state.docs, [chat]: { doc: emptyChat(), dirty: false, unsaved: at.unsaved, project: at.project, model: model || chosenModel(null)?.id } }, ...(state.current ? {} : { current: chat }) });
   }
   const { doc, unsaved } = state.docs[chat];
   const message = { id: c.newID(), parent: parent === undefined ? doc.head : parent, role: "user", at: new Date().toISOString(), parts: [...parts, ...(text.trim() ? [{ t: "text", text }] : [])] };
@@ -459,8 +530,8 @@ export async function send({ text, parts = [], parent, model }) {
 }
 
 export async function answer(chat, parent, { model: asked, accept, fresh, quiet } = {}) {
-  const model = asked ? modelOf(asked) || { id: asked } : chosenModel();
-  if (!model) throw new Error(state.modelProblem || "There is no model to ask.");
+  const model = asked ? modelOf(asked) || { id: asked } : chosenModel(chat);
+  if (!model) throw new Error(noModel(chat));
   const run = c.newID();
   const { doc, unsaved } = state.docs[chat];
   const message = { id: run, parent, role: "assistant", at: new Date().toISOString(), model: model.id, parts: [], running: true };
@@ -480,7 +551,7 @@ export async function answer(chat, parent, { model: asked, accept, fresh, quiet 
     // already aren't sent again.
     if (tools.includes("code") || tools.includes("apps")) await giveFiles(chat, before);
     await post("/api/runs", {
-      run, chat, parent, model: model.id, messages: await forModel(before, (p) => p.point && !model.pictures ? "" : pictureURL(p), doc.removed, Object.values(state.appViews).flatMap((a) => a.undone || [])), about: await aboutText(chat, question),
+      run, chat, parent, model: model.id, messages: await forModel(before, (p) => p.point && !model.pictures ? "" : pictureURL(p), doc.removed, Object.fromEntries(Object.values(state.appViews).map((a) => [a.id, a.undone || []]))), about: await aboutText(chat, question),
       tools, effort: s.effort || "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone, unsaved: !!unsaved, accept: !!accept, tell: s.tell !== false,
       ...(tools.includes("apps") ? { seen: seenIn(before, Object.fromEntries(Object.entries(state.appWrong).filter(([id]) => state.appViews[id]?.chat === chat))) } : {}),
     });

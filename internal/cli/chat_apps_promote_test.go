@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/slack-go/slack"
 )
 
 // chatPromoteWorld is a chat with apps on a machine that makes hi apps: a
@@ -224,23 +227,32 @@ func TestChatPromoteAsksAnAdmin(t *testing.T) {
 		t.Fatalf("%+v", view)
 	}
 	asked := w.slack.told("C0FEED")
-	for _, want := range []string{"<@U0BOB00001>", "`loans`", "<#C0LOANS>", "[Create|" + chatPromoteYes + "|" + app.ID + "]", "[No|" + chatPromoteNo} {
+	for _, want := range []string{"<@U0BOB00001>", "`loans`", "<#C0LOANS>", "[Create|" + chatPromoteYes + "|" + app.ID + ":", "[No|" + chatPromoteNo} {
 		if !strings.Contains(asked, want) {
 			t.Fatalf("%s isn't in %s", want, asked)
 		}
 	}
 	bridge := w.ts.server.bridge()
+	// The buttons as they are now, and one that is kept from before.
+	answer := func(action, who string) slack.InteractionCallback {
+		value := app.ID
+		if p := mustApp(t, app.ID).Promote; p != nil {
+			value += ":" + p.Ask
+		}
+		return click(action, value, who)
+	}
+	old := answer(chatPromoteYes, "U0ANNA0001")
 	w.s.apps.moves()
-	bridge.handleInteraction(click(chatPromoteYes, app.ID, "U0BOB00001")) // not an admin
+	bridge.handleInteraction(answer(chatPromoteYes, "U0BOB00001")) // not an admin
 	if view := w.view(c, app.ID).Promote; view.State != chatPromoteAsked {
 		t.Fatalf("%+v", view)
 	}
-	bridge.handleInteraction(click(chatPromoteNo, app.ID, "U0ANNA0001"))
+	bridge.handleInteraction(answer(chatPromoteNo, "U0ANNA0001"))
 	if view := w.view(c, app.ID).Promote; view.State != chatPromoteRefused || view.By != "Anna" {
 		t.Fatalf("%+v", view)
 	}
 	// A no can't be turned by an old button; asking again can.
-	bridge.handleInteraction(click(chatPromoteYes, app.ID, "U0ANNA0001"))
+	bridge.handleInteraction(answer(chatPromoteYes, "U0ANNA0001"))
 	if view := w.view(c, app.ID).Promote; view.State != chatPromoteRefused {
 		t.Fatalf("%+v", view)
 	}
@@ -253,7 +265,13 @@ func TestChatPromoteAsksAnAdmin(t *testing.T) {
 	if err := w.promotes(c, app.ID, map[string]any{"channel": "C0LOANS", "data": false}); err != nil {
 		t.Fatal(err)
 	}
-	bridge.handleInteraction(click(chatPromoteYes, app.ID, "U0ANNA0001"))
+	// The first question's buttons are no answer to this one.
+	for _, late := range []slack.InteractionCallback{old, click(chatPromoteYes, app.ID, "U0ANNA0001"), click(chatPromoteNo, old.ActionCallback.BlockActions[0].Value, "U0ANNA0001")} {
+		if bridge.handleInteraction(late); mustApp(t, app.ID).Promote.State != chatPromoteAsked {
+			t.Fatalf("an old button changed the new request: %+v", mustApp(t, app.ID).Promote)
+		}
+	}
+	bridge.handleInteraction(answer(chatPromoteYes, "U0ANNA0001"))
 	w.s.apps.moves() // the service's next look
 	w.promoted(c, app.ID, chatPromoteMoved)
 	config, err := loadApp("loans")
@@ -395,5 +413,47 @@ func TestAppFromChatHasAStage(t *testing.T) {
 	state, ok := loadAppSlot("payments", appSlotPreview)
 	if !ok || state.URL == "" || state.Commit != boxGit(b.repo, "rev-parse", "HEAD") {
 		t.Fatalf("%+v %s", state, log)
+	}
+}
+
+// Every version that its person saw goes along, also one that the coder
+// wrote anew since, and one that was gone back from.
+func TestChatPromoteTakesEveryVersion(t *testing.T) {
+	w := newChatPromoteWorld(t)
+	c := w.login("U0ANNA0001")
+	v := w.builds(c, "Loans")
+	run := w.coder.run(1)
+	w.coder.commit(run, "the first", "First")
+	chatEventually(t, "the first version", func() bool { return mustApp(t, v.ID).Now == 1 })
+	testWrite(t, filepath.Join(run.repo, "page.txt"), "the second", 0o600)
+	testGit(t, run.repo, "add", "-A")
+	testGit(t, run.repo, "commit", "-q", "--amend", "-m", "Second")
+	w.coder.ends(run, "", nil)
+	w.comes(c, v.ID, chatBuildDone)
+	if err := c.do("POST", "/api/apps/"+v.ID+"/back", map[string]any{"version": 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	app := mustApp(t, v.ID)
+	if len(app.Versions) < 2 || app.Versions[0].Commit == app.Versions[1].Commit {
+		t.Fatalf("%+v", app.Versions)
+	}
+	if err := w.promotes(c, v.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	w.promoted(c, v.ID, chatPromoteMoved)
+	if err := appRemoveAll(chatAppRepo(app.Person, app.ID)); err != nil { // after 14 days
+		t.Fatal(err)
+	}
+	repo := filepath.Join(appDir("loans"), "repo")
+	testGit(t, repo, "gc", "-q", "--prune=now")
+	for _, one := range app.Versions {
+		if at := boxGit(repo, "rev-parse", fmt.Sprintf("%s%d", appChatVersions, one.N)); at != one.Commit {
+			t.Errorf("version %d is %q", one.N, at)
+		}
+	}
+	for n, page := range []string{"the first", "the second"} {
+		if text := boxGit(repo, "show", fmt.Sprintf("%s%d:page.txt", appChatVersions, n+1)); text != page {
+			t.Errorf("version %d: %q", n+1, text)
+		}
 	}
 }
