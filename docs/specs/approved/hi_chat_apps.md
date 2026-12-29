@@ -50,7 +50,7 @@ The owner's, on 2026-12-28:
    so.
 2. **An admin sets who pays the coder,** a plan or OpenRouter, as in a hi
    app's settings and with the same code. The org's own models come as a
-   choice at a later step.
+   choice at a later step: with Codex, decided on 2026-12-29.
 3. **Claude Code on Sonnet 5.6 is the coder to begin with.** Codex can be
    chosen on the card.
 4. **Build is pressed for a new app.** Changes start at once.
@@ -634,8 +634,8 @@ code and brief shouldn't leave the org. It is meant for simple apps.
 - **What hi's gate does for it:**
   - It sends the build's calls to the org's model server, and never to
     OpenRouter.
-  - It moves a picture that Codex has opened to a message of its own. The
-    server tried refuses a picture in a tool's answer.
+  - It moves a picture that Codex has opened to a message of its own, see
+    [Pictures and other media](#pictures-and-other-media).
   - It turns the effort into one the model has. The model tried has off, low,
     high and xhigh, and refuses medium.
 - **What hi sets in Codex:** web search and plugins off, how much the model
@@ -777,6 +777,39 @@ least before the task, and calls nobody else.
 - **Claude Code:** Anthropic
   [doesn't support it](https://code.claude.com/docs/en/llm-gateway) with
   models that aren't Claude.
+
+**Is it official?** That Codex works with another company's model server is a
+documented part of it: a
+[provider of one's own](https://learn.chatgpt.com/docs/models) that answers the
+Responses API, and a page on what
+[a gateway must do](https://learn.chatgpt.com/codex/enterprise/gateway-compatibility).
+OpenAI doesn't say which other models work well, and asks that one checks the
+model oneself. In February 2026 it dropped chat completions, so hi keeps its
+pinned version of Codex, and tries a new one on the org's models first.
+
+### Pictures and other media
+
+Tried on 2026-12-29, straight at the model server, with the same model:
+
+| | In a message | In a tool's answer | What release 5 does |
+|---|---|---|---|
+| PNG, JPEG | Yes | **Refused** | hi's gate moves it to a message right after the tool's answer |
+| PDF | Refused | Not tried | Its pages as pictures, or its text |
+| Video | Only in chat completions, which Codex doesn't speak | Not tried | Some pictures from it |
+| Sound | Refused: the model can't hear | Not tried | Nothing |
+
+- **The change for pictures:** in a call to `/responses`, each `input_image` in
+  a `function_call_output` is taken out. The output keeps its text, or says
+  that the picture is in the next message. A user message with the pictures
+  follows. The calls and their answers stay in order, also when several tools
+  are asked at once. Tried with one picture in a whole run of Codex.
+- **Only where it is needed:** hi tries a picture in a tool's answer when an
+  admin chooses the model, as it tries the Responses API. OpenRouter's calls
+  aren't changed.
+- **A model that can't see** gets no pictures: Codex is told so in its list of
+  models (`input_modalities`), and says it instead of guessing.
+- **PDF and video:** Codex itself opens pictures only, with every model. So
+  this isn't only for the org's own. The box has no tool for it today.
 
 ## Considered and rejected
 

@@ -341,7 +341,7 @@ needs the app.
   already has it. The spec had said omp, for a reason that was wrong. Pi is the
   second choice, for a model server that Codex can't talk to. What was tried is
   in [hi_chat_apps.md](hi_chat_apps.md#which-harness-for-the-orgs-own-models).
-  *Easy, until it is built.*
+  The owner said yes on 2026-12-29. *Easy, until it is built.*
 
 ### Jobs, keys and the terminal
 
