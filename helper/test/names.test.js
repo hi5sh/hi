@@ -13,7 +13,7 @@ const read = (...files) => files.map((file) => readFileSync(join(helper, file), 
 const terminal = ["Terminal", "FitAddon", "Unicode11Addon", "WebLinksAddon", "ImageAddon", "SearchAddon", "WebglAddon"];
 
 // The browser's, which happy-dom doesn't have.
-const browser = ["FontFace", "Notification", "Path2D", "indexedDB"];
+const browser = ["AudioContext", "AudioWorkletNode", "FontFace", "Notification", "Path2D", "indexedDB"];
 
 // missing are the names a script uses that nothing defines, with their lines.
 function missing(source, served = []) {
@@ -31,9 +31,11 @@ test("a name that nothing defines is found", () => {
 const pages = {
   "the admin page": [readdirSync(join(helper, "admin/js")).sort().map((file) => "admin/js/" + file), ["hiPresence", ...terminal]],
   "the wall": [["admin/wall.js"], []],
-  "the dev page": [["dev/dev.js"], ["hiPresence", "hiCanvas", ...terminal]],
+  "the dev page": [["dev/dev.js"], ["hiPresence", "hiCanvas", "hiTalk", ...terminal]],
   "the dev page's board": [["dev/canvas.js"], []],
   "who is on a page": [["dev/presence.js"], []],
+  "a talk": [["talk/talk.js"], []],
+  "a talk's microphone": [["talk/talk-mic.js"], ["AudioWorkletProcessor", "registerProcessor", "sampleRate"]],
   "the helper": [["../third_party/finder/finder.js", "helper.js"], ["DEV_PAGES"]],
 };
 for (const [page, [files, served]] of Object.entries(pages)) {
