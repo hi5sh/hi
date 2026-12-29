@@ -3354,6 +3354,7 @@
       showKeys(keysPart);
       renderSSHKey();
       // agy, when the app has its sign-in (app_devagy.go).
+      $("chat-talk").hidden = !data.talk;
       document.querySelectorAll(".agy-only").forEach(function (item) {
         item.hidden = !data.agy;
         item.disabled = !data.agy;
@@ -3775,6 +3776,7 @@
     var changedSpace = id !== chat.space;
     if (changedSpace) flushDraft();
     chat.space = id;
+    hiTalk.at(id);
     if (changedSpace) loadDraft(id);
     if (state) renderEditorBar();
     chat.sitesSig = null;
@@ -5106,37 +5108,85 @@
     if (window.hiCanvas && viewMode.mode === "canvas") text += hiCanvas.about(space); // the part picked on the board
     var queued = !steer && chatQueues();
     chatFiles.read().then(function (files) {
-      return api("POST", queued ? "chat/queue" : "chat/send", { workspace: space, text: text, shown: shown || "Attached files", files: files.concat(pictures) });
-    }).then(function () {
-      if (queued) {
-        input.value = "";
-        picks.refs = [];
-        chatFiles.clear();
-        sizeChatInput();
-        chatReady();
-        clearTimeout(chat.draftTimer);
-        chat.draftTimer = 0;
-        writeDraft(space);
-        renderQueue(chat.queue.concat([{ id: "", shown: shown || "Attached files" }]));
-        pollChat();
-        return;
-      }
-      input.value = "";
-      picks.refs = [];
-      chatFiles.clear();
-      sizeChatInput();
-      chatReady();
-      clearTimeout(chat.draftTimer);
-      chat.draftTimer = 0;
-      writeDraft(space); // empty now: the draft goes
-      var node = el("div", { class: "msg-user pending" }, [shown ? userText(shown) : document.createTextNode("Attached files")]);
-      chat.pending.push({ node: node, since: Date.now(), text: shown });
-      chatPending(chat.agent || {});
-      $("chat-entries").insertBefore(node, $("chat-activity"));
-      $("chat-log").scrollTop = $("chat-log").scrollHeight;
-      pollChat();
-    }).catch(function (error) { toast(error.message); }).then(function () { $("chat-send").disabled = false; });
+      return giveCoder(space, text, shown || "Attached files", files.concat(pictures), queued);
+    }).then(function () { emptyBox(space); }).catch(function (error) { toast(error.message); }).then(function () { $("chat-send").disabled = false; });
   }
+  // giveCoder sends a message, or puts it in the queue, and shows it at once.
+  function giveCoder(space, text, shown, files, queued) {
+    return api("POST", queued ? "chat/queue" : "chat/send", { workspace: space, text: text, shown: shown, files: files }).then(function () {
+      if (space !== chat.space) return;
+      if (queued) renderQueue(chat.queue.concat([{ id: "", shown: shown }]));
+      else {
+        var node = el("div", { class: "msg-user pending" }, [userText(shown)]);
+        chat.pending.push({ node: node, since: Date.now(), text: shown === "Attached files" ? "" : shown });
+        chatPending(chat.agent || {});
+        $("chat-entries").insertBefore(node, $("chat-activity"));
+        $("chat-log").scrollTop = $("chat-log").scrollHeight;
+      }
+      pollChat();
+    });
+  }
+  function emptyBox(space) {
+    $("chat-input").value = "";
+    picks.refs = [];
+    chatFiles.clear();
+    sizeChatInput();
+    chatReady();
+    clearTimeout(chat.draftTimer);
+    chat.draftTimer = 0;
+    writeDraft(space); // empty now: the draft goes
+  }
+  // ---- Talk (helper/talk/talk.js, talk_places.go): the person speaks with
+  // the coder, and shows their screen. What the voice passes on goes as the
+  // box would send it; the rest that the voice may do, hi does.
+  function talkTell(args, talk) {
+    var said = String(args.text || "").trim(), space = chat.space, input = $("chat-input");
+    if (!said) throw new Error("there was no text");
+    if (!space) throw new Error("no workspace is open");
+    // The parts pointed at go along, unless the person writes something else.
+    var used = usedPicks(input.value), alone = used.length > 0 && !input.value.replace(pickPattern, "").trim();
+    var shown = "By voice: " + said + (alone ? " " + used.map(pickToken).join(" ") : ""), text = shown, pictures = alone ? pickPictures(used) : [];
+    if (alone) text += pickNotes(used);
+    if (window.hiCanvas && viewMode.mode === "canvas") text += hiCanvas.about(space);
+    var queued = chatQueues();
+    return Promise.resolve(args.picture ? talk.shot() : null).then(function (shot) {
+      if (shot) pictures.push({ name: shot.name, data: shot.base64 });
+      return giveCoder(space, text, shown, pictures, queued).then(function () {
+        if (alone) emptyBox(space);
+        return (queued ? "The coder is at work. It gets this when its turn ends." : "The coder has it.") + (args.picture && !shot ? " Without a picture: the person shows no screen." : "");
+      });
+    });
+  }
+  function talkPage(args, talk) {
+    if (!talk.shows) throw new Error("the person doesn't show the screen now: they press Show my screen for it");
+    return new Promise(function (done, fail) {
+      var timer = setTimeout(function () { window.removeEventListener("message", hear); fail(new Error("the preview doesn't answer: it isn't open, or its page doesn't have hi's helper")); }, 3000);
+      function hear(event) {
+        var data = event.data;
+        if (!data || data.hi !== "words" || event.source !== frameWindow() || event.origin !== picks.origin) return;
+        clearTimeout(timer);
+        window.removeEventListener("message", hear);
+        var url = "";
+        try { url = new URL(data.url).pathname; } catch (e) { /* it stays empty */ }
+        done("The preview's page " + url + (data.title ? ", «" + data.title + "»" : "") + ". In view:\n«" + data.text + "»" + (picks.refs.length ? "\nThe person points at: " + picks.refs.map(function (item) { return "«" + item.name + "»"; }).join(", ") : ""));
+      }
+      window.addEventListener("message", hear);
+      tellFrame({ hi: "read" });
+    });
+  }
+  $("chat-talk").addEventListener("click", function () {
+    if (!state || !state.talk) return;
+    hiTalk.start({
+      url: function () { return new URL("api/talk?workspace=" + encodeURIComponent(chat.space) + "&language=" + encodeURIComponent(navigator.language || ""), location.href).href.replace(/^http/, "ws"); },
+      mic: "talk-mic.js",
+      known: state.talk,
+      notes: ["What the coder says goes there too, so that the voice can tell you of it.", "It costs about a dollar an hour, paid with the app's OpenRouter key."],
+      thisTab: true,
+      does: { tell: talkTell, page: talkPage },
+      home: function () { return $("chat-talk-bar"); },
+      changed: function (talk) { $("chat-talk").setAttribute("aria-pressed", talk ? "true" : "false"); },
+    }).catch(function (error) { toast(error.message); });
+  });
   // Files dropped on the chat's box are attached to the message.
   $("chat-form").addEventListener("dragover", function (event) {
     if (event.dataTransfer && [].indexOf.call(event.dataTransfer.types, "Files") >= 0) { event.preventDefault(); $("chat-form").classList.add("drop"); }

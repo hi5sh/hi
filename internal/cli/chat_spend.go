@@ -27,6 +27,7 @@ const (
 	chatForKey      = "key"
 	chatForSearch   = "search"
 	chatForBuild    = "build" // the coder of an app
+	chatForTalk     = "talk"  // the voice (talk.go)
 )
 
 // chatUse is one call.

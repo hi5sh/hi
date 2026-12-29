@@ -1,0 +1,66 @@
+// Talk in a real browser, on the demo chat (TestChatDemo), whose voice is
+// made up: it hears one sentence, passes it on, and hums.
+//   HI_CHAT_DEMO=8975 go test -run TestChatDemo -timeout 0 ./internal/cli &
+//   xvfb-run -a node helper/chat/test/talk.mjs 8975 <chromium> <speech.wav> [folder for pictures]
+import { chromium } from "playwright-core";
+import path from "node:path";
+import assert from "node:assert/strict";
+
+const [port = "8975", executablePath, wav, shots] = process.argv.slice(2);
+const demo = "http://127.0.0.1:" + port, ticket = async () => (await fetch(demo + "/ticket")).text(), asked = async () => (await fetch(demo + "/asked")).text();
+const browser = await chromium.launch({ executablePath, headless: false, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--use-file-for-fake-audio-capture=" + wav, "--auto-accept-this-tab-capture", "--autoplay-policy=no-user-gesture-required"] });
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
+const page = await context.newPage(), logs = [];
+page.on("pageerror", (e) => logs.push("ERROR " + e.message));
+page.on("console", (m) => { if (["error", "warning"].includes(m.type())) logs.push(m.text().slice(0, 300)); });
+let step = ""; const say = (what) => { step = what; console.log("· " + what); };
+const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, name + ".png") }); };
+const bar = page.locator("[data-hi-talk]");
+try {
+  await page.goto(await ticket());
+  const open = page.getByRole("button", { name: "Open Chat" }), box = page.locator(".composer textarea"); // the first time only
+  await open.or(box).waitFor(); if (await open.isVisible()) await open.click();
+  await box.waitFor();
+
+  say("the first time, it says where the sound goes");
+  await page.getByRole("button", { name: "Talk, and show your screen" }).click();
+  await page.getByText("Your voice goes to Google, through OpenRouter.").waitFor(); await shot("talk-notice");
+  await page.getByRole("button", { name: "Not now" }).click(); assert.equal(await bar.count(), 0);
+  await page.getByRole("button", { name: "Talk, and show your screen" }).click();
+  await page.getByRole("button", { name: "Start to talk" }).click();
+  await bar.getByText("Listens").waitFor({ timeout: 8000 }); await shot("talk-on");
+
+  say("the screen is shown, and what is said becomes a message with its picture");
+  await bar.getByRole("button", { name: "Show my screen" }).click(); await bar.getByText("Shown").waitFor();
+  await page.locator(".question").getByText("By voice: Tell me about heat pumps, slowly").waitFor({ timeout: 20000 });
+  await page.locator(".question img").first().waitFor(); await bar.getByText("The chat has it, and answers.").waitFor(); await shot("talk-told");
+  assert.ok((await asked()).includes("image_url"), "the picture went to the model");
+
+  say("the answer is told, and other views keep the bar");
+  await page.getByRole("button", { name: "Apps", exact: true }).click(); await page.waitForTimeout(400); await shot("talk-floats");
+  assert.ok(await bar.evaluate((b) => b.classList.contains("floats") && b.isConnected));
+  await bar.getByText("News: [hi] The chat has answered").waitFor({ timeout: 20000 });
+  await page.locator(".chats a").first().click(); await page.locator(".composer textarea").waitFor(); await page.waitForTimeout(400);
+  assert.ok(await bar.evaluate((b) => !b.classList.contains("floats")), "it is back over the box");
+
+  say("off, paused, and on again");
+  await page.keyboard.press("Alt+KeyM"); await bar.getByText("The microphone is off").waitFor(); await shot("talk-off"); await page.keyboard.press("Alt+KeyM");
+  await bar.getByRole("button", { name: "Pause" }).click(); await bar.getByText("Paused.").waitFor(); await shot("talk-paused");
+  await bar.getByRole("button", { name: "Go on" }).click(); await bar.getByText("Listens").waitFor();
+  assert.match(await bar.locator(".cost").textContent(), /^\$0\.\d\d$/);
+
+  say("on a phone, and in the dark");
+  await page.setViewportSize({ width: 390, height: 780 }); await page.waitForTimeout(400); await shot("talk-phone");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.emulateMedia({ colorScheme: "dark" }); await shot("talk-dark");
+
+  say("the end");
+  await bar.getByRole("button", { name: "End the talk" }).click(); assert.equal(await bar.count(), 0);
+  await page.getByRole("button", { name: "Talk, and show your screen" }).filter({ visible: true }).waitFor();
+  assert.deepEqual(logs.filter((l) => !/Content Security Policy|camera is not allowed|status of (4\d\d|5\d\d)/.test(l)), [], "the console");
+  console.log("everything works");
+} catch (e) {
+  await shot("talk-failed").catch(() => {});
+  console.error("FAILED at: " + step + "\n" + e.stack.slice(0, 1500) + "\n" + logs.slice(-8).join("\n") + "\nthe bar: " + await bar.locator(".words").textContent({ timeout: 500 }).catch(() => "none"));
+  process.exitCode = 1;
+} finally { await browser.close(); }

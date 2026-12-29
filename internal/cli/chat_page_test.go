@@ -26,6 +26,7 @@ func TestChatPageIsBuilt(t *testing.T) {
 	for _, file := range sources {
 		files = append(files, "src/"+file.Name())
 	}
+	files = append(files, "../talk/talk.js")
 	sum := sha256.New()
 	for _, name := range files {
 		data, err := os.ReadFile(filepath.Join(folder, name))

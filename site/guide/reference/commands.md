@@ -629,6 +629,19 @@ encrypted on the server. See the [guide](/guide/chat/).
 Suppliers, the org's own rules, and what was used by day are on the admin
 page, in Server → Chat.
 
+## hi server talk
+
+The voice: people talk with a chat, or with the coder on an app's dev page,
+and can show it their screen. See [Talk](/guide/chat/#talk).
+
+| Command | What it does |
+|---|---|
+| `hi server talk` | On or off, the model, and this month in minutes and dollars |
+| `hi server talk on [--who admins\|all]` | Turn it on: for the server's owner and admins, to try it, or for everyone who has the chat or a dev page |
+| `hi server talk off` | Turn it off. Talks that run end within a minute |
+| `hi server talk model [<model> \| default]` | The live model, through OpenRouter. Without a name: the models it works with |
+| `hi server talk limit <dollars>\|off\|default` | Dollars a month for each person on the dev pages; hi's start is 40. In the chat, the chat's limits count |
+
 ## hi server backups
 
 One S3-compatible bucket for every app's snapshots, set once on the server. Each server has a folder of its own in the bucket, so several servers can share one. The admin page has the same, in the server's Backups tab.

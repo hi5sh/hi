@@ -10,7 +10,7 @@ export const state = {
   running: {}, models: [], modelProblem: "", defaultModel: "", use: null,
   settings: {}, projects: {}, memories: {}, prompts: {}, revs: {},
   dialog: null, toast: null, view: "chat", page: null, jobs: [],
-  apps: [], appViews: {}, appWrong: {}, pointed: [], coders: [], firstCoder: "", appLimits: {}, mayApps: false,
+  apps: [], appViews: {}, appWrong: {}, pointed: [], coders: [], firstCoder: "", appLimits: {}, mayApps: false, talks: false,
 };
 const listeners = new Set();
 let version = 0;
@@ -189,7 +189,7 @@ export function sync() {
     }
     metaKnown = metas.all;
     const before = state.chats;
-    const chats = Object.fromEntries(Object.entries(metas.all).map(([id, meta]) => [id, { ...patched(meta, metaChanged[id]), id }]));
+    const chats = Object.fromEntries(Object.entries(metas.all).map(([id, meta]) => [id, { title: "A job", ...patched(meta, metaChanged[id]), id }])); // before v2.6.513 a job's chat lost its name
     // A chat that isn't saved yet is only here.
     for (const id in before) if (!chats[id] && (busy.has("meta/" + id) || state.docs[id]?.dirty || Object.values(state.running).includes(id))) chats[id] = before[id];
     set({ chats, projects: projects.all, memories: memories.all, prompts: prompts.all, revs });
@@ -232,8 +232,7 @@ async function take(got) {
     doc.messages[question.id] = question;
     message.parent = question.id;
     const meta = { title: got.title || "A job", made: got.at, changed: got.at, model: got.model, ...(got.job ? { job: got.job } : {}), unread: true };
-    set({ chats: { ...state.chats, [got.chat]: { ...meta, id: got.chat } } });
-    await keep("meta", got.chat, meta);
+    await saveMeta(got.chat, meta, true);
   }
   if (!doc.messages[message.id]) {
     if (!doc.messages[message.parent]) message.parent = doc.head;
@@ -656,8 +655,11 @@ async function keepMade(chat, message) {
   return changed ? { ...message, parts } : message;
 }
 
+// finished are told of each answer that ended.
+export const finished = new Set();
 // afterAnswer keeps an answer, what it remembered, and names the chat.
 async function afterAnswer(chat, message) {
+  for (const tell of finished) tell(chat, message);
   for (const [i, p] of message.parts.entries()) {
     const id = (message.id + "0000").slice(0, 28) + String(i).padStart(4, "0");
     if (p.t === "tool" && p.name === "remember" && p.done && !p.why && p.args?.text && !state.memories[id] && !state.docs[chat].unsaved) await change("memory", id, { text: String(p.args.text), at: message.at, chat }).catch(failed);

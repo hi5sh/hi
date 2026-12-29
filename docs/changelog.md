@@ -10103,3 +10103,27 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   beside them go to a second row.
 - [x] The year on the **Usage** page has all twelve months also on the last days
   of a month. On December 29 it had no February.
+
+### v2.6.513 — Talk with a chat, and with the coder
+
+- [x] **Talk**: the microphone at the top of Chat's side panel, and beside the theme
+  on an app's dev page. You speak, a voice answers, and what you ask for goes in
+  as a message that starts with "By voice". The chat's model or the coder does
+  the work, as when you type.
+- [x] **Show my screen** lets the voice see a tab, a window or the whole screen,
+  also of another program. It can put a picture of it in the message.
+- [x] The voice tells you when an answer is there, when the coder is done or asks
+  something, and when an app was built. It waits until nobody speaks, and does it
+  also while the talk is paused. Your microphone is off then.
+- [x] It can't build, publish, promote or approve. What the org's own models
+  answer isn't given to it.
+- [x] An admin turns it on under **Server → Chat → Talk** or with
+  `hi server talk on`: for the admins first, or for everyone. The page says before
+  the first time that voice and screen go to Google through OpenRouter. hi keeps
+  no sound and no pictures.
+- [x] It costs about a dollar an hour. In Chat it counts in the person's month. On
+  a dev page the app's OpenRouter key pays, up to $40 a month for each person.
+- [x] The chat with a job's result has the job's name again. Since v2.6.510 it had
+  none.
+- [x] Spec: docs/specs/approved/hi_live.md, with what comes next: one set of
+  tools for the whole page, for the voice and for other programs with a key.

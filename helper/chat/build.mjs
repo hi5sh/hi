@@ -50,7 +50,7 @@ const byName = [...new Map([...packages.values()].map((p) => [p.name, p])).value
 fs.writeFileSync(path.join(out, "licenses.txt"), "Chat's page is made with these packages.\n\n" + byName.map((p) => "=== " + p.name + " (" + p.licence + ")\n\n" + p.text + "\n").join("\n"));
 
 // What dist was made from: the test in Go compares it.
-const files = ["build.mjs", "package-lock.json", ...fs.readdirSync(path.join(here, "src")).sort().map((f) => "src/" + f)];
+const files = ["build.mjs", "package-lock.json", ...fs.readdirSync(path.join(here, "src")).sort().map((f) => "src/" + f), "../talk/talk.js"];
 const sum = createHash("sha256");
 for (const f of files) sum.update(f + "\0").update(fs.readFileSync(path.join(here, f))).update("\0");
 fs.writeFileSync(path.join(out, "sources.txt"), sum.digest("hex") + "\n");

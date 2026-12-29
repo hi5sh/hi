@@ -4,12 +4,14 @@ on:
   push:
     paths:
       - "helper/chat/**"
+      - "helper/talk/**"
       - "internal/cli/chat_*.go"
       - "skills/hi/app/hi-dev-3d/**"
       - ".github/workflows/chat.yml"
   pull_request:
     paths:
       - "helper/chat/**"
+      - "helper/talk/**"
       - "internal/cli/chat_*.go"
       - "skills/hi/app/hi-dev-3d/**"
 

@@ -1,9 +1,10 @@
 // ---- Chat (chat_admin.go): who may use the org's chat, its limits, its
 // models and suppliers, the org's own words, and what was used, in
 // numbers. No chat can be read here, and there is no button for it.
-let chatView = null, chatMonthShown = "";
+let chatView = null, talkView = null, chatMonthShown = "";
 async function refreshChatAdmin() {
-  try { chatView = await api("/api/chat" + (chatMonthShown ? "?month=" + chatMonthShown : "")); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); return; }
+  const month = chatMonthShown ? "?month=" + chatMonthShown : "";
+  try { [chatView, talkView] = await Promise.all([api("/api/chat" + month), api("/api/talk" + month)]); } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); return; }
   const typing = document.activeElement && $("orgview").contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (orgOpen() && orgSection === "chat" && !typing) renderOrgSection();
 }
@@ -87,6 +88,34 @@ function chatAppsCard(v, can) {
   return card("Apps", box);
 }
 
+// talkCard is the voice (talk.go), in the chat and on the apps' dev pages.
+async function talkDo(body) {
+  try {
+    const answer = await api("/api/talk", body);
+    toast(answer.text || "Done.", true);
+    talkView = answer.view;
+    if (orgOpen() && orgSection === "chat") renderOrgSection();
+  } catch (e) { if (!(e instanceof SignIn)) toast(e.message, true); }
+}
+function talkCard(can) {
+  const v = talkView, off = !can, box = el("div", { class: "machine-block" }), on = v.who !== "off";
+  box.append(el("p", { class: "small" }, "A person speaks with a chat, or with the coder on an app's dev page, and can show it their screen. The voice passes on what they ask for."));
+  const who = chatChoose(on ? v.who : "admins", [["admins", "The server's owner and admins (to try it)"], ["all", "Everyone who has Chat or a dev page"]], "Who may talk", off);
+  if (can) box.append(el("div", { class: "data-actions chat-row" }, who, on ? el("button", { class: "small", onclick: () => talkDo({ who: who.value }) }, "Save who") : null,
+    el("button", { class: on ? "small" : "small primary", onclick: async () => {
+      if (!on && !(await ask({ title: "Turn Talk on?", text: "What people say, and their screen when they show it, goes to OpenRouter and to " + v.to + ". The page tells them before the first time.", ok: "Turn it on" }))) return;
+      talkDo({ who: on ? "off" : who.value });
+    } }, on ? "Turn off" : "Turn on")));
+  else box.append(el("p", { class: "small" }, "Talk is " + v.who_text + "."));
+  const model = chatChoose(v.model, v.models.map((m) => [m.id, m.name]), "The live model", off), most = input({ value: chatLimitText(v.most), class: "small-input", "aria-label": "Talk on the dev pages, dollars a month for each person", disabled: off });
+  box.append(el("div", { class: "data-actions chat-row" }, el("b", { class: "small" }, "The model"), model, can ? el("button", { class: "small", onclick: () => talkDo({ model: model.value }) }, "Save") : null),
+    el("div", { class: "data-actions chat-row" }, el("b", { class: "small" }, "On the dev pages"), el("span", { class: "muted small" }, "each person, a month, $"), most, can ? el("button", { class: "small", onclick: () => talkDo({ most: most.value.trim() || "off" }) }, "Save") : null));
+  if (v.people.length) box.append(chatTable(["Who", "Where", "Minutes", "Cost", "Last"], v.people.map((p) => el("tr", {}, el("td", {}, p.name), el("td", {}, p.place === "chat" ? "Chat" : p.place.replace(/^app:/, "")), el("td", {}, String(p.minutes)), el("td", {}, chatMoney(p.usd)), el("td", { class: "nowrap" }, p.last)))));
+  else box.append(el("p", { class: "muted small" }, "Nobody has talked this month."));
+  box.append(chatBullets("It costs about a dollar an hour.", "In Chat it counts in the person's month, with the chat's limits. On a dev page the app's OpenRouter key pays, and the limit here counts.", "hi keeps no sound, no pictures and no words of a talk. What the voice passes on is a message like any other."));
+  return card("Talk", box);
+}
+
 function chatBlock() {
   const v = chatView;
   if (!v) return [el("p", { class: "muted" }, "…")];
@@ -114,6 +143,7 @@ function chatBlock() {
     v.on ? el("button", { class: "small", onclick: async () => { if (await ask({ title: "Turn Chat off?", text: "Nobody can open it until it is on again. The chats are kept. Jobs don't run.", ok: "Turn it off" })) chatDo({ what: "off" }); } }, "Turn off") : null));
   }
   parts.push(card("Chat", state));
+  if (talkView) parts.push(talkCard(can));
   if (!v.has) return parts;
 
   // The limits, which stop what costs money.

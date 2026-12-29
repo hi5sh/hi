@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { TalkButton, useTalkNews } from "./talk.jsx";
 import * as store from "./store.js";
 import { useChat, set, state, tried } from "./store.js";
 import { ChatRuntime, Thread } from "./thread.jsx";
@@ -40,7 +41,7 @@ function Side() {
   }, [s.chats]);
   const go = (view) => () => set({ view, side: false, page: null });
   return <nav className={"side" + (s.side ? " open" : "")} aria-label="Chats">
-    <div className="side-top"><b className="grow">Chat</b><Button icon="ghost" label="A chat that isn't kept" onClick={() => { store.newChat(null, true); set({ side: false }); }} /></div>
+    <div className="side-top"><b className="grow">Chat</b><TalkButton /><Button icon="ghost" label="A chat that isn't kept" onClick={() => { store.newChat(null, true); set({ side: false }); }} /></div>
     <Button icon="plus" className="new" onClick={() => { store.newChat(); set({ side: false }); }}>New chat</Button>
     <button type="button" className={"nav" + (s.view === "projects" ? " now" : "")} onClick={go("projects")}><Icon name="folder" /> Projects</button>
     <button type="button" className={"nav" + (s.view === "jobs" ? " now" : "")} onClick={go("jobs")}><Icon name="clock" /> Jobs</button>
@@ -84,11 +85,12 @@ function Dialogs() {
 function Inside() {
   const s = useChat();
   useEffect(() => { refreshApps(); }, []);
+  useTalkNews();
   const panel = s.page && (s.view === "chat" || s.view === "apps" && s.page.app);
   if (s.connect) return <main className="work"><Connect /></main>;
   return <div className={"inside" + (panel ? " with-panel" : "")}>
     <Side />{s.side && <div className="shade" onClick={() => set({ side: false })} />}
-    <main className="work"><div className="top"><Button icon="menu" label="Chats" className="menu-button" onClick={() => set({ side: true })} /><span className="top-title">{s.view === "chat" ? s.unsaved ? "Not kept" : s.chats[s.current]?.title : ""}</span></div>
+    <main className="work"><div className="top"><Button icon="menu" label="Chats" className="menu-button" onClick={() => set({ side: true })} /><span className="top-title">{s.view === "chat" ? s.unsaved ? "Not kept" : s.chats[s.current]?.title : ""}</span><span className="grow" /><TalkButton /></div>
       {s.view === "chat" ? <ChatRuntime key={s.current || "new"}><Thread /></ChatRuntime> : s.view === "projects" ? <Projects /> : s.view === "jobs" ? <Jobs /> : s.view === "apps" ? <Apps /> : <Settings />}</main>
     {panel && (s.page.app ? <AppPanel key={s.page.app} /> : <PagePanel />)}<Dialogs />
   </div>;

@@ -174,6 +174,39 @@ The apps' addresses, `<app>.chat-apps.<domain>`, need a name and a
 certificate of their own. hi makes both when it runs the domain. Behind the
 IT team's own proxy (`--host`) there are no apps yet.
 
+## Talk
+
+**Talk** is the microphone at the top of the side panel, and beside the theme on
+an app's [dev page](/guide/app/dev/#talk-with-the-coder). You speak, a voice answers,
+and what you ask for goes into the chat as a message that starts with "By
+voice". The chat's own model does the work, as when you type.
+
+- **Show my screen** lets the voice see a tab, a window or the whole screen,
+  also of another program. Then you can say "why is this one red?".
+- You can speak while it speaks: it stops and listens.
+- When the chat has answered, the voice tells you what matters of it. The
+  whole answer is on the page.
+- The microphone button turns the sound off (Alt+M). While it is off, hold the
+  button to say one thing.
+- After two minutes of silence it pauses, and your microphone is off. It still
+  tells you when an answer or an app is ready. **Go on** goes on.
+- The voice can't publish, promote, approve or delete anything. You press those
+  buttons.
+
+**What leaves the org.** Your voice goes to Google, through OpenRouter. So do
+your screen while you show it, and the answers it tells you of. What the org's
+own models answer doesn't. hi keeps no sound and no pictures, only the
+messages. The check for secrets can't work on sound or on your screen: don't
+show passwords or keys.
+
+It costs about a dollar an hour, in your own month. An admin turns it on:
+
+```sh
+hi server talk on              # for the server's owner and admins, to try it
+hi server talk on --who all    # for everyone who has the chat or a dev page
+hi server talk limit 20        # dollars a month for each person, on the dev pages
+```
+
 ## In a terminal
 
 ```sh

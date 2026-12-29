@@ -181,10 +181,13 @@ type chatMine struct {
 	NoCode   bool   `json:"no_code,omitempty"`
 	// Apps says that they may have apps built.
 	Apps bool `json:"apps,omitempty"`
+	// Talk is the voice, when they may use it.
+	Talk *talkKnown `json:"talk,omitempty"`
 }
 
 func chatMe(who chatAsker) chatMine {
-	return chatMine{SignedIn: true, Version: version, Person: who.person.ID, Name: who.person.Name, Email: who.person.Email, NoCode: who.config.NoCode, Apps: who.config.mayHaveApps(who.person)}
+	return chatMine{SignedIn: true, Version: version, Person: who.person.ID, Name: who.person.Name, Email: who.person.Email, NoCode: who.config.NoCode, Apps: who.config.mayHaveApps(who.person),
+		Talk: talkKnownFor(who.person.slackID(), who.person.Email)}
 }
 
 func chatEndSession(token string) error {

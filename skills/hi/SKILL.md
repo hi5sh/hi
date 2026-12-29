@@ -290,7 +290,9 @@ its person connected (`hi chat connect <address>`). It then has
 all their chats: use it only when they ask, and not in scripts. A
 script uses a key from the chat's Settings → Keys with
 `https://chat.<domain>/v1`, an OpenAI-compatible API. Read more:
-`hi server chat help`, `hi chat --help`.
+`hi server chat help`, `hi chat --help`. A message that starts with "By
+voice:" was spoken (`hi server talk`): a word in it can be misheard, so ask
+when it makes no sense.
 
 ## Hand a task to another agent (hi agent)
 

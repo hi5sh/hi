@@ -200,3 +200,12 @@ var ChatPage embed.FS
 //
 //go:embed helper/chat/problems.js
 var ChatProblemsSource []byte
+
+// The voice of the chat's page and the dev page (Talk): its bar and its
+// sound, and what reads the microphone, in a thread of its own.
+//
+//go:embed helper/talk/talk.js
+var TalkScript []byte
+
+//go:embed helper/talk/talk-mic.js
+var TalkMicScript []byte

@@ -8,6 +8,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import * as store from "./store.js";
+import { TalkBar } from "./talk.jsx";
 import { useChat, state, set, tried, say } from "./store.js";
 import { fromBase64 } from "./bytes.js";
 import { textOf } from "./chat.js";
@@ -366,7 +367,7 @@ export function Thread() {
       <ThreadPrimitive.Messages components={{ UserMessage: Question, AssistantMessage: Answer, UserEditComposer: Edit }} />
       <ThreadPrimitive.ViewportFooter className="foot">
         <ThreadPrimitive.ScrollToBottom asChild><Button icon="down" label="To the end" className="to-end" /></ThreadPrimitive.ScrollToBottom>
-        <Limit /><Gone /><Composer /><p className="quiet small">Models make mistakes. Check what matters.</p>
+        <TalkBar /><Limit /><Gone /><Composer /><p className="quiet small">Models make mistakes. Check what matters.</p>
       </ThreadPrimitive.ViewportFooter>
     </ThreadPrimitive.Viewport>
   </ThreadPrimitive.Root>;

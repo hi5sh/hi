@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // chatDemoReply is a model that does what its question names, for the
@@ -134,6 +138,62 @@ func chatDemoCoder(w *chatAppsWorld) {
 	}
 }
 
+// talkDemoVoice is a live model that hears one sentence when somebody
+// speaks, passes it on, and hums what it is told.
+func talkDemoVoice(w http.ResponseWriter, r *http.Request) {
+	up := websocket.Upgrader{}
+	conn, err := up.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	say := func(text string) {
+		sound := make([]byte, talkVoiceRate*2)
+		for i := 0; i < len(sound); i += 2 {
+			v := int16(1500 * math.Sin(float64(i)/2*2*math.Pi*220/talkVoiceRate))
+			sound[i], sound[i+1] = byte(v), byte(v>>8)
+		}
+		conn.WriteJSON(map[string]any{"type": "response.created"})
+		conn.WriteJSON(map[string]any{"type": "response.output_audio_transcript.delta", "delta": text})
+		conn.WriteJSON(map[string]any{"type": "response.output_audio.delta", "delta": base64.StdEncoding.EncodeToString(sound)})
+		conn.WriteJSON(map[string]any{"type": "response.done", "response": map[string]any{"status": "completed", "usage": map[string]any{"input_tokens": 900}}})
+		conn.WriteJSON(map[string]any{"type": "openrouter.session.cost", "cost_dollars": 0.02})
+	}
+	ear, loud, passed, pictures := &talk{floor: 0.003}, 0, false, 0
+	for {
+		var event struct {
+			Type, Audio, Video string
+			Item               struct {
+				Type, Output string
+				Content      []struct{ Text string }
+			}
+		}
+		if conn.ReadJSON(&event) != nil {
+			return
+		}
+		switch event.Type {
+		case "input_video_buffer.append":
+			pictures++
+		case "input_audio_buffer.append":
+			sound, _ := base64.StdEncoding.DecodeString(event.Audio)
+			if ear.speaking(sound) {
+				loud++
+			}
+			if loud == 20 && !passed {
+				passed = true
+				conn.WriteJSON(map[string]any{"type": "conversation.item.input_audio_transcription.completed", "transcript": "Tell me about heat pumps, slowly"})
+				conn.WriteJSON(map[string]any{"type": "response.function_call_arguments.done", "name": "tell", "call_id": "c1", "arguments": `{"text":"Tell me about heat pumps, slowly","picture":true}`})
+			}
+		case "conversation.item.create":
+			if event.Item.Type == "function_call_output" {
+				say(fmt.Sprintf("It said %s I saw %d pictures.", event.Item.Output, min(pictures, 1)))
+			} else if len(event.Item.Content) > 0 {
+				say("News: " + clipRunes(event.Item.Content[0].Text, 80))
+			}
+		}
+	}
+}
+
 // TestChatDemo is a chat to look at, and what helper/chat/test/browser.mjs
 // tests: HI_CHAT_DEMO=<port> go test -run TestChatDemo -timeout 0 . It
 // has invented people and an invented model.
@@ -154,6 +214,16 @@ func TestChatDemo(t *testing.T) {
 	w.set(func(c *chatConfig) {
 		c.Rules = []chatRule{{Name: "Project names", Words: []string{"Bluebird"}}}
 	})
+	t.Setenv("HI_ORG_DIR", t.TempDir())
+	all := talkWhoAll
+	if _, err := talkDo(talkChange{Who: &all}, "Olga"); err != nil {
+		t.Fatal(err)
+	}
+	// HI_TALK_UPSTREAM is a real live model, behind something that adds the
+	// key.
+	if appOpenRouterUpstream = os.Getenv("HI_TALK_UPSTREAM"); appOpenRouterUpstream == "" {
+		appOpenRouterUpstream = httptest.NewServer(http.HandlerFunc(talkDemoVoice)).URL
+	}
 	http.HandleFunc("/ticket", func(rw http.ResponseWriter, r *http.Request) {
 		ticket, err := chatNewTicket(firstNonEmpty(r.URL.Query().Get("who"), "U0ANNA0001"))
 		if err != nil {

@@ -65,6 +65,7 @@ func orgCommands() []subcommand {
 		{names: []string{"solidcraft"}, run: func(c commandCall) error { return serverSolidcraftCommand(c.rest, c.stdout) }},
 		{names: []string{"endpoint", "endpoints"}, run: func(c commandCall) error { return serverEndpointCommand(c.rest, c.stdout) }},
 		{names: []string{"chat"}, run: func(c commandCall) error { return serverChatCommand(c.rest, c.stdin, c.stdout) }},
+		{names: []string{"talk"}, run: func(c commandCall) error { return serverTalkCommand(c.rest, c.stdout) }},
 		{names: []string{"__chat"}, hidden: true, run: func(c commandCall) error { return chatServe(c.stderr) }},
 		{names: []string{"devcost"}, run: func(c commandCall) error { return serverDevCostCommand(c.rest, c.stdout) }},
 		{names: []string{"restore"}, run: func(c commandCall) error { return serverRestoreCommand(c.rest, c.stdin, c.stdout) }},
@@ -176,6 +177,8 @@ On the server box:
   hi server chat [on|off|limit|models|key|people|rm]
                                        The org's chat at chat.<domain>: OpenRouter's models and the org's own, with
                                        the chats encrypted on this machine; hi server chat help says more
+  hi server talk [on|off|model|limit]  The voice: people talk with a chat, or with the coder on an app's dev page, and
+                                       show it their screen; hi server talk help says more
   hi server devcost [--rate <amount>] [--currency <code>] [--pause|--minimum|--round|--shortest <minutes>] [--daily <hours>]
                                        The hourly cost of the people who build the apps, and how hi counts their
                                        time on the dev pages; --defaults puts hi's rules back

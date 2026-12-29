@@ -95,6 +95,7 @@ func chatServe(stderr io.Writer) error {
 		}
 	}()
 	<-ctx.Done()
+	talksEnd(3 * time.Second)
 	// What is being written now is kept for its person.
 	s.runs.end(20 * time.Second)
 	s.boxes.sweep(true)
@@ -231,7 +232,8 @@ func (s *chatServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	header.Set("Referrer-Policy", "no-referrer")
 	header.Set("Cross-Origin-Opener-Policy", "same-origin")
 	header.Set("Cross-Origin-Resource-Policy", "same-origin")
-	header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	// The microphone and the screen are for Talk, on this page alone.
+	header.Set("Permissions-Policy", "camera=(), microphone=(self), display-capture=(self), geolocation=()")
 	if chatSecure(r) {
 		header.Set("Strict-Transport-Security", "max-age=31536000")
 	}
@@ -259,6 +261,7 @@ func (s *chatServer) routes() http.Handler {
 	s.itemRoutes(mux)
 	s.modelRoutes(mux)
 	s.runRoutes(mux)
+	s.talkRoutes(mux)
 	s.frameRoutes(mux)
 	s.readRoutes(mux)
 	s.boxRoutes(mux)

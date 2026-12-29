@@ -123,7 +123,7 @@ so, not that the product lacks it.
 
 Not planned until someone asks: sharing a chat by link, agents that people
 publish to each other. Voice was asked for on 2026-12-29:
-[hi_live.md](../ideas/hi_live.md) (draft).
+[hi_live.md](hi_live.md).
 
 ## What hi has already
 
@@ -616,11 +616,12 @@ Two different things:
    the person's own computer. First.
 2. **The person's own screen.** Opensky (macOS, Windows, Linux) and
    Skyfall (macOS) are open source (MIT) and do this today. They click and
-   type; their pages mention neither MCP nor work on files and folders, so
-   they don't replace stage 8. Freefall and DeskDive do the same and have
+   type. Skyfall gives that to other programs as an MCP server; Opensky's
+   page doesn't mention MCP. Neither works on files and folders, so they
+   don't replace stage 8. Freefall and DeskDive do the same and have
    an MCP server, which the chat could use. Choose when we get here: this
    field changes every month. Talking to the agents and showing them the
-   screen has a draft of its own: [hi_live.md](../ideas/hi_live.md).
+   screen has a spec of its own: [hi_live.md](hi_live.md).
 
 ### 11. ArtCraft
 

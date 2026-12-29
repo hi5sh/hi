@@ -648,6 +648,7 @@ dialog .pic-edit { max-height: 40vh; padding: 6px 8px; }
 .composer-bar { display: flex; align-items: center; gap: 2px; min-height: 34px; margin-left: -6px; }
 .composer-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-button); color: var(--muted); cursor: pointer; }
 .composer-icon:hover { color: var(--bright); background: var(--hover); }
+#chat-talk[aria-pressed=true] { color: var(--brand-text); }
 /* The model and effort, quiet in the row: an icon and a word each. */
 .chat-pick { display: flex; gap: 2px; }
 .chat-pick[hidden] { display: none; }

@@ -1538,6 +1538,7 @@ textarea::placeholder { color: var(--dim); }
         onKey({ key: data.key, altKey: !!data.altKey, shiftKey: !!data.shiftKey, preventDefault() {}, stopImmediatePropagation() {}, composedPath: () => [] });
       }
       else if (data.hi === "shot") shoot(data);
+      else if (data.hi === "read") tell({ hi: "words", url: location.href, title: document.title, text: wordsInView() });
       else if (data.hi === "board") bridge.board = true;
       else if (data.hi === "peek") {
         // The dev page's chat points at a part again: outline it here.
@@ -1561,6 +1562,35 @@ textarea::placeholder { color: var(--dim); }
     for (const origin of devPages) {
       try { window.parent.postMessage({ hi: "ready", url: location.href, title: document.title }, origin); } catch { /* not a URL */ }
     }
+  }
+
+  // wordsInView is what the person reads now, line by line, for the voice of
+  // Talk: a model misreads small text in a picture. Never what is typed in
+  // a password's field.
+  function wordsInView() {
+    const lines = [], range = document.createRange(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    let size = 0, line = null;
+    for (let node; size < 6000 && (node = walk.nextNode());) {
+      const field = node.nodeType === 1;
+      if (field && !/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)) continue;
+      const el = field ? node : node.parentElement;
+      if (!el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION|TEXTAREA)$/.test(field ? "" : el.tagName)) continue;
+      let text = field ? "" : node.data.replace(/\s+/g, " ").trim(), box;
+      if (field) {
+        if (/^(password|hidden)$/.test(node.type) || /^cc-/.test(node.autocomplete || "")) continue;
+        const value = /^(checkbox|radio)$/.test(node.type) ? node.checked ? "on" : "off" : node.tagName === "SELECT" ? node.selectedOptions[0]?.text || "" : node.value;
+        text = "[" + (node.labels?.[0]?.innerText || node.getAttribute("aria-label") || node.placeholder || node.name || "field").trim().slice(0, 80) + ": " + String(value).slice(0, 300) + "]";
+        box = node.getBoundingClientRect();
+      } else { if (!text) continue; range.selectNodeContents(node); box = range.getBoundingClientRect(); }
+      if (!box.width || !box.height || box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) continue;
+      if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })) continue;
+      // What stands beside each other is one line, as in a table's row.
+      const middle = (box.top + box.bottom) / 2;
+      if (line && middle > line.top && middle < line.bottom) line.text += " | " + text;
+      else lines.push(line = { text, top: box.top, bottom: box.bottom });
+      size += text.length + 3;
+    }
+    return lines.map((one) => one.text).join("\n");
   }
 
   // A picture of each element pointed at goes with it, drawn by

@@ -801,6 +801,29 @@ Shift+Tab, Enter, the arrows, Space, Backspace, Del, Ctrl+C, Ctrl+D, and
 a Ctrl that goes with the next key you type, such as Ctrl then R. It
 stays above the keyboard while you type.
 
+### Talk with the coder
+
+The microphone at the top of the page starts a talk: you speak, a voice answers,
+and what you ask for goes to the coder as a message that starts with "By
+voice". An admin turns it on, for the admins first
+(`hi server talk on`).
+
+- **Show my screen** lets the voice see this tab, another window or the whole
+  screen. Try the app, and say what you want: "make this button green, and why
+  is the list empty?".
+- Click a part with **⌖** first, and it goes along with what you say.
+- When the coder works, your message waits until its turn ends, as when you
+  type.
+- The voice says when the coder is done, and reads its questions to you. Answer
+  by voice, or on the page.
+- It pauses after two minutes of silence, or ten while the coder works. Your
+  microphone is off then. It still tells you when the coder is done.
+- It can't publish, build, approve or delete. You press those buttons.
+
+Your voice, your screen while you show it, and what the coder says go to Google
+through OpenRouter. hi keeps no sound and no pictures. It costs about a dollar an
+hour, with the app's own OpenRouter key. More: [Talk](/guide/chat/#talk).
+
 ### Canvas: draw the app
 
 An experiment, since v2.6.484. Pick **Canvas** in the mode menu (the

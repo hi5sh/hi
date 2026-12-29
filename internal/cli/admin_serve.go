@@ -363,6 +363,7 @@ func (s *adminServer) routes() http.Handler {
 	s.vaultRoutes(mux, reply, decode, signedIn)
 	s.spendRoutes(mux, reply, decode, signedIn)
 	s.chatAdminRoutes(mux, signedIn)
+	s.talkAdminRoutes(mux, signedIn)
 	return adminHeaders(mux)
 }
 

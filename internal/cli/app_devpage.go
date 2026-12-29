@@ -291,6 +291,8 @@ type appDevPageView struct {
 	SSH *appDevSSHView `json:"ssh,omitempty"`
 	// Agy says the dev box runs agy, so the page offers it to start.
 	Agy bool `json:"agy,omitempty"`
+	// Talk is the voice, when the person may use it (talk.go).
+	Talk *talkKnown `json:"talk,omitempty"`
 }
 
 // appDevAddress is one of the team's addresses, for the page.
@@ -780,6 +782,7 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 	}
 	view.SSH = appDevSSH(b.team, level)
 	view.Agy = appDevHasAgy(b.team)
+	view.Talk = talkKnownFor(person.User, "")
 	view.Status, _ = b.devStatus()
 	if report, err := appVersionsReport(b.team); err == nil {
 		starters := appDevStarters(b.team)
@@ -1336,7 +1339,7 @@ func init() {
 		"GET api/state", "GET api/tickets", "GET api/ticket", "GET api/ticket/file",
 		"POST api/ticket", "POST api/ticket/delete", "POST api/ticket/edit", "POST api/ticket/note", "POST api/ticket/state",
 		"POST api/start", "POST api/start-new", "POST api/send", "GET api/ship/tasks", "POST api/focus", "POST api/ship", "POST api/help", "POST api/finish", "POST api/preview-dev", "POST api/release",
-		"GET api/term", "POST api/term/files", "GET api/chat", "POST api/chat/send", "POST api/chat/fork", "GET api/chat/image", "POST api/chat/queue", "POST api/chat/queue/steer", "POST api/chat/queue/remove", "POST api/chat/keys", "POST api/chat/answer", "POST api/chat/resume", "GET api/chat/sessions", "GET api/chat/points", "POST api/chat/rewind", "POST api/chat/model", "POST api/chat/compact", "POST api/chat/new-session",
+		"GET api/term", "POST api/term/files", "GET api/chat", "POST api/chat/send", "POST api/chat/fork", "GET api/chat/image", "POST api/chat/queue", "POST api/chat/queue/steer", "POST api/chat/queue/remove", "POST api/chat/keys", "POST api/chat/answer", "POST api/chat/resume", "GET api/chat/sessions", "GET api/chat/points", "POST api/chat/rewind", "POST api/chat/model", "POST api/chat/compact", "POST api/chat/new-session", "GET api/talk",
 		"GET api/files/roots", "GET api/files/list", "GET api/files/raw", "GET api/files/stat", "POST api/files/upload", "POST api/files/folder", "POST api/files/save",
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/knowledge/again", "GET api/knowledge/documents", "GET api/knowledge/pages", "POST api/knowledge/try", "POST api/knowledge/documents/delete", "GET api/spend", "GET api/devcost", "GET api/usage", "GET api/decisions", "POST api/decision", "GET api/presence",
@@ -1430,6 +1433,8 @@ func (b *appBroker) devPageHandler() http.Handler {
 	asset("theme.js", "text/javascript; charset=utf-8", hi.AppThemeScript)
 	asset("reveal.js", "text/javascript; charset=utf-8", hi.AppRevealScript)
 	asset("dev.css", "text/css; charset=utf-8", appDevPageStyle)
+	asset("talk.js", "text/javascript; charset=utf-8", hi.TalkScript)
+	asset("talk-mic.js", "text/javascript; charset=utf-8", hi.TalkMicScript)
 	asset("canvas.js", "text/javascript; charset=utf-8", hi.AppCanvasScript)
 	asset("canvas.css", "text/css; charset=utf-8", hi.AppCanvasStyle)
 	asset("hand.woff2", "font/woff2", hi.AppFontHand)
@@ -1474,6 +1479,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 	b.devToolRoutes(mux, builder, reply, failure)
 	b.devPickRoutes(mux, builder, reply, failure)
 	b.devChatRoutes(mux, builder, reply, failure)
+	b.devTalkRoutes(mux, builder, failure)
 	b.devDecisionRoutes(mux, builder, reply, failure, decode)
 	b.devStateRoutes(mux, builder, reply, failure, decode)
 	b.devPeopleRoutes(mux, builder, reply, failure)

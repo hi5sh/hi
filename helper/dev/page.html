@@ -41,6 +41,7 @@
       <div id="presence" class="presence" role="status" aria-label="Who is on this page" hidden></div>
       <div class="theme-wrap mode-wrap"><button id="layout-btn" type="button" class="icon" aria-haspopup="menu" aria-expanded="false" aria-controls="layout-menu" title="Panels: show three panels, or two with the chat on the left" aria-label="Panels"></button><div id="layout-menu" class="theme-menu mode-menu" role="menu" aria-label="Panels" hidden></div></div>
       <div class="theme-wrap mode-wrap"><button id="mode-btn" type="button" class="icon" aria-haspopup="menu" aria-expanded="false" aria-controls="mode-menu" title="Vibe mode or Pro mode: how much of the page you see" aria-label="Vibe mode or Pro mode"></button><div id="mode-menu" class="theme-menu mode-menu" role="menu" aria-label="How much of the page you see" hidden></div></div>
+      <button id="chat-talk" type="button" class="icon" hidden aria-pressed="false" title="Talk with the coder, and show it your screen" aria-label="Talk"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <div class="theme-wrap"><button id="theme-btn" type="button" class="icon" title="Theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button></div>
       <div class="inbox-wrap">
         <button id="inbox-btn" type="button" class="icon inbox-btn" aria-expanded="false" aria-controls="inbox" title="Needs you: agents and incidents that wait for a person, and work that finished since you last looked" aria-label="Needs you"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="inbox-count" class="side-badge" hidden></span></button>
@@ -536,6 +537,7 @@
           <button type="button" id="chat-queue-head" class="chat-queue-head" aria-expanded="true" aria-controls="chat-queue-list" title="Messages that wait. hi sends the next one when the agent's turn ends.">Queued <span id="chat-queue-count" class="muted"></span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
           <ol id="chat-queue-list" class="chat-queue-list"></ol>
         </div>
+        <div id="chat-talk-bar"></div>
         <form id="chat-form" class="chat-form composer" autocomplete="off">
           <div id="chat-attached" class="chat-attached" hidden></div>
           <div class="chat-input-wrap">
@@ -1027,6 +1029,7 @@
 <script src="xterm-addons.js"></script>
 <script src="presence.js"></script>
 <script src="reveal.js"></script>
+<script src="talk.js"></script>
 <script src="dev.js"></script>
 </body>
 </html>

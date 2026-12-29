@@ -10,6 +10,7 @@ import { askFor, checked, keep, leaving, lookSoon, moved, pictured, pointed, ref
 import { branch } from "./chat.js";
 import * as store from "./store.js";
 import { say, set, state, tried, useChat } from "./store.js";
+import { readers } from "./talk.jsx";
 import { Button, Dialog, Icon, Item, Menu, dollars, when } from "./ui.jsx";
 
 // ---- the card
@@ -200,6 +201,7 @@ export function AppPanel() {
       if (data.hi === "ready") { asked.current = 0; setAnswers(true); setPointing(false); try { const u = new URL(data.url); at.current = u.pathname + u.search + u.hash; } catch { /* as it was */ } }
       else if (data.hi === "pick" && !data.on) { asked.current = 0; setPointing(false); }
       else if (data.hi === "problems") wrong(id, data.list);
+      else if (data.hi === "words") words.current?.(data);
       else if (data.hi === "picture") pictured(app, data);
       // Only what the person asked for with Point, and at most ten.
       else if (data.hi === "picked" && asked.current > 0 && asked.current--) pointed(app, data)?.then(() => { if (innerWidth <= 1100) set({ page: null }); });
@@ -214,6 +216,18 @@ export function AppPanel() {
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [pointing, url]);
+  // The voice of Talk asks for the words in view (talk.jsx).
+  const words = useRef(null);
+  useEffect(() => {
+    if (!url || !app) return undefined;
+    const read = () => new Promise((done) => {
+      const t = setTimeout(() => done("The app «" + app.name + "» is beside the chat, but its page doesn't answer."), 3000);
+      words.current = (data) => { clearTimeout(t); done("The app beside the chat, «" + app.name + "». In view:\n«" + String(data.text).slice(0, 7000) + "»"); };
+      say({ hi: "read" });
+    });
+    readers.add(read);
+    return () => readers.delete(read);
+  }, [url, app?.name]);
   const chat = s.chats[app?.chat], point = () => {
     if (state.view !== "chat" || s.current !== app.chat) { store.openChat(app.chat); set({ page: { app: id } }); }
     asked.current = pointing ? 0 : 10; say({ hi: "pick", on: !pointing }); setPointing(!pointing);
