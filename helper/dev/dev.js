@@ -4677,6 +4677,7 @@
     var ours = previewSlots().some(function (slot) { return originOf(slot.url) === event.origin; });
     if (!ours) return;
     picks.origin = event.origin;
+    if (data.hi === "ready" || data.hi === "at") previewAt(event.origin, data);
     if (data.hi === "ready") {
       picks.ready = true;
       // A page the frame went on to while pointing goes on pointing.
@@ -4693,7 +4694,10 @@
     }
     renderPickButton();
   });
-  $("preview-frame").addEventListener("load", function () { tellFrame({ hi: "hello" }); });
+  $("preview-frame").addEventListener("load", function () {
+    preview.answers = false; // until this page says something
+    tellFrame({ hi: "hello" });
+  });
   $("preview-pick").addEventListener("click", function () {
     if (!picks.ready) {
       toast("The page in the Preview does not answer yet. It can still be loading, or it can be a sign-in page in front of the app." +
@@ -7012,12 +7016,49 @@
   // ---- Preview: Stage or production, in the panel, on its own address.
   // The preview first, each time the page opens; production after a
   // publish, to see what went out.
-  var preview = { slot: "preview", url: "", label: "", blocked: "", stale: false };
+  // at is the page it is on, as the page itself says: another origin's
+  // address can't be read from here. answers is whether that page has
+  // said anything; an error page never does.
+  var preview = { slot: "preview", url: "", label: "", blocked: "", stale: false, at: "", asked: 0, answers: false };
   function previewShown() { return viewShown("preview"); }
   function showPreviewSlot(id) {
     preview.slot = id;
     if (previewShown()) loadPreview(true);
   }
+  function previewAt(origin, data) {
+    if (origin !== originOf(preview.url) || originOf(data.url) !== origin) return;
+    preview.at = data.url;
+    preview.answers = true;
+    $("preview-open").href = data.url;
+    if (data.reload) { clearTimeout(preview.asked); preview.asked = 0; }
+  }
+  // showInFrame loads an address in a frame put in anew: setting src to the
+  // address it has, with a # in it, only scrolls.
+  function showInFrame(url) {
+    var frame = $("preview-frame"), parent = frame.parentNode, next = frame.nextSibling;
+    clearTimeout(preview.asked);
+    preview.asked = 0;
+    preview.answers = false;
+    frame.remove();
+    frame.src = url;
+    parent.insertBefore(frame, next);
+  }
+  // reloadPreview loads the page it is on again. The page does it itself.
+  // One that doesn't answer (an error page, a sign-in in front of the app)
+  // is loaded from here: where it last was, and the next time the start.
+  function reloadPreview() {
+    if (preview.asked) return;
+    function fromHere() {
+      var at = preview.at || preview.url;
+      preview.at = "";
+      $("preview-open").href = at;
+      showInFrame(at);
+    }
+    if (!preview.answers) { fromHere(); return; }
+    tellFrame({ hi: "reload" });
+    preview.asked = setTimeout(fromHere, 500);
+  }
+  function askWhere() { if (preview.answers && !preview.asked) tellFrame({ hi: "where" }); }
   function previewSlots() {
     var s = (state && state.status) || {};
     var slots = [];
@@ -7025,7 +7066,7 @@
     if (s.production_url) slots.push({ id: "production", url: s.production_url, label: "Production" + (s.production ? " v" + s.production : "") });
     return slots;
   }
-  function loadPreview(again) {
+  function loadPreview(again, start) {
     var slots = previewSlots(), select = $("preview-slot");
     if (!slots.some(function (o) { return o.id === preview.slot; })) preview.slot = slots.length ? slots[0].id : "";
     var sig = slots.map(function (o) { return o.id + o.label; }).join("|");
@@ -7045,16 +7086,22 @@
       showPreviewNote("none", "Nothing to show yet. Publish, or show the branch of a workspace on the preview.");
       return;
     }
-    $("preview-open").href = slot.url;
-    // A new release, or another branch on Stage, loads again.
+    // A new release, or another branch on Stage, loads again, on the page
+    // it is on; another address starts at its start page.
     if (again || preview.url !== slot.url || preview.label !== slot.label) {
+      var same = !start && preview.url === slot.url;
       preview.url = slot.url;
       preview.label = slot.label;
       preview.blocked = "";
       preview.stale = false;
       pickStop();
-      frame.src = slot.url;
-    }
+      if (same) reloadPreview();
+      else {
+        preview.at = "";
+        $("preview-open").href = slot.url;
+        showInFrame(slot.url);
+      }
+    } else askWhere(); // an app can change its address without a load
     if (preview.stale) showPreviewNote("stale", staleWords);
     else if (preview.blocked) showBlocked(slot.url, preview.blocked);
     else showPreviewNote("", "");
@@ -7128,7 +7175,18 @@
     preview.slot = $("preview-slot").value;
     loadPreview(true);
   });
-  $("preview-reload").addEventListener("click", function () { loadPreview(true); });
+  $("preview-reload").addEventListener("click", function (event) { loadPreview(true, event.shiftKey); });
+  // ↗ opens the page it is on: asked again as the pointer or the keyboard
+  // gets there, so it is right at the click.
+  ["pointerenter", "focus"].forEach(function (name) {
+    $("preview-open").addEventListener(name, askWhere);
+  });
+  // The width the page has, which its media queries go by.
+  new ResizeObserver(function () {
+    var wide = $("preview-frame").clientWidth;
+    $("preview-width").hidden = !wide;
+    $("preview-width").textContent = wide + " px";
+  }).observe($("preview-frame"));
   $("preview-wide").addEventListener("click", widenSide);
 
   setInterval(function () {

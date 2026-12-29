@@ -335,7 +335,11 @@ in them and, under them, what each part is and where its code likely is.
   `shot` `{id, width}` asks for a picture of the page, for the board
   (Canvas), and `shot` `{id, url, image}` answers once the page stands
   still. `board` says the page is open on the board: it then sends `key`
-  for an Esc it has no use for itself (v2.6.486).
+  for an Esc it has no use for itself (v2.6.486). `where` asks which
+  address the page is on, and `at` `{url}` answers; `reload` has the page
+  answer `at` and load itself again (v2.6.512). So ↻ and ↗ in the
+  Preview's bar stay on the page someone went to. A page that doesn't
+  answer is loaded from the dev page: where it last was, then the start.
   Select mode stops the mousedown, so a click in the frame leaves the
   keyboard on the dev page: Esc, Enter, and Alt+↑/↓ there go on to the
   frame (`key`). Alt+S starts and stops pointing from either.

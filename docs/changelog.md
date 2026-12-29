@@ -10090,3 +10090,16 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   dev page under **Sign-in**, or with `hi app users <app> production chosen
   @sales,ann@example.com`. Someone who leaves the group is out within minutes.
 - [x] Spec: docs/specs/approved/hi_app_users.md and hi_chat_apps.md.
+
+### v2.6.512 — The Preview stays on the page you are on
+
+- [x] **↻** in the dev page's Preview loads the page you are on again, with its
+  whole address. It went to the start page before. Shift-click goes to the start
+  page. A new version on the preview also stays on the page.
+- [x] **↗** opens the page you are on in a new tab, not the start page.
+- [x] The Preview's bar shows how wide the page is, in pixels, also while you
+  drag the panel.
+- [x] In a narrow panel **Publish** and **Merge** keep their words: the tools
+  beside them go to a second row.
+- [x] The year on the **Usage** page has all twelve months also on the last days
+  of a month. On December 29 it had no February.

@@ -38,8 +38,9 @@ browser (an address of its own, `/__hi/dev/`):
   Copy and the time): back to before that message, the code and the
   chat, the chat, or the code (Claude Code's `/rewind`).
 - **Preview** shows the preview (Stage) or production *inside the page*,
-  in a frame, with a drop-down to pick which, ↻ to load it again, ↗ to
-  open it in a tab of its own, and ⤢ for the whole screen. "The view",
+  in a frame, with a drop-down to pick which, its width in pixels, ↻ to
+  load the page it is on again (Shift-click: the start page), ↗ to open
+  that page in a tab of its own, and ⤢ for the whole screen. "The view",
   "the view window", "the preview pane", or "the panel" usually means
   this.
 - **Publish** releases dev to production; only people do that.

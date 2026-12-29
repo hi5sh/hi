@@ -361,6 +361,25 @@ test("in the dev page's Preview, points at parts for the dev page alone, and ask
     expect(told.some((item) => item.message.hi === "pick" && item.message.on === false)).toBe(true);
     pay.click();
     expect(appClicks).toBe(1);
+    // The Preview's ↗ and ↻: where the page is now, also after the app
+    // changed its address by itself, and loading it again.
+    const reload = spyOn(location, "reload").mockImplementation(() => {});
+    const first = location.href;
+    history.pushState({}, "", "/orders/42?tab=log#/lines");
+    from("http://elsewhere.example", { hi: "where" });
+    from("http://elsewhere.example", { hi: "reload" });
+    expect(told.some((item) => item.message.hi === "at")).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    from(devPage, { hi: "where" });
+    from(devPage, { hi: "reload" });
+    const at = new URL("/orders/42?tab=log#/lines", first).href;
+    expect(told.filter((item) => item.message.hi === "at")).toEqual([
+      { message: { hi: "at", url: at }, origin: devPage },
+      { message: { hi: "at", url: at, reload: true }, origin: devPage },
+    ]);
+    expect(reload).toHaveBeenCalledTimes(1);
+    reload.mockRestore();
+    history.replaceState({}, "", first);
     // The board asks for a picture of the page: only the dev page gets one,
     // and without one (happy-dom draws nothing) it hears so.
     from("http://elsewhere.example", { hi: "shot", id: 6, width: 960 });

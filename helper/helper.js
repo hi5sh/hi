@@ -1523,6 +1523,13 @@ textarea::placeholder { color: var(--dim); }
       if (event.source !== window.parent || !devPages.includes(event.origin) || !data || typeof data.hi !== "string") return;
       bridge.origin = event.origin;
       if (data.hi === "hello") tell({ hi: "ready", url: location.href, title: document.title });
+      else if (data.hi === "where") tell({ hi: "at", url: location.href });
+      else if (data.hi === "reload") {
+        // From here, not by the frame's address: the dev page can't read
+        // where this page went, and an address with a # wouldn't load again.
+        tell({ hi: "at", url: location.href, reload: true });
+        location.reload();
+      }
       else if (data.hi === "pick" && data.on && !select.on) startBridge(false);
       else if (data.hi === "pick" && !data.on) stopSelect();
       else if (data.hi === "key" && select.on && ["Escape", "Enter", "ArrowUp", "ArrowDown"].includes(data.key)) {

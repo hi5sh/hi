@@ -656,14 +656,18 @@
             <div id="logs-lines" class="logs-lines log-text" tabindex="0"></div>
           </section>
           <section id="side-preview" class="side-view preview-view" role="tabpanel" aria-label="Preview" hidden>
-            <div class="logs-tools">
-              <select id="preview-slot" aria-label="What to show"></select>
-              <span id="preview-act" class="preview-act"></span>
-              <span class="grow"></span>
-              <button id="preview-pick" class="side-icon preview-pick" title="Point at a part of the page for the chat. Alt+S in the page. Shift-click for more. Esc to stop." aria-label="Point at a part of the page for the chat" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
-              <button id="preview-reload" class="side-icon" title="Load it again" aria-label="Load it again">↻</button>
-              <a id="preview-open" class="side-icon" target="_blank" rel="noopener" title="Open it in a new tab" aria-label="Open it in a new tab">↗</a>
-              <button id="preview-wide" class="side-icon side-full-btn" title="Full screen" aria-label="Full screen" aria-pressed="false">⤢</button>
+            <div class="logs-tools preview-bar">
+              <span class="preview-show">
+                <select id="preview-slot" aria-label="What to show"></select>
+                <span id="preview-act" class="preview-act"></span>
+              </span>
+              <span class="preview-tools">
+                <button id="preview-pick" class="side-icon preview-pick" title="Point at a part of the page for the chat. Alt+S in the page. Shift-click for more. Esc to stop." aria-label="Point at a part of the page for the chat" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+                <span id="preview-width" class="preview-width" title="The width of the page in the Preview, in CSS pixels" hidden></span>
+                <button id="preview-reload" class="side-icon" title="Load this page again. Shift-click for the start page." aria-label="Load this page again">↻</button>
+                <a id="preview-open" class="side-icon" target="_blank" rel="noopener" title="Open this page in a new tab" aria-label="Open this page in a new tab">↗</a>
+                <button id="preview-wide" class="side-icon side-full-btn" title="Full screen" aria-label="Full screen" aria-pressed="false">⤢</button>
+              </span>
             </div>
             <p id="preview-note" class="muted small logs-note"></p>
             <iframe id="preview-frame" class="preview-frame" title="Preview" referrerpolicy="no-referrer" allow="clipboard-write"></iframe>
