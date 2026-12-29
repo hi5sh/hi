@@ -122,7 +122,7 @@ always say "make it an app".
 
 | | The lead | The coder |
 |---|---|---|
-| Is | The model chosen in the chat, any that can use tools | Claude Code or Codex; later agy and omp |
+| Is | The model chosen in the chat, any that can use tools | Claude Code or Codex; later agy |
 | Knows | The chat | The brief, the project, the files it is given |
 | Does | Talks, asks, writes the brief, explains | Writes, tests, commits, reports |
 | Doesn't | Write or read the app's code | See the chat |
@@ -192,9 +192,8 @@ Server → Chat → **Apps**:
 | Coder | Who pays: the choices | To begin with |
 |---|---|---|
 | Claude Code | OpenRouter, per call · Claude plan | **On, the default.** OpenRouter, Sonnet 5.6, medium effort |
-| Codex | OpenRouter, per call · ChatGPT plan | On. OpenRouter, GPT-6.1 Sol, medium effort |
+| Codex | OpenRouter, per call · ChatGPT plan · the org's own models (release 5) | On. OpenRouter, GPT-6.1 Sol, medium effort |
 | Antigravity (agy), later | Google plan · Gemini API key | Off |
-| omp, release 5 | The org's own models | Off |
 
 Each row has **Who pays**, **Model**, **Fallback on OpenRouter** and
 **Effort**, and a switch. Below it, as for the dev page's chat, are the models
@@ -627,18 +626,33 @@ person turns it off.
 **5. The org's own models as the coder.** For lower cost, and for apps whose
 code and brief shouldn't leave the org. It is meant for simple apps.
 
-- **omp** (oh-my-pi) is the first harness to try. The org's models answer in
-  OpenAI's chat completions, which neither Claude Code nor Codex speaks. omp
-  works with many suppliers, and has what `hi agent` needs: a run without a
-  terminal, output as JSON, and sessions that can be resumed.
-- `hi agent omp` comes first, then the row in the settings: in Chat and in hi
-  apps at once, since they share it.
+- **Codex is the coder here too,** with the org's own models as a third
+  choice under **Who pays**. hi has Codex already: its box, its report, its
+  sessions, its place on the dev page. Eight harnesses were tried, see
+  [Which harness for the org's own models](#which-harness-for-the-orgs-own-models).
+- It is the same code for Chat and hi apps, so both get the choice at once.
+- **What hi's gate does for it:**
+  - It sends the build's calls to the org's model server, and never to
+    OpenRouter.
+  - It moves a picture that Codex has opened to a message of its own. The
+    server tried refuses a picture in a tool's answer.
+  - It turns the effort into one the model has. The model tried has off, low,
+    high and xhigh, and refuses medium.
+- **What hi sets in Codex:** web search and plugins off, how much the model
+  can read at once, and a summary of the conversation at three quarters of
+  that.
+- **A build that ends without its report is asked once to go on,** in the same
+  session. A small model can write a broken call, which then counts as its last
+  word; it was seen once. This helps the other coders too.
+- **The model server must answer OpenAI's Responses API** (`/v1/responses`),
+  the only one Codex speaks. hi tries it when an admin chooses the model, and
+  says so if it doesn't. A gateway such as LiteLLM can translate.
 - A coder makes many large calls. It takes its turn after people who wait for
   an answer in the queue, and a limit says how many builds run on it at once.
-- **Tried before it is offered:** ten small apps, the one measured above among
-  them, on each model the org has. How many run at the first try, how long
-  they take, and what people wait for in the chat meanwhile. If too few work,
-  it stays off.
+- **Tried before it is offered:** ten small apps, on each model the org has.
+  Three were tried on one model, below. How many run at the first try, how
+  long they take, and what people wait for in the chat meanwhile. If too few
+  work, it stays off.
 
 *Done when* eight of the ten work without help, and with one of the org's own
 models as the lead too, nothing has left the org.
@@ -694,13 +708,75 @@ has backups and a place to try changes.
    that are resumed. So far hi used it when a subscription said no.
 4. **Claude Code's own budget** (`--max-budget-usd`) when a session is
    resumed: whether it counts the runs before.
-5. **omp with the org's own models** (before release 5): that a server of the
-   org's own can be its supplier, and that its JSON gives tokens and steps.
+5. **Builds beside people in the queue** (before release 5): how long someone
+   waits for an answer in the chat while one, two and four builds run on the
+   same model server. Codex with the org's own models is tried, below.
 6. **Ten apps awake and four builds at once:** memory, and whether the chat
    stays quick.
 
 Tried already: a port published from a box on an internal network answers on
 the machine, while the box reaches neither the internet nor the machine.
+
+## Which harness for the org's own models
+
+Tried on 2026-12-28 and 29, before release 5. This spec had said omp, because
+neither Claude Code nor Codex speaks chat completions. That was the wrong
+reason: a model server can answer in their own ways too, and the one tried
+does.
+
+**How:** one open model of 35B on the org's own server, hi's own box and
+template, and the 30 minutes a build has. Three apps: a loan list, a lunch
+vote, and electricity meters with import and CSV. What was committed was
+checked with 13 to 17 calls to the running app. The first round had eight
+builds at once. The second had five, without the three slowest.
+
+| | In time and right | Minutes | Pictures | Server away for a moment | hi has it |
+|---|---|---|---|---|---|
+| **Codex** | 5 of 6 | 7 to 17 | With the change in hi's gate | Goes on | **Yes** |
+| Goose | 6 of 6 | 8 to 21 | Wrong answer | Gives up | No |
+| Qwen Code | 6 of 6 | 13 to 30 | Yes, with a setting | Goes on | No |
+| Pi | 5 of 6 | 10 to 23 | Yes | Goes on, with a setting | No |
+| omp | 3 of 6 | 20 to 29 | Yes | Goes on | No |
+| Hermes | 1 of 3 | 20 | Yes | Goes on | In part |
+| Claude Code | 1 of 3 | 27 | Yes | Goes on | Yes |
+| OpenCode | 1 of 3 | 27 | Yes | Goes on | No |
+
+The minutes are of the builds that were in time and right. Claude Code's two late
+ones were right too, only not finished after 30 minutes.
+
+- **It is few tries,** so a build more or less is chance. The model writes the
+  app, and with most of them it wrote a good one. Public comparisons on one
+  model also find small differences.
+- **So what hi has decides.** Codex did as well as the others that were quick,
+  and a new harness would be about as much code as Hermes is.
+- **Codex was tried more:** at low and high effort, and with a model that reads
+  only 64,000 tokens at once. All six were in time and right. Low effort was no
+  quicker than high. One more, with little room, was stopped by the test
+  itself, which counted the tokens wrong.
+- **All eight changed a finished app** in the same session. Codex and Pi missed
+  one check of 23, a search for "%". All waited or asked again when the server
+  was silent for 5½ minutes.
+- **What made builds late was mostly long thinking,** in one case 23,000 tokens in one
+  answer, and not the harness.
+- **The pages have small faults** the checks don't see, such as fields that
+  overlap. The model has never seen its page. The browser under "Later" would
+  help here most.
+
+**Pi is the second choice,** for a model server that only speaks chat
+completions and has no gateway. It is small, open source (MIT), sends the
+least before the task, and calls nobody else.
+
+**Not chosen:**
+
+- **omp:** a larger version of Pi, with no better result here. It asks seven
+  companies for their lists of models when it starts.
+- **Goose:** built best, but fails with pictures and when the server is away,
+  gives no session ID, and has no integration in the dev page's terminal.
+- **Qwen Code:** did everything, but read twice the tokens, took more time, and has
+  a new version more than once a day.
+- **Claude Code:** Anthropic
+  [doesn't support it](https://code.claude.com/docs/en/llm-gateway) with
+  models that aren't Claude.
 
 ## Considered and rejected
 

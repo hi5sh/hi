@@ -334,6 +334,15 @@ needs the app.
 - **A Slack guest can't look people up in the form.** Slack doesn't show guests
   who else is there. *Easy.*
 
+### The coder on the org's own models (release 5, not built)
+
+- **Codex, and not a new harness.** Eight were tried on one open model, with
+  the same three apps. Codex did as well as the other quick ones, and hi
+  already has it. The spec had said omp, for a reason that was wrong. Pi is the
+  second choice, for a model server that Codex can't talk to. What was tried is
+  in [hi_chat_apps.md](hi_chat_apps.md#which-harness-for-the-orgs-own-models).
+  *Easy, until it is built.*
+
 ### Jobs, keys and the terminal
 
 - **At most one run an hour, 4 at once, and 2 for one person.** *Easy.*
