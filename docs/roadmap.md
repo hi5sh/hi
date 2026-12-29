@@ -29,6 +29,10 @@ Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
   uses an app, sites, pointing), 3 (v2.6.508: promoting one to a hi app) and 4
   (v2.6.510: sharing one with a link) are there. Left: the org's own models as
   the coder (5).
+- [ ] `hi live`: talk to the chat or to a dev session, and show it your
+  screen; in the browser first, then with a small program for macOS, Windows
+  and Linux. Spec: [hi_live.md](specs/ideas/hi_live.md) (draft, for the
+  owner's decisions).
 - [ ] Later, each with a spec of its own: Drive and connectors, the person's
   own computer, pictures and 3D, computer use, ArtCraft.
 

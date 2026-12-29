@@ -121,8 +121,9 @@ so, not that the product lacks it.
 | Connectors, MCP | C, Cl, O, L | 6 |
 | Pictures made by a model | C, O, L | 9 |
 
-Not planned until someone asks: voice, sharing a chat by link, agents that
-people publish to each other.
+Not planned until someone asks: sharing a chat by link, agents that people
+publish to each other. Voice was asked for on 2026-12-29:
+[hi_live.md](../ideas/hi_live.md) (draft).
 
 ## What hi has already
 
@@ -618,7 +619,8 @@ Two different things:
    type; their pages mention neither MCP nor work on files and folders, so
    they don't replace stage 8. Freefall and DeskDive do the same and have
    an MCP server, which the chat could use. Choose when we get here: this
-   field changes every month.
+   field changes every month. Talking to the agents and showing them the
+   screen has a draft of its own: [hi_live.md](../ideas/hi_live.md).
 
 ### 11. ArtCraft
 
