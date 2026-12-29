@@ -659,7 +659,7 @@ models as the lead too, nothing has left the org.
 
 **Later, if asked for:** an app that uses models, counted to its person;
 starting points to choose from; a browser in the coder's box, so that it
-sees its own page.
+sees its own page; video for the coder, on a model that takes it.
 
 An app that others depend on is better as a hi app: it knows who they are, and
 has backups and a place to try changes.
@@ -794,8 +794,8 @@ Tried on 2026-12-29, straight at the model server, with the same model:
 | | In a message | In a tool's answer | What release 5 does |
 |---|---|---|---|
 | PNG, JPEG | Yes | **Refused** | hi's gate moves it to a message right after the tool's answer |
-| PDF | Refused | Not tried | Its pages as pictures, or its text |
-| Video | Only in chat completions, which Codex doesn't speak | Not tried | Some pictures from it |
+| PDF | Refused | Not tried | Nothing |
+| Video | Only in chat completions, which Codex doesn't speak | Not tried | Nothing; later |
 | Sound | Refused: the model can't hear | Not tried | Nothing |
 
 - **The change for pictures:** in a call to `/responses`, each `input_image` in
@@ -808,8 +808,14 @@ Tried on 2026-12-29, straight at the model server, with the same model:
   aren't changed.
 - **A model that can't see** gets no pictures: Codex is told so in its list of
   models (`input_modalities`), and says it instead of guessing.
-- **PDF and video:** Codex itself opens pictures only, with every model. So
-  this isn't only for the org's own. The box has no tool for it today.
+- **PDF and video aren't in release 5.** The owner decided it on 2026-12-29:
+  pictures are enough to begin with. Codex itself opens pictures only, with
+  every model, and the box has no tool for the others.
+- **Video comes later, whole and not as stills.** The model tried takes video
+  itself. Since Codex can't send one, hi would: a tool gives the video and a
+  question to the model in chat completions, and Codex gets the answer as
+  text. So far only a three-second video of one still picture was tried, so
+  what it understands of movement is to be tested first.
 
 ## Considered and rejected
 
