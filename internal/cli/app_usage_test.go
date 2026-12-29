@@ -234,3 +234,21 @@ func TestUsageDevPageAndCommand(t *testing.T) {
 		t.Fatal("a month that isn't one")
 	}
 }
+
+// The year has each of its months once, on a month's last days too:
+// 11 months before December 29 is January 29, and February has no 29th.
+func TestUsageYearHasEachMonth(t *testing.T) {
+	dir := t.TempDir()
+	for day := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC); day.Year() < 2029; day = day.AddDate(0, 0, 1) {
+		bars := usageViewOf(dir, appSlotProduction, "year", day).Bars
+		if len(bars) != 12 || bars[11].Name != day.Format("2006-01") {
+			t.Fatalf("%s: %+v", day.Format(time.DateOnly), bars)
+		}
+		for i := 1; i < len(bars); i++ {
+			before, _ := time.Parse("2006-01", bars[i-1].Name)
+			if before.AddDate(0, 1, 0).Format("2006-01") != bars[i].Name {
+				t.Fatalf("%s: %s, then %s", day.Format(time.DateOnly), bars[i-1].Name, bars[i].Name)
+			}
+		}
+	}
+}

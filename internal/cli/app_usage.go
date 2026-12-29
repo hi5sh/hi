@@ -659,14 +659,17 @@ func usageViewOf(dir, slot, period string, now time.Time) usageView {
 
 	today := now.Format("2006-01-02")
 	monthAgo := now.AddDate(0, 0, -29).Format("2006-01-02")
-	yearStart := now.AddDate(0, -11, 0).Format("2006-01") + "-01"
+	// From the month's first day: 11 months before December 29 is January
+	// 29, and a month on from there is March 1.
+	firstMonth := appWebMonthStart(now).AddDate(0, -11, 0)
+	yearStart := firstMonth.Format(time.DateOnly)
 	view.Last30 = usageSumOf(months, monthAgo, today)
 	view.Year = usageSumOf(months, yearStart, today)
 	from, to := monthAgo, today
 	switch {
 	case period == "year":
 		from = yearStart
-		for m := now.AddDate(0, -11, 0); m.Format("2006-01") <= now.Format("2006-01"); m = m.AddDate(0, 1, 0) {
+		for m := firstMonth; m.Format("2006-01") <= now.Format("2006-01"); m = m.AddDate(0, 1, 0) {
 			name := m.Format("2006-01")
 			view.Bars = append(view.Bars, usageBar{Name: name, usageSum: usageSumOf(months, name+"-01", name+"-31")})
 		}
