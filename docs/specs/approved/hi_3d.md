@@ -318,6 +318,49 @@ placements and 93 solid bodies. Tried on 2026-12-23, on the machine itself.
 - An app box has 4 GB. A file about twice this size may not fit: the app
   needs a time limit and a clear message, as the skill has.
 
+### Against Mitcad
+
+[Mitcad](https://github.com/mitcad/Mitcad) (MIT) is as young as SolidCraft
+and does much the same, on Open CASCADE's geometry engine. Compared on
+2026-12-29: Mitcad 0.98.0 and SolidCraft 0.76.0, in a sandbox with no
+network and no display. SolidCraft was kept: see
+[decision 5](#decisions-2026-12-23).
+
+| | SolidCraft | Mitcad |
+|---|---|---|
+| Works without a window, as a command and over MCP | Yes, 11 tools (0.70.0) | Yes, 12 tools |
+| A plate, the same plate made longer, and a shelled box | The hand-worked volumes | The hand-worked volumes |
+| I/O module, 3.4 MB of STEP, to GLB | 4.3 s, 605 MB | 1.9 s, 300 MB |
+| Features removed from three supplier parts | 29 of 42 | 10 of 42 |
+| Editor in the browser | Yes | No, only a page that shows a model |
+| Linux on ARM | Yes | No download |
+| Unpacked | 490 MB, the command line only | 1.9 GB, the whole program |
+| Open issues labelled bug | 3,755 | 38, with far fewer users |
+| Who builds it | Many contributors | One public account; it merges no pull requests |
+
+- **Removing a feature** is what the chat does with "remove this". Both got
+  the same faces: 14 places on each of the valve, the rail and the I/O
+  module. On the valve each did 10 of 14. Mitcad did none of the 28 on the
+  other two.
+- After SolidCraft had saved those two files as STEP again, Mitcad did 21 of
+  the 28. Saving them again with Mitcad did not help. So the likely cause is
+  how Mitcad reads some files, which its makers could mend.
+- Where both removed a feature, the volumes agreed.
+- On the five supplier STEP files, both read the same bodies, with volumes
+  within 0.002%. SolidCraft 0.76.0 gave the same volumes as 0.70.0. It read
+  the I/O module in 4.3 s, not 6.4 s, with 605 MB, not 440 MB.
+- **Mitcad's engine is better at chamfers.** In
+  [ModelRift's comparison](https://modelrift.com/blog/solidcraft-vs-mitcad/)
+  of 2026-12-02, SolidCraft's engine (0.51.2) did 12 of 41 chamfer cases and
+  got 18 wrong. Open CASCADE without Mitcad's patches did 37.
+- In the same comparison an agent made ten parts in each, once. All were
+  right, and SolidCraft took about 20% less time.
+- Mitcad's documents say it opens Fusion (`.f3d`), Inventor (`.ipt`) and
+  SolidCraft files with their history.
+
+**Not tested:** an AI model with either program, Mitcad with `.f3d` or
+`.ipt` files, and the large assembly in Mitcad.
+
 ## Risks
 
 - **It is very young.** The repository dates from 2026-10-07. There were 30
@@ -382,3 +425,10 @@ stays. `occt-import-js` is 7 MB, but only reads files; it cannot model.
    for the rest, so that apps get what it learns. `occt-wasm` is an
    exception: for an app that must read files in the browser, or a file
    SolidCraft can't read.
+5. **SolidCraft was kept over Mitcad** (2026-12-29), and hi will compare
+   them again in the future. SolidCraft removes features from uploaded parts
+   more reliably, has an editor for the browser, and runs on ARM. No date is
+   set. Good reasons to look again: Mitcad mends the files it can't change
+   today and has a build for Linux on ARM, or apps mostly make new parts
+   with difficult chamfers. Apps keep STEP files, so a change stays
+   possible. The numbers are in [Against Mitcad](#against-mitcad).
