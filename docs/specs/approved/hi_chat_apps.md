@@ -814,8 +814,16 @@ Tried on 2026-12-29, straight at the model server, with the same model:
 - **Video comes later, whole and not as stills.** The model tried takes video
   itself. Since Codex can't send one, hi would: a tool gives the video and a
   question to the model in chat completions, and Codex gets the answer as
-  text. So far only a three-second video of one still picture was tried, so
-  what it understands of movement is to be tested first.
+  text.
+- **What it can do was tried on 2026-12-29,** with a silent clip of 10 minutes
+  and 27 questions. It follows movement and times well. The server gives each
+  video about 12,000 to 15,000 tokens, whatever its length, so small text gets
+  lost, and the model then makes it up. Asked about the whole clip it had 16 to
+  18 right. Asked about the whole and about each minute by itself, it had 23
+  or 24. Gemini 3.8 Flash had 24 or 25, and Gemini 4 Hydrogen 26 or 27.
+- **So the tool asks twice:** the whole video in 480p for times and order, and
+  each minute in 720p for text and small things. The model doesn't hear the
+  sound; that needs a transcript.
 
 ## Considered and rejected
 
