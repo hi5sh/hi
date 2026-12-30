@@ -362,7 +362,7 @@ export function Thread() {
   const project = s.projects[s.current ? s.chats[s.current]?.project : s.project];
   return <ThreadPrimitive.Root className="thread">
     <ThreadPrimitive.Viewport className="view" turnAnchor="bottom">
-      <AuiIf condition={(a) => a.thread.isEmpty && !a.thread.isLoading}><div className="hello"><h1>{s.unsaved ? "A chat that isn't kept" : project ? project.name : "What do you want to know" + (s.me.name ? ", " + s.me.name.split(" ")[0] : "") + "?"}</h1>
+      <AuiIf condition={(a) => a.thread.isEmpty && !a.thread.isLoading}><div className="hello"><h1>{s.unsaved ? "A chat that isn't kept" : project ? project.name : "“Ask, and it shall be given you; seek, and ye shall find; knock, and it shall be opened unto you.”"}</h1>
         {s.unsaved ? <p className="quiet">It is gone when you close it, and nothing is remembered from it.</p> : project ? <p className="quiet">{project.files?.length ? project.files.length + (project.files.length === 1 ? " file" : " files") : "No files yet"}{project.instructions ? " · has instructions" : ""}</p> : null}</div></AuiIf>
       <ThreadPrimitive.Messages components={{ UserMessage: Question, AssistantMessage: Answer, UserEditComposer: Edit }} />
       <ThreadPrimitive.ViewportFooter className="foot">
