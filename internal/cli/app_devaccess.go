@@ -593,7 +593,7 @@ func appDevSiteAskText(host, why, work string) string {
 // appDevPageAt is the dev page's address, without its key, at fragment.
 func appDevPageAt(team, fragment string) string {
 	page, ok := loadAppDevPage(team)
-	if !ok {
+	if !ok || page.URL == "" {
 		return ""
 	}
 	link, err := url.Parse(page.URL)

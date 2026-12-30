@@ -512,39 +512,6 @@ func (t *chatTerminal) leaves(was string) bool {
 	return strings.HasPrefix(was, chatViaOwn+":") && t.modelNow().Group != "own" && len(t.doc.Messages) > 0
 }
 
-// about is what every chat gets of its person: their own words about
-// themselves, and what is remembered.
-func (t *chatTerminal) about(ctx context.Context) string {
-	var parts []string
-	var settings struct {
-		About  string `json:"about"`
-		Memory *bool  `json:"memory"`
-	}
-	t.client.load(ctx, "settings", "settings", &settings)
-	if text := strings.TrimSpace(settings.About); text != "" {
-		parts = append(parts, "What the person says about themselves and how to answer:\n"+text)
-	}
-	if settings.Memory == nil || *settings.Memory {
-		var items []struct {
-			Value struct {
-				Text string `json:"text"`
-			} `json:"value"`
-		}
-		var notes []string
-		if t.client.call(ctx, http.MethodGet, "/api/items/memory", nil, &items) == nil {
-			for _, item := range items {
-				if item.Value.Text != "" {
-					notes = append(notes, "- "+item.Value.Text)
-				}
-			}
-		}
-		if len(notes) > 0 {
-			parts = append(parts, "What you remember about them from other chats:\n"+strings.Join(notes, "\n"))
-		}
-	}
-	return strings.Join(append(parts, "They read your answer in a terminal: keep the Markdown light."), "\n\n")
-}
-
 // question asks one question in the chat, shows the answer as it comes,
 // and keeps both.
 func (t *chatTerminal) question(ctx context.Context, text string, extra []chatMessagePart) error {
@@ -564,7 +531,8 @@ func (t *chatTerminal) question(ctx context.Context, text string, extra []chatMe
 	if t.web {
 		tools = append(tools, chatToolWeb)
 	}
-	ask := map[string]any{"run": run, "chat": t.id, "parent": question.ID, "model": t.model, "messages": chatForModel(t.doc.branch(), t.doc.Removed), "about": t.about(ctx), "tools": tools, "unsaved": t.unkept, "zone": time.Now().Location().String()}
+	about := strings.TrimSpace(t.client.about(ctx, t.meta.Project, text) + "\n\nThey read your answer in a terminal: keep the Markdown light.")
+	ask := map[string]any{"run": run, "chat": t.id, "parent": question.ID, "model": t.model, "messages": chatForModel(t.doc.branch(), t.doc.Removed, nil), "about": about, "tools": tools, "unsaved": t.unkept, "zone": time.Now().Location().String()}
 	if ask["zone"] == "Local" {
 		ask["zone"] = ""
 	}
@@ -692,44 +660,26 @@ func (t *chatTerminal) keep(ctx context.Context, first string, answer *chatMessa
 			}
 		}
 	}
-	now := time.Now().UTC()
-	t.meta.Changed = now
-	if fresh || t.picked || t.meta.Model == "" {
-		t.meta.Model = t.model
-	}
+	now, title := time.Now().UTC(), ""
 	if fresh {
 		line, _, _ := strings.Cut(strings.TrimSpace(first), "\n")
-		t.meta.Made, t.meta.Title = now, clipRunes(line, 60)
-		var named struct {
-			Title string `json:"title"`
-		}
-		text := "Question: " + clipRunes(first, 1000) + "\n\nAnswer: " + clipRunes(answer.text(), 600)
-		if t.client.call(ctx, http.MethodPost, "/api/title", map[string]any{"model": t.model, "text": text}, &named) == nil && named.Title != "" {
-			t.meta.Title = named.Title
-		}
+		title = firstNonEmpty(t.client.title(ctx, t.model, first, answer.text()), clipRunes(line, 60))
 	}
-	for tries := 0; ; tries++ {
-		rev, err := t.client.save(ctx, "meta", t.id, t.mrev, t.meta)
-		if err == nil {
-			t.mrev, t.picked = rev, false
-			break
+	// A new name or model from the page stays; ours is the time, and a model
+	// that was chosen here.
+	meta, rev, err := t.client.changeMeta(ctx, t.id, t.mrev, t.meta, func(meta *chatMeta) {
+		meta.Changed = now
+		if fresh {
+			meta.Made, meta.Title = now, title
 		}
-		var refused chatAnswerError
-		if !errors.As(err, &refused) || refused.status != http.StatusConflict || tries > 3 {
-			return err
+		if fresh || t.picked || meta.Model == "" {
+			meta.Model = t.model
 		}
-		// A new name or model from the page stays; ours is the time, and a
-		// model that was chosen here.
-		var theirs chatMeta
-		if t.mrev, err = t.client.load(ctx, "meta", t.id, &theirs); err != nil {
-			return err
-		}
-		theirs.Changed = t.meta.Changed
-		if t.picked {
-			theirs.Model = t.model
-		}
-		t.meta = theirs
+	})
+	if err != nil {
+		return err
 	}
+	t.meta, t.mrev, t.picked = meta, rev, false
 	if t.home.Last != t.id {
 		t.home.Last = t.id
 		return t.home.save()

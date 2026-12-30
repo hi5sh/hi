@@ -5,7 +5,14 @@
   var $ = function (id) { return document.getElementById(id); };
   var state = null;
   var releasing = 0; // the version being released, while it is
-  var talkAsked = false; // the voice put a button before the person (talkAskFor)
+  // askedFor is who put a question before the person that is open now, the
+  // voice or another program (talkAskFor): done(text) and no() tell them.
+  var askedFor = null;
+  function askedNo() {
+    var by = askedFor;
+    askedFor = null;
+    if (by) by.no();
+  }
   var pending = {}; // what's being done, by its button's busy key
   var tickets = null;
 
@@ -53,7 +60,7 @@
     box.hidden = false;
     clearTimeout(toast.timer);
     if (!stay) toast.timer = setTimeout(function () { box.hidden = true; }, 5000);
-    if (!stay && talkAsked) { talkAsked = false; hiTalk.news("The person pressed the button. The page says: «" + text + "»"); }
+    if (!stay && askedFor) { var by = askedFor; askedFor = null; by.done(text); }
   }
 
   function api(method, path, body) {
@@ -1406,7 +1413,7 @@
       input.value = "";
       input.placeholder = withInput || "";
       dialog.onclose = function () {
-        if (dialog.returnValue !== "ok") talkAsked = false;
+        if (dialog.returnValue !== "ok") askedNo();
         resolve(dialog.returnValue === "ok" ? input.value.trim() : null);
       };
       dialog.returnValue = "";
@@ -2456,6 +2463,86 @@
       el("button", { type: "button", class: "small link", text: "Copy", "aria-label": "Copy the ssh command", onclick: function () { copyText(line); } })])
       : el("span", { class: "muted", text: "The dev box is not on the app's NetBird network yet. An admin of the machine must run hi app dev " + state.team + " netbird" }));
   }
+  // ---- Programs of the person's own that use this page with a key
+  // (door_dev.go): their keys, and the card with what one asks for.
+  var programs = null, programTurn = 0;
+  function refreshPrograms() {
+    api("GET", "doors").then(function (data) {
+      programs = data;
+      programs.url = data.url || location.origin + location.pathname + "mcp";
+      renderPrograms();
+    }).catch(function (error) { toast(error.message); });
+  }
+  function shortDay(at) { return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
+  function renderPrograms() {
+    var list = $("programs"), of = $("program-of"), was = of.value;
+    list.textContent = "";
+    if (!programs.keys.length) list.appendChild(el("li", { class: "muted small", text: "No program is connected." }));
+    programs.keys.forEach(function (key) {
+      list.appendChild(el("li", {}, [
+        el("strong", { text: key.name }),
+        el("span", { class: "muted small", text: " " + [key.start + "…", key.of_name || "the whole app", key.looks ? "only looks" : "looks and works", key.ends ? "ends " + shortDay(key.ends) : "never ends", key.used ? "last used " + shortDay(key.used) : "not used yet"].join(" · ") + " " }),
+        el("button", { type: "button", class: "small link", text: "End", "aria-label": "End the key of " + key.name, onclick: function () {
+          ask("End the key of " + key.name + "? The program can't use this page then.").then(function (yes) {
+            if (yes === null) return;
+            api("POST", "doors/end", { id: key.id }).then(function () { $("program-made").hidden = true; toast("The key has ended."); refreshPrograms(); }).catch(function (error) { toast(error.message); });
+          });
+        } }),
+      ]));
+    });
+    of.textContent = "";
+    of.appendChild(el("option", { value: "", text: "In the whole app" }));
+    workSpaces().forEach(function (space) { of.appendChild(el("option", { value: space.id, text: "Only in " + workName(space) })); });
+    of.value = was;
+    if (of.selectedIndex < 0) of.value = "";
+  }
+  function programLines(secret) {
+    var name = "hi-" + programs.app, variable = name.toUpperCase().replace(/[^A-Z0-9]+/g, "_") + "_KEY", box = $("program-made");
+    box.textContent = "";
+    var line = function (text) {
+      return el("div", { class: "editor-facts" }, [el("code", { text: text }), el("button", { type: "button", class: "small link", text: "Copy", "aria-label": "Copy the line", onclick: function () { copyText(text); } })]);
+    };
+    [el("p", {}, [el("strong", { text: "The key, shown this once." }), el("span", { text: " Keep it as you keep a password." })]), line(secret),
+      el("p", { text: "For Claude Code, type this in a terminal:" }), line("claude mcp add --transport http " + name + ' "' + programs.url + '" --header "Authorization: Bearer ' + secret + '"'),
+      el("p", { text: "For Codex, these two. It needs the first one each time it starts:" }), line("export " + variable + "=" + secret), line("codex mcp add " + name + ' --url "' + programs.url + '" --bearer-token-env-var ' + variable),
+      el("p", { text: "Another program sends the header Authorization: Bearer with the key, to this address:" }), line(programs.url),
+    ].forEach(function (part) { box.appendChild(part); });
+    box.hidden = false;
+  }
+  $("program-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var of = $("program-of");
+    api("POST", "doors", { name: $("program-name").value, looks: $("program-looks").value === "look", workspace: of.value, called: of.value ? of.selectedOptions[0].textContent.replace(/^Only in /, "") : "", lasts: $("program-lasts").value, zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" }).then(function (made) {
+      $("program-name").value = "";
+      programLines(made.key);
+      refreshPrograms();
+    }).catch(function (error) { toast(error.message); });
+  });
+  // renderWish shows what a program asks for, until the person looks at it.
+  // Then the page's own question comes, and what they do with it is told.
+  var wishNow = "", wishesDone = {};
+  function wishTell(id, how, told) {
+    wishesDone[id] = true; // seen: its question is open now
+    api("POST", "doors/wish", { id: id, state: how, told: told || "" }).catch(function () { /* it ended meanwhile */ });
+  }
+  function renderWish() {
+    var box = $("wish"), wish = (state.wishes || []).filter(function (one) { return !wishesDone[one.id]; })[0];
+    var hidden = !wish || !!document.querySelector("dialog[open]") || releasing;
+    if (!hidden && wishNow === wish.id && !box.hidden) return; // a button of it may have the focus
+    box.hidden = hidden;
+    if (hidden) return;
+    wishNow = wish.id;
+    box.textContent = "";
+    box.appendChild(el("p", {}, [el("strong", { text: wish.from }), el("span", { text: " asks you to " + wish.words + "." })]));
+    box.appendChild(el("div", { class: "actions" }, [
+      el("button", { type: "button", class: "small", text: "No", onclick: function () { box.hidden = true; wishTell(wish.id, "no"); } }),
+      el("button", { type: "button", class: "primary small", text: "Look at it", onclick: function () {
+        box.hidden = true;
+        wishTell(wish.id, "seen");
+        talkAskFor(wish.args, { done: function (text) { wishTell(wish.id, "done", text); }, no: function () { wishTell(wish.id, "no"); } }).catch(function (error) { delete wishesDone[wish.id]; toast(error.message); });
+      } }),
+    ]));
+  }
   $("sshkey-form").addEventListener("submit", function (event) {
     event.preventDefault();
     api("POST", "sshkey", { key: $("sshkey").value.trim() }).then(function () {
@@ -3314,7 +3401,7 @@
     });
     return numbers.sort(function (a, b) { return a - b; });
   }
-  $("release-dialog").addEventListener("close", function () { if (!releasing) talkAsked = false; });
+  $("release-dialog").addEventListener("close", function () { if (!releasing) askedNo(); });
   $("release-form").addEventListener("submit", function (event) {
     if (event.submitter && event.submitter.value !== "go") return;
     event.preventDefault();
@@ -3360,6 +3447,9 @@
       if (developer() && panes[paneOf("signin")].view === "signin") setSide("security", null);
       showKeys(keysPart);
       renderSSHKey();
+      renderWish();
+      if (data.turn && data.turn !== programTurn) refreshTickets(false); // a program wrote in the tasks, perhaps
+      programTurn = data.turn;
       // agy, when the app has its sign-in (app_devagy.go).
       $("chat-talk").hidden = !data.talk;
       document.querySelectorAll(".agy-only").forEach(function (item) {
@@ -3387,6 +3477,13 @@
   // A link to a task's work, #task-12, as the lead posts when it starts
   // one, opens that work's chat once its workspace is there.
   function openLinkedTask() {
+    if (/^#ask-/.test(location.hash)) {
+      // A DM's link to what a program asks for: the card shows it (door_dev.go).
+      var asks = (state.wishes || []).some(function (wish) { return "#ask-" + wish.id === location.hash; });
+      history.replaceState(null, "", location.pathname + location.search);
+      if (!asks) toast("That question has ended.");
+      return;
+    }
     if (location.hash === "#sites") {
       // The channel's link to an agent's ask for a site.
       history.replaceState(null, "", location.pathname + location.search);
@@ -5225,9 +5322,9 @@
   }
   // talkAskFor puts the page's own question before the person. What they
   // press there does it, and what comes of it the voice hears (toast).
-  function talkAskFor(args) {
+  function talkAskFor(args, by) {
     if (releasing) throw new Error("the page is publishing now: wait until that is done");
-    return refresh().then(closeDialogs).then(function () {
+    return Promise.all([refresh(), refreshTickets(false)]).then(closeDialogs).then(function () {
       if (args.what === "publish") openRelease();
       else if (args.what === "add") {
         var space = talkSpace(args.id);
@@ -5235,7 +5332,7 @@
       } else if (args.what === "finish" || args.what === "discard") finishButton(talkSpace(args.id), args.what === "discard").click();
       else if (args.what === "roll_back") rollBack(args.number);
       else ask("Let the dev box reach " + args.name + "?").then(function (yes) { if (yes !== null) siteAct(args.name, true); });
-      talkAsked = true;
+      askedFor = by || { done: function (text) { hiTalk.news("The person pressed the button. The page says: «" + text + "»"); }, no: function () {} };
       return "The page asks the person now. Nothing is done until they press the button there.";
     });
   }
@@ -5936,6 +6033,7 @@
   function showKeys(part) {
     var chip = document.querySelector('#keys-show [data-keys="' + part + '"]');
     if (!chip || getComputedStyle(chip).display === "none") part = "ssh";
+    if (part === "programs" && (keysPart !== part || !programs)) refreshPrograms();
     keysPart = part;
     try { localStorage.setItem("hi-dev-keys", part); } catch (e) { /* private window */ }
     document.querySelectorAll("#keys-show [data-keys]").forEach(function (button) { button.setAttribute("aria-pressed", String(button.dataset.keys === part)); });

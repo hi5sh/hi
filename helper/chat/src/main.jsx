@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TalkButton, useTalkNews } from "./talk.jsx";
+import { Wish, useDoors } from "./doors.jsx";
 import * as store from "./store.js";
 import { useChat, set, state, tried } from "./store.js";
 import { ChatRuntime, Thread } from "./thread.jsx";
@@ -89,13 +90,14 @@ function Inside() {
   const s = useChat();
   useEffect(() => { refreshApps(); }, []);
   useTalkNews();
+  useDoors();
   const panel = s.page && (s.view === "chat" || s.view === "apps" && s.page.app);
   if (s.connect) return <main className="work"><Connect /></main>;
   return <div className={"inside" + (panel ? " with-panel" : "")}>
     <Side />{s.side && <div className="shade" onClick={() => set({ side: false })} />}
     <main className="work"><div className="top"><Button icon="menu" label="Chats" className="menu-button" onClick={() => set({ side: true })} /><span className="top-title">{s.view === "chat" ? s.unsaved ? "Not kept" : s.chats[s.current]?.title : ""}</span><span className="grow" /><TalkButton /></div>
       {s.view === "chat" ? <ChatRuntime key={s.current || "new"}><Thread /></ChatRuntime> : s.view === "projects" ? <Projects /> : s.view === "jobs" ? <Jobs /> : s.view === "apps" ? <Apps /> : <Settings />}</main>
-    {panel && (s.page.app ? <AppPanel key={s.page.app} /> : <PagePanel />)}<Dialogs />
+    {panel && (s.page.app ? <AppPanel key={s.page.app} /> : <PagePanel />)}<Dialogs /><Wish />
   </div>;
 }
 

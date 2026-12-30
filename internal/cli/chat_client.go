@@ -117,8 +117,9 @@ func (m *chatMessage) text() string {
 
 // chatForModel is a branch as a model takes it. A tool's use is an
 // assistant's message with the calls, and one more for each result.
-// Texts that the person had taken out stay out.
-func chatForModel(branch []*chatMessage, removed []string) []map[string]any {
+// Texts that the person had taken out stay out. picture gives a picture's
+// data, "" for one that is gone; without it, a model gets their names.
+func chatForModel(branch []*chatMessage, removed []string, picture func(chatMessagePart) string) []map[string]any {
 	messages := []map[string]any{}
 	without := func(text string) string {
 		for _, secret := range removed {
@@ -131,7 +132,13 @@ func chatForModel(branch []*chatMessage, removed []string) []map[string]any {
 	for _, message := range branch {
 		if message.Role == "user" {
 			var texts []string
+			var pictures []any
 			for _, part := range message.Parts {
+				if part.T == "image" && picture != nil {
+					if url := picture(part); url != "" {
+						pictures = append(pictures, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+					}
+				}
 				switch {
 				case part.Point != nil: // in the app's words, so as a file
 					texts = append(texts, "<file name=\"what I point at in the app "+part.Point.App+"\">\n"+without(part.Point.Label+", on the page "+part.Point.Page)+"\n</file>")
@@ -143,7 +150,11 @@ func chatForModel(branch []*chatMessage, removed []string) []map[string]any {
 					texts = append(texts, "[a picture: "+part.Name+"]")
 				}
 			}
-			messages = append(messages, map[string]any{"role": "user", "content": strings.Join(texts, "\n\n")})
+			var content any = strings.Join(texts, "\n\n")
+			if len(pictures) > 0 {
+				content = append([]any{map[string]any{"type": "text", "text": content}}, pictures...)
+			}
+			messages = append(messages, map[string]any{"role": "user", "content": content})
 			continue
 		}
 		text, calls, results := "", []map[string]any{}, []map[string]any{}

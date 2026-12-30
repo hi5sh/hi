@@ -2,7 +2,8 @@ package cli
 
 // One set of tools for each page of hi: the dev page (page_tools_dev.go) and
 // the chat (page_tools_chat.go), with the same nine names in both. The
-// person's voice uses them (talk_places.go). Each goes through the page's own
+// person's voice uses them (talk_places.go), and other programs with a key
+// (door.go). Each goes through the page's own
 // routes as that person, so it can do what they can and no more, and what a
 // route refuses them it refuses here. What a person has to press themselves,
 // ask_for puts before them.
@@ -21,10 +22,12 @@ import (
 	"unicode"
 )
 
-// pageTool is something the voice can do.
+// pageTool is something the voice, or another program, can do.
 type pageTool struct {
 	Name, About string
 	Args        map[string]any
+	// Whats are what the argument "what" can be, each with what it is.
+	Whats []toolWhat
 	// Do does it here. Without it the page does, which has the session open.
 	Do func(ctx context.Context, args json.RawMessage) (string, error)
 }
@@ -32,6 +35,44 @@ type pageTool struct {
 // pageActs has the person's open page do something, and gives what came of
 // it.
 type pageActs func(ctx context.Context, name string, args any) (string, error)
+
+type toolWhat struct{ Name, About string }
+
+// toolReady finishes a page's tools: what "what" can be goes into the words
+// and the arguments. may, when there is one, has the tools that a key may use,
+// each with its whats, nil for all; the others go.
+func toolReady(tools []pageTool, may map[string][]string) []pageTool {
+	ready := []pageTool{}
+	for _, tool := range tools {
+		whats, in := may[tool.Name]
+		if may != nil && !in {
+			continue
+		}
+		if len(tool.Whats) > 0 {
+			words := []string{}
+			for _, what := range tool.Whats {
+				if whats != nil && !slices.Contains(whats, what.Name) {
+					continue
+				}
+				words = append(words, what.Name)
+				tool.About += " " + what.Name + ": " + what.About + "."
+			}
+			tool.Args["properties"].(map[string]any)["what"] = toolChoice("Which of these", words...)
+			if do := tool.Do; do != nil && whats != nil {
+				tool.Do = func(ctx context.Context, args json.RawMessage) (string, error) {
+					var ask struct{ What string }
+					json.Unmarshal(args, &ask)
+					if !slices.Contains(words, ask.What) {
+						return "", fmt.Errorf("here %s takes one of: %s", tool.Name, strings.Join(words, ", "))
+					}
+					return do(ctx, args)
+				}
+			}
+		}
+		ready = append(ready, tool)
+	}
+	return ready
+}
 
 // toolChoice is an argument that is one of some words.
 func toolChoice(about string, words ...string) map[string]any {
@@ -60,6 +101,7 @@ type toolAsk struct {
 	Picture bool     `json:"picture"`
 	Apart   bool     `json:"apart"`
 	Option  int      `json:"option"`
+	Wait    int      `json:"wait"`
 	// A job's time.
 	Every string `json:"every"`
 	At    string `json:"at"`

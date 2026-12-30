@@ -52,6 +52,21 @@ type chatTools struct {
 	// zone is the person's time zone.
 	zone  string
 	clean func(string) string
+	// door is another program with a key, in place of a voice on the page
+	// (door_chat.go). It has the server, for the person.
+	door   *doorUse
+	s      *chatServer
+	person string
+}
+
+// chats are the chats these tools reach: all of the person's, or the one that
+// a key is for.
+func (c *chatTools) chats(ctx context.Context) ([]chatListed, error) {
+	list, err := c.client.chats(ctx)
+	if c.door != nil && c.door.key.Of != "" {
+		list = slices.DeleteFunc(list, func(chat chatListed) bool { return chat.ID != c.door.key.Of })
+	}
+	return list, err
 }
 
 func newChatTools(s *chatServer, person string) *chatTools {
@@ -66,20 +81,46 @@ func newChatTools(s *chatServer, person string) *chatTools {
 
 func (c *chatTools) tools() []pageTool {
 	chat := chatText("Which chat, by its name. Leave it out for the one that is open.")
-	return toolClean([]pageTool{
-		{Name: "look", About: "Find out what there is, to tell the person or to know it yourself. The screen stays as it is: when the person wants to see something, use open. overview: everything in short, begin there when you don't know where to look. chats: the newest chats, or those with the words in name. chat: what was said in one chat. projects, jobs, apps, models: all of them, or one by its name. cost: what this month cost.",
+	say := func(voice, program string) string { // the two differ in who shows things, and who waits
+		if c.door != nil {
+			return program
+		}
+		return voice
+	}
+	tell := map[string]any{
+		"text": chatText("The whole request, in the person's language, as they would have typed it, with what you see that makes it clear"),
+		"to":   toolChoice("chat, unless the person wants something changed in the app beside the chat: then coder, who changes it", "chat", "coder"),
+		"name": chat,
+	}
+	news := pageTool{Name: "news", About: "How the open chat stands now: whether it is answering, its last answer, and what the app beside it does." + say("", " Also what came of what you asked the person for."), Args: chatObject([]string{}, map[string]any{})}
+	stop := pageTool{Name: "stop", About: "Stop the answer that is being written, or the coder of the app beside the chat. Only when the person asks for it.",
+		Args: chatObject([]string{}, map[string]any{"what": toolChoice("What to stop", "answer", "coder")})}
+	if c.door == nil { // the page itself does those two
+		tell["picture"] = map[string]any{"type": "boolean", "description": "true to send a picture of the shared screen along, as it is now: when the words alone don't show what is meant"}
+	} else {
+		news.Args = chatObject([]string{}, map[string]any{"wait": toolWaits})
+		news.Do, stop.Do = toolDo(c.news), toolDo(c.halt)
+	}
+	return toolClean(toolReady([]pageTool{
+		{Name: "look", About: say("Find out what there is, to tell the person or to know it yourself. The screen stays as it is: when the person wants to see something, use open.", "Find out what there is."),
+			Whats: []toolWhat{
+				{"overview", "everything in short, begin there when you don't know where to look"}, {"chats", "the newest chats, or those with the words in name"}, {"chat", "what was said in one chat"},
+				{"projects", "all of them, or one by its name"}, {"jobs", "all of them, or one by its name"}, {"apps", "all of them, or one by its name"}, {"models", "all of them, or one by its name"}, {"cost", "what this month cost"},
+			},
 			Args: chatObject([]string{"what"}, map[string]any{
-				"what": toolChoice("What to look at", "overview", "chats", "chat", "projects", "jobs", "apps", "models", "cost"),
 				"name": chatText("Which one, by its name, or the words to search the chats for"),
 			}), Do: toolDo(c.look)},
-		{Name: "open", About: "Show something on the person's screen, when they say show, open or go to: a chat, a new empty chat, a project, an app, or the list of jobs, of apps, or the settings.",
+		{Name: "open", About: say("Show something on the person's screen, when they say show, open or go to.", "Take up a chat. From then on tell, news, stop and change are about it, until you open another. Nothing moves on the person's screen."),
+			Whats: []toolWhat{{"chat", "one by its name, or by what it is about"}, {"new_chat", "a new, empty chat"}, {"project", "one by its name"}, {"app", "one by its name"}, {"jobs", "the list of jobs"}, {"apps", "the list of apps"}, {"settings", "the settings"}},
 			Args: chatObject([]string{"what"}, map[string]any{
-				"what": toolChoice("What to show", "chat", "new_chat", "project", "app", "jobs", "apps", "settings"),
 				"name": chatText("Which one, by its name"),
 			}), Do: toolDo(c.open)},
-		{Name: "start", About: "Start something new. chat: a new chat, with its first message. app: have an app built: a new chat, where the model asks what it needs, and the person presses Build. job: something a model does by itself, now or at set times, also when the page is closed.",
+		{Name: "start", About: "Start something new.",
+			Whats: []toolWhat{
+				{"chat", "a new chat, with its first message"}, {"app", "have an app built: a new chat, where the model asks what it needs, and the person presses Build"},
+				{"job", "something a model does by itself, now or at set times, also when the page is closed"},
+			},
 			Args: chatObject([]string{"what", "text"}, map[string]any{
-				"what":    toolChoice("What to start", "chat", "app", "job"),
 				"text":    chatText("The whole request, in the person's language. For a job only what it does each time, without when"),
 				"name":    chatText("A short name for a job"),
 				"project": chatText("The project for a new chat, by its name"),
@@ -88,34 +129,34 @@ func (c *chatTools) tools() []pageTool {
 				"on":      chatText("The day of a job that runs once, as 2027-01-31"),
 				"day":     map[string]any{"type": "integer", "description": "A weekly job's day, from 0 for Sunday to 6 for Saturday; a monthly job's, from 1 to 28"},
 			}), Do: toolDo(c.start)},
-		{Name: "tell", About: "Pass the person's request or answer on to the chat. It returns at once. hi tells you later what came of it.",
-			Args: chatObject([]string{"text"}, map[string]any{
-				"text":    chatText("The whole request, in the person's language, as they would have typed it, with what you see that makes it clear"),
-				"picture": map[string]any{"type": "boolean", "description": "true to send a picture of the shared screen along, as it is now: when the words alone don't show what is meant"},
-				"to":      toolChoice("chat, unless the person wants something changed in the app beside the chat: then coder, who changes it", "chat", "coder"),
-				"name":    chat,
-			}), Do: toolDo(c.tell)},
-		{Name: "news", About: "How the open chat stands now: whether it is answering, its last answer, and what the app beside it does.", Args: chatObject([]string{}, map[string]any{})},
+		{Name: "tell", About: "Pass the person's request or answer on to the chat. It returns at once. " + say("hi tells you later what came of it.", "news says later what came of it."),
+			Args: chatObject([]string{"text"}, tell), Do: toolDo(c.tell)},
+		news,
 		{Name: "answer", About: "Answer the question that an app's coder waits with. Only with the person's own answer.",
 			Args: chatObject([]string{}, map[string]any{
 				"option": map[string]any{"type": "integer", "description": "The number of the choice, from 1"},
 				"text":   chatText("The answer in words, when it is none of the choices"),
 				"name":   chatText("Which app, by its name, when more than one asks"),
 			}), Do: toolDo(c.answer)},
-		{Name: "stop", About: "Stop the answer that is being written, or the coder of the app beside the chat. Only when the person asks for it.",
-			Args: chatObject([]string{}, map[string]any{"what": toolChoice("What to stop", "answer", "coder")})},
-		{Name: "change", About: "Change something that is there. model: the open chat's model. web: whether its model may search the web, on or off. title: a chat's name. project: the project a chat is in, or none. job: a job is paused, goes on, runs now, or stops what it does.",
+		stop,
+		{Name: "change", About: "Change something that is there.",
+			Whats: []toolWhat{
+				{"model", "the open chat's model"}, {"web", "whether its model may search the web, on or off"}, {"title", "a chat's name"}, {"project", "the project a chat is in, or none"},
+				{"job", "a job is paused, goes on, runs now, or stops what it does"},
+			},
 			Args: chatObject([]string{"what", "to"}, map[string]any{
-				"what": toolChoice("What to change", "model", "web", "title", "project", "job"),
 				"name": chatText("Which chat or job, by its name. Leave it out for the open chat"),
 				"to":   chatText("What it becomes: a model's name, on or off, the new name, a project's name or none, or for a job pause, resume, run or stop"),
 			}), Do: toolDo(c.change)},
-		{Name: "ask_for", About: "Put a button before the person, for what only they do. You never do it yourself, and it isn't done until they press: delete a chat, a job or an app, share an app with a link, promote an app to a real hi app, or allow an app to reach a site.",
+		{Name: "ask_for", About: say("Put a button before the person, for what only they do. You never do it yourself, and it isn't done until they press.", toolAsksFor),
+			Whats: []toolWhat{
+				{"delete_chat", "delete a chat"}, {"delete_job", "delete a job"}, {"delete_app", "delete an app"}, {"share_app", "a link to an app, for others"},
+				{"promote_app", "make a real hi app of it"}, {"allow_site", "let an app reach a site it asks for"},
+			},
 			Args: chatObject([]string{"what"}, map[string]any{
-				"what": toolChoice("What the person wants", "delete_chat", "delete_job", "delete_app", "share_app", "promote_app", "allow_site"),
 				"name": chatText("Which one, by its name. Leave it out for the open chat, or the app beside it"),
 			}), Do: toolDo(c.askFor)},
-	}, c.clean)
+	}, c.may()), c.clean)
 }
 
 func (c *chatTools) get(ctx context.Context, path string, into any) error {
@@ -156,7 +197,11 @@ func (c *chatTools) jobs(ctx context.Context) ([]chatJob, error) {
 
 func (c *chatTools) apps(ctx context.Context) ([]chatAppView, error) {
 	var got struct{ Apps []chatAppView }
-	return got.Apps, c.get(ctx, "/api/apps", &got)
+	err := c.get(ctx, "/api/apps", &got)
+	if c.door != nil && c.door.key.Of != "" {
+		got.Apps = slices.DeleteFunc(got.Apps, func(app chatAppView) bool { return app.Chat != c.door.key.Of })
+	}
+	return got.Apps, err
 }
 
 func (c *chatTools) models(ctx context.Context) (list []chatModel, first string, err error) {
@@ -193,7 +238,7 @@ func chatTitle(chat chatListed) string {
 
 // chat is the chat a person means, or the open one.
 func (c *chatTools) chat(ctx context.Context, said string) (chatListed, error) {
-	list, err := c.client.chats(ctx)
+	list, err := c.chats(ctx)
 	if err != nil {
 		return chatListed{}, err
 	}
@@ -253,6 +298,9 @@ const chatKeptWords = "The org's own model answers there, and what was said stay
 
 func (c *chatTools) look(ctx context.Context, ask toolAsk) (string, error) {
 	name := string(ask.Name)
+	if c.door != nil {
+		c.settle(ctx) // no page may be open that keeps what came
+	}
 	switch ask.What {
 	case "overview", "":
 		return c.overview(ctx)
@@ -313,13 +361,17 @@ func (c *chatTools) lookCost(ctx context.Context) (string, error) {
 }
 
 func (c *chatTools) overview(ctx context.Context) (string, error) {
-	chats, err := c.client.chats(ctx)
+	chats, err := c.chats(ctx)
 	if err != nil {
 		return "", err
 	}
-	open := "A new chat is open on the screen."
+	where := " on the screen"
+	if c.door != nil {
+		where = " at your side"
+	}
+	open := "A new chat is open" + where + "."
 	if at := slices.IndexFunc(chats, func(chat chatListed) bool { return chat.ID == c.here() }); at >= 0 {
-		open = "The chat «" + chatTitle(chats[at]) + "» is open on the screen."
+		open = "The chat «" + chatTitle(chats[at]) + "» is open" + where + "."
 	}
 	parts := []string{open}
 	for _, part := range []func() (string, error){
@@ -353,7 +405,7 @@ func (c *chatTools) answering(ctx context.Context) map[string]bool {
 }
 
 func (c *chatTools) lookChats(ctx context.Context, words string) (string, error) {
-	list, err := c.client.chats(ctx)
+	list, err := c.chats(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -376,7 +428,7 @@ func (c *chatTools) lookChats(ctx context.Context, words string) (string, error)
 	for _, chat := range list {
 		line := "«" + chatTitle(chat) + "», " + toolAgo(chat.Changed)
 		if chat.ID == c.here() {
-			line += ", open on the screen"
+			line += ", the open one"
 		}
 		if name := projects[chat.Project]; name != "" {
 			line += ", in the project «" + name + "»"
@@ -484,7 +536,7 @@ func (c *chatTools) lookProjects(ctx context.Context, name string) (string, erro
 	if len(list) == 0 {
 		return "There are no projects.", nil
 	}
-	chats, err := c.client.chats(ctx)
+	chats, err := c.chats(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -844,27 +896,14 @@ func (c *chatTools) change(ctx context.Context, ask toolAsk) (string, error) {
 	return "", fmt.Errorf("there is no %q to change", clipRunes(ask.What, 40))
 }
 
-// changeMeta changes what the list of chats knows of one. The page may
-// change it at the same time.
 func (c *chatTools) changeMeta(ctx context.Context, said string, change func(*chatMeta)) error {
 	chat, err := c.chat(ctx, said)
 	if err != nil {
 		return err
 	}
 	defer c.changed()
-	meta, rev := chat.chatMeta, chat.Rev
-	for tries := 0; ; tries++ {
-		change(&meta)
-		_, err := c.client.save(ctx, "meta", chat.ID, rev, meta)
-		var refused chatAnswerError
-		if err == nil || !errors.As(err, &refused) || refused.status != http.StatusConflict || tries > 3 {
-			return err
-		}
-		meta = chatMeta{}
-		if rev, err = c.client.load(ctx, "meta", chat.ID, &meta); err != nil {
-			return err
-		}
-	}
+	_, _, err = c.client.changeMeta(ctx, chat.ID, chat.Rev, chat.chatMeta, change)
+	return err
 }
 
 func (c *chatTools) changeJob(ctx context.Context, name, to string) (string, error) {
@@ -915,6 +954,13 @@ func (c *chatTools) askFor(ctx context.Context, ask toolAsk) (string, error) {
 		}
 		if app.Now == 0 && (ask.What == "share_app" || ask.What == "promote_app") {
 			return "", fmt.Errorf("«%s» isn't built yet", app.Name)
+		}
+		if c.door != nil { // what is so already has nothing to press
+			for what, is := range map[string]bool{"share_app": app.Share != nil, "promote_app": app.Promote != nil, "allow_site": len(app.Wants) == 0} {
+				if is && what == ask.What {
+					return "", errors.New("there is nothing to ask for: " + chatAppLine(app, false))
+				}
+			}
 		}
 		wish["id"], wish["name"] = app.ID, app.Name
 	default:

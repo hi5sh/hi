@@ -243,5 +243,7 @@ function chatBlock() {
   if (v.apps) parts.push(chatAppsCard(v, can));
 
   if (v.keys.length) parts.push(card("People's own keys", chatTable(["Whose", "Made", "Ends", "Last used", "Cost"], v.keys.map((k) => el("tr", {}, el("td", {}, k.name), el("td", {}, chatDay(k.made)), el("td", {}, chatDay(k.ends)), el("td", {}, k.used ? chatDay(k.used) : "not yet"), el("td", {}, chatMoney(k.usd) + " of " + chatMoney(k.most)))))));
+  if (v.programs?.length) parts.push(card("People's own programs", el("p", { class: "small" }, "Programs such as Claude Code or Codex that use a person's chats with a key, for that person. What they read leaves the org."),
+    chatTable(["Whose", "It can", "In", "Made", "Ends", "Last used"], v.programs.map((k) => el("tr", {}, el("td", {}, k.name), el("td", {}, k.looks ? "look" : "look and work"), el("td", {}, k.one ? "one chat" : "all chats"), el("td", {}, chatDay(k.made)), el("td", {}, k.ends ? chatDay(k.ends) : "never"), el("td", {}, k.used ? chatDay(k.used) : "not yet"))))));
   return parts;
 }

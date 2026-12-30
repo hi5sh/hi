@@ -403,6 +403,7 @@
                 <button type="button" data-keys="settings" aria-pressed="false">Env variables</button>
                 <button type="button" data-keys="signins" class="owners-only" aria-pressed="false">Keys and sign-ins</button>
                 <button type="button" data-keys="sites" aria-pressed="false">Sites<span id="sites-count" class="chip-count" hidden></span></button>
+                <button type="button" data-keys="programs" aria-pressed="false">Programs</button>
               </div>
                 <section id="sshkey-box" data-keys-pane="ssh">
                   <p id="sshkey-now" class="small"></p>
@@ -418,6 +419,38 @@
                       <li>The connection goes through the app's NetBird network.</li>
                       <li>Paste your public key. It is the .pub file, for example ~/.ssh/id_ed25519.pub.</li>
                       <li>A new key replaces your old key.</li>
+                    </ul>
+                  </div>
+                </section>
+                <section id="programs-box" data-keys-pane="programs" hidden>
+                  <ul id="programs" class="list"></ul>
+                  <div id="program-made" class="program-made" hidden></div>
+                  <form id="program-form" class="setting-form">
+                    <input id="program-name" placeholder="The program, for example Claude Code" aria-label="What the program is called" autocomplete="off" maxlength="40" required>
+                    <select id="program-looks" aria-label="What it can do">
+                      <option value="">It looks and works</option>
+                      <option value="look">It only looks</option>
+                    </select>
+                    <select id="program-of" aria-label="Where"></select>
+                    <select id="program-lasts" aria-label="How long the key works">
+                      <option value="hour">The key works for an hour</option>
+                      <option value="day">The key works for a day</option>
+                      <option value="week" selected>The key works for a week</option>
+                      <option value="month">The key works for 30 days</option>
+                      <option value="always">The key works until you end it</option>
+                    </select>
+                    <button type="submit">Make the key</button>
+                  </form>
+                  <div class="how muted small">
+                    <h3>How it works</h3>
+                    <ul>
+                      <li>Connect Claude Code, Codex, or another program on your computer that speaks MCP.</li>
+                      <li>The program looks at the tasks, the workspaces, the code and the logs. It tells the coders what to do, for you, also when this page is closed.</li>
+                      <li>What it reads leaves hi. The program gets it, and so does the company of the model that the program uses.</li>
+                      <li>Each message that it sends begins with its name, for example "From Claude Code:".</li>
+                      <li>It cannot publish, add work to the preview, throw work away, or allow a site. It asks you, with a card on this page or a message in Slack. Then you press the button.</li>
+                      <li>It never sees keys or the values of Env variables.</li>
+                      <li>A key stops when you are not an owner or a developer of the app any more.</li>
                     </ul>
                   </div>
                 </section>
@@ -1024,6 +1057,7 @@
   </div>
 </div>
 <div id="toast" class="toast" hidden></div>
+<section id="wish" class="wish" role="alert" aria-label="A program asks you" hidden></section>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
 <script src="xterm-addons.js"></script>

@@ -41,6 +41,9 @@ function over() {
 }
 
 // start finds out where the person is: not signed in, or straight in.
+// A sign-in link that is opened in a tab with the chat changes only what is
+// after the #, and that alone loads nothing.
+window.addEventListener("hashchange", () => { if (location.hash.startsWith("#ticket=")) location.reload(); });
 export async function start() {
   try {
     const ticket = new URLSearchParams(location.hash.slice(1)).get("ticket");

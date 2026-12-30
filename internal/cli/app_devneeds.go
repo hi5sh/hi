@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
@@ -158,18 +157,7 @@ func appDevNeedsText(config appConfig, space appDevSpace, waited time.Duration) 
 
 // appDevWorkLink is the dev page, open on a piece of work's chat: the
 // page's own address, without a key; the person's browser has theirs.
-func appDevWorkLink(team, name string) string {
-	page, ok := loadAppDevPage(team)
-	if !ok || page.URL == "" {
-		return ""
-	}
-	link, err := url.Parse(page.URL)
-	if err != nil {
-		return ""
-	}
-	link.RawQuery, link.Fragment = "", "work-"+name
-	return link.String()
-}
+func appDevWorkLink(team, name string) string { return appDevPageAt(team, "work-"+name) }
 
 // ---------------------------------------------------------------------------
 // who started each piece of work, by their Slack member ID

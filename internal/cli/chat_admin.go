@@ -513,9 +513,11 @@ type chatView struct {
 	Known     []chatSupplier  `json:"known_suppliers"`
 	Matches   []chatMatchView `json:"matches"`
 	// Keys are the people's own, without their names, which are theirs.
-	Keys    []chatKeyView       `json:"keys"`
-	Apps    chatAppsView        `json:"apps"`
-	Catalog []map[string]string `json:"catalog"`
+	Keys []chatKeyView `json:"keys"`
+	// Programs are those that have a key to somebody's chats (door_chat.go).
+	Programs []chatProgramView   `json:"programs"`
+	Apps     chatAppsView        `json:"apps"`
+	Catalog  []map[string]string `json:"catalog"`
 }
 
 type chatKeyView struct {
@@ -525,6 +527,15 @@ type chatKeyView struct {
 	Used time.Time `json:"used,omitzero"`
 	USD  float64   `json:"usd"`
 	Most float64   `json:"most"`
+}
+
+type chatProgramView struct {
+	Name  string    `json:"name"` // of its person
+	Looks bool      `json:"looks,omitempty"`
+	One   bool      `json:"one,omitempty"` // it reaches one chat
+	Made  time.Time `json:"made"`
+	Ends  time.Time `json:"ends,omitzero"`
+	Used  time.Time `json:"used,omitzero"`
 }
 
 type chatMatchView struct {
@@ -579,6 +590,11 @@ func chatViewOf(ctx context.Context, month time.Time) chatView {
 	for _, key := range loadChatKeys() {
 		person, _ := loadChatPerson(key.Person)
 		view.Keys = append(view.Keys, chatKeyView{Name: person.label(), Made: key.Made, Ends: key.Ends, Used: key.Used, USD: chatKeyTotal(key, time.Now()), Most: key.Most})
+	}
+	view.Programs = []chatProgramView{}
+	for _, key := range chatDoors().load() {
+		person, _ := loadChatPerson(key.Person)
+		view.Programs = append(view.Programs, chatProgramView{Name: person.label(), Looks: key.Looks, One: key.Of != "", Made: key.Made, Ends: key.Ends, Used: key.Used})
 	}
 	return view
 }

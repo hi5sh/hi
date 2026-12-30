@@ -840,6 +840,29 @@ looks up for you (tasks, code, logs) go to Google through OpenRouter. What looks
 like a key is taken out. hi keeps no sound and no pictures. It costs about a dollar an
 hour, with the app's own OpenRouter key. More: [Talk](/guide/chat/#talk).
 
+### Connect a program
+
+Claude Code, Codex, or another program on your own computer can work with this app
+for you, also when the page is closed. It must speak
+[MCP](https://modelcontextprotocol.io), and reach the dev page's address.
+
+Open **Keys → Programs** (in Pro mode). Say what the program is called, what it can
+do, where, and how long the key works. Then copy the line for Claude Code or for
+Codex into a terminal. The key is shown once.
+
+- It looks at the tasks, the workspaces, the code, the checks and the logs, and tells
+  the coders what to do. Each of its messages begins with its name: "From Claude
+  Code:".
+- A key can be for one workspace only, or only to look.
+- **It can't publish, add work to the preview, discard work, roll back or allow a
+  website.** It asks you: a card comes on the page, or a message in Slack when you
+  don't look at the page. You press the button.
+- **What it reads leaves hi.** The program gets it, and so does the company of the
+  model that it uses. It never gets keys or the values of Env variables, and files
+  such as `.env` stay closed.
+- The key is yours. It stops when you end it, and when you aren't an owner or a
+  developer of the app any more.
+
 ### Canvas: draw the app
 
 An experiment, since v2.6.484. Pick **Canvas** in the mode menu (the

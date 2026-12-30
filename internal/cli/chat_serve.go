@@ -33,6 +33,10 @@ type chatServer struct {
 	boxes   chatBoxes
 	jobs    chatJobs
 	apps    chatApps
+	// desk is what other programs do here, and turns their locks, by what they
+	// do and for whom (door_chat.go).
+	desk  doorDesk
+	turns sync.Map
 	// devices are the terminals that wait to be let in.
 	devices chatDevices
 	mux     http.Handler
@@ -271,6 +275,7 @@ func (s *chatServer) routes() http.Handler {
 	s.jobRoutes(mux)
 	s.appRoutes(mux)
 	s.keyRoutes(mux)
+	s.doorRoutes(mux)
 	s.deviceRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		replyJSON(w, http.StatusOK, map[string]string{"version": version})

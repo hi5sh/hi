@@ -158,7 +158,7 @@ func (s *chatServer) signinRoutes(mux *http.ServeMux) {
 		s.jobs.dropAll(who.person.ID)
 		s.runs.dropAll(who.person.ID)
 		s.boxes.dropAll(who.person.ID)
-		if err := errors.Join(s.apps.dropAll(who.person.ID), chatDropKeys(who.person.ID), chatDeleteAll(who.person.ID)); err != nil {
+		if err := errors.Join(s.apps.dropAll(who.person.ID), chatDropKeys(who.person.ID), chatDoors().drop(who.person.ID, ""), chatDeleteAll(who.person.ID)); err != nil {
 			replyError(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -181,12 +181,14 @@ type chatMine struct {
 	NoCode   bool   `json:"no_code,omitempty"`
 	// Apps says that they may have apps built.
 	Apps bool `json:"apps,omitempty"`
+	// Doors says that other programs have a key of theirs (door_chat.go).
+	Doors bool `json:"doors,omitempty"`
 	// Talk is the voice, when they may use it.
 	Talk *talkKnown `json:"talk,omitempty"`
 }
 
 func chatMe(who chatAsker) chatMine {
-	return chatMine{SignedIn: true, Version: version, Person: who.person.ID, Name: who.person.Name, Email: who.person.Email, NoCode: who.config.NoCode, Apps: who.config.mayHaveApps(who.person),
+	return chatMine{SignedIn: true, Version: version, Person: who.person.ID, Name: who.person.Name, Email: who.person.Email, NoCode: who.config.NoCode, Apps: who.config.mayHaveApps(who.person), Doors: len(chatDoors().of(who.person.ID)) > 0,
 		Talk: talkKnownFor(who.person.slackID(), who.person.Email)}
 }
 

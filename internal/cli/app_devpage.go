@@ -293,6 +293,9 @@ type appDevPageView struct {
 	Agy bool `json:"agy,omitempty"`
 	// Talk is the voice, when the person may use it (talk.go).
 	Talk *talkKnown `json:"talk,omitempty"`
+	// Wishes are what the person's own programs ask them for (door.go).
+	Wishes []doorWish `json:"wishes,omitempty"`
+	Turn   int        `json:"turn,omitempty"` // how often one of them changed something
 }
 
 // appDevAddress is one of the team's addresses, for the page.
@@ -783,6 +786,7 @@ func (b *appBroker) devPageView(person appPersonKey, level string) appDevPageVie
 	view.SSH = appDevSSH(b.team, level)
 	view.Agy = appDevHasAgy(b.team)
 	view.Talk = talkKnownFor(person.User, "")
+	view.Wishes, view.Turn = b.doorDesk.waiting(person.User)
 	view.Status, _ = b.devStatus()
 	if report, err := appVersionsReport(b.team); err == nil {
 		starters := appDevStarters(b.team)
@@ -1347,6 +1351,7 @@ func init() {
 		"GET api/git", "GET api/git/diff", "POST api/git", "GET api/search", "POST api/pick/locate", "GET api/checks", "POST api/checks", "GET api/logs",
 		"POST api/sshkey", "GET api/slack", "GET api/knowledge/again", "GET api/knowledge/documents", "GET api/knowledge/pages", "POST api/knowledge/try", "POST api/knowledge/documents/delete", "GET api/spend", "GET api/devcost", "GET api/usage", "GET api/decisions", "POST api/decision", "GET api/presence",
 		"GET api/incidents", "POST api/incident/act", "POST api/advisory/start",
+		"GET api/doors", "POST api/doors", "POST api/doors/end", "POST api/doors/wish",
 		"GET api/canvas", "POST api/canvas", "POST api/canvas/sketch", "POST api/canvas/build", "GET api/canvas/at", "GET api/canvas/file", "POST api/canvas/file", "POST api/canvas/link", "GET api/canvas/live",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -1487,6 +1492,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 	b.devDecisionRoutes(mux, builder, reply, failure, decode)
 	b.devStateRoutes(mux, builder, reply, failure, decode)
 	b.devPeopleRoutes(mux, builder, reply, failure)
+	b.devDoorRoutes(mux, builder, reply, failure, decode)
 	b.devSlackRoutes(mux, builder, reply, failure)
 	b.devKnowledgeRoutes(mux, builder, reply, failure)
 	b.devSpendRoutes(mux, builder, reply, failure)
@@ -1524,6 +1530,10 @@ func (b *appBroker) devPageHandler() http.Handler {
 	}
 	// Every action is in the service's log, with how it went.
 	page = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == appDevPagePrefix+"mcp" {
+			b.devDoor(w, r, page) // another program, with a key of its own
+			return
+		}
 		if !gate(w, r) {
 			return
 		}

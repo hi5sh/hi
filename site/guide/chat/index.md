@@ -223,6 +223,40 @@ hi server talk on --who all    # for everyone who has the chat or a dev page
 hi server talk limit 20        # dollars a month for each person, on the dev pages
 ```
 
+## Connect a program
+
+Claude Code, Codex, or another program on your own computer can use your chats for
+you, also when the page is closed. It must speak
+[MCP](https://modelcontextprotocol.io), and reach your server's address.
+
+1. Open **Settings → Programs**. Say what the program is called.
+2. Choose if it looks and works or only looks, if it reaches all your chats or one,
+   and how long the key works: an hour, a day, a week, 30 days, or until you end it.
+3. Copy the line for Claude Code or for Codex into a terminal. The key is shown
+   once.
+
+Then ask your program, for example: "Look in Chat what we decided about the
+tiles", or "Ask the budget chat for a summary, and put it in this file".
+
+Good to know:
+
+- It does what you can do by typing: read and write chats, start jobs, have an app
+  built, tell its coder what to change. Each of its messages begins with its
+  name: "From Claude Code:".
+- **It can't delete, share or promote anything, and it can't allow a website.** It
+  asks you: a card comes on the page, or a message in Slack when you don't look at
+  the page. You press the button.
+- **What it reads leaves Chat.** The program gets it, and so does the company of
+  the model that it uses. Of what only the org's own models read, it gets the
+  names and no words.
+- What the org's rules want you to look at first isn't sent. You send it on the
+  page.
+- What it asks the models here counts in your month.
+- End a key under **Settings → Programs**. It also stops when you may not use Chat
+  any more. An admin sees whose programs have a key, not what they do.
+
+An app's dev page has the same: [Programs](/guide/app/dev/#connect-a-program).
+
 ## In a terminal
 
 ```sh

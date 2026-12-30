@@ -862,7 +862,7 @@ func TestChatWebTools(t *testing.T) {
 		t.Error("a secret on a page went to the model")
 	}
 	parts, _ := chatPartsOf(events)
-	messages := chatForModel([]*chatMessage{{Role: "user", Parts: []chatMessagePart{{T: "text", Text: "Look it up"}}}, {Role: "assistant", Parts: parts}}, nil)
+	messages := chatForModel([]*chatMessage{{Role: "user", Parts: []chatMessagePart{{T: "text", Text: "Look it up"}}}, {Role: "assistant", Parts: parts}}, nil, nil)
 	if len(messages) != 6 || messages[5]["content"] != "Done." {
 		t.Errorf("%d messages: %v", len(messages), messages)
 	}

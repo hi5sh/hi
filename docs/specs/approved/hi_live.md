@@ -3,7 +3,7 @@
 Status: Approved (2026-12-29), with the owner's five
 [decisions](#decided). Release 1, Talk in the chat and on the dev page, is
 v2.6.513. Release 2, one set of tools for the whole page, is v2.6.514. Release
-3, the door for other programs, is next. What was measured is in
+3, the door for other programs, is v2.6.515. What was measured is in
 [What was tried](#what-was-tried).
 
 Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits and
@@ -195,10 +195,28 @@ the same under the dev page's address), with the tools above.
 
 - **The key is its person, and less.** It ends with the person's own access.
   What it sends counts in their month, and carries the key's name: "From Anna's
-  laptop:". They see and end their keys in one list, and an admin sees how many
-  there are.
+  laptop:". They see and end their keys in one list. An admin sees whose
+  programs have a key to the chat.
 - **What it gives leaves hi.** The other program's own model reads it, so the page
-  says so before the key is made.
+  says so before the key is made. What only the org's own models read stays, as
+  with the voice, and such a chat can't be moved to another model from here.
+- **It works with no page open.** hi asks the chat's model and keeps the answer
+  itself. A page that is open keeps it first, and shows what the program does.
+- **`open` moves nothing on the person's screen.** It says which chat or workspace
+  the program works in. `news` can wait, up to 50 seconds, until the work is
+  done.
+- **`ask_for` puts a card on the person's page.** When nobody looks at it within 20
+  seconds, a message goes to them in Slack. The card opens the page's own
+  question, and `news` tells the program what came of it. After 15 minutes the
+  question ends.
+- **No tool gives keys, sign-ins, who may get in, limits, or another key for this
+  door.**
+- **It speaks two kinds of MCP**: the version of 2026-07-28, which has no
+  handshake and no sessions, and the older ones that begin with `initialize`.
+  hi keeps nothing between two requests but which chat is open.
+
+The code: `door.go` (keys, questions), `door_mcp.go`, `door_dev.go`,
+`door_chat.go`, and the tools in `page_tools*.go`.
 
 What works with it, as far as their own pages say (2026-12-29):
 
@@ -301,7 +319,7 @@ for both pages).
 1. **Talk**, in the chat and on the dev page. v2.6.513.
 2. **One set of tools**, and Talk uses it: every chat and every workspace, not
    only the open one. v2.6.514.
-3. **The door**: the same tools for other programs, with a key.
+3. **The door**: the same tools for other programs, with a key. v2.6.515.
 4. **Clicking and typing in the preview.**
 5. **`hi live`, connected**: see first, then the hands.
 
@@ -334,9 +352,11 @@ By people, since a test can't:
 3. **Another window in front**: does the page go on seeing what is shared?
 4. **An hour of real work** by one developer. If they go back to typing, stop.
 
-Before release 3: the door with Claude Code and Codex on a person's own computer,
-and a question to the makers of Skyfall and Opensky whether they want a
-connection to MCP servers.
+5. **The door from a person's own computer**, for real work. Claude Code and Codex
+   used it on made-up data on 2026-12-30: both found the tools, waited for the
+   answer, and left the deleting to the person.
+6. **A question to the makers of Skyfall and Opensky**: do they want a connection to
+   MCP servers?
 
 Before release 5: the hands on one system, by hand, with twenty small tasks in the
 programs people use.

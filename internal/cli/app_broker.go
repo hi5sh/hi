@@ -165,6 +165,8 @@ func appTaskNumber(id string) int {
 type appBroker struct {
 	// devNeeds is the dev box's waiting agents, for their DMs (app_devneeds.go).
 	devNeeds appDevNeedsState
+	// doorDesk is what other programs do at the dev page (door_dev.go).
+	doorDesk doorDesk
 	// devCanvasBuild is held while hi starts what waits on the board, one
 	// group at a time (app_devcanvas_build.go).
 	devCanvasBuild sync.Mutex

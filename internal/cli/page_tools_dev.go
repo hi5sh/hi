@@ -37,58 +37,87 @@ type devTools struct {
 	page pageActs
 	// changed has the page look again.
 	changed func()
+	// door is another program with a key, in place of a voice on the page
+	// (door_dev.go).
+	door *doorUse
 }
 
 const devWorkAbout = "Which workspace, by its name or its task's number, as when the person says «the coder on the login page». Leave it out only when they mean the one that is open."
 
 func (d *devTools) tools() []pageTool {
 	work := chatText(devWorkAbout)
-	return toolClean(d.gated([]pageTool{
-		{Name: "look", About: "Find out how things stand in this app, to tell the person or to know it yourself. The screen stays as it is: when the person wants to see something, use open. overview: everything in short, begin there when you don't know where to look. tasks: the open tasks; task: one of them, in full. work: one workspace, with what its coder said last. changes: the files changed in a workspace; with a file's path as name, what changed in it. checks: the tests and how they went. logs: what the app wrote; name is production or preview. files: a folder's files; file: one file's text; code: search the code for the words in name. versions: what was published. decisions, incidents, cost.",
+	say := func(voice, program string) string { // the two differ in who shows things, and who waits
+		if d.door != nil {
+			return program
+		}
+		return voice
+	}
+	tell := map[string]any{"text": chatText("The whole request to the coder, in the person's language, as they would have typed it to it, with what you see that makes it clear"), "work": work}
+	news := map[string]any{"work": work}
+	if d.door == nil {
+		tell["picture"] = map[string]any{"type": "boolean", "description": "true to send a picture of the shared screen along, as it is now: when the words alone don't show what is meant"}
+	} else {
+		news["wait"] = toolWaits
+	}
+	tools := []pageTool{
+		{Name: "look", About: say("Find out how things stand in this app, to tell the person or to know it yourself. The screen stays as it is: when the person wants to see something, use open.", "Find out how things stand in this app."),
+			Whats: []toolWhat{
+				{"overview", "everything in short, begin there when you don't know where to look"}, {"tasks", "the open tasks"}, {"task", "one of them, in full"},
+				{"work", "one workspace, with what its coder said last"}, {"changes", "the files changed in a workspace; with a file's path as name, what changed in it"},
+				{"checks", "the tests and how they went"}, {"logs", "what the app wrote; name is production or preview"}, {"files", "a folder's files"}, {"file", "one file's text"},
+				{"code", "search the code for the words in name"}, {"versions", "what was published"}, {"decisions", "what was decided for the app, and why"},
+				{"incidents", "what went wrong in production"}, {"cost", "what the app's models cost this month"},
+			},
 			Args: chatObject([]string{"what"}, map[string]any{
-				"what": toolChoice("What to look at", "overview", "tasks", "task", "work", "changes", "checks", "logs", "files", "file", "code", "versions", "decisions", "incidents", "cost"),
 				"name": chatText("Which one: a task's number, a path, words to search for, production or preview"),
 				"work": work,
 			}), Do: toolDo(d.look)},
-		{Name: "open", About: "Show something on the person's screen, when they say show, open or go to. work: go to a workspace and its coder. task: a task. file: a file of the open workspace. panel: one of the page's panels.",
+		{Name: "open", About: say("Show something on the person's screen, when they say show, open or go to.", "Take up a workspace. From then on tell, news, answer and stop are about its coder, until you open another. Nothing moves on the person's screen."),
+			Whats: []toolWhat{{"work", say("go to a workspace and its coder", "a workspace, by its name or its task's number")}, {"task", "a task"}, {"file", "a file of the open workspace"}, {"panel", "one of the page's panels"}},
 			Args: chatObject([]string{"what", "name"}, map[string]any{
-				"what": toolChoice("What to show", "work", "task", "file", "panel"),
-				"name": chatText("Which one: a workspace's name, a task's number, a file's path, or one of the panels " + strings.Join(devPanels, ", ")),
+				"name": chatText(say("Which one: a workspace's name, a task's number, a file's path, or one of the panels "+strings.Join(devPanels, ", "), "Which one")),
 			}), Do: toolDo(d.open)},
-		{Name: "start", About: "Start something new. task: write a task down, without starting it. work: have the coder start on something new, from text, or on a task that is there, by its number as name. conversation: a new, empty conversation with the coder of the open workspace. sketch: have new ideas for the app drawn on the canvas. check: run one of the checks, such as the tests, by its name.",
+		{Name: "start", About: "Start something new.",
+			Whats: []toolWhat{
+				{"task", "write a task down, without starting it"}, {"work", "have the coder start on something new, from text, or on a task that is there, by its number as name"},
+				{"conversation", "a new, empty conversation with the coder of the open workspace"}, {"sketch", "have new ideas for the app drawn on the canvas"},
+				{"check", "run one of the checks, such as the tests, by its name"},
+			},
 			Args: chatObject([]string{"what"}, map[string]any{
-				"what":  toolChoice("What to start", "task", "work", "conversation", "sketch", "check"),
 				"name":  chatText("The number of a task that is there, a check's name, or for a new task a short title"),
 				"text":  chatText("The whole request, in the person's language"),
 				"apart": map[string]any{"type": "boolean", "description": "true for work in a workspace of its own, beside what the coder does now"},
 				"work":  work,
 			}), Do: toolDo(d.start)},
-		{Name: "tell", About: "Pass the person's request or answer on to the coder. It returns at once. hi tells you later what came of it.",
-			Args: chatObject([]string{"text"}, map[string]any{
-				"text":    chatText("The whole request to the coder, in the person's language, as they would have typed it to it, with what you see that makes it clear"),
-				"picture": map[string]any{"type": "boolean", "description": "true to send a picture of the shared screen along, as it is now: when the words alone don't show what is meant"},
-				"work":    work,
-			}), Do: toolDo(d.tell)},
-		{Name: "news", About: "How a coder stands now: whether it works, what it asks, and what it said last.",
-			Args: chatObject([]string{}, map[string]any{"work": work}), Do: toolDo(d.news)},
+		{Name: "tell", About: "Pass the person's request or answer on to the coder. It returns at once. " + say("hi tells you later what came of it.", "news says later what came of it."),
+			Args: chatObject([]string{"text"}, tell), Do: toolDo(d.tell)},
+		{Name: "news", About: "How a coder stands now: whether it works, what it asks, and what it said last." + say("", " Also what came of what you asked the person for."),
+			Args: chatObject([]string{}, news), Do: toolDo(d.news)},
 		{Name: "answer", About: "Answer the question the coder waits with. Only with the person's own answer.",
 			Args: chatObject([]string{"option"}, map[string]any{"option": map[string]any{"type": "integer", "description": "The number of the choice, from 1"}, "work": work}), Do: toolDo(d.answer)},
 		{Name: "stop", About: "Stop what the coder does now. Only when the person asks for it.",
 			Args: chatObject([]string{}, map[string]any{"work": work}), Do: toolDo(d.halt)},
-		{Name: "change", About: "Change something that is there. model: the coder's model, or how hard it thinks. task_title, task_text: a task's words, all of them anew. task_note: add a note to a task. task_state: close a task, or open it again. preview: what the app's preview shows, a workspace's work or dev, which is what everyone added.",
+		{Name: "change", About: "Change something that is there.",
+			Whats: []toolWhat{
+				{"model", "the coder's model, or how hard it thinks"}, {"task_title", "a task's title"}, {"task_text", "a task's words, all of them anew"}, {"task_note", "add a note to a task"},
+				{"task_state", "close a task, or open it again"}, {"preview", "what the app's preview shows, a workspace's work or dev, which is what everyone added"},
+			},
 			Args: chatObject([]string{"what", "to"}, map[string]any{
-				"what": toolChoice("What to change", "model", "task_title", "task_text", "task_note", "task_state", "preview"),
 				"name": chatText("The task's number"),
 				"to":   chatText("What it becomes: a model's name, the words, closed or open, a workspace's name or dev"),
 				"work": work,
 			}), Do: toolDo(d.change)},
-		{Name: "ask_for", About: "Put a button before the person, for what only they do. You never do it yourself, and it isn't done until they press. publish: the preview becomes production. add: a workspace's work goes on the preview, for the next version. finish: done with a workspace. discard: throw a workspace's work away. roll_back: production goes back to an earlier version, with its number as name. allow_site: let the dev box reach a site the coder asks for.",
+		{Name: "ask_for", About: say("Put a button before the person, for what only they do. You never do it yourself, and it isn't done until they press.", toolAsksFor),
+			Whats: []toolWhat{
+				{"publish", "the preview becomes production"}, {"add", "a workspace's work goes on the preview, for the next version"}, {"finish", "done with a workspace"}, {"discard", "throw a workspace's work away"},
+				{"roll_back", "production goes back to an earlier version, with its number as name"}, {"allow_site", "let the dev box reach a site the coder asks for"},
+			},
 			Args: chatObject([]string{"what"}, map[string]any{
-				"what": toolChoice("What the person wants", "publish", "add", "finish", "discard", "roll_back", "allow_site"),
 				"name": chatText("A version's number, or a site"),
 				"work": work,
 			}), Do: toolDo(d.askFor)},
-	}), redactQText)
+	}
+	return toolClean(d.gated(toolReady(tools, d.may())), redactQText)
 }
 
 // gated has each tool look first whether the person may still be here: some
@@ -124,6 +153,7 @@ type devSight struct {
 	tickets []appTicket
 	sent    map[string]string // the workspace a task went into, by its branch
 	names   []string          // the workspaces' names, in their order
+	door    bool              // it is for a program, which has no screen
 }
 
 func (d *devTools) sight(ctx context.Context) (devSight, error) {
@@ -131,14 +161,17 @@ func (d *devTools) sight(ctx context.Context) (devSight, error) {
 	if err := d.ask(ctx, http.MethodGet, "state", nil, &s.appDevPageView); err != nil {
 		return s, err
 	}
-	// What the page lists as work: the others are the box's own.
-	s.Workspaces = slices.DeleteFunc(s.Workspaces, func(space appDevSpace) bool { return space.Path == "" && space.Agent == "" })
+	// What the page lists as work: the others are the box's own. A key for one
+	// workspace sees no other.
+	s.Workspaces = slices.DeleteFunc(s.Workspaces, func(space appDevSpace) bool {
+		return space.Path == "" && space.Agent == "" || d.door != nil && d.door.key.Of != "" && devSpaceKey(space) != d.door.key.Of
+	})
 	var tasks struct {
 		Tickets []appTicket       `json:"tickets"`
 		Sent    map[string]string `json:"sent"`
 	}
 	d.ask(ctx, http.MethodGet, "tickets", nil, &tasks) // without them, the names are shorter
-	s.tickets, s.sent = tasks.Tickets, tasks.Sent
+	s.tickets, s.sent, s.door = tasks.Tickets, tasks.Sent, d.door != nil
 	for _, space := range s.Workspaces {
 		s.names = append(s.names, s.nameOf(space))
 	}
@@ -192,7 +225,7 @@ func (s devSight) space(said, open string) (appDevSpace, string, error) {
 
 // workspace is space, for a tool that needs nothing else of the page.
 func (d *devTools) workspace(ctx context.Context, said string) (id, name string, err error) {
-	if open := d.here(); strings.TrimSpace(said) == "" && open != "" {
+	if open := d.here(); strings.TrimSpace(said) == "" && open != "" && d.door == nil {
 		return open, "", nil
 	}
 	s, err := d.sight(ctx)
@@ -361,7 +394,7 @@ func (s devSight) line(i int, open string) string {
 	}
 	name := "«" + s.names[i] + "»"
 	if space.ID == open {
-		name += " (open on the screen)"
+		name += map[bool]string{false: " (open on the screen)", true: " (the open one)"}[s.door]
 	}
 	return name + ": " + strings.Join(parts, "; ") + "."
 }
@@ -738,6 +771,9 @@ func (d *devTools) open(ctx context.Context, ask toolAsk) (string, error) {
 // goTo has the page go to a workspace, after something started there.
 func (d *devTools) goTo(ctx context.Context, workspace string) {
 	d.changed()
+	if d.door != nil {
+		d.door.told()
+	}
 	if workspace != "" {
 		d.page(ctx, "open", map[string]any{"what": "work", "id": workspace})
 	}
@@ -870,7 +906,7 @@ func (d *devTools) tell(ctx context.Context, ask toolAsk) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if id == d.here() { // the page sends it, with what the person points at
+	if id == d.here() && d.door == nil { // the page sends it, with what the person points at
 		return d.page(ctx, "tell", map[string]any{"text": text, "picture": ask.Picture})
 	}
 	view, err := d.b.devWatchChat(id)
@@ -881,11 +917,18 @@ func (d *devTools) tell(ctx context.Context, ask toolAsk) (string, error) {
 	if view.Agent.Status == "working" || view.Agent.Status == "blocked" {
 		route, said = "chat/queue", "The coder of «"+name+"» is at work. It gets this when its turn ends."
 	}
+	defer d.changed()
+	if d.door != nil {
+		defer d.door.told()
+	}
 	return said, d.ask(ctx, http.MethodPost, route, map[string]any{"workspace": id, "text": d.by + text, "shown": d.by + text}, nil)
 }
 
 func (d *devTools) news(ctx context.Context, ask toolAsk) (string, error) {
 	id, _, err := d.workspace(ctx, ask.Work)
+	if d.door != nil {
+		return d.doorNews(ctx, id, err, ask.Wait)
+	}
 	if err != nil {
 		return "", err
 	}

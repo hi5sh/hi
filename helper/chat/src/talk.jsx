@@ -133,8 +133,9 @@ async function stop({ what }) {
   return "Stopped.";
 }
 
-// askFor puts the page's own question before the person.
-function askFor({ what, id, name }) {
+// askFor puts the page's own question before the person, for the voice or for
+// another program (doors.jsx).
+export function askFor({ what, id, name }) {
   const kind = { delete_chat: "delete", delete_job: "delete-job", delete_app: "app-delete", share_app: "app-share", promote_app: "app-promote", allow_site: "app-sites" }[what];
   store.set({ side: false, dialog: what === "delete_chat" ? { what: kind, chat: id } : what === "delete_job" ? { what: kind, job: id, name } : { what: kind, app: id } });
   return "The page asks the person now. Nothing is done until they press the button there.";

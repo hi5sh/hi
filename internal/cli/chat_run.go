@@ -91,7 +91,8 @@ type chatRun struct {
 	events  []chatEvent
 	done    bool
 	saved   bool
-	left    bool          // in the inbox
+	left    bool // in the inbox
+	ended   time.Time
 	changed chan struct{} // closed at each change
 }
 
@@ -102,7 +103,9 @@ func (r *chatRun) emit(event chatEvent) {
 		return
 	}
 	r.events = append(r.events, event)
-	r.done = event.T == chatEventDone
+	if r.done = event.T == chatEventDone; r.done {
+		r.ended = time.Now()
+	}
 	close(r.changed)
 	r.changed = make(chan struct{})
 }

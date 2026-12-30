@@ -1152,6 +1152,12 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   .id-pill { padding: 2px 4px; }
 }
 #sshkey-form input { grid-column: 1 / -1; }
+#program-form input { grid-column: 1 / -1; }
+.program-made { border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px 10px; margin: 8px 0; }
+.program-made p { margin: 8px 0 4px; }
+.program-made .editor-facts { display: flex; align-items: center; gap: 6px; }
+.wish { position: fixed; right: 16px; top: 60px; z-index: 60; width: min(360px, calc(100vw - 32px)); background: var(--surface2); border: 1px solid var(--accent); border-radius: 10px; padding: 4px 14px 12px; box-shadow: 0 8px 30px rgb(0 0 0 / .3); overflow-wrap: anywhere; }
+.wish .actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* People: one row per person, a radio per level. */
 #people-search { width: 100%; margin: 6px 0; }

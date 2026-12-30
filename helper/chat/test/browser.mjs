@@ -249,6 +249,26 @@ try {
   const saved = page.waitForEvent("download"); await page.getByRole("button", { name: "Download all as a file" }).click();
   assert.match(fs.readFileSync(await (await saved).path(), "utf8"), /You said: Tell me about tides/);
 
+  say("another program, with a key: it writes in a chat, and asks before it deletes one");
+  await page.getByRole("button", { name: "Programs" }).click(); await page.getByText("No program is connected.").waitFor();
+  await page.getByLabel("What the program is called").fill("Claude Code"); await page.getByRole("button", { name: "Make the key" }).click();
+  const secret = (await page.locator(".paste code").first().textContent()).trim(); assert.match(secret, /^hid_/); await page.getByText("only looks").waitFor({ state: "detached" }); await shot("programs");
+  const program = async (name, args) => { const answer = await (await fetch(start + "/mcp", { method: "POST", headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) })).json(); return answer.result.content[0].text; };
+  const had = await page.locator(".chats li").count();
+  assert.match(await program("start", { what: "chat", text: "A word from outside" }), /open chat now/);
+  assert.match(await program("news", { wait: 30 }), /is complete/);
+  await page.waitForFunction((n) => document.querySelectorAll(".chats li").length > n, had, { timeout: 10000 }); await page.locator(".chats a").first().click(); await page.locator(".question").getByText("From Claude Code: A word from outside").waitFor({ timeout: 10000 }); await shot("program-chat");
+  assert.match(await program("ask_for", { what: "delete_chat" }), /until they press/);
+  const wish = page.locator(".wish"); await wish.getByText("asks you to delete the chat").waitFor({ timeout: 10000 }); await shot("program-asks");
+  await wish.getByRole("button", { name: "No" }).click(); await wish.waitFor({ state: "detached" }); assert.match(await program("news", {}), /They said no/);
+  await program("ask_for", { what: "delete_chat" }); await wish.getByRole("button", { name: "Look at it" }).click(); await page.locator("dialog").waitFor(); assert.equal(await wish.count(), 0);
+  await page.locator("dialog").getByRole("button", { name: "Delete" }).click();
+  assert.match(await program("news", { wait: 20 }), /They pressed the button, and it is done/);
+  await page.locator(".question").getByText("From Claude Code: A word from outside").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("button", { name: "Programs" }).click();
+  await page.getByRole("button", { name: "End Claude Code" }).click(); await page.getByRole("button", { name: "End it?" }).click(); await page.getByText("No program is connected.").waitFor();
+  await page.getByRole("button", { name: "Sign-in and data" }).click();
+
   say("signing out, in a tab beside it too, and in again");
   const beside = await context.newPage(); await beside.goto(start); await beside.locator(".composer textarea").waitFor();
   await page.getByRole("button", { name: "Sign out", exact: true }).click(); await page.getByLabel("Your email address at work").waitFor(); await shot("signin");
@@ -271,7 +291,7 @@ try {
   await other.getByRole("button", { name: "Settings" }).click(); await other.getByRole("button", { name: "Sign-in and data" }).click();
   await other.getByLabel(/^Type:/).fill("delete my chats"); await other.getByRole("button", { name: "Delete everything of mine" }).click(); await other.getByText("Before you start").waitFor();
   await other.close(); await beside.close();
-  page.once("dialog", (d) => d.accept()); await page.goto(await ticket()); await page.reload(); await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
+  page.once("dialog", (d) => d.accept()); await page.goto(await ticket()); await page.waitForTimeout(500); await page.locator(".composer textarea").waitFor(); assert.ok(await page.locator(".chats li").count() > 3);
 
   say("on a phone, and in the light");
   await page.setViewportSize({ width: 390, height: 780 }); await page.locator(".chats a").nth(1).evaluate((a) => a.click()); await page.waitForTimeout(500); await shot("phone");

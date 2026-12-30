@@ -9,19 +9,20 @@ import { cut } from "./chat.js";
 import { accept, readFile } from "./files.js";
 import { WhatITSees, Protects } from "./signin.jsx";
 import { Button, Dialog, Icon, Switch, count, dollars } from "./ui.jsx";
+import { Programs } from "./doors.jsx";
 
-const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+export const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const moment = (at) => new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const Page = ({ title, about, action, children }) => <div className="page"><header><h1>{title}</h1>{action}</header>{about && <p className="quiet">{about}</p>}{children}</div>;
 // Sure asks twice, in the button's own place.
-function Sure({ children, onSure, icon = "trash", label }) {
+export function Sure({ children, onSure, icon = "trash", label }) {
   const [asked, setAsked] = useState(false);
   useEffect(() => { if (!asked) return undefined; const t = setTimeout(() => setAsked(false), 5000); return () => clearTimeout(t); }, [asked]);
   return asked ? <Button kind="danger" onClick={() => { setAsked(false); onSure(); }}>{children || "Delete?"}</Button> : <Button icon={icon} label={label || "Delete"} onClick={() => setAsked(true)} />;
 }
 
 // Form keeps what is typed until it is saved.
-function Form({ first, onSave, children, label = "Save", onCancel }) {
+export function Form({ first, onSave, children, label = "Save", onCancel }) {
   const [value, setValue] = useState(first), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const field = (name) => ({ value: value[name] ?? "", onChange: (e) => setValue({ ...value, [name]: e.target.value }) });
   return <form className="form" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setProblem(""); try { await onSave(value); } catch (e2) { setProblem(e2.message); } setBusy(false); }}>
@@ -204,11 +205,11 @@ function SignedIn() {
   return <><h1>Signed in</h1><p>As {s.me.name || s.me.email}{s.me.name && s.me.email ? " (" + s.me.email + ")" : ""}. This browser stays signed in while you use Chat, and for two weeks after. On a computer that others use, sign out when you leave.</p>
     <div className="row"><Button onClick={tried(async () => { await post("/api/signout/others"); say("Every other browser and terminal is signed out."); })}>Sign out everywhere else</Button><Button onClick={tried(store.signOut)}>Sign out</Button></div>
     <h1>Your chats</h1><p>Chats are kept until you delete them.</p><Button icon="download" onClick={tried(store.exportAll)}>Download all as a file</Button>
-    <h2>Delete everything</h2><p className="quiet">Your chats, projects, files, jobs, keys, memory and prompts. They can't be brought back.</p>
+    <h2>Delete everything</h2><p className="quiet">Your chats, projects, files, jobs, keys, programs, memory and prompts. They can't be brought back.</p>
     <Form first={{ sure: "" }} label="Delete everything of mine" onSave={(v) => store.deleteAll(v.sure)}>{(field) => <label>Type: delete my chats<input required autoComplete="off" {...field("sure")} /></label>}</Form></>;
 }
 
-const tabs = [["you", "You", You], ["prompts", "Saved prompts", Prompts], ["keys", "Keys", Keys], ["use", "Use and privacy", Use], ["signin", "Sign-in and data", SignedIn]];
+const tabs = [["you", "You", You], ["prompts", "Saved prompts", Prompts], ["programs", "Programs", Programs], ["keys", "Keys", Keys], ["use", "Use and privacy", Use], ["signin", "Sign-in and data", SignedIn]];
 export function Settings() {
   const s = useChat(), Part = (tabs.find(([id]) => id === s.tab) || tabs[0])[2];
   return <div className="page settings"><nav aria-label="Settings">{tabs.map(([id, name]) => <button key={id} type="button" aria-current={(s.tab || "you") === id ? "page" : undefined} onClick={() => set({ tab: id })}>{name}</button>)}</nav><section><Part /></section></div>;

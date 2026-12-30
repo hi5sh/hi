@@ -10151,3 +10151,27 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] The nine tools behind it have the same names in Chat and on a dev page. They go
   through the page's own checks, as the person. Next, other programs get them,
   with a key: docs/specs/approved/hi_live.md.
+
+### v2.6.515 — other programs, with a key
+
+- [x] **Connect a program**: Claude Code, Codex, or another program on your own
+  computer that speaks MCP can use Chat and an app's dev page for you, also when
+  the page is closed. In Chat it is under **Settings → Programs**, on a dev page
+  under **Keys → Programs**. The page shows the key once, with the line to paste.
+- [x] It has the same nine tools as the voice: look, open, start, tell, news, answer,
+  stop, change, ask_for. Each of its messages begins with its name: "From Claude
+  Code:".
+- [x] You choose if it works or only looks, if it reaches everything or one chat or
+  workspace, and how long the key works: from an hour to until you end it.
+- [x] It can't publish, delete, share, promote, discard or approve. It asks you: a
+  card comes on the page, or a message in Slack when nobody looks. You press the
+  button, and the program hears what came of it.
+- [x] What it reads leaves hi, and the page says so. What only the org's own models
+  read stays, keys are taken out, and what the org's rules want you to look at isn't
+  sent.
+- [x] A key ends with your own access. An admin sees whose programs have a key to
+  Chat.
+- [x] `hi chat` in a terminal: a chat in a project now gets the project's
+  instructions and files, as on the page.
+- [x] A sign-in link that you open in a tab with Chat works. Before, nothing happened
+  when the tab was on the first page.
