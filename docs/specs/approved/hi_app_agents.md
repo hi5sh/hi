@@ -63,9 +63,10 @@ hi makes the last three for every team's app, old and new, as it makes
 - **Production, only tools that read.** The bridge lists and calls only
   tools marked `readOnlyHint: true` on production. On the preview, which
   runs on its own copy of production's data, every tool.
-- **An app without `/mcp`** gets a server with no tools and a line saying
-  so; nothing fails. When the app's tools change (a release, a branch on
-  the preview), the bridge tells Hermes, which lists them again.
+- **An app without `/mcp`** (it answers 404, 405 or a web page) gets a
+  server with no tools and a line saying so; nothing fails. When the app's
+  tools change (a release, a branch on the preview), the bridge tells
+  Hermes, which lists them again.
 - **The skill says when**: to answer from the app's data, to see what a
   person sees, and to try a report on the preview before filing it; and
   that the preview may show a branch being tried (`hi app versions`).

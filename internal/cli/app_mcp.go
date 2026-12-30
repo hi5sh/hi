@@ -72,6 +72,10 @@ var errAppNoMCP = errors.New("the app has no MCP server at " + appMCPPath)
 // errAppNotUp is the second of these: nothing listens.
 var errAppNotUp = fmt.Errorf("%w: it isn't running", errAppNoMCP)
 
+// errAppMCPPage is the first of these, from an app that has a page for every
+// address it doesn't know, or a sign-in there.
+var errAppMCPPage = fmt.Errorf("%w: a web page answers there", errAppNoMCP)
+
 // appMCPToolsMost is the most that an app's list of tools may weigh.
 const appMCPToolsMost = 8 << 20
 
@@ -183,6 +187,9 @@ func (s *appMCPServer) post(ctx context.Context, address, session string, messag
 	case response.StatusCode != http.StatusOK:
 		data, _ := io.ReadAll(io.LimitReader(response.Body, 512))
 		return nil, "", fmt.Errorf("the app's %s answered %s: %s", appMCPPath, response.Status, strings.TrimSpace(string(data)))
+	}
+	if strings.HasPrefix(response.Header.Get("Content-Type"), "text/html") {
+		return nil, "", errAppMCPPage
 	}
 	reader := io.LimitReader(response.Body, appMCPMaxBody)
 	if strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
@@ -376,6 +383,9 @@ func appMCPInstructions(team, slot, app string, err error) string {
 	where := "production, what everyone uses: only the app's tools that read, never one that changes something"
 	if slot == appSlotPreview {
 		where = "the preview, on its own copy of production's data: every tool. It may show a branch being tried rather than dev: hi app versions says which"
+	}
+	if errors.Is(err, errAppMCPPage) {
+		return fmt.Sprintf("The %s app on %s. It has no MCP server at %s yet, so it has no tools: a web page answers there, as for an address that the app doesn't know, or its sign-in. The owners add them, and docs/user/mcp.md says what they do.", team, slot, appMCPPath)
 	}
 	if errors.Is(err, errAppNoMCP) {
 		return fmt.Sprintf("The %s app on %s. It has no MCP server at %s yet, so it has no tools: the owners add them, and docs/user/mcp.md says what they do.", team, slot, appMCPPath)

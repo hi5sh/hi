@@ -114,6 +114,34 @@ func appMCPTestCall(t *testing.T, b *appBroker, slot, method, params string) app
 	return *answer
 }
 
+// An app that answers every address it doesn't know with its start page has
+// no MCP server, and the lead connects to it as to one without tools.
+func TestAppMCPStartPage(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t).appBroker
+	has := false
+	app := &appMCPTestApp{}
+	appMCPTestServe(t, appSlotProduction, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if has {
+			app.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, "<!doctype html><title>Payments</title>")
+	}))
+	if text := string(appMCPTestCall(t, b, appSlotProduction, "initialize", "").Result); !strings.Contains(text, "It has no MCP server at /mcp yet") || !strings.Contains(text, "a web page answers there") {
+		t.Error(text)
+	}
+	if answer := appMCPTestCall(t, b, appSlotProduction, "tools/list", ""); answer.Error != nil || string(answer.Result) != `{"tools":[]}` {
+		t.Errorf("%+v", answer)
+	}
+	// Once it has one, its tools are there without a restart.
+	has = true
+	if answer := appMCPTestCall(t, b, appSlotProduction, "tools/list", ""); !strings.Contains(string(answer.Result), "list_suppliers") {
+		t.Errorf("%+v", answer)
+	}
+}
+
 func TestAppMCPLead(t *testing.T) {
 	setupAppTest(t)
 	b := newAppTestBroker(t).appBroker
