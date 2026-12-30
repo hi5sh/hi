@@ -830,6 +830,8 @@ Good to know:
   by voice, or on the page.
 - It pauses after two minutes of silence, or ten while the coder works. Your
   microphone is off then. It still tells you when the coder is done.
+- On an iPad or an iPhone, another app that plays takes the sound. The voice comes back
+  after it, or with **Take it back**.
 - To publish, put work on the preview, finish or discard it, roll back, or allow a
   website, it only opens the question on the page. Nothing happens until you
   press the button.

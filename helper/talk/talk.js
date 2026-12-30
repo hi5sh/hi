@@ -27,7 +27,7 @@ const css = `
 :host { display: block; font: 400 14px/1.4 inherit; color: var(--fg); --t-line: var(--line, var(--border)); --t-raised: var(--raised, var(--surface1)); --t-ground: linear-gradient(var(--t-raised), var(--t-raised)), var(--bg); --t-quiet: var(--muted, var(--fg-muted)); --t-link: var(--link, var(--brand-text)); }
 :host(.floats) { position: fixed; right: 1rem; bottom: 1rem; z-index: 60; width: min(30rem, calc(100vw - 2rem)); filter: drop-shadow(0 6px 20px rgb(0 0 0 / .25)); }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
-.bar { display: flex; align-items: center; gap: .35rem; background: var(--t-ground); border: 1px solid var(--t-line); border-radius: 14px; padding: .35rem .45rem; margin: 0 0 .5rem; min-height: 2.9rem; }
+.room { container-type: inline-size; } .bar { display: flex; align-items: center; gap: .35rem; background: var(--t-ground); border: 1px solid var(--t-line); border-radius: 14px; padding: .35rem .45rem; margin: 0 0 .5rem; min-height: 2.9rem; }
 button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 999px; min-width: 2.1rem; height: 2.1rem; padding: 0 .5rem; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; cursor: pointer; flex: none; white-space: nowrap; }
 button:hover { background: color-mix(in srgb, currentColor 9%, transparent); } button:focus-visible { outline: 2px solid var(--t-link); outline-offset: 2px; }
 button.main { background: var(--brand); color: var(--on-brand, var(--on-accent, #fff)); padding: 0 .9rem; } button.main:hover { filter: brightness(1.08); } button.on { color: var(--t-link); border-color: currentColor; }
@@ -37,6 +37,8 @@ button.main { background: var(--brand); color: var(--on-brand, var(--on-accent, 
 dialog { border: 1px solid var(--t-line); border-radius: 16px; background: var(--t-ground); color: inherit; width: min(30rem, calc(100vw - 2rem)); padding: 1.3rem 1.4rem; font-size: 15px; line-height: 1.5; } dialog::backdrop { background: rgb(0 0 0 / .4); }
 h2 { font-size: 1.15rem; margin: 0 0 .5rem; } ul { padding-left: 1.1rem; margin: .5rem 0 1rem; } li { margin: .35rem 0; } .row { display: flex; justify-content: flex-end; gap: .6rem; } .row button { padding: 0 1rem; border-color: var(--t-line); } .row .main { border-color: transparent; }
 @media (max-width: 520px) { .name { display: none; } }
+/* What the bar must say has a row of its own where there is little room. */
+@container (max-width: 700px) { .bar.tells { flex-wrap: wrap; padding: .6rem .6rem .5rem; } .bar.tells .words { flex: 1 0 100%; } .bar.tells .words > * { white-space: normal; } .bar.tells .words small { -webkit-line-clamp: 4; } .bar.tells .cost { margin-right: auto; } }
 @media (prefers-reduced-motion: reduce) { .mic::after { transition: none; } }`;
 
 const money = (usd) => usd < 0.01 ? "" : "$" + usd.toFixed(2);
@@ -50,6 +52,7 @@ function micWhy(error) {
   return "The microphone doesn't work: " + (error?.message || error);
 }
 
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 let now = null; // the talk that is open
 
 class Talk {
@@ -57,6 +60,7 @@ class Talk {
     this.opts = opts;
     this.state = "calling"; this.why = ""; this.words = ""; this.usd = 0;
     this.muted = false; this.held = false; this.plays = new Set(); this.playAt = 0; this.loud = 0;
+    this.cut = ""; this.still = 0; this.dumb = 0; this.wasFree = true;
     this.make();
   }
 
@@ -67,14 +71,15 @@ class Talk {
     const root = this.root = this.host.attachShadow({ mode: "open" }), sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
     root.adoptedStyleSheets = [sheet];
-    root.innerHTML = `<div class="bar" role="region" aria-label="Talk">
+    root.innerHTML = `<div class="room"><div class="bar" role="region" aria-label="Talk">
       <button type="button" class="mic"></button>
       <span class="words" role="status"><b class="is"></b><small class="said"></small></span>
       <span class="cost" title="What this talk has cost so far"></span>
       <button type="button" class="screen">${icon("screen")}<span class="name"></span></button>
       <button type="button" class="pause" title="Pause: the microphone goes off. The voice still tells you when something is done." aria-label="Pause">${icon("pause")}</button>
+      <button type="button" class="take main" title="Talk on here. The other app's sound stops.">Take it back</button>
       <button type="button" class="go main">Go on</button>
-      <button type="button" class="end" title="End the talk" aria-label="End the talk">${icon("end")}</button></div>`;
+      <button type="button" class="end" title="End the talk" aria-label="End the talk">${icon("end")}</button></div></div>`;
     const at = (name) => root.querySelector("." + name);
     this.at = at;
     const mic = at("mic");
@@ -86,6 +91,7 @@ class Talk {
     at("screen").addEventListener("click", () => this.shows ? this.hideScreen() : this.showScreen());
     at("pause").addEventListener("click", () => this.send({ t: "pause" }));
     at("go").addEventListener("click", () => this.goOn());
+    at("take").addEventListener("click", () => this.regain(true));
     at("end").addEventListener("click", () => this.end());
     if (!navigator.mediaDevices?.getDisplayMedia) at("screen").remove();
     this.keys = (event) => { if (event.altKey && event.code === "KeyM" && !event.ctrlKey && !event.metaKey) { event.preventDefault(); this.mute(!this.muted); } };
@@ -101,18 +107,19 @@ class Talk {
     this.host.classList.toggle("floats", !seen);
   }
   draw() {
-    const { state, at } = this, over = state === "over", rests = state === "paused" || over, hears = state === "on" && (!this.muted || this.held);
+    const { state, at } = this, over = state === "over", rests = state === "paused" || over, cut = rests ? "" : this.cut, hears = state === "on" && !cut && (!this.muted || this.held);
     const mic = at("mic"), off = this.muted && !this.held;
-    mic.hidden = rests || state === "telling";
+    mic.hidden = rests || !!cut || state === "telling";
     if (mic.dataset.is !== String(off)) { mic.dataset.is = String(off); mic.innerHTML = icon(off ? "off" : "mic"); }
     mic.classList.toggle("off", off);
     mic.setAttribute("aria-pressed", String(!off)); mic.setAttribute("aria-label", "Microphone");
     mic.title = off ? "The microphone is off. Click to turn it on, or hold to talk (Alt+M)" : "Turn the microphone off (Alt+M)";
     const speaks = this.ctx && this.playAt > this.ctx.currentTime;
     const is = over ? this.why || "The talk ended." : state === "paused" ? this.why || "Paused." : state === "calling" ? "Connecting…"
+      : this.regaining ? "Takes the sound back…" : cut === "sound" ? "Another app has the sound" : cut ? "The microphone gives no sound"
       : state === "telling" ? "It tells you something. The microphone is off." : speaks ? "Speaks" : off ? "The microphone is off" : "Listens";
     if (at("is").textContent !== is) at("is").textContent = is;
-    at("words").classList.toggle("why", rests);
+    at("words").classList.toggle("why", rests); at("bar").classList.toggle("tells", !!cut || rests && is.length > 24);
     const said = rests ? "" : this.note || this.words;
     if (at("said").textContent !== said) at("said").textContent = said;
     at("said").hidden = !said;
@@ -126,12 +133,13 @@ class Talk {
       screen.setAttribute("aria-label", this.shows ? "Stop showing the screen" : "Show my screen");
     }
     at("pause").hidden = rests || state === "telling";
-    at("go").hidden = !(rests || state === "telling");
+    at("take").hidden = !cut || !!this.regaining;
+    at("go").hidden = !(rests || state === "telling" && !cut);
     at("go").textContent = over ? "Talk again" : "Go on";
     mic.style.setProperty("--loud", hears ? Math.min(1, this.loud * 6).toFixed(2) : "0");
   }
   tend() {
-    this.place(); this.loud *= .7; this.draw();
+    this.place(); this.loud *= .7; this.heed(); this.draw();
     if (this.shows && this.state === "on" && Date.now() - (this.lookedAt || 0) > 950) this.look();
   }
 
@@ -156,7 +164,7 @@ class Talk {
         const source = this.ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(this.ctx, "hi-talk-mic", { numberOfOutputs: 0 });
         source.connect(node);
         node.port.onmessage = ({ data }) => this.sound(data);
-        stream.getAudioTracks()[0].addEventListener("ended", () => { this.deaf(); this.send({ t: "pause" }); });
+        stream.getAudioTracks()[0].addEventListener("ended", () => { if (this.mic?.stream !== stream) return; this.deaf(); this.send({ t: "pause" }); });
         this.mic = { stream, source, node };
       } catch (error) { throw new Error(micWhy(error)); } finally { this.opening = null; }
     })();
@@ -186,7 +194,7 @@ class Talk {
   mute(on) { this.muted = on; this.held = false; this.draw(); }
   play(buffer) {
     const samples = new Int16Array(buffer), ctx = this.ctx;
-    if (!ctx || !samples.length) return;
+    if (!ctx || !samples.length || this.cut === "sound") return;
     const piece = ctx.createBuffer(1, samples.length, VOICE_RATE), to = piece.getChannelData(0);
     for (let i = 0; i < samples.length; i++) to[i] = samples[i] / 32768;
     const source = ctx.createBufferSource();
@@ -198,6 +206,63 @@ class Talk {
     source.onended = () => this.plays.delete(source);
   }
   hush() { for (const source of this.plays) { try { source.stop(); } catch { /* it ended */ } } this.plays.clear(); this.playAt = 0; }
+
+  // ---- when another app takes the sound
+  // On an iPad or an iPhone one app at a time has the sound. A video that starts
+  // there takes it from this page, and the microphone with it. The browser
+  // doesn't give it back by itself: the page must ask, and a sound that the
+  // browser calls "running" can be silent (WebKit's bug 283419). So the page
+  // also looks whether the sound's clock goes on. While the other app has it,
+  // only the person's press takes it: that stops the other app.
+  heed() {
+    const ctx = this.ctx, session = navigator.audioSession;
+    if (!ctx || this.regaining || this.state !== "on" && this.state !== "telling") return;
+    const free = session?.state !== "interrupted" && ctx.state !== "interrupted", turned = free && !this.wasFree;
+    this.wasFree = free;
+    this.still = free && ctx.state === "running" && ctx.currentTime !== this.clock ? 0 : this.still + (free ? 1 : 6);
+    this.clock = ctx.currentTime;
+    this.dumb = this.mic?.stream.getAudioTracks()[0].muted ? this.dumb + 1 : 0;
+    const cut = this.still >= 6 ? "sound" : this.dumb >= 6 ? "mic" : "", was = this.cut;
+    this.cut = cut;
+    if (cut !== was) {
+      this.words = cut === "sound" ? "It comes back when that app stops. The button takes it now, and stops that app." : cut ? "Another app may have it, or it is turned off on this computer." : "";
+      if (cut === "sound") {
+        this.hush();
+        // Silence after the last word, so that the model knows it was the last.
+        if (this.state === "on") for (let i = 0; i < 25; i++) this.bytes(SOUND, new Uint8Array(1280));
+      }
+    }
+    // Where the browser never says who has the sound, no other app loses it.
+    if (cut === "sound" ? turned || free && (ctx.state === "suspended" && !was || !session && this.still % 12 === 0) : cut && turned) this.regain(false);
+  }
+  async regain(pressed) {
+    if (this.regaining || !this.ctx || this.gone) return;
+    this.regaining = true; this.draw();
+    const soon = (promise) => Promise.race([promise, wait(1200)]).catch(() => {});
+    const goes = async () => { const from = this.ctx.currentTime; await wait(300); return this.ctx.state === "running" && this.ctx.currentTime > from; };
+    let back = false;
+    try {
+      await soon(this.ctx.resume());
+      back = await goes();
+      if (!back) { await soon(this.ctx.suspend()); await soon(this.ctx.resume()); back = await goes(); }
+      if (!back && !this.gone) { // a new one, and the microphone goes with it
+        this.deaf(); this.hush();
+        this.ctx.close().catch(() => {});
+        this.ctx = new AudioContext({ latencyHint: "interactive" });
+        this.worklet = this.ctx.audioWorklet.addModule(this.opts.mic);
+        await soon(this.ctx.resume());
+        back = await goes();
+      }
+      const track = this.mic?.stream.getAudioTracks()[0];
+      if (this.state === "on" && !this.gone && (!track || track.muted || track.readyState === "ended")) { this.deaf(); await this.listen(); }
+    } catch (error) { if (!this.gone) this.say(error.message); }
+    this.regaining = false;
+    if (this.gone) { this.deaf(); this.ctx.close().catch(() => {}); return; }
+    this.dumb = 0; this.clock = -1;
+    if (back) { this.still = 0; this.cut = ""; this.words = ""; }
+    else if (pressed) this.say("The other app keeps the sound. Stop it there first.");
+    this.draw();
+  }
 
   // ---- the screen
   async showScreen() {
@@ -305,6 +370,7 @@ class Talk {
   say(text) { this.note = text; this.draw(); clearTimeout(this.noteTimer); this.noteTimer = setTimeout(() => { this.note = ""; this.draw(); }, 7000); }
   async goOn() {
     if (this.state !== "over") {
+      this.ctx.resume().catch(() => {});
       try { await this.listen(); } catch (error) { this.why = error.message; this.draw(); return; }
       this.send({ t: "go" });
       return;

@@ -10,6 +10,32 @@ const [port = "8975", executablePath, wav, shots] = process.argv.slice(2);
 const demo = "http://127.0.0.1:" + port, ticket = async () => (await fetch(demo + "/ticket")).text(), asked = async () => (await fetch(demo + "/asked")).text();
 const browser = await chromium.launch({ executablePath, headless: false, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--use-file-for-fake-audio-capture=" + wav, "--auto-accept-this-tab-capture", "--autoplay-policy=no-user-gesture-required"] });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
+// An iPad's sound, as WebKit has it: another app can take it, and what then
+// helps differs. __sound.taken() and free() play the other app.
+await context.addInitScript(() => {
+  const session = { state: "active" }, sound = window.__sound = { session, made: [], tracks: [], resumes: 0 };
+  Object.defineProperty(navigator, "audioSession", { value: session });
+  const Real = window.AudioContext, now = () => sound.made.at(-1);
+  window.AudioContext = class extends Real {
+    constructor(options) { super(options); sound.made.push(this); }
+    get state() { return this.says || super.state; }
+    get currentTime() { return this.stuck ?? super.currentTime; }
+    resume() {
+      sound.resumes++;
+      if (this.needs === "new" || this.needs === "suspend") return new Promise(() => {});
+      this.says = this.stuck = undefined; session.state = "active";
+      return super.resume();
+    }
+    suspend() { if (this.needs === "suspend") this.needs = ""; return super.suspend(); }
+  };
+  const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (want) => { const stream = await ask(want); sound.tracks.push(stream.getAudioTracks()[0]); return stream; };
+  sound.taken = ({ says = "interrupted", needs = "" } = {}) => {
+    const ctx = now(); ctx.stuck = ctx.currentTime; ctx.says = says; ctx.needs = needs; session.state = "interrupted"; sound.resumes = 0;
+    Object.defineProperty(sound.tracks.at(-1), "muted", { value: true, configurable: true });
+  };
+  sound.free = () => { const ctx = now(); if (ctx.says === "interrupted") ctx.says = "suspended"; session.state = "active"; };
+});
 const page = await context.newPage(), logs = [];
 page.on("pageerror", (e) => logs.push("ERROR " + e.message));
 page.on("console", (m) => { if (["error", "warning"].includes(m.type())) logs.push(m.text().slice(0, 300)); });
@@ -80,6 +106,29 @@ try {
   await bar.getByRole("button", { name: "Pause" }).click(); await bar.getByText("Paused.").waitFor(); await shot("talk-paused");
   await bar.getByRole("button", { name: "Go on" }).click(); await bar.getByText("Listens").waitFor();
   assert.match(await bar.locator(".cost").textContent(), /^\$0\.\d\d$/);
+
+  say("another app takes the sound, and the voice comes back after it");
+  const sound = (what, ...args) => page.evaluate(([what, args]) => { const s = window.__sound; return typeof s[what] === "function" ? s[what](...args) : Array.isArray(s[what]) ? s[what].length : s[what]; }, [what, args]);
+  const taken = bar.getByText("Another app has the sound"), listens = bar.getByText(/^(Listens|Speaks)$/);
+  await sound("taken"); await taken.waitFor({ timeout: 3000 }); await shot("talk-taken");
+  for (const width of [555, 390]) { await page.setViewportSize({ width, height: 700 }); await page.waitForTimeout(300); await shot("talk-taken-" + width); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await bar.locator(".words").evaluate((w) => [...w.children].every((c) => c.scrollWidth <= c.clientWidth && c.scrollHeight <= c.clientHeight + 1)), "all of its words are seen at " + width); }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(3000); assert.equal(await sound("resumes"), 0, "it doesn't take the sound from the other app");
+  let mics = await sound("tracks");
+  await sound("free"); await listens.waitFor({ timeout: 4000 }); assert.equal(await sound("tracks"), mics + 1, "a new microphone for the silent one");
+  // What the browser calls running is silent, before and after (bug 283419).
+  await sound("taken", { says: "running", needs: "suspend" }); await taken.waitFor({ timeout: 3000 });
+  await sound("free"); await listens.waitFor({ timeout: 6000 });
+  // Only a new sound helps.
+  let made = await sound("made");
+  await sound("taken", { says: "running", needs: "new" }); await taken.waitFor({ timeout: 3000 });
+  await sound("free"); await listens.waitFor({ timeout: 9000 }); assert.equal(await sound("made"), made + 1);
+  // The person takes it while the other app plays.
+  await sound("taken"); await taken.waitFor({ timeout: 3000 });
+  await bar.getByRole("button", { name: "Take it back" }).click(); await listens.waitFor({ timeout: 4000 });
+  await page.waitForTimeout(2500); assert.equal(await taken.count(), 0, "and it stays"); assert.ok(await listens.isVisible());
+  await use("look", { what: "overview" }, /open on the screen/);
 
   say("on a phone, and in the dark");
   await page.setViewportSize({ width: 390, height: 780 }); await page.waitForTimeout(400); await shot("talk-phone");

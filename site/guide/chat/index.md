@@ -205,6 +205,11 @@ Good to know:
   button to say one thing.
 - After two minutes of silence it pauses, and your microphone is off. It still
   tells you when an answer or an app is ready. **Go on** goes on.
+- On an iPad or an iPhone, one app at a time can have the sound. A
+  video in another app takes it, and the microphone too. The bar says so. The voice
+  comes back when that app stops, or press **Take it back**: that stops the other
+  app. On a computer both play at once.
+- The voice sees a video that you show, and doesn't get its sound.
 - To delete, share or promote something, or to allow a website for an app, it only
   opens the question on the page. Nothing happens until you press the button.
 

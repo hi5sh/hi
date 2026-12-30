@@ -349,7 +349,8 @@ By people, since a test can't:
    tests used a made voice.
 2. **Loudspeakers without headphones**: does the browser keep the model from
    hearing itself?
-3. **Another window in front**: does the page go on seeing what is shared?
+3. **Another window in front**: does the page go on seeing what is shared? On an
+   iPad it does (2026-12-30, the whole screen).
 4. **An hour of real work** by one developer. If they go back to typing, stop.
 
 5. **The door from a person's own computer**, for real work. Claude Code and Codex
@@ -360,6 +361,23 @@ By people, since a test can't:
 
 Before release 5: the hands on one system, by hand, with twenty small tasks in the
 programs people use.
+
+## The sound on an iPad
+
+On 2026-12-30 a video in another app silenced the voice on an iPad, and it stayed
+silent afterwards. From WebKit's own source and its bugs:
+
+- **Both at once can't be had from a page.** With a microphone open, WebKit asks for
+  the sound for itself alone, without the option to mix it with other apps.
+- **The page must ask for it back.** When the other app stops, the system says if a
+  page may go on by itself. When it doesn't say so, the page's sound stays off.
+- **"Running" can be silent** (WebKit's bug 283419). So the page looks at the sound's
+  clock, not only at what the browser says.
+- **Asking takes the sound from the other app.** So the page asks by itself only when
+  the system says that the sound is free, else when the person presses.
+
+It asks in three steps: go on; stop and go on; a new sound. A silent microphone is
+opened again. Tested in Chromium that plays an iPad, not on one.
 
 ## What was tried
 

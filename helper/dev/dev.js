@@ -5348,7 +5348,7 @@
       goes: ["So does what it looks up for you in this app: tasks, code, logs, and what the coder says. Not the files that keys are in."],
       notes: ["It costs about a dollar an hour, paid with the app's OpenRouter key."],
       thisTab: true,
-      does: { tell: talkTell, page: talkPage, open: talkOpen, ask_for: talkAskFor },
+      does: { tell: talkTell, page: talkPage, open: talkOpen, ask_for: function (args) { return talkAskFor(args); } },
       refresh: function () { refresh(); refreshTickets(true); pollChat(); },
       home: function () { return $("chat-talk-bar"); },
       changed: function (talk) { $("chat-talk").setAttribute("aria-pressed", talk ? "true" : "false"); },

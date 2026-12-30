@@ -10181,3 +10181,15 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] On a dev page in the Orca theme, the text of the page showed through the
   question that Talk asks the first time, and through its bar. Both are solid now, in
   every theme. So is the copy button on a block of code.
+
+### v2.6.517 — the voice comes back after a video
+
+- [x] On an iPad or an iPhone, a video in another app takes the sound from Talk. The
+  voice stayed silent, also when the video had stopped. Now the bar says that another
+  app has the sound, and the voice comes back when the system says that it is free.
+- [x] **Take it back** takes it at once, and stops the other app. Both at the same time
+  can't be had there: the system gives the sound to one app. On a computer both
+  play.
+- [x] A microphone that was silenced with it is opened again.
+- [x] On a dev page, your answer to a question that the voice had opened gave an error,
+  and the voice didn't hear of it. That was new in v2.6.515.
