@@ -268,7 +268,9 @@ class Talk {
   async showScreen() {
     let stream;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 5 } }, audio: false, preferCurrentTab: !!this.opts.thisTab, selfBrowserSurface: "include", surfaceSwitching: "include", monitorTypeSurfaces: "include" });
+      // A tab, a window or the whole screen, as the person chooses. Not
+      // preferCurrentTab: Chrome then offers this tab and nothing else.
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 5 }, displaySurface: "browser" }, audio: false, selfBrowserSurface: "include", surfaceSwitching: "include", monitorTypeSurfaces: "include" });
     } catch (error) { if (error?.name !== "NotAllowedError") this.say("The screen can't be shown: " + error.message); return; }
     if (this.gone) { for (const track of stream.getTracks()) track.stop(); return; }
     this.hideScreen();

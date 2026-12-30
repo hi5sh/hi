@@ -22,7 +22,7 @@ Three ways in, one thing behind them:
 
 | Where | It sees | It can click and type in | To install |
 |---|---|---|---|
-| **Talk**, a button on the dev page and in the chat (release 1) | The browser tab, or what the person chooses to share | The app's preview (release 4) | Nothing |
+| **Talk**, a button on the dev page and in the chat (release 1) | What the person chooses: a tab, a window or the whole screen | The app's preview (release 4) | Nothing |
 | **The door**: another program, with a key (release 3) | What that program sees | What that program may | That program |
 | **`hi live`**, connected to a chat or a dev session (release 5) | The screen or one window | Programs on the computer, when allowed | One small program |
 

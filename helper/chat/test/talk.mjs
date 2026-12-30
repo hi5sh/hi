@@ -28,6 +28,8 @@ await context.addInitScript(() => {
     }
     suspend() { if (this.needs === "suspend") this.needs = ""; return super.suspend(); }
   };
+  const show = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getDisplayMedia = (want) => { sound.asked = want; return show(want); };
   const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia = async (want) => { const stream = await ask(want); sound.tracks.push(stream.getAudioTracks()[0]); return stream; };
   sound.taken = ({ says = "interrupted", needs = "" } = {}) => {
@@ -63,6 +65,8 @@ try {
 
   say("the screen is shown, and what is said becomes a message with its picture");
   await bar.getByRole("button", { name: "Show my screen" }).click(); await bar.getByText("Shown").waitFor();
+  const wanted = await page.evaluate(() => window.__sound.asked);
+  assert.ok(!wanted.preferCurrentTab && wanted.monitorTypeSurfaces === "include" && wanted.selfBrowserSurface === "include", "tabs, windows and screens can be chosen");
   await page.locator(".question").getByText("By voice: Tell me about heat pumps, slowly").waitFor({ timeout: 20000 });
   await page.locator(".question img").first().waitFor(); await bar.getByText("The chat has it, and answers.").waitFor(); await shot("talk-told");
   assert.ok((await asked()).includes("image_url"), "the picture went to the model");

@@ -10193,3 +10193,9 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] A microphone that was silenced with it is opened again.
 - [x] On a dev page, your answer to a question that the voice had opened gave an error,
   and the voice didn't hear of it. That was new in v2.6.515.
+
+### v2.6.518 — show the voice a window or the whole screen
+
+- [x] **Show my screen** in Chrome on a computer offers every tab, every window and the
+  whole screen, as a video call does. Before, Chrome offered only the tab with the
+  page.

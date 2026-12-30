@@ -195,7 +195,10 @@ It reaches the whole page, not only the chat that is open:
 Good to know:
 
 - **Show my screen** lets the voice see a tab, a window or the whole screen,
-  also of another program. Then you can say "why is this one red?".
+  also of another program. Then you can say "why is this one red?". Your browser asks
+  which one. On some computers the system asks once more, and on a Mac you allow it for
+  the browser first, under Privacy & Security. Small text is easier to read
+  for the voice in one window than on a whole large screen.
 - You can speak while it speaks: it stops and listens.
 - What you asked for shows in the chat as a message. If it isn't there, say it
   again: now and then the voice says "I'll pass it on" and forgets.

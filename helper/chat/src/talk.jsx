@@ -156,7 +156,7 @@ const here = () => state.unsaved ? "" : state.current || "";
 function start() {
   return talks.start({
     url: () => location.origin.replace(/^http/, "ws") + "/api/talk?" + new URLSearchParams({ person: state.me.person, chat: here(), language: navigator.language || "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" }),
-    mic: "/talk-mic.js", known: state.me.talk, thisTab: true,
+    mic: "/talk-mic.js", known: state.me.talk,
     goes: ["So does what it looks up for you: your chats, projects, jobs and apps. What only the org's own models read doesn't, except names."],
     notes: ["It costs about a dollar an hour, and counts in your month."],
     does: { tell, news, page, stop, open, start: begin, change, ask_for: askFor },
