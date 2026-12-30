@@ -24,7 +24,7 @@ const icons = {
 const icon = (name) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 // The colours are the page's own: the chat's names, or the dev page's.
 const css = `
-:host { display: block; font: 400 14px/1.4 inherit; color: var(--fg); --t-line: var(--line, var(--border)); --t-ground: var(--raised, var(--surface1)); --t-quiet: var(--muted, var(--fg-muted)); --t-link: var(--link, var(--brand-text)); }
+:host { display: block; font: 400 14px/1.4 inherit; color: var(--fg); --t-line: var(--line, var(--border)); --t-raised: var(--raised, var(--surface1)); --t-ground: linear-gradient(var(--t-raised), var(--t-raised)), var(--bg); --t-quiet: var(--muted, var(--fg-muted)); --t-link: var(--link, var(--brand-text)); }
 :host(.floats) { position: fixed; right: 1rem; bottom: 1rem; z-index: 60; width: min(30rem, calc(100vw - 2rem)); filter: drop-shadow(0 6px 20px rgb(0 0 0 / .25)); }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
 .bar { display: flex; align-items: center; gap: .35rem; background: var(--t-ground); border: 1px solid var(--t-line); border-radius: 14px; padding: .35rem .45rem; margin: 0 0 .5rem; min-height: 2.9rem; }

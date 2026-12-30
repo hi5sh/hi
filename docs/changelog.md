@@ -10175,3 +10175,9 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   instructions and files, as on the page.
 - [x] A sign-in link that you open in a tab with Chat works. Before, nothing happened
   when the tab was on the first page.
+
+### v2.6.516 — Talk's first question, on a solid ground
+
+- [x] On a dev page in the Orca theme, the text of the page showed through the
+  question that Talk asks the first time, and through its bar. Both are solid now, in
+  every theme. So is the copy button on a block of code.

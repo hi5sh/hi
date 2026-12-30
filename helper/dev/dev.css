@@ -539,7 +539,7 @@ dialog .pic-edit { max-height: 40vh; padding: 6px 8px; }
 .code-wrap { position: relative; }
 .md > .code-wrap:first-child > pre { margin-top: 0; }
 .md > .code-wrap:last-child > pre { margin-bottom: 0; }
-.code-wrap .code-copy { position: absolute; top: 6px; right: 6px; opacity: 0; background: var(--raised); transition: opacity .12s; }
+.code-wrap .code-copy { position: absolute; top: 6px; right: 6px; opacity: 0; background: linear-gradient(var(--raised), var(--raised)), var(--bg); transition: opacity .12s; }
 .code-wrap:hover .code-copy, .code-copy:focus-visible { opacity: 1; }
 @media (hover: none) { .code-wrap .code-copy { opacity: 1; } }
 /* Pictures the session names (dev.js, imageStrip): thumbnails, as in Orca. */
