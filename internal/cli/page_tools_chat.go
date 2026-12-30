@@ -117,7 +117,7 @@ func (c *chatTools) tools() []pageTool {
 			}), Do: toolDo(c.open)},
 		{Name: "start", About: "Start something new.",
 			Whats: []toolWhat{
-				{"chat", "a new chat, with its first message"}, {"app", "have an app built: a new chat, where the model asks what it needs, and the person presses Build"},
+				{"chat", "a new chat, with its first message"}, {"app", "have an app built: a new chat, where the model asks what it needs, and the page asks the person whether to build it"},
 				{"job", "something a model does by itself, now or at set times, also when the page is closed"},
 			},
 			Args: chatObject([]string{"what", "text"}, map[string]any{
@@ -148,7 +148,7 @@ func (c *chatTools) tools() []pageTool {
 				"name": chatText("Which chat or job, by its name. Leave it out for the open chat"),
 				"to":   chatText("What it becomes: a model's name, on or off, the new name, a project's name or none, or for a job pause, resume, run or stop"),
 			}), Do: toolDo(c.change)},
-		{Name: "ask_for", About: say("Put a button before the person, for what only they do. You never do it yourself, and it isn't done until they press.", toolAsksFor),
+		{Name: "ask_for", About: say("Have hi's page ask the person, for what can't be undone or what others see. It isn't done until they press the button there, or tell you to.", toolAsksFor),
 			Whats: []toolWhat{
 				{"delete_chat", "delete a chat"}, {"delete_job", "delete a job"}, {"delete_app", "delete an app"}, {"share_app", "a link to an app, for others"},
 				{"promote_app", "make a real hi app of it"}, {"allow_site", "let an app reach a site it asks for"},

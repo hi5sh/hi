@@ -10222,3 +10222,25 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] When you say "stop", the voice stops the coder, and the steps it still had to
   take in the app. Before, it often only said so.
 - [x] **Go on** was lost when news came in the same moment, and the talk stayed paused.
+
+### v2.6.520 — what needs your answer comes up in front of you
+
+- [x] **An app's request for a site comes up by itself**, in front of the page. So do a
+  question of the coder, a new app to build, and what another program asks you for.
+  Before, they were on the app's card or in a corner, and easy to miss.
+- [x] The dev page does the same: a site that the dev box asks for (for owners), a
+  question of the open workspace's coder, and what another program asks for.
+- [x] **Later** puts it off. It stays on its card, and doesn't come up again. A key or
+  a click that was meant for the page answers nothing.
+- [x] **The voice presses when you say so**: Allow, Publish, Delete, Build, Later. It
+  tells you what the page asks first. Before, only your own press did it.
+- [x] hi lets the voice press only when you have spoken since the question came up. So
+  "publish it" opens the question, and one more "yes" publishes. A text on a page or in
+  an app can't make it press.
+- [x] Other programs with a key still can't press. They ask you, as before.
+- [x] Talk's first question says that the voice can press, and comes once more. The
+  talk's own bar is in the question while one is open, so you can still pause or end it.
+- [x] An app's request for a site was missing from the list of apps. So **Allowed
+  sites**, opened by the voice or a program, said that nothing was asked for.
+- [x] An app that answers `/mcp` with a web page has no tools. hi took it for a broken
+  one, and tried again and again.

@@ -3,11 +3,12 @@ package cli
 // One set of tools for each page of hi: the dev page (page_tools_dev.go) and
 // the chat (page_tools_chat.go), with the same nine names in both. The
 // person's voice uses them, and has page and use beside them, for the app on
-// the screen (talk_places.go). Other programs with a key use them too
-// (door.go). Each goes through the page's own
-// routes as that person, so it can do what they can and no more, and what a
-// route refuses them it refuses here. What a person has to press themselves,
-// ask_for puts before them.
+// the screen (talk_places.go), and press_button for what the page asks
+// (talk_asks.go). Other programs with a key use the nine too (door.go). Each
+// goes through the page's own routes as that person, so it can do what they can
+// and no more, and what a route refuses them it refuses here. What needs the
+// person's yes, ask_for puts before them: they press, or tell the voice to. A
+// program with a key never presses.
 
 import (
 	"bytes"

@@ -392,6 +392,118 @@ func TestTalkNews(t *testing.T) {
 	line.wait("response.create")
 }
 
+// What the page asks, the voice tells. It presses a button there only when the
+// person has spoken since the question came up: nothing else can make it.
+func TestTalkAsks(t *testing.T) {
+	late, hears, breath := talkLate, talkHearsYes, talkBreath
+	t.Cleanup(func() { talkLate, talkHearsYes, talkBreath = late, hears, breath })
+	talkLate, talkHearsYes, talkBreath = 2*time.Second, 300*time.Millisecond, 100*time.Millisecond
+	answered := make(chan string, 4)
+	w := newTalkTestWorld(t, talkPressTool(), pageTool{Name: "answer", About: "Answer the coder.", Args: chatObject([]string{}, map[string]any{}), Do: func(_ context.Context, args json.RawMessage) (string, error) {
+		answered <- string(args)
+		return "The coder has it.", nil
+	}})
+	line := w.model.next(t)
+	w.page.state(talkOn)
+	n := 0
+	asks := func(tool, args string) { // the voice asks for it
+		n++
+		line.say(map[string]any{"type": "response.function_call_arguments.done", "name": tool, "call_id": fmt.Sprint("c", n), "arguments": args})
+	}
+	came := func() string {
+		for {
+			if item := line.wait("conversation.item.create")["item"].(map[string]any); item["type"] == "function_call_output" {
+				return item["output"].(string)
+			}
+		}
+	}
+	says := func(text string) { // the person, with their words some time after
+		time.Sleep(150 * time.Millisecond)
+		w.page.speak(8000, 3)
+		time.Sleep(50 * time.Millisecond)
+		line.say(map[string]any{"type": "conversation.item.input_audio_transcription.completed", "transcript": text})
+		w.page.wait("what it heard", func(m talkToPage) bool { return m.T == "heard" && m.Text == text })
+	}
+	presses := func(want string) {
+		t.Helper()
+		call := w.page.wait("the press", func(m talkToPage) bool { return m.T == "call" })
+		if call.Name != talkPress || string(call.Args) != want {
+			t.Fatalf("%s %s", call.Name, call.Args)
+		}
+		w.page.conn.WriteJSON(talkFromPage{T: "result", ID: call.ID, Text: "Pressed."})
+		if got := came(); !strings.Contains(got, "Pressed.") {
+			t.Errorf("%s", got)
+		}
+	}
+	asks(talkPress, `{"on":"Allow"}`)
+	if got := came(); !strings.Contains(got, "asks nothing now") {
+		t.Errorf("with no question: %s", got)
+	}
+
+	says("Make it green")
+	w.page.conn.WriteJSON(talkFromPage{T: "asks", ID: "q1", Text: "«It asks to reach maps.example» In it: button «Allow»; button «No»."})
+	item, _ := json.Marshal(line.wait("conversation.item.create"))
+	if !strings.Contains(string(item), "maps.example") || !strings.Contains(string(item), "Press nothing before") {
+		t.Errorf("what the voice was told: %s", item)
+	}
+	asks(talkPress, `{"on":"Allow"}`)
+	if got := came(); !strings.Contains(got, "nothing was pressed: the person has said nothing since") {
+		t.Errorf("before the person spoke: %s", got)
+	}
+	asks("answer", `{"option":1}`)
+	if got := came(); !strings.Contains(got, "nothing was pressed") || len(answered) != 0 {
+		t.Errorf("a coder's question, before the person spoke: %s", got)
+	}
+	// The words may come after the call that needs them.
+	asks(talkPress, `{"on":"Allow"}`)
+	says("Yes, allow it")
+	presses(`{"on":"Allow","question":"q1","text":""}`)
+	asks("answer", `{"option":1}`)
+	if got := came(); !strings.Contains(got, "The coder has it.") {
+		t.Errorf("%s", got)
+	}
+
+	// Words from before the question that come after it are no answer to it.
+	time.Sleep(150 * time.Millisecond)
+	w.page.speak(8000, 3)
+	time.Sleep(50 * time.Millisecond)
+	w.page.conn.WriteJSON(talkFromPage{T: "asks", ID: "q2", Text: "«Delete this chat?» In it: button «Keep it»; button «Delete».", On: true})
+	time.Sleep(50 * time.Millisecond)
+	line.say(map[string]any{"type": "conversation.item.input_audio_transcription.completed", "transcript": "Delete the chat"})
+	asks(talkPress, `{"on":"Delete"}`)
+	if got := came(); !strings.Contains(got, "nothing was pressed") {
+		t.Errorf("with words from before: %s", got)
+	}
+	says("Yes")
+	asks(talkPress, `{"on":"Delete"}`)
+	presses(`{"on":"Delete","question":"q2","text":""}`)
+	w.page.conn.WriteJSON(talkFromPage{T: "asks"})
+	time.Sleep(50 * time.Millisecond)
+	asks(talkPress, `{"on":"Delete"}`)
+	if got := came(); !strings.Contains(got, "asks nothing now") {
+		t.Errorf("after it: %s", got)
+	}
+
+	// One that the person answers themselves at once isn't told any more, and a
+	// new line to the model knows of the one that is open.
+	w.page.conn.WriteJSON(talkFromPage{T: "pause"})
+	w.page.state(talkPaused)
+	w.page.conn.WriteJSON(talkFromPage{T: "asks", ID: "q3", Text: "«Undo?»", On: true})
+	w.page.conn.WriteJSON(talkFromPage{T: "go"})
+	line = w.model.next(t)
+	first, _ := json.Marshal(<-line.got)
+	if !strings.Contains(string(first), "isn't answered yet: «Undo?»") {
+		t.Errorf("a new line: %s", first)
+	}
+	loop := &talk{}
+	loop.hear("Something else.")
+	loop.asked("q1", "«Allow?»", false)
+	loop.asked("", "", false)
+	if len(loop.news) != 1 || !strings.Contains(loop.news[0], "Something else.") {
+		t.Errorf("%q", loop.news)
+	}
+}
+
 // Silence pauses a talk, a line that breaks is opened again, a new talk
 // ends the old one, and one who may not talk any more is out.
 func TestTalkEnds(t *testing.T) {

@@ -57,7 +57,7 @@ export function useDoors() {
       if (gone || state.phase !== "open" || document.visibilityState !== "visible") return;
       const now = await get("/api/doors/now").catch(() => null);
       if (!now || gone) return;
-      if (JSON.stringify(now.wishes) !== JSON.stringify(state.wishes || [])) set({ wishes: now.wishes });
+      if (JSON.stringify(now.wishes) !== JSON.stringify(state.wishes)) set({ wishes: now.wishes });
       if (turn.current !== null && turn.current !== now.turn) { sync().catch(() => {}); refreshApps(); }
       turn.current = now.turn;
     };
@@ -68,13 +68,15 @@ export function useDoors() {
   }, [on]);
 }
 
-// Wish is the card: what a program asks for, until the person looks at it.
-// The page's own question comes next, and hi sees what became of it.
+// A wish is what a program asks the person for. It comes up in front of the
+// page (needs.jsx), and is a card when they put it off. The page's own question
+// comes next, and hi sees what became of it.
+let looked = null;
+const answer = (id, was) => { set({ wishes: state.wishes.filter((w) => w.id !== id) }); return post("/api/doors/wish/" + id, { state: was }).catch(() => {}); };
+export const WishButtons = ({ wish, children }) => <div className="row end">{children}<Button onClick={() => answer(wish.id, "no")}>No</Button><Button kind="main" onClick={tried(async () => { await post("/api/doors/wish/" + wish.id, { state: "seen" }); looked = wish.id; askFor(wish.args); })}>Look at it</Button></div>;
 export function Wish() {
-  const s = useChat(), open = useRef(null), wish = (s.wishes || [])[0];
-  const answer = (id, was) => { set({ wishes: (state.wishes || []).filter((w) => w.id !== id) }); return post("/api/doors/wish/" + id, { state: was }).catch(() => {}); };
-  useEffect(() => { if (!s.dialog && open.current) { answer(open.current, "closed"); open.current = null; } }, [s.dialog]);
+  const s = useChat(), wish = s.wishes.find((w) => s.later.includes("wish " + w.id));
+  useEffect(() => { if (!s.dialog && looked) { answer(looked, "closed"); looked = null; } }, [s.dialog]);
   if (!wish || s.dialog) return null;
-  return <section className="wish" role="alert" aria-label="A program asks you"><p><b>{wish.from}</b> asks you to {wish.words}.</p>
-    <div className="row end"><Button onClick={() => answer(wish.id, "no")}>No</Button><Button kind="main" onClick={tried(async () => { await post("/api/doors/wish/" + wish.id, { state: "seen" }); open.current = wish.id; askFor(wish.args); })}>Look at it</Button></div></section>;
+  return <section className="wish" role="alert" aria-label="A program asks you"><p><b>{wish.from}</b> asks you to {wish.words}.</p><WishButtons wish={wish} /></section>;
 }

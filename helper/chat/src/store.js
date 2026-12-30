@@ -11,6 +11,9 @@ export const state = {
   settings: {}, projects: {}, memories: {}, prompts: {}, revs: {},
   dialog: null, toast: null, view: "chat", page: null, jobs: [],
   apps: [], appViews: {}, appWrong: {}, pointed: [], coders: [], firstCoder: "", appLimits: {}, mayApps: false, talks: false,
+  // later is what the person put off, and offer an app that an answer just
+  // proposed (appdata.js, needs).
+  later: [], offer: null, wishes: [],
 };
 const listeners = new Set();
 let version = 0;
@@ -37,6 +40,7 @@ const others = typeof BroadcastChannel === "undefined" ? null : new BroadcastCha
 let ending = false;
 function over() {
   ending = true;
+  try { localStorage.removeItem("hi-chat-later"); } catch { /* there is none */ } // appdata.js, putOff
   location.reload();
 }
 

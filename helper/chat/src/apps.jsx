@@ -47,8 +47,10 @@ function CoderMenu({ chosen, onChoose, coders }) {
   </Menu>;
 }
 
-// Offer is an app that isn't built yet: nothing starts before Build.
-function Offer({ show }) {
+// Offer is an app that isn't built yet: nothing starts before Build. It is on
+// the card, and comes up in front of the page (needs.jsx).
+const Offer = ({ show }) => <section className="app-card" aria-label={"An app: " + show.name}><header><Icon name="app" size={20} /><b>{show.name}</b></header><OfferIn show={show} /></section>;
+export function OfferIn({ show, later }) {
   const s = useChat(), [chosen, setChosen] = useState({ coder: s.firstCoder }), [busy, setBusy] = useState(false), [not, setNot] = useState([]);
   const coder = s.coders.find((c) => c.id === chosen.coder) || s.coders[0];
   const build = async () => {
@@ -61,27 +63,27 @@ function Offer({ show }) {
     })();
     setBusy(false);
   };
-  return <section className="app-card" aria-label={"An app: " + show.name}>
-    <header><Icon name="app" size={20} /><b>{show.name}</b></header>
-    <p>{show.about}</p>
+  // What the org's own model wrote stays in the org: the voice doesn't get it.
+  return <>
+    <p data-unsaid={show.own || undefined}>{show.about}</p>
     {coder && s.mayApps ? <>
-      {show.reach?.length > 0 && <div className="wants"><p>The app itself asks to reach:</p>{show.reach.map((w) => <label key={w.site} className="check"><input type="checkbox" checked={!not.includes(w.site)} onChange={(e) => setNot(e.target.checked ? not.filter((site) => site !== w.site) : [...not, w.site])} /><span><b>{w.site}</b>{w.why && ": " + w.why}<Known want={w} /></span></label>)}</div>}
+      {show.reach?.length > 0 && <div className="wants" data-unsaid={show.own || undefined}><p>The app itself asks to reach:</p>{show.reach.map((w) => <label key={w.site} className="check"><input type="checkbox" checked={!not.includes(w.site)} onChange={(e) => setNot(e.target.checked ? not.filter((site) => site !== w.site) : [...not, w.site])} /><span><b>{w.site}</b>{w.why && ": " + w.why}<Known want={w} /></span></label>)}</div>}
       <div className="row middle"><span className="quiet">Coder</span><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
       <p className="quiet small">Usually {coder.low} to {coder.high} minutes{coder.payer === "openrouter" ? " and under " + dollars(coder.usd).replace(".00", "") + ". Stops at " + dollars(s.appLimits.most).replace(".00", "") + "." : ", on " + (plans[coder.payer] || "a plan") + "."}
         {show.sites?.length > 0 && " The coder may fetch from " + show.sites.join(", ") + "."}{show.own && " The brief and the app's code go to " + coder.name + ", outside the org."}{!s.apps.length && " Whoever runs this server can read an app's code and data; your chats stay encrypted."}</p>
-      <div className="row middle"><Button kind="main" disabled={busy} onClick={build}>Build</Button>{busy && <span className="dots" />}</div></>
+      <div className={later ? "row end" : "row middle"}>{later && <Button onClick={later}>Later</Button>}<Button kind="main" disabled={busy} onClick={build}>Build</Button>{busy && <span className="dots" />}</div></>
       : <p className="quiet small">Apps are off for you now. Ask the IT team.</p>}
     <details className="step"><summary>What the coder gets</summary><div className="step-in"><p className="wrapped">{show.brief}</p>{show.files?.length > 0 && <p>Files: {show.files.join(", ")}</p>}</div></details>
-  </section>;
+  </>;
 }
 
 // Known is what hi knows of a site that is asked for.
 const Known = ({ want }) => <>{want.about && <small className="quiet block">{want.about}</small>}{want.warn && <small className="problem block">Look twice: {want.warn}</small>}</>;
 // Wants are the sites that the app asks for. Only its person can answer.
-function Wants({ app }) {
-  const say = (site, allow) => tried(() => tell(app.id, "site", { site, allow }))();
+export function Wants({ app, answer = tried((site, allow) => tell(app.id, "site", { site, allow })) }) {
+  const which = (w, word) => app.wants.length > 1 ? word + " " + w.site : undefined;
   return app.wants?.length > 0 && <div className="wants">{app.wants.map((w) => <div key={w.site}><p>{app.name} asks to reach <b>{w.site}</b>{w.why && ": " + w.why}</p><Known want={w} />
-    <div className="row middle"><Button kind="main" onClick={() => say(w.site, true)}>Allow</Button><Button onClick={() => say(w.site, false)}>No</Button></div></div>)}</div>;
+    <div className="row middle"><Button kind="main" aria-label={which(w, "Allow")} onClick={() => answer(w.site, true)}>Allow</Button><Button aria-label={which(w, "No to")} onClick={() => answer(w.site, false)}>No</Button></div></div>)}</div>;
 }
 
 function Working({ app, build }) {
@@ -125,10 +127,10 @@ function Work({ app, build, newest }) {
 const link = { a: ({ href, children }) => <a href={/^https?:/.test(href || "") ? href : undefined} target="_blank" rel="noreferrer noopener">{children}</a>, img: ({ alt }) => <span>{alt}</span> };
 const Report = ({ text }) => <Markdown remarkPlugins={[remarkGfm]} components={link}>{text}</Markdown>;
 
-function Question({ app, build }) {
+export function Question({ app, build }) {
   const [text, setText] = useState("");
   const answer = (words) => askFor(app.id, "You asked: " + build.question + "\nThe answer: " + words);
-  return <div className="follow-ups"><p><b>{build.question}</b></p>{build.choices?.map((c) => <Button key={c} onClick={() => answer(c)}>{c}</Button>)}
+  return <div className="follow-ups"><p className="wrapped"><b>{build.question}</b></p>{build.choices?.map((c) => <Button key={c} onClick={() => answer(c)}>{c}</Button>)}
     <form className="row middle" onSubmit={(e) => { e.preventDefault(); if (text.trim()) answer(text.trim()); }}><input aria-label="Your answer" placeholder="Or say it yourself" value={text} onChange={(e) => setText(e.target.value)} /><Button type="submit" disabled={!text.trim()}>Answer</Button></form></div>;
 }
 
@@ -156,7 +158,7 @@ function Change({ message, one }) {
 function Undo({ d, close }) {
   const app = state.appViews[d.app], at = app.undo?.findIndex((u) => u.run === d.run) ?? -1, later = at < 0 ? 0 : app.undo.length - at - 1;
   if (at < 0) return <Dialog title="This can't be undone any more" onClose={close}><p>The copy from before it is gone.</p></Dialog>;
-  return <Dialog title={d.run.startsWith("voice-") ? "Undo what the voice did in this talk?" : "Undo what this answer changed?"} onClose={close}>
+  return <Dialog title={d.run.startsWith("voice-") ? "Undo what the voice did in this talk?" : "Undo what this answer changed?"} voice onClose={close}>
     <p>{app.name} gets back what was in it at {new Date(app.undo[at].at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.</p>
     <p>What was put in after that goes too, also what you{app.share ? " or others" : ""} typed in{later ? " and what " + (later === 1 ? "a later answer" : later + " later answers") + " changed" : ""}.</p>
     <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" onClick={tried(async () => { close(); await tell(d.app, "undo", { run: d.run }); say("It is as it was before."); })}>Undo</Button></div></Dialog>;
@@ -312,7 +314,7 @@ function Log({ app, close }) {
 const wrongKinds = { load: "A file didn't load", call: "A call that failed" };
 function Wrong({ app, close }) {
   const s = useChat(), view = useApp(app), list = s.appWrong[app] || [];
-  return <Dialog wide title={"What went wrong in " + (view?.name || "the app")} onClose={close}>
+  return <Dialog wide title={"What went wrong in " + (view?.name || "the app")} voice onClose={close}>
     <div className="talk">{list.map((one, i) => { const [first, ...rest] = one.text.split("\n"); return <details key={i}><summary>{wrongKinds[one.kind] && <b>{wrongKinds[one.kind]}: </b>}{first}{one.n > 1 && " (" + one.n + " times)"}</summary><pre>{[...rest, one.where, one.page && "on " + one.page].filter(Boolean).join("\n")}</pre></details>; })}{!list.length && <p className="quiet">Nothing now.</p>}</div>
     <p className="quiet small">The coder gets this list, and the last lines of the app's log.</p>
     <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" disabled={!list.length || !!view?.going} onClick={() => { close(); askFor(app, "Find out what goes wrong on the app's page, and repair it.", [{ app, problems: list }]); }}>Have it repaired</Button></div></Dialog>;
@@ -322,11 +324,11 @@ function Sites({ app, close }) {
   if (!view || view.gone) return null;
   const answer = async (one, allow) => { setWhy(""); try { await tell(app, "site", { site: one, allow }); return true; } catch (e) { setWhy(e.message); return false; } };
   const asked = (view.wants || []).map((w) => w.site), missed = (view.missed || []).filter((one) => !asked.includes(one));
-  return <Dialog title={"The sites " + view.name + " may reach"} onClose={close}>
+  return <Dialog title={"The sites " + view.name + " may reach"} voice onClose={close}>
     <ul className="plain"><li>The app reaches these and no others.</li><li>What you put in can go there.</li></ul>
-    <Wants app={view} />
-    {view.reach?.length > 0 ? <ul className="rows">{view.reach.map((one) => <li key={one}><span className="grow">{one}</span><Button onClick={() => answer(one, false)}>Remove</Button></li>)}</ul> : <p className="quiet">None now.</p>}
-    {missed.length > 0 && <><p>It tried to reach these, and couldn't:</p><ul className="rows">{missed.map((one) => <li key={one}><span className="grow">{one}</span><Button onClick={() => answer(one, true)}>Allow</Button></li>)}</ul></>}
+    <Wants app={view} answer={answer} />
+    {view.reach?.length > 0 ? <ul className="rows">{view.reach.map((one) => <li key={one}><span className="grow">{one}</span><Button aria-label={"Remove " + one} onClick={() => answer(one, false)}>Remove</Button></li>)}</ul> : <p className="quiet">None now.</p>}
+    {missed.length > 0 && <><p>It tried to reach these, and couldn't:</p><ul className="rows">{missed.map((one) => <li key={one}><span className="grow">{one}</span><Button aria-label={"Allow " + one} onClick={() => answer(one, true)}>Allow</Button></li>)}</ul></>}
     <form className="row middle" onSubmit={async (e) => { e.preventDefault(); if (await answer(site, true)) setSite(""); }}><input aria-label="Another site" placeholder="api.example.com" value={site} onChange={(e) => setSite(e.target.value)} /><Button type="submit" disabled={!site.trim()}>Allow</Button></form>
     {why && <p className="problem" role="alert">{why}</p>}</Dialog>;
 }
@@ -339,10 +341,10 @@ function Share({ app, close }) {
   const send = async (work) => { setWhy(""); setBusy(true); try { await work(); } catch (e) { setWhy(e.message); } setBusy(false); };
   const lasts = (n) => send(() => tell(app, "share", n ? { hours: n } : { never: true }));
   const copy = async () => { link.current.select(); try { await navigator.clipboard.writeText(now.url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setWhy("Copy it from the field."); } };
-  return <Dialog title={"Share " + view.name} onClose={close}>
+  return <Dialog title={"Share " + view.name} voice onClose={close}>
     <ul className="plain"><li>Anyone with the link can open the app, without signing in.</li><li>They see and change what is in it, as you do.</li><li>They don't see your chat.</li></ul>
     {now ? <>
-      <div className="row middle"><input ref={link} className="grow" readOnly aria-label="The link" value={now.url} onFocus={(e) => e.target.select()} /><Button kind="main" icon={copied ? "check" : "copy"} onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>
+      <div className="row middle"><input ref={link} data-unsaid className="grow" readOnly aria-label="The link" value={now.url} onFocus={(e) => e.target.select()} /><Button kind="main" icon={copied ? "check" : "copy"} onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>
       <label className="works"><span>It works</span><select value="" disabled={busy} onChange={(e) => lasts(Number(e.target.value))}><option value="" disabled>{now.ends ? "until " + new Date(now.ends).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "without an end"}</option>{lengths.map(([n, name]) => <option key={n} value={n}>{n ? name + " from now" : name}</option>)}</select></label>
       {here && <p className="quiet small">Chat runs on this machine only, so the link works on it only.</p>}
       {why && <p className="problem" role="alert">{why}</p>}
@@ -355,7 +357,7 @@ function Share({ app, close }) {
 }
 function Back({ d, close }) {
   const [then, setThen] = useState(false), v = d.version, later = state.appViews[d.app]?.versions.filter((x) => x.n > v.n).length;
-  return <Dialog title={"Go back to version " + v.n + "?"} onClose={close}><p>{v.title}. {later === 1 ? "The version after it stays" : "The " + later + " versions after it stay"} in the list.</p>
+  return <Dialog title={"Go back to version " + v.n + "?"} voice onClose={close}><p>{v.title}. {later === 1 ? "The version after it stays" : "The " + later + " versions after it stay"} in the list.</p>
     <fieldset className="choices"><legend>With which data?</legend>
       <label className="check"><input type="radio" name="data" checked={!then} onChange={() => setThen(false)} /> Today's</label>
       <label className="check"><input type="radio" name="data" disabled={!v.kept} checked={then} onChange={() => setThen(true)} /> {v.kept ? "As it was when that version was in use last. What was put in since then goes." : "From then: not kept any more"}</label></fieldset>
@@ -364,7 +366,7 @@ function Back({ d, close }) {
 function Coder({ app, close }) {
   const s = useChat(), view = s.appViews[app], [chosen, setChosen] = useState({ coder: view.coder || s.firstCoder, model: view.model, effort: view.effort });
   const now = s.coders.find((c) => c.id === chosen.coder) || s.coders[0];
-  return <Dialog title="Its coder" onClose={close}><p>Who works on {view.name}, from the next change on. Another coder reads the project first, so its first change takes longer.</p>
+  return <Dialog title="Its coder" voice onClose={close}><p>Who works on {view.name}, from the next change on. Another coder reads the project first, so its first change takes longer.</p>
     <div className="row middle"><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
     <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" onClick={tried(async () => { close(); await tell(app, "coder", { coder: now.id, model: chosen.model || "", effort: chosen.effort || "" }); say(now.name + " makes the next change."); })}>Save</Button></div></Dialog>;
 }
@@ -400,7 +402,7 @@ function Promote({ app, close }) {
   };
   const title = "Make " + view.name + " a hi app";
   if (!form || form.problem) return <Dialog title={title} onClose={close}><p className={why || form ? "problem" : "quiet"}>{why || form?.problem || "…"}</p></Dialog>;
-  return <Dialog wide title={title} onClose={close}><form className="form" onSubmit={send}>
+  return <Dialog wide title={title} voice onClose={close}><form className="form" onSubmit={send}>
     <ul className="plain"><li>It gets an address of its own, and other people can use it.</li><li>It gets a Slack channel with a lead, and a dev page where you and others change it.</li><li>It can use the network, keys and AI models, and work at night.</li><li>It is changed there from then on, not in this chat.</li></ul>
     <label>Its name<input required maxLength={20} pattern="[a-z][a-z0-9\-]*" title="Lowercase letters, digits and dashes; a letter first" value={ask.name} onChange={(e) => change({ name: e.target.value.toLowerCase() })} /></label>
     <label>What it is for<textarea rows={2} maxLength={600} value={ask.purpose || ""} onChange={(e) => change({ purpose: e.target.value })} /></label>
@@ -428,8 +430,8 @@ export function AppDialogs({ d, close }) {
   if (d.what === "app-share") return <Share app={d.app} close={close} />;
   if (d.what === "app-undo") return <Undo d={d} close={close} />;
   if (d.what === "app-back") return <Back d={d} close={close} />;
-  if (d.what === "app-delete") return <Dialog title="Delete this app?" onClose={close}>{moved(state.appViews[d.app]) ? <p>The hi app stays. Chat forgets its own copy of <b>{state.appViews[d.app].name}</b>, and the old address leads nowhere.</p> : <p><b>{state.appViews[d.app]?.name}</b>, its code and everything you put in are deleted. They can't be brought back.{state.appViews[d.app]?.share ? " It is shared: the link stops working." : ""}</p>}<div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await dropApp(d.app); })}>Delete</Button></div></Dialog>;
-  if (d.what === "app-found") return <Dialog title="Send this to the coder?" onClose={() => { close(); d.stop(); }}><p>The org asks you to look at this first:</p><ul className="found">{d.found.map((f, i) => <li key={i}><b>{f.what}</b><code>{f.text}</code></li>)}</ul>
+  if (d.what === "app-delete") return <Dialog title="Delete this app?" voice onClose={close}>{moved(state.appViews[d.app]) ? <p>The hi app stays. Chat forgets its own copy of <b>{state.appViews[d.app].name}</b>, and the old address leads nowhere.</p> : <p><b>{state.appViews[d.app]?.name}</b>, its code and everything you put in are deleted. They can't be brought back.{state.appViews[d.app]?.share ? " It is shared: the link stops working." : ""}</p>}<div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await dropApp(d.app); })}>Delete</Button></div></Dialog>;
+  if (d.what === "app-found") return <Dialog title="Send this to the coder?" voice onClose={() => { close(); d.stop(); }}><p>The org asks you to look at this first:</p><ul className="found">{d.found.map((f, i) => <li key={i}><b>{f.what}</b><code data-unsaid>{f.text}</code></li>)}</ul>
     <div className="row end"><Button onClick={() => { close(); d.stop(); }}>Don't send it</Button><Button onClick={() => { close(); d.go(); }}>Send it as it is</Button></div></Dialog>;
   return null;
 }

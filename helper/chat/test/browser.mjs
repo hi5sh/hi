@@ -138,7 +138,12 @@ try {
   if (part("apps")) {
   say("an app: a card, Build, and it comes up beside the chat");
   await page.getByRole("button", { name: "New chat" }).click(); await send("Can you make an app for this?");
-  const card = page.locator(".app-card").last(), app = page.frameLocator(".panel iframe"); await card.getByRole("button", { name: "Build", exact: true }).waitFor(); await page.waitForTimeout(400); await shot("app-offer");
+  const card = page.locator(".app-card").last(), app = page.frameLocator(".panel iframe"), dialog = page.locator("dialog");
+  await page.getByRole("dialog", { name: "Build Tool loans?" }).waitFor(); await page.waitForTimeout(600); await shot("app-offer-up");
+  // Keys that were meant for the page answer nothing, and a click beside it neither.
+  await page.keyboard.press("Enter"); await page.keyboard.press("Space"); await page.mouse.click(5, 5); assert.ok(await dialog.isVisible()); assert.ok(!(await dialog.innerText()).includes("undefined"));
+  await dialog.getByRole("button", { name: "Later" }).click(); await dialog.waitFor({ state: "detached" });
+  await card.getByRole("button", { name: "Build", exact: true }).waitFor(); await page.waitForTimeout(400); await shot("app-offer"); assert.equal(await dialog.count(), 0, "what was put off stays off");
   assert.equal(await page.locator(".panel").count(), 0); assert.match(await card.innerText(), /under \$1/);
   assert.match(await card.innerText(), /asks to reach:\s+tools\.example: what a tool is worth/); assert.match(await card.innerText(), /Look twice: anyone can put files there/); await card.getByLabel(/^files\.example/).uncheck();
   await card.getByRole("button", { name: "Build", exact: true }).click(); await card.getByRole("button", { name: "Follow" }).waitFor(); await shot("app-works");
@@ -167,7 +172,9 @@ try {
   const got = await (await fetch(demo + "/coder")).text(); for (const what of ["== pointed-", "== seen-", "sendReminder is not defined", "Remind them", "Stopped by the page's policy", "The last lines of its log"]) assert.ok(got.includes(what), what + " isn't in what the coder got:\n" + got.slice(0, 3000));
   assert.match(await asked(), /Later the person undid this/);
   say("the coder asks for a site, and the person allows it");
-  await card.getByText("asks to reach post.example: to remind people").waitFor({ timeout: 20000 }); await shot("app-wants"); await page.locator(".panel").getByText("It asks to reach post.example.").waitFor(); await card.getByRole("button", { name: "Allow" }).click(); await card.getByRole("button", { name: "Allow" }).waitFor({ state: "hidden" });
+  const asks = page.getByRole("dialog", { name: "Tool loans asks to reach a site" }); await asks.getByText("asks to reach post.example: to remind people").waitFor({ timeout: 20000 }); await page.waitForTimeout(600); await shot("app-wants-up");
+  await page.keyboard.press("Escape"); await asks.waitFor({ state: "detached" }); await card.getByText("asks to reach post.example: to remind people").waitFor(); await shot("app-wants"); await page.waitForTimeout(2500); assert.equal(await asks.count(), 0, "put off");
+  await page.locator(".panel").getByText("It asks to reach post.example.").waitFor(); await card.getByRole("button", { name: "Allow" }).click(); await card.getByRole("button", { name: "Allow" }).waitFor({ state: "hidden" });
   await page.getByLabel("More for this app").click(); await shot("app-menu"); await page.getByRole("menuitem", { name: /^Allowed sites/ }).click(); const sites = page.locator("dialog"); await sites.locator("li", { hasText: "post.example" }).waitFor(); assert.match(await sites.innerText(), /tools\.example/); assert.doesNotMatch(await sites.innerText(), /files\.example/);
   await sites.getByLabel("Another site").fill("inside.example"); await sites.getByRole("button", { name: "Allow" }).click(); await sites.getByRole("alert").waitFor(); await shot("app-sites"); await sites.locator("li", { hasText: "post.example" }).getByRole("button", { name: "Remove" }).click(); await sites.locator("li", { hasText: "post.example" }).waitFor({ state: "hidden" }); await sites.getByLabel("Close").click();
   await page.getByRole("button", { name: /^Version 4/ }).click(); await page.getByRole("menuitemradio", { name: /^1\./ }).click(); await page.getByRole("button", { name: "Go back", exact: true }).click(); await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 });
@@ -259,9 +266,9 @@ try {
   assert.match(await program("news", { wait: 30 }), /is complete/);
   await page.waitForFunction((n) => document.querySelectorAll(".chats li").length > n, had, { timeout: 10000 }); await page.locator(".chats a").first().click(); await page.locator(".question").getByText("From Claude Code: A word from outside").waitFor({ timeout: 10000 }); await shot("program-chat");
   assert.match(await program("ask_for", { what: "delete_chat" }), /until they press/);
-  const wish = page.locator(".wish"); await wish.getByText("asks you to delete the chat").waitFor({ timeout: 10000 }); await shot("program-asks");
+  const wish = page.getByRole("dialog", { name: "Claude Code asks you" }), put = page.locator(".wish"); await wish.getByText("asks you to delete the chat").waitFor({ timeout: 10000 }); await page.waitForTimeout(600); await shot("program-asks");
   await wish.getByRole("button", { name: "No" }).click(); await wish.waitFor({ state: "detached" }); assert.match(await program("news", {}), /They said no/);
-  await program("ask_for", { what: "delete_chat" }); await wish.getByRole("button", { name: "Look at it" }).click(); await page.locator("dialog").waitFor(); assert.equal(await wish.count(), 0);
+  await program("ask_for", { what: "delete_chat" }); await wish.waitFor({ timeout: 10000 }); await page.waitForTimeout(600); await wish.getByRole("button", { name: "Later" }).click(); await put.getByRole("button", { name: "Look at it" }).click(); await page.getByRole("dialog", { name: "Delete this chat?" }).waitFor(); assert.equal(await put.count(), 0);
   await page.locator("dialog").getByRole("button", { name: "Delete" }).click();
   assert.match(await program("news", { wait: 20 }), /They pressed the button, and it is done/);
   await page.locator(".question").getByText("From Claude Code: A word from outside").waitFor({ state: "detached" });

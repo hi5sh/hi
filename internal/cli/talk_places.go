@@ -72,7 +72,7 @@ func talkOrigin(same func(*http.Request) bool) websocket.Upgrader {
 var devTalkKey = appOpenRouterKey
 
 const talkDevAbout = `Where you are: the dev page of the app %q. The person tries the app in its preview, and an agent, called the coder, changes the app's code in a workspace of its own. There can be several workspaces, each with its coder, and one of them is open on the screen. tell gives a coder a message. If the coder is at work, the message waits until its turn ends.
-What is written down to do is a task. What the coders made goes on the preview, and from there it is published to production: both are the person's own presses.
+What is written down to do is a task. What the coders made goes on the preview, and from there it is published to production: for both, hi's page asks the person first.
 hi tells you when the coder of the open workspace is done, and when it asks something. When it asks, tell the person the question and the choices, and give their answer with answer. news says how a coder stands now, and look shows everything else.
 The app's preview you can read with page and use yourself with use. It shows one workspace's work, or dev, which is what everyone added: page says which. Before you try what a coder just made, see that the preview shows its workspace, and if not, switch it with change.
 The picture you see is what the person shares of their screen.`
@@ -116,7 +116,7 @@ func (b *appBroker) devTalk(ctx context.Context, conn *websocket.Conn, config ta
 		about: fmt.Sprintf(talkDevAbout, b.team), language: asked.Get("language"), zone: asked.Get("zone"),
 		tools: func(t *talk) []pageTool {
 			tools := &devTools{b: b, routes: page, person: person, by: "By voice: ", here: here, page: t.onPage, changed: t.changed}
-			return append(tools.tools(), talkPage("The text of the app's preview, exactly: its address, the words in view, the parts that can be used with their numbers, and what the person points at."), talkHand("the app in its preview"))
+			return append(tools.tools(), talkPage("The text of the app's preview, exactly: its address, the words in view, the parts that can be used with their numbers, and what the person points at."), talkHand("the app in its preview"), talkPressTool())
 		},
 		may: func() error {
 			now := loadTalkConfig()
@@ -269,7 +269,7 @@ func (s *chatServer) startTalk(w http.ResponseWriter, r *http.Request, who chatA
 			tools := newChatTools(s, who.person.ID)
 			tools.here, tools.page, tools.changed = func() string { return at.Load().(string) }, t.onPage, t.changed
 			tools.zone = talkZone(r.URL.Query().Get("zone")).String()
-			return append(tools.tools(), talkPage("The text of the app beside the chat, exactly: the words in view, and the parts that can be used with their numbers. And of the chat, while the person shows their screen."), talkHand("the app beside the chat"))
+			return append(tools.tools(), talkPage("The text of the app beside the chat, exactly: the words in view, and the parts that can be used with their numbers. And of the chat, while the person shows their screen."), talkHand("the app beside the chat"), talkPressTool())
 		},
 		told: func(t *talk, message talkFromPage) {
 			if message.T == "at" {

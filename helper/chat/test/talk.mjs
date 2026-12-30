@@ -47,6 +47,8 @@ const use = async (tool, args, want) => {
   const answer = await (await fetch(demo + "/voice?tool=" + tool, { method: "POST", body: JSON.stringify(args) })).text();
   assert.match(answer, want, tool + " " + JSON.stringify(args) + ": " + answer);
 };
+// says has the person say something: the voice presses nothing before that.
+const says = async (words) => { await page.waitForTimeout(3200); assert.equal(await (await fetch(demo + "/voice?hears=" + encodeURIComponent(words), { method: "POST" })).text(), "heard"); };
 const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, name + ".png") }); };
 const bar = page.locator("[data-hi-talk]");
 try {
@@ -95,21 +97,29 @@ try {
   await use("open", { what: "settings" }, /shows it/); await page.getByRole("heading", { name: "How to answer" }).waitFor();
   await use("open", { what: "chat", name: "the moon" }, /no chat is called/);
 
-  say("what only the person does waits for their press");
-  await use("ask_for", { what: "delete_chat", name: "cat" }, /until they press/);
+  say("what can't be undone waits for the person's word");
+  await use("press_button", { on: "Delete" }, /the page asks nothing now/);
+  await use("ask_for", { what: "delete_chat", name: "cat" }, /until they press the button there, or tell you to\. It asks: «Delete this chat\? [^]*Names for a cat[^]*» In it: button «Keep it»; button «Delete»\./);
+  await use("press_button", { on: "Delete" }, /nothing was pressed: the person has said nothing since/);
   const dialog = page.getByRole("dialog", { name: "Delete this chat?" }); await dialog.getByText("Names for a cat").waitFor(); await shot("talk-ask");
-  await dialog.getByRole("button", { name: "Keep it" }).click();
+  assert.ok(await dialog.locator("[data-hi-talk]").getByText(/Listens|Speaks/).isVisible(), "the bar is in the question, where it can be used");
+  await says("No, keep it"); await use("press_button", { on: "keep it" }, /Pressed «Keep it»\. The question is gone/); assert.equal(await dialog.count(), 0);
+  await page.waitForTimeout(400); assert.ok(await bar.isVisible(), "and then where it was");
   await use("look", { what: "chats", name: "cat" }, /Names for a cat/);
   await use("ask_for", { what: "delete_job", name: "rules" }, /until they press/);
-  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("The job is deleted.").waitFor();
+  await use("press_button", { on: "Burn it" }, /nothing was pressed/); await says("Yes, delete it");
+  await use("press_button", { on: "Burn it" }, /the question has nothing called that\. «Delete this job\?/);
+  await use("press_button", { on: "Delete" }, /Pressed «Delete»\.[^]*(gone|The job is deleted)/); await page.getByText("The job is deleted.").waitFor();
   await use("look", { what: "jobs" }, /There are no jobs/);
   await use("open", { what: "chat", name: "pumps" }, /shows the chat/);
 
   say("it uses the app beside the chat itself, and that can be undone");
   await use("use", { do: "click", on: "Add" }, /no app is beside this chat/);
   await use("start", { what: "app", text: "Build me an app for who has which tool" }, /answers/);
-  const card = page.locator(".app-card").last(), app = page.frameLocator(".panel iframe");
-  await card.getByRole("button", { name: "Build", exact: true }).click({ timeout: 15000 }); await app.getByText("Tool loans, part 1").waitFor({ timeout: 20000 });
+  const app = page.frameLocator(".panel iframe"), build = page.getByRole("dialog", { name: "Build Tool loans?" });
+  await build.waitFor({ timeout: 15000 }); await bar.getByText("The page asks the person something now").waitFor({ timeout: 25000 }); await shot("talk-build");
+  await says("Yes, but not the files"); await use("press_button", { on: "files.example" }, /Pressed «files\.example/); assert.ok(!await build.getByLabel(/^files\.example/).isChecked());
+  await use("press_button", { on: "Build" }, /Pressed «Build»/); await app.getByText("Tool loans, part 1").waitFor({ timeout: 20000 });
   await use("page", {}, /The app beside the chat, «Tool loans»[^]*\[p\d+ field «A loan», empty\]/);
   await page.locator(".panel").getByLabel("Close").click(); // it opens again by itself
   await use("use", { do: "type", on: "A loan", text: "A drill for Bo" }, /Typed «A drill for Bo»/); await shot("talk-hand");
@@ -129,6 +139,19 @@ try {
   assert.doesNotMatch(await app.locator("#k").innerText(), /saw|rake/);
   came = await some(["use", { do: "type", on: "A loan", text: "A hammer for Bo and Cy" }], ["use", { do: "press", text: "Enter" }], ["stop", {}]);
   assert.match(came[0], /Typed/); assert.match(came[1], /this step wasn't done, because the person said stop/, came.join("\n")); assert.doesNotMatch(await app.locator("#k").innerText(), /hammer/);
+  await use("open", { what: "chat", name: "pumps" }, /shows the chat/);
+
+  say("the coder asks for a site: it comes up by itself, and the voice allows it when told");
+  await use("open", { what: "app", name: "tool loans" }, /is open/);
+  for (const part of [2, 3]) { await use("tell", { to: "coder", text: "Once more" }, /has it/); await app.getByText("Tool loans, part " + part).waitFor({ timeout: 25000 }); }
+  const site = page.getByRole("dialog", { name: "Tool loans asks to reach a site" });
+  await site.getByText("asks to reach post.example").waitFor({ timeout: 25000 }); await shot("talk-site");
+  await use("page", {}, /The app beside the chat/);
+  await use("press_button", { on: "Allow" }, /nothing was pressed/); assert.ok(await site.isVisible());
+  await says("Ja, tillåt den"); await use("press_button", { on: "Allow" }, /Pressed «Allow»\. The question is gone/); assert.equal(await site.count(), 0);
+  await use("ask_for", { what: "allow_site" }, /It asks: «The sites Tool loans may reach[^]*post\.example[^]*button «Remove post\.example»[^]*field «Another site»/);
+  await says("Add one more"); await use("press_button", { on: "Another site", text: "inside.example" }, /«Another site» has it now/);
+  await use("press_button", { on: "Allow" }, /The page asks now: [^]*(private|inside|isn't|address)/); await use("press_button", { on: "Close" }, /The question is gone/);
   await use("open", { what: "chat", name: "pumps" }, /shows the chat/);
 
   say("off, paused, and on again");

@@ -390,9 +390,11 @@ Undo takes it back.
 
 ## The sites an app may reach
 
-- **None to begin with.** A site is allowed by the person, on a card. The card
-  says who asks and what for, and what hi knows of the site: how old its name
-  is, how many people use it, and whether anyone can put files there.
+- **None to begin with.** A site is allowed by the person. The question comes up by
+  itself in front of the page, and stays on the app's card when they press **Later**.
+  It says who asks and what for, and what hi knows of the site: how old its name
+  is, how many people use it, and whether anyone can put files there. In a talk they
+  can say their answer ([hi_live.md](hi_live.md)).
 - **Who asks:** the lead with the brief (then **Build** allows it, and it can be
   unticked), or the coder in its report. Neither can allow one.
 - **It counts at once,** without a new start. The menu's **Allowed sites** has

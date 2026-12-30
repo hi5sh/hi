@@ -19,8 +19,9 @@ const answers = (chat) => !!chat && Object.values(state.running).includes(chat);
 const own = (model) => /^own:/.test(model || "") || store.modelOf(model)?.group === "own";
 const title = (chat) => { // a chat without a name shows its first words, and those of the org's own models stay in the org
   const meta = state.chats[chat];
-  return chat === state.current ? "" : " in the chat «" + (!meta?.title || meta.untitled && own(meta.model) ? "without a name" : meta.title) + "»";
+  return chat === state.current ? "" : " in the chat «" + (!meta?.title || ownWords(chat) ? "without a name" : meta.title) + "»";
 };
+export const ownWords = (chat) => !!state.chats[chat]?.untitled && own(state.chats[chat].model);
 
 // told is an answer for the voice. The words of the org's own models stay in
 // the org: the voice is somebody else's.
@@ -47,7 +48,7 @@ async function give(chat, text, files) {
   await store.send({ text: "By voice: " + text, parts, at });
   asked.add(at.chat || state.current);
   // The check for secrets asks the person first.
-  if (state.dialog?.what === "found") return "It isn't sent yet: the page asks the person whether it may be. They answer there.";
+  if (state.dialog?.what === "found") return "It isn't sent yet: the page asks the person whether it may be.";
   return "The chat has it, and answers." + (files.length && !sees ? " Without the picture: its model can't see pictures." : "");
 }
 
@@ -61,7 +62,7 @@ async function tellCoder(text) {
   if (!app) throw new Error("no app is beside this chat");
   const sent = checked((accept) => tellApp(app.id, "ask", { text: "By voice: " + text, accept })).then((view) => view ? "The coder of «" + app.name + "» has it." : "The person didn't send it.");
   let look;
-  const asks = new Promise((done) => { look = setInterval(() => { if (state.dialog?.what === "app-found") done("It isn't sent yet: the page asks the person whether it may be. They answer there."); }, 100); });
+  const asks = new Promise((done) => { look = setInterval(() => { if (state.dialog?.what === "app-found") done("It isn't sent yet: the page asks the person whether it may be."); }, 100); });
   try { return await Promise.race([sent, asks]); } finally { clearInterval(look); sent.catch(() => {}); }
 }
 
@@ -138,7 +139,7 @@ async function stop({ what }) {
 export function askFor({ what, id, name }) {
   const kind = { delete_chat: "delete", delete_job: "delete-job", delete_app: "app-delete", share_app: "app-share", promote_app: "app-promote", allow_site: "app-sites" }[what];
   store.set({ side: false, dialog: what === "delete_chat" ? { what: kind, chat: id } : what === "delete_job" ? { what: kind, job: id, name } : { what: kind, app: id } });
-  return "The page asks the person now. Nothing is done until they press the button there.";
+  return "The page asks the person now. Nothing is done until they press the button there, or tell you to.";
 }
 
 // frames are the pages of apps beside the chat that answer (AppPanel).
@@ -202,6 +203,7 @@ function start() {
     refresh: () => { store.sync().catch(() => {}); refreshApps(); },
     home: () => home,
     changed: () => store.set({ talks: !!talks.now }),
+    said: () => state.toast?.text || "",
   });
 }
 
@@ -230,8 +232,9 @@ export function useTalkNews() {
     for (const app of Object.values(s.appViews)) {
       const is = app.gone ? "" : app.going ? "going" : app.build?.state || "", was = built.current[app.id];
       built.current[app.id] = is;
-      if (was !== "going" || !is || is === was) continue;
-      talks.news("The coder of the app «" + app.name + "» " + (is === "asks" ? "asks the person something, on the page." : is === "done" ? "is done. The app is beside the chat, or in its card." : "stopped before it was done: the page says why."));
+      // What it asks comes up on the page, and the voice hears of that.
+      if (was !== "going" || !is || is === was || is === "asks") continue;
+      talks.news("The coder of the app «" + app.name + "» " + (is === "done" ? "is done. The app is beside the chat, or in its card." : "stopped before it was done: the page says why."));
     }
   }, [s.appViews]);
 }

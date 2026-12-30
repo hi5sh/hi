@@ -3,17 +3,19 @@
 // talk is. hi is at the other end (talk_session.go): sound and pictures go
 // there as bytes, and the rest as JSON.
 //
-//   hiTalk.start({ url, mic, known: { model, to }, does: { tell, open, … }, refresh, home, changed })
+//   hiTalk.start({ url, mic, known: { model, to }, does: { tell, open, … }, refresh, home, changed, asks, said })
 //
 // does has what the voice's tools (page_tools.go) ask of the page: each gets
 // its arguments, and gives a text or throws. refresh looks again, after a
 // tool changed something. home() is where the bar sits; when that isn't on
-// the screen, the bar floats in the corner.
+// the screen, the bar floats in the corner. asks(dialog) says whether the
+// voice may press in a dialog that is open, and said() is what the page says
+// now of what was done.
 (() => {
 "use strict";
 if (globalThis.hiTalk) return;
 const SOUND = 1, PICTURE = 2, VOICE_RATE = 24000, LONGEST = 1280;
-const noticeKey = "hi-talk-notice-3"; // 3: it uses an app itself, and reads it then
+const noticeKey = "hi-talk-notice-4"; // 4: it presses a button of a question, when the person says which
 
 const icons = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -25,6 +27,7 @@ const icon = (name) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="no
 // The colours are the page's own: the chat's names, or the dev page's.
 const css = `
 :host { display: block; font: 400 14px/1.4 inherit; color: var(--fg); --t-line: var(--line, var(--border)); --t-raised: var(--raised, var(--surface1)); --t-ground: linear-gradient(var(--t-raised), var(--t-raised)), var(--bg); --t-quiet: var(--muted, var(--fg-muted)); --t-link: var(--link, var(--brand-text)); }
+:host(.asks) { padding: 0 1.4rem .8rem; }
 :host(.floats) { position: fixed; right: 1rem; bottom: 1rem; z-index: 60; width: min(30rem, calc(100vw - 2rem)); filter: drop-shadow(0 6px 20px rgb(0 0 0 / .25)); }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
 .room { container-type: inline-size; } .bar { display: flex; align-items: center; gap: .35rem; background: var(--t-ground); border: 1px solid var(--t-line); border-radius: 14px; padding: .35rem .45rem; margin: 0 0 .5rem; min-height: 2.9rem; }
@@ -101,10 +104,40 @@ class Talk {
     this.draw();
   }
   place() {
-    const home = this.opts.home?.(), seen = home?.isConnected && home.offsetParent !== null;
-    const to = seen ? home : document.body;
+    // Beside a question that is open nothing else can be pressed, so the bar
+    // goes along in it.
+    const home = this.opts.home?.(), dialog = asking.open(this.opts), seen = !dialog && home?.isConnected && home.offsetParent !== null;
+    const to = dialog || (seen ? home : document.body);
     if (this.host.parentNode !== to) to.append(this.host);
-    this.host.classList.toggle("floats", !seen);
+    this.host.classList.toggle("floats", !dialog && !seen);
+    this.host.classList.toggle("asks", !!dialog);
+  }
+  // question is the one of the page that is open, with a name of its own.
+  question() {
+    const dialog = asking.open(this.opts), of = dialog?.dataset.voice || "";
+    if (dialog !== this.asked?.dialog || of !== this.asked?.of) this.asked = { dialog, of, id: dialog ? "q" + ++questions : "" };
+    return this.asked;
+  }
+  // asks tells hi of it, and what is in it: once it stands still, and again
+  // when it changes. told is that the voice hears of it in another way.
+  asks(told) {
+    const now = this.question(), { dialog } = now, text = dialog ? asking.words(dialog) : "", still = now.text === text;
+    now.text = text;
+    if (!still && !told || now.sent === text || this.ws?.readyState !== 1) return now;
+    now.sent = text;
+    this.send({ t: "asks", id: now.id, text, on: !!told || dialog?.dataset.voiceTold !== undefined });
+    return now;
+  }
+  // asksNow is a question that a tool has just put there, for its answer.
+  async asksNow() {
+    let was = null, same = 0;
+    for (let i = 0; i < 25 && same < 3; i++) {
+      await wait(100);
+      const dialog = asking.open(this.opts), text = dialog ? asking.words(dialog) : null;
+      same = text !== null && text === was ? same + 1 : 0;
+      was = text;
+    }
+    return was === null ? "" : " It asks: " + this.asks(true).text;
   }
   draw() {
     const { state, at } = this, over = state === "over", rests = state === "paused" || over, cut = rests ? "" : this.cut, hears = state === "on" && !cut && (!this.muted || this.held);
@@ -139,7 +172,7 @@ class Talk {
     mic.style.setProperty("--loud", hears ? Math.min(1, this.loud * 6).toFixed(2) : "0");
   }
   tend() {
-    this.place(); this.loud *= .7; this.heed(); this.draw();
+    this.place(); if (!this.acts) this.asks(); this.loud *= .7; this.heed(); this.draw();
     if (this.shows && this.state === "on" && Date.now() - (this.lookedAt || 0) > 950) this.look();
   }
 
@@ -328,7 +361,7 @@ class Talk {
   dial() {
     const ws = this.ws = new WebSocket(this.opts.url());
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { if (this.shows) this.send({ t: "screen", on: true }); };
+    ws.onopen = () => { this.asked = null; if (this.shows) this.send({ t: "screen", on: true }); };
     ws.onmessage = ({ data }) => { if (this.ws !== ws) return; if (typeof data !== "string") this.play(data); else this.hear(JSON.parse(data)); };
     let opened = false;
     ws.addEventListener("open", () => { opened = true; });
@@ -355,10 +388,16 @@ class Talk {
   }
   async does({ id, name, args }) {
     let text = "", error = "";
+    // What comes of these two tells of the question too.
+    const asks = name === "ask_for" || name === "press_button";
+    if (asks) this.acts = (this.acts || 0) + 1;
     try {
-      if (!this.opts.does[name]) throw new Error("the page has no " + name);
-      text = String(await this.opts.does[name](args || {}, this) ?? "");
+      const act = name === "press_button" ? () => asking.press(args || {}, this) : this.opts.does[name];
+      if (!act) throw new Error("the page has no " + name);
+      text = String(await act(args || {}, this) ?? "");
+      if (name === "ask_for") text += await this.asksNow();
     } catch (e) { error = e?.message || String(e); }
+    if (asks) this.acts--;
     this.send({ t: "result", id, text, error });
   }
   become(state, why) {
@@ -416,6 +455,7 @@ function notice(opts) {
       "Your voice goes to " + opts.known.to + ", through OpenRouter. So does your screen, while you show it.",
       ...(opts.goes || []),
       "hi keeps no sound and no pictures. Only a message that says so has a picture with it.",
+      "When you say so, the voice presses a button for you, for example Allow, Publish or Delete. It asks you first.",
       "The microphone hears others in the room too. Tell them.",
       "hi can't check sound or pictures for secrets. Don't show passwords or keys.",
       ...(opts.notes || []),
@@ -428,6 +468,66 @@ function notice(opts) {
     dialog.showModal();
   });
 }
+
+// ---- what the page asks the person, in a dialog of its own: may the app reach
+// a site, is this to be deleted. The voice tells it, and presses a button there
+// when the person says which one; hi lets it only when they have spoken since
+// the question came (talk_asks.go). A dialog has data-voice for that, with
+// another value for each question. What is in data-unsaid stays on the page.
+let questions = 0;
+const seen = (el) => el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0, flat = (text) => String(text || "").replace(/\s+/g, " ").trim();
+const FIELDS = "input:not([type=checkbox], [type=radio]), textarea, select", PARTS = "button, input, textarea, select";
+const asking = {
+  open: (opts) => [...document.querySelectorAll("dialog[open][data-voice]")].filter((dialog) => opts.asks?.(dialog) ?? true).pop() || null,
+  parts: (dialog) => [...dialog.querySelectorAll(PARTS)].filter((el) => !el.matches(":disabled") && seen(el) && !el.closest("[data-hi-talk]")),
+  named: (el) => flat(el.getAttribute("aria-label") || (el.matches("button") ? el.innerText : el.labels?.[0] ? asking.said(el.labels[0]) : el.placeholder || el.title)),
+  // said are the words in it, without those on what can be used.
+  said(from) {
+    const words = [], walk = document.createTreeWalker(from, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walk.nextNode());) { const at = node.parentElement; if (at && !at.closest(PARTS + ", [data-unsaid], [data-hi-talk], script, style") && seen(at) && flat(node.data)) words.push(flat(node.data)); }
+    return words.join(" ");
+  },
+  words(dialog) {
+    const part = (el) => { const name = "«" + asking.named(el).slice(0, 120) + "»", value = el.closest("[data-unsaid]") ? "" : flat(el.matches("select") ? el.selectedOptions[0]?.textContent : el.value).slice(0, 500); return el.matches("button") ? "button " + name : el.matches("[type=checkbox], [type=radio]") ? "choice " + name + (el.checked ? ", chosen" : "") : "field " + name + (value ? " with «" + value + "»" : ""); };
+    return "«" + asking.said(dialog).slice(0, 1500) + "» In it: " + asking.parts(dialog).filter((el) => !el.matches("header button")).map(part).join("; ") + ".";
+  },
+  find(dialog, on) {
+    const parts = asking.parts(dialog), like = flat(on).replace(/^(the )?(button|choice|field) /i, "").replace(/[«»"“”]/g, "").toLowerCase(), names = parts.map((el) => asking.named(el).toLowerCase());
+    for (const fits of [(name) => name === like, (name) => name.startsWith(like), (name) => name.includes(like)]) {
+      const found = parts.filter((_, i) => like && fits(names[i]));
+      if (found.length === 1) return found[0];
+      if (found.length) throw new Error("more than one part of the question is called that: " + found.map((el) => "«" + asking.named(el) + "»").join(", ") + ". Ask the person which one");
+    }
+    throw new Error("the question has nothing called that. " + asking.words(dialog));
+  },
+  async press({ on, text, question }, talk) {
+    const dialog = asking.open(talk.opts), gone = "that question isn't open any more";
+    if (!dialog || talk.question().id !== question) throw new Error(gone);
+    const el = asking.find(dialog, on), name = "«" + asking.named(el) + "»", before = asking.words(dialog), said = talk.opts.said?.();
+    // The person sees which one it is, before it is pressed.
+    el.scrollIntoView({ block: "nearest" });
+    el.animate([{ outline: "3px solid var(--link, var(--brand-text))", outlineOffset: "2px" }, { outline: "3px solid var(--link, var(--brand-text))", outlineOffset: "2px" }], 700);
+    await wait(500);
+    if (!el.isConnected || talk.question().id !== question || asking.open(talk.opts) !== dialog) throw new Error(gone);
+    if (el.matches(FIELDS)) {
+      let value = String(text ?? "");
+      if (el.matches("select")) { const option = [...el.options].find((o) => !o.disabled && flat(o.textContent).toLowerCase() === flat(value).toLowerCase()); if (!option) throw new Error("that list has: " + [...el.options].filter((o) => !o.disabled).map((o) => "«" + flat(o.textContent) + "»").join(", ")); value = option.value; }
+      // As typed: a page that keeps the value itself hears it only this way.
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+    } else el.click();
+    // What came of it: the question goes, or another comes, or the page says
+    // why not.
+    let now = dialog, words = before, news = "";
+    for (let i = 0; i < 40 && now === dialog && words === before && !news; i++) {
+      await wait(100);
+      now = asking.open(talk.opts); words = now ? asking.words(now) : "";
+      const says = talk.opts.said?.(); if (says && says !== said) news = says;
+    }
+    if (now) { await wait(300); now = asking.open(talk.opts); if (now) words = talk.asks(true).text; }
+    return (el.matches(FIELDS) ? name + " has it now." : "Pressed " + name + ".") + (news ? " The page says: «" + flat(news).slice(0, 400) + "»" : "") + (!now ? " The question is gone from the page." : words === before ? " The question is still there, as it was." : " The page asks now: " + words);
+  },
+};
 
 // ---- an app in a frame of the page, which the voice reads and uses through
 // hi's script in it (helper/hands.js). at gives its window and its origin, once

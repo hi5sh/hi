@@ -1407,7 +1407,7 @@
   function ask(question, withInput) {
     return new Promise(function (resolve) {
       var dialog = $("ask-dialog");
-      $("ask-question").textContent = question;
+      $("ask-question").textContent = dialog.dataset.voice = question;
       var input = $("ask-input");
       input.hidden = !withInput;
       input.value = "";
@@ -2127,6 +2127,7 @@
     badge("security-count", (access.asks || []).length, (access.asks || []).length === 1 ? " site asked for" : " sites asked for");
     badge("sites-count", (access.asks || []).length, (access.asks || []).length === 1 ? " site asked for" : " sites asked for");
     chatSites();
+    renderNeeds();
     renderKeys();
     renderFirecrawl();
     var list = $("sites");
@@ -2253,22 +2254,25 @@
     chat.sitesSig = sig;
     box.textContent = "";
     box.hidden = !asks.length;
-    asks.forEach(function (ask) {
-      var card = el("div", { class: "ask-card site-card", role: "group" });
-      function decide(allow) { card.classList.add("busy"); siteAct(ask.host, allow); }
-      card.appendChild(el("div", { class: "ask-who" }, [el("span", { text: "The dev box asks for a site" + (ask.work && !space ? " · " + ask.work : "") })]));
-      card.appendChild(el("p", { class: "ask-q" }, [document.createTextNode("Let it reach "), el("code", { text: ask.host }), document.createTextNode("?")]));
-      if (ask.why) card.appendChild(el("p", { class: "ask-more", text: ask.why }));
-      card.appendChild(el("div", { class: "ask-nav owners-only" }, [
-        el("button", { type: "button", class: "primary", text: "Allow", onclick: function () { decide(true); } }),
-        el("button", { type: "button", text: "Say no", onclick: function () { decide(false); } }),
-        el("span", { class: "grow" }),
-        el("span", { class: "muted small", text: "Allows the site and its subdomains from now on. Keys, Sites shows the list." }),
-      ]));
-      card.appendChild(el("p", { class: "developers-only muted small", text: "An owner allows sites for the dev box. Owners see this request in Keys, Sites. The channel also gets a message." }));
-      box.appendChild(card);
-    });
+    asks.forEach(function (ask) { box.appendChild(siteCard(ask, !space)); });
     if (fresh) $("chat-log").scrollTop = $("chat-log").scrollHeight;
+  }
+  // siteCard is an ask for a site, with its two answers.
+  function siteCard(ask, named) {
+    var card = el("div", { class: "ask-card site-card", role: "group" });
+    function decide(allow) { card.classList.add("busy"); setTimeout(function () { card.classList.remove("busy"); }, 5000); siteAct(ask.host, allow); }
+    card.appendChild(el("div", { class: "ask-who" }, [el("span", { text: "The dev box asks for a site" + (ask.work && named ? " · " + ask.work : "") })]));
+    card.appendChild(el("p", { class: "ask-q" }, [document.createTextNode("Let it reach "), el("code", { text: ask.host }), document.createTextNode("?")]));
+    if (ask.why) card.appendChild(el("p", { class: "ask-more", text: ask.why }));
+    if (ask.found) card.appendChild(el("p", { class: "ask-more", text: "The check of hi found: " + ask.found }));
+    card.appendChild(el("div", { class: "ask-nav owners-only" }, [
+      el("button", { type: "button", class: "primary", text: "Allow", "aria-label": "Allow " + ask.host, onclick: function () { decide(true); } }),
+      el("button", { type: "button", text: "Say no", "aria-label": "Say no to " + ask.host, onclick: function () { decide(false); } }),
+      el("span", { class: "grow" }),
+      el("span", { class: "muted small", text: "Allows the site and its subdomains from now on. Keys, Sites shows the list." }),
+    ]));
+    card.appendChild(el("p", { class: "developers-only muted small", text: "An owner allows sites for the dev box. Owners see this request in Keys, Sites. The channel also gets a message." }));
+    return card;
   }
   // For an admin of the machine, the notes that send people to an admin
   // link to the admin page, at the app's section.
@@ -2525,24 +2529,93 @@
     wishesDone[id] = true; // seen: its question is open now
     api("POST", "doors/wish", { id: id, state: how, told: told || "" }).catch(function () { /* it ended meanwhile */ });
   }
+  function openWish(later) {
+    return (state.wishes || []).filter(function (one) { return !wishesDone[one.id] && !!needs.later["wish " + one.id] === later; })[0];
+  }
+  // renderWish is its card, once the person put it off (renderNeeds).
   function renderWish() {
-    var box = $("wish"), wish = (state.wishes || []).filter(function (one) { return !wishesDone[one.id]; })[0];
+    var box = $("wish"), wish = openWish(true);
     var hidden = !wish || !!document.querySelector("dialog[open]") || releasing;
     if (!hidden && wishNow === wish.id && !box.hidden) return; // a button of it may have the focus
     box.hidden = hidden;
     if (hidden) return;
     wishNow = wish.id;
     box.textContent = "";
+    wishIn(box, wish);
+  }
+  function wishIn(box, wish) {
+    function gone() { $("wish").hidden = true; if ($("needs-dialog").open) $("needs-dialog").close(); }
     box.appendChild(el("p", {}, [el("strong", { text: wish.from }), el("span", { text: " asks you to " + wish.words + "." })]));
     box.appendChild(el("div", { class: "actions" }, [
-      el("button", { type: "button", class: "small", text: "No", onclick: function () { box.hidden = true; wishTell(wish.id, "no"); } }),
+      el("button", { type: "button", class: "small", text: "No", onclick: function () { wishTell(wish.id, "no"); gone(); } }),
       el("button", { type: "button", class: "primary small", text: "Look at it", onclick: function () {
-        box.hidden = true;
         wishTell(wish.id, "seen");
+        gone();
         talkAskFor(wish.args, { done: function (text) { wishTell(wish.id, "done", text); }, no: function () { wishTell(wish.id, "no"); } }).catch(function (error) { delete wishesDone[wish.id]; toast(error.message); });
       } }),
     ]));
   }
+  // ---- What waits for the person comes up by itself, in front of the page, so
+  // that nobody misses it: a site the dev box asks for, a question of the open
+  // workspace's coder, and what a program asks for. One at a time. Later puts
+  // it off: it stays where it is on the page, and doesn't come up again.
+  var needs = { now: "", later: {}, at: 0, timer: 0 };
+  try { JSON.parse(localStorage.getItem("hi-dev-later") || "[]").forEach(function (id) { needs.later[id] = true; }); } catch (e) { /* private window */ }
+  function needNow() {
+    var asks = developer() ? [] : ((state && state.access) || {}).asks || [];
+    function id(ask) { return "site " + ask.host + " " + (ask.at || ""); }
+    if (asks.some(function (ask) { return !needs.later[id(ask)]; })) {
+      return { id: "sites", ids: asks.map(id), sig: JSON.stringify(asks), title: asks.length > 1 ? "The dev box asks for " + asks.length + " sites" : "The dev box asks for a site",
+        show: function (box) { asks.forEach(function (ask) { box.appendChild(siteCard(ask, true)); }); } };
+    }
+    var space = workSpaces().filter(function (s) { return s.id === chat.space; })[0], ask = "ask " + chat.space + " " + (chat.askOf || "");
+    if (space && chat.askOf && !needs.later[ask]) {
+      return { id: ask, ids: [ask], sig: "", told: true, title: workName(space), show: function (box) { box.appendChild($("chat-ask")); box.appendChild($("chat-waiting")); } };
+    }
+    var wish = openWish(false);
+    return wish ? { id: "wish " + wish.id, ids: ["wish " + wish.id], sig: "", title: "A program asks you", show: function (box) { var part = el("div", { class: "wish-in" }); wishIn(part, wish); box.appendChild(part); } } : null;
+  }
+  // renderNeeds waits for the end of what is being drawn now.
+  function renderNeeds() {
+    clearTimeout(needs.timer);
+    needs.timer = setTimeout(function () {
+      if (!state) return;
+      var dialog = $("needs-dialog"), box = $("needs-in"), need = releasing || document.querySelector("dialog[open]:not(#needs-dialog)") ? null : needNow();
+      if (!need) { if (dialog.open) dialog.close(); return; }
+      if (dialog.open && needs.now === need.id && needs.sig === need.sig) return;
+      // One more site is another question. One less isn't: that was answered.
+      if (!dialog.open || needs.now !== need.id || need.ids.some(function (id) { return needs.ids.indexOf(id) < 0; })) dialog.dataset.voice = need.id + " " + ++needs.at;
+      if (need.told) dialog.dataset.voiceTold = ""; else delete dialog.dataset.voiceTold; // the server tells the voice (talkWatch)
+      needsBack();
+      box.textContent = "";
+      needs.now = need.id; needs.sig = need.sig; needs.ids = need.ids;
+      $("needs-title").textContent = need.title;
+      need.show(box);
+      if (dialog.open) return;
+      dialog.showModal();
+      // What the person was typing or pressing just now answers nothing.
+      needs.since = Date.now();
+      $("needs-title").focus();
+    }, 0);
+  }
+  // needsBack puts the coder's question where it is in the chat.
+  function needsBack() {
+    if ($("chat-ask").parentNode !== $("needs-in")) return;
+    $("chat-log").appendChild($("chat-ask"));
+    document.querySelector(".chat-bottom").prepend($("chat-waiting"));
+  }
+  function needsLater() {
+    needs.ids.forEach(function (id) { needs.later[id] = true; });
+    try { localStorage.setItem("hi-dev-later", JSON.stringify(Object.keys(needs.later).filter(function (id) { return /^site /.test(id); }).slice(-100))); } catch (e) { /* private window */ }
+    $("needs-dialog").close();
+    renderWish();
+  }
+  $("needs-later").addEventListener("click", needsLater);
+  $("needs-dialog").addEventListener("cancel", function (event) { event.preventDefault(); needsLater(); });
+  $("needs-dialog").addEventListener("click", function (event) { if (Date.now() - needs.since < 500) { event.preventDefault(); event.stopPropagation(); } }, true);
+  // Another may wait behind each dialog that closes. A dialog of the page that
+  // opens right after goes first.
+  document.addEventListener("close", function (event) { if (event.target === $("needs-dialog")) needsBack(); setTimeout(renderNeeds, 400); }, true);
   $("sshkey-form").addEventListener("submit", function (event) {
     event.preventDefault();
     api("POST", "sshkey", { key: $("sshkey").value.trim() }).then(function () {
@@ -4117,6 +4190,8 @@
   function clearChat() {
     chatActivity(null);
     chatAsk(null);
+    chat.askOf = "";
+    renderNeeds();
     $("chat-entries").textContent = "";
     if (state) { chat.sitesSig = null; chatSites(); }
     chat.tools = {};
@@ -4262,6 +4337,11 @@
     chatAsk(asking ? view.ask : null, asking ? view.screen : "", agent.agent);
     $("chat-waiting").hidden = !(asking && view.screen && !view.ask);
     if (!$("chat-waiting").hidden) $("chat-screen").textContent = view.screen;
+    // askOf is what it asks, without what was chosen in it so far. A question
+    // that comes back later is a new one.
+    var askOf = !asking ? "" : view.ask ? JSON.stringify([view.ask.question || view.ask.text, (view.ask.options || []).map(function (o) { return o.title || o.label; })]) : view.screen ? "the terminal" : "";
+    if (askOf !== chat.askOf) { if (!askOf) delete needs.later["ask " + chat.space + " " + chat.askOf]; chat.askOf = askOf; }
+    renderNeeds();
     var stopped = !agent.running;
     $("chat-stopped").hidden = !stopped && !view.note;
     chat.sessionAgent = view.session_agent || "claude";
@@ -5344,8 +5424,8 @@
       } else if (args.what === "finish" || args.what === "discard") finishButton(talkSpace(args.id), args.what === "discard").click();
       else if (args.what === "roll_back") rollBack(args.number);
       else ask("Let the dev box reach " + args.name + "?").then(function (yes) { if (yes !== null) siteAct(args.name, true); });
-      askedFor = by || { done: function (text) { hiTalk.news("The person pressed the button. The page says: «" + text + "»"); }, no: function () {} };
-      return "The page asks the person now. Nothing is done until they press the button there.";
+      askedFor = by || { done: function (text) { hiTalk.news("The button was pressed. The page says: «" + text + "»"); }, no: function () {} };
+      return "The page asks the person now. Nothing is done until they press the button there, or tell you to.";
     });
   }
   $("chat-talk").addEventListener("click", function () {
@@ -5361,6 +5441,10 @@
       notes: ["It costs about a dollar an hour, paid with the app's OpenRouter key."],
       does: { tell: talkTell, page: talkPage, use: talkUse, open: talkOpen, ask_for: function (args) { return talkAskFor(args); } },
       refresh: function () { refresh(); refreshTickets(true); pollChat(); },
+      // A question of the page itself only when the voice, or a program, had it
+      // asked: not one about who may get in, or a key.
+      asks: function (dialog) { return dialog.id !== "ask-dialog" || !!askedFor; },
+      said: function () { return $("toast").hidden ? "" : $("toast").textContent; },
       home: function () { return $("chat-talk-bar"); },
       changed: function (talk) { $("chat-talk").setAttribute("aria-pressed", talk ? "true" : "false"); },
     }).catch(function (error) { toast(error.message); });

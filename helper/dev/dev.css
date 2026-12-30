@@ -1158,6 +1158,11 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 .program-made .editor-facts { display: flex; align-items: center; gap: 6px; }
 .wish { position: fixed; right: 16px; top: 60px; z-index: 60; width: min(360px, calc(100vw - 32px)); background: var(--surface2); border: 1px solid var(--accent); border-radius: 10px; padding: 4px 14px 12px; box-shadow: 0 8px 30px rgb(0 0 0 / .3); overflow-wrap: anywhere; }
 .wish .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.needs-dialog[open] { width: min(640px, calc(100vw - 32px)); } #needs-title { outline: none; }
+#needs-in { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; } #needs-in > [hidden] { display: none; }
+dialog > [data-hi-talk] { margin-top: 14px; padding: 0; } /* the voice's bar, while a dialog is open */
+#needs-in .chat-ask { width: 100%; max-width: none; margin: 0; padding: 0; } #needs-in .chat-waiting { margin: 0; }
+#needs-in .wish-in .actions { display: flex; gap: 8px; }
 
 /* People: one row per person, a radio per level. */
 #people-search { width: 100%; margin: 6px 0; }

@@ -140,7 +140,8 @@ func chatDemoCoder(w *chatAppsWorld) {
 }
 
 // talkDemoUse has the voice of the demo use a tool: POST /voice?tool=open with
-// its arguments. The answer is what the tool gave.
+// its arguments. The answer is what the tool gave. /voice?hears=Yes is something
+// that the person says.
 type talkDemoUse struct {
 	name, args string
 	came       chan string
@@ -151,6 +152,9 @@ var talkDemoUses = make(chan talkDemoUse)
 func talkDemoRoute(w http.ResponseWriter, r *http.Request) {
 	args, _ := io.ReadAll(r.Body)
 	use := talkDemoUse{r.URL.Query().Get("tool"), string(args), make(chan string, 1)}
+	if hears := r.URL.Query().Get("hears"); hears != "" {
+		use.args = hears
+	}
 	select {
 	case talkDemoUses <- use:
 		fmt.Fprint(w, <-use.came)
@@ -188,6 +192,11 @@ func talkDemoVoice(w http.ResponseWriter, r *http.Request) {
 		for n := 0; ; n++ {
 			select {
 			case use := <-talkDemoUses:
+				if use.name == "" {
+					conn.WriteJSON(map[string]any{"type": "conversation.item.input_audio_transcription.completed", "transcript": use.args})
+					use.came <- "heard"
+					continue
+				}
 				id := fmt.Sprintf("use%d", n)
 				asked.Store(id, use.came)
 				conn.WriteJSON(map[string]any{"type": "response.function_call_arguments.done", "name": use.name, "call_id": id, "arguments": use.args})
@@ -240,7 +249,7 @@ func talkDemoVoice(w http.ResponseWriter, r *http.Request) {
 			} else if event.Item.Type == "function_call_output" {
 				say(fmt.Sprintf("It said %s I saw %d pictures.", event.Item.Output, min(pictures, 1)))
 			} else if len(event.Item.Content) > 0 {
-				say("News: " + clipRunes(event.Item.Content[0].Text, 80))
+				say("News: " + clipRunes(event.Item.Content[0].Text, 480))
 			}
 		}
 	}

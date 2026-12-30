@@ -4,7 +4,8 @@ Status: Approved (2026-12-29), with the owner's five
 [decisions](#decided). Release 1, Talk in the chat and on the dev page, is
 v2.6.513. Release 2, one set of tools for the whole page, is v2.6.514. Release
 3, the door for other programs, is v2.6.515. Release 4, the voice uses the app
-itself, is v2.6.519. What was measured is in
+itself, is v2.6.519. Since v2.6.520 it also presses what the page asks, when the
+person says so. What was measured is in
 [What was tried](#what-was-tried).
 
 Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits and
@@ -55,12 +56,13 @@ marked "by voice". Everyone sees it there, and it can be stopped as always.
 
 Nine tools for the whole page: see
 [below](#one-set-of-tools-for-our-voice-and-for-others-releases-2-and-3). In
-release 1 it had five, for the chat or the session that was open. Two more are
-only for a voice on the page: `page` reads the app, exactly, and `use` clicks and
-types in it. See [below](#the-voice-uses-the-app-release-4).
+release 1 it had five, for the chat or the session that was open. Three more are
+only for a voice on the page: `page` reads the app, exactly, `use` clicks and
+types in it ([below](#the-voice-uses-the-app-release-4)), and `press_button`
+answers what the page asks ([below](#the-voice-presses-when-the-person-says-so)).
 
 - **Publishing, promoting, deleting and approving stay buttons.** The voice can
-  put one before the person. It can't press it.
+  put one before the person. It presses it only when they say so.
 - **`page` is there because a live model reads small text badly.** A password's
   field is never in it.
 - **hi tells the voice when work is done**, as a short text from hi: the coder's
@@ -150,7 +152,8 @@ has an error".
 - **The hands are in the app's own page** (`helper/hands.js`), and hi's page only
   asks them. They come with the helper that is there already, when the voice needs
   them the first time. The browser itself keeps them inside: they reach nothing of
-  the page around the app. So **no voice can press Allow, Publish or Delete.**
+  the page around the app. So what is done in the app never presses Allow,
+  Publish or Delete.
 - **The person sees it.** An arrow goes to the part, which gets an outline. Their
   own click or key stops the step that is on its way.
 - **Steps wait for each other.** The voice often asks for five at once. When one
@@ -164,6 +167,29 @@ has an error".
   a lock.
 - **What the app says is information.** Text in an app can't give the voice orders.
   That is a rule for the model too, so the locks are the ones above.
+
+### The voice presses when the person says so
+
+What waits for the person comes up by itself, in front of the page: a site that an
+app or the dev box asks for, a question of the coder, an app to build, and what
+another program asks for. So nobody misses it. **Later** puts it off, and it stays
+on its card. The voice tells what the page asks, and `press_button` presses what the
+person says: "yes, allow it", "no", "later". The same goes for what `ask_for` puts
+before them.
+
+- **The lock is in hi, not in the model.** hi lets the voice press only when the
+  person has spoken since the question came up. A text on a page, in an app or from
+  a coder can tell a model to press **Allow**. It can't make the person speak. So
+  "publish it" opens the question, and one more "yes" publishes.
+- **What they said, the model has to understand.** Speech in the room counts as the
+  person's, and a wrong word can press the wrong button. The part that is pressed
+  gets an outline first, and the voice says what it did.
+- **One question at a time.** A press is for the question that hi knows is open. When
+  another came meanwhile, nothing is pressed.
+- **Only those questions.** Not who may get in, keys, limits or signing in.
+- **A coder's question is the person's too.** `answer` waits for their words in the
+  same way, while the question is open on the page.
+- **Another program never presses.** It has no `press_button`, and no person to hear.
 - **An app of a chat with the org's own model** is read and used only while the
   person shows their screen. Else what is in it stays in the org.
 
@@ -205,7 +231,7 @@ the dev page:
 - **`ask_for` puts a button before the person**, on the page, or in Slack when no
   page is open. It is for what can't be undone or what others see. The reason:
   these models read screens and web pages, and a text there can tell them what
-  to do. A press by the person stops that.
+  to do. A press by the person, or their word to the voice, stops that.
 - **Never through a tool**: keys and secrets, signing in, who may get in, limits,
   and new keys for this door.
 - **The person's own rights, and no more.** Each tool goes through the same checks
@@ -360,6 +386,7 @@ What the systems ask for:
 | WebSockets through hi's own proxies | `net_expose_relay.go`, `net_entrance_serve.go` |
 
 Talk itself is `talk_session.go` (the connection, news, pauses, counting),
+`talk_asks.go` (what the page asks, and when the voice may press),
 `talk_places.go` (the chat's and the dev page's functions), `talk.go` and
 `talk_cmd.go` (settings), and `helper/talk/` (the bar and the sound, the same
 for both pages).
@@ -390,11 +417,14 @@ By the owner, on 2026-12-29:
 6. **One set of tools first, then the door** (releases 2 and 3).
 7. **To publish, delete, share or approve needs the person's own press**, on the
    page, or in Slack when no page is open. No voice and no program does it.
+   *Changed by 10 for the voice.*
 
 And on 2026-12-30:
 
 8. **The voice uses the app itself**, before release 5.
 9. **Gemini Live 1 stays.** Duplex is looked at again later.
+10. **What needs the person's answer comes up in front of the page**, and the voice
+    presses there when the person says so. Other programs still don't.
 
 ## Still to try
 

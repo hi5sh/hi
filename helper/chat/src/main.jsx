@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { TalkButton, useTalkNews } from "./talk.jsx";
+import { TalkButton, ownWords, useTalkNews } from "./talk.jsx";
 import { Wish, useDoors } from "./doors.jsx";
 import * as store from "./store.js";
 import { useChat, set, state, tried } from "./store.js";
@@ -9,6 +9,7 @@ import { PagePanel } from "./pages.jsx";
 import { AppDialogs, AppPanel, Apps, dropApp } from "./apps.jsx";
 import { refreshApps } from "./appdata.js";
 import { post } from "./api.js";
+import { Needs } from "./needs.jsx";
 import { SignIn, Welcome } from "./signin.jsx";
 import { Connect, Jobs, Projects, Settings } from "./settings.jsx";
 import { Button, Dialog, Icon, Item, Menu, Switch, when } from "./ui.jsx";
@@ -58,26 +59,26 @@ function Side() {
 // Deleting a chat asks about its apps: they can stay without it.
 function DeleteChat({ chat, close }) {
   const s = useChat(), apps = s.apps.filter((a) => a.chat === chat), [too, setToo] = useState(false);
-  return <Dialog title="Delete this chat?" onClose={close}><p><b>{s.chats[chat]?.title}</b> and its files are deleted. They can't be brought back.</p>
+  return <Dialog title="Delete this chat?" voice onClose={close}><p><b data-unsaid={ownWords(chat) || undefined}>{s.chats[chat]?.title}</b> and its files are deleted. They can't be brought back.</p>
     {apps.length > 0 && <Switch on={too} onChange={setToo} note={"Else " + (apps.length > 1 ? "they stay" : "it stays") + " under Apps, but can't be changed any more."}>Delete {apps.map((a) => a.name).join(", ")} too, with everything in {apps.length > 1 ? "them" : "it"}</Switch>}
     <div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); if (too) for (const a of apps) await dropApp(a.id); await store.deleteChat(chat); })}>Delete</Button></div></Dialog>;
 }
 
 function Dialogs() {
   const s = useChat(), d = s.dialog, close = () => set({ dialog: null });
-  if (!d) return null;
+  if (!d) return <Needs />;
   if (d.what.startsWith("app-")) return <AppDialogs d={d} close={close} />;
   if (d.what === "delete") return <DeleteChat chat={d.chat} close={close} />;
-  if (d.what === "delete-job") return <Dialog title="Delete this job?" onClose={close}><p><b>{d.name}</b> doesn't run again. The chats with its results stay.</p>
+  if (d.what === "delete-job") return <Dialog title="Delete this job?" voice onClose={close}><p><b>{d.name}</b> doesn't run again. The chats with its results stay.</p>
     <div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await post("/api/jobs/" + d.job, {}, "DELETE"); store.say("The job is deleted."); })}>Delete</Button></div></Dialog>;
   if (d.what === "move") {
     const chat = s.chats[d.chat], list = Object.values(s.projects);
     const move = (project) => tried(async () => { close(); const { project: _, ...rest } = chat; await store.saveMeta(d.chat, project ? { ...rest, project } : rest, true); });
-    return <Dialog title="Move to a project" onClose={close}><div className="choices">{list.map((p) => <Item key={p.id} icon="folder" on={chat.project === p.id} onClick={move(p.id)}>{p.name}</Item>)}{chat.project && <Item icon="x" onClick={move(null)}>Take it out of its project</Item>}{!list.length && <p>There are no projects yet.</p>}</div></Dialog>;
+    return <Dialog title="Move to a project" voice onClose={close}><div className="choices">{list.map((p) => <Item key={p.id} icon="folder" on={chat.project === p.id} onClick={move(p.id)}>{p.name}</Item>)}{chat.project && <Item icon="x" onClick={move(null)}>Take it out of its project</Item>}{!list.length && <p>There are no projects yet.</p>}</div></Dialog>;
   }
-  if (d.what === "found") return <Dialog title={d.stops ? "This message can't go to " + d.model.to : "Send this to " + (d.model.to || "a model outside") + "?"} onClose={() => store.takeBack(d)}>
+  if (d.what === "found") return <Dialog title={d.stops ? "This message can't go to " + d.model.to : "Send this to " + (d.model.to || "a model outside") + "?"} voice onClose={() => store.takeBack(d)}>
     <p>{d.stops ? "The org doesn't let this leave:" : "The org asks you to look at this first:"}</p>
-    <ul className="found">{d.found.map((f, i) => <li key={i}><b>{f.what}</b><code>{f.text}</code></li>)}</ul>
+    <ul className="found">{d.found.map((f, i) => <li key={i}><b>{f.what}</b><code data-unsaid>{f.text}</code></li>)}</ul>
     <p className="quiet">Nothing was sent. IT sees that this was found, not what you wrote.</p>
     <div className="row end"><Button onClick={() => store.takeBack(d)}>Change my message</Button>
       {!d.stops && <Button onClick={tried(() => store.sendAnyway(d))}>Send it as it is</Button>}

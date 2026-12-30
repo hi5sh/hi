@@ -110,9 +110,10 @@ func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) 
 		}
 		view.Build = &one
 	}
+	view.Wants = app.asks() // it waits for its person, also when they look at another app
 	if long {
 		view.Share = chatShareViewOf(who.config, r.Host, app)
-		view.Reach, view.Wants, view.Tools, view.Shut, view.Undo, view.Undone, view.Touched = app.Reach, app.asks(), app.Tools, app.Shut, app.Undo, app.Undone, app.Touched
+		view.Reach, view.Tools, view.Shut, view.Undo, view.Undone, view.Touched = app.Reach, app.Tools, app.Shut, app.Undo, app.Undone, app.Touched
 		if up := a.isUp(app.ID); up != nil {
 			view.Missed = up.out.missed()
 		}

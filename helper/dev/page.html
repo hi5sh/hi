@@ -840,11 +840,16 @@
     </div>
   </section>
 </main>
-<dialog id="release-dialog">
+<dialog id="needs-dialog" class="wide needs-dialog" aria-labelledby="needs-title">
+  <h2 id="needs-title" tabindex="-1"></h2>
+  <div id="needs-in"></div>
+  <div class="buttons"><button type="button" id="needs-later">Later</button></div>
+</dialog>
+<dialog id="release-dialog" data-voice="publish">
   <form method="dialog" id="release-form">
     <h2 id="release-title">Publish</h2>
     <p class="muted">Write what changes for the users, in words they know. hi keeps this with the version.</p>
-    <textarea id="release-notes" rows="8" required></textarea>
+    <textarea id="release-notes" rows="8" required aria-label="What changes"></textarea>
     <label class="check"><input type="checkbox" id="release-notify"> Notify in Slack: post the new version in the app's channel</label>
     <label class="check" id="release-clean-box" hidden><input type="checkbox" id="release-clean" checked> <span id="release-clean-text">Close the tasks in this version</span></label>
     <label class="check" id="release-data-box" hidden><input type="checkbox" id="release-data"> Start production with a copy of the preview data</label>
@@ -890,7 +895,7 @@
     </div>
   </form>
 </dialog>
-<dialog id="shiptasks-dialog">
+<dialog id="shiptasks-dialog" data-voice="shiptasks">
   <form method="dialog" id="shiptasks-form">
     <h2 id="shiptasks-title">Add to Preview</h2>
     <p class="muted small">Tick the tasks this change finishes. hi closes them when a version with it is published.</p>
@@ -976,7 +981,7 @@
     <button type="button" id="rewind-cancel">Cancel</button>
   </div>
 </dialog>
-<dialog id="stuck-dialog" class="wide stuck-dialog" aria-labelledby="stuck-title">
+<dialog id="stuck-dialog" data-voice="stuck" class="wide stuck-dialog" aria-labelledby="stuck-title">
   <h2 id="stuck-title">This work cannot go on the preview yet</h2>
   <p id="stuck-what"></p>
   <div id="stuck-options" class="stuck-options">

@@ -10,7 +10,7 @@ export const refreshApps = tried(async () => {
 });
 export const leaving = (app) => ["approved", "moving"].includes(app?.promote?.state), moved = (app) => app?.promote?.state === "moved";
 const watched = new Map(), asked = new Map();
-export const keep = (view) => set((s) => ({ appViews: { ...s.appViews, [view.id]: view }, apps: s.apps.some((a) => a.id === view.id) ? s.apps.map((a) => a.id === view.id ? { ...a, ...view } : a) : view.gone ? s.apps : [view, ...s.apps] }));
+export const keep = (view) => set((s) => ({ appViews: { ...s.appViews, [view.id]: view }, apps: s.apps.some((a) => a.id === view.id) ? s.apps.map((a) => a.id === view.id ? view : a) : view.gone ? s.apps : [view, ...s.apps] }));
 async function look(id) {
   asked.set(id, Date.now());
   try { keep(await get("/api/apps/" + id)); } catch (e) {
@@ -50,6 +50,30 @@ export async function checked(send) {
   }
 }
 export const askFor = tried((id, text, seen) => checked((accept) => tell(id, "ask", { text, accept, ...(seen ? { seen } : {}) })));
+
+// ---- what waits for the person
+//
+// needs are what comes up by itself in front of the page (needs.jsx), one
+// after the other. ids name what is asked: what was put off before doesn't
+// come up again, and what is new does.
+export function needs(s) {
+  const list = [];
+  for (const app of s.apps) {
+    if (app.gone || leaving(app) || moved(app)) continue;
+    if (app.wants?.length) list.push({ what: "sites", app, ids: app.wants.map((w) => "site " + app.id + " " + w.site + " " + (w.at || "")) });
+    if (app.build?.state === "asks") list.push({ what: "asks", app, ids: ["asks " + app.id + " " + app.build.n] });
+  }
+  const { offer } = s;
+  if (offer && s.view === "chat" && s.current === offer.chat && s.mayApps && s.coders.length && !s.apps.some((a) => a.id === offer.show.app)) list.push({ what: "build", show: offer.show, ids: ["build " + offer.show.app] });
+  for (const wish of s.wishes || []) list.push({ what: "wish", wish, ids: ["wish " + wish.id] });
+  return list.filter((need) => need.ids.some((id) => !s.later.includes(id)));
+}
+const laterKey = "hi-chat-later";
+try { const kept = JSON.parse(localStorage.getItem(laterKey)); if (Array.isArray(kept)) set({ later: kept }); } catch { /* it asks again */ }
+export function putOff({ ids }) {
+  set((s) => ({ later: [...new Set([...s.later, ...ids])].slice(-300) }));
+  try { localStorage.setItem(laterKey, JSON.stringify(state.later)); } catch { /* it asks again when the page is loaded */ }
+}
 
 // ---- what the app's page beside the chat tells (chat_apps_point.go)
 //

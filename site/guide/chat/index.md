@@ -87,7 +87,8 @@ asks first.
 
 Ask for something that you come back to: a list of what is lent out, a
 register, a small tool. The model asks what matters and shows a card with
-what it would have built. Nothing starts before you press **Build**.
+what it would have built. The question comes up in front of the page, and nothing
+starts before you press **Build**.
 
 - A coder, Claude Code or Codex, builds it in a closed box. That usually
   takes two to six minutes and costs under a dollar. You can close the page:
@@ -130,8 +131,10 @@ app, without signing in.
   that: "guests can only look", or "ask guests for their name".
 
 **An app reaches no site on the web** until you allow it. When it needs one,
-such as a weather service, the card says which and what for.
+such as a weather service, a question comes up in front of the page: which site, and
+what for. A question of the coder comes up in the same way.
 
+- **Later** puts it off. It stays on the app's card.
 - You say **Allow** or **No**. **Allowed sites** in the app's menu has the list.
 - What you put in the app can go to the sites you allow.
 - Only sites that need no key work here.
@@ -222,8 +225,12 @@ Good to know:
   comes back when that app stops, or press **Take it back**: that stops the other
   app. On a computer both play at once.
 - The voice sees a video that you show, and doesn't get its sound.
-- To delete, share or promote something, or to allow a website for an app, it only
-  opens the question on the page. Nothing happens until you press the button.
+- To delete, share or promote something, or to allow a website for an app, it opens
+  the question on the page and tells you what it asks. Press the button, or say it:
+  "yes, allow it", "no", "later".
+- It presses only after you have spoken since the question came up. So "delete this
+  chat" opens the question, and one more "yes" deletes it. It hears others in the
+  room too.
 - **Undo what the voice did**, in the app's menu, puts the app's data back as it was
   before the voice changed it.
 - In the app it asks you first before it deletes, sends or pays for something, if you

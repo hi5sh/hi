@@ -17,11 +17,17 @@ export const Button = React.forwardRef(({ icon, label, children, kind = "", clas
   <button ref={ref} type="button" className={"button " + (label ? "round " : "") + kind + " " + className} aria-label={label} title={label} {...rest}>{icon && <Icon name={icon} />}{children}</button>);
 
 // Dialog is the browser's own: it holds the keyboard, and Escape closes it.
-export function Dialog({ title, onClose, children, wide }) {
-  const ref = useRef(null);
-  useEffect(() => { const d = ref.current; if (!d.open) d.showModal(); return () => d.close(); }, []);
-  return <dialog ref={ref} className={wide ? "wide" : ""} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose?.(); }} onMouseDown={(e) => { if (e.target === ref.current) onClose?.(); }}>
-    <div className="dialog-in"><header><h2>{title}</h2>{onClose && <Button icon="x" label="Close" onClick={onClose} />}</header>{children}</div>
+// With voice, Talk's voice tells what it asks, and presses a button there when
+// the person says which (helper/talk/talk.js); its value is another for each
+// question. firm is for one that comes up by itself: a click beside it doesn't
+// close it, and what the person was typing or pressing just then answers
+// nothing.
+export function Dialog({ title, onClose, children, wide, voice, firm }) {
+  const ref = useRef(null), since = useRef(0);
+  useEffect(() => { const d = ref.current; if (!d.open) d.showModal(); if (firm) { since.current = Date.now(); d.querySelector("h2").focus(); } return () => d.close(); }, []);
+  return <dialog ref={ref} className={wide ? "wide" : ""} aria-label={title} data-voice={voice === true ? title : voice} onCancel={(e) => { e.preventDefault(); onClose?.(); }} onMouseDown={(e) => { if (!firm && e.target === ref.current) onClose?.(); }}
+    onClickCapture={(e) => { if (Date.now() - since.current < 500) { e.preventDefault(); e.stopPropagation(); } }}>
+    <div className="dialog-in"><header><h2 tabIndex={firm ? -1 : undefined}>{title}</h2>{onClose && <Button icon="x" label="Close" onClick={onClose} />}</header>{children}</div>
   </dialog>;
 }
 

@@ -107,7 +107,7 @@ func (d *devTools) tools() []pageTool {
 				"to":   chatText("What it becomes: a model's name, the words, closed or open, a workspace's name or dev"),
 				"work": work,
 			}), Do: toolDo(d.change)},
-		{Name: "ask_for", About: say("Put a button before the person, for what only they do. You never do it yourself, and it isn't done until they press.", toolAsksFor),
+		{Name: "ask_for", About: say("Have hi's page ask the person, for what can't be undone or what others see. It isn't done until they press the button there, or tell you to.", toolAsksFor),
 			Whats: []toolWhat{
 				{"publish", "the preview becomes production"}, {"add", "a workspace's work goes on the preview, for the next version"}, {"finish", "done with a workspace"}, {"discard", "throw a workspace's work away"},
 				{"roll_back", "production goes back to an earlier version, with its number as name"}, {"allow_site", "let the dev box reach a site the coder asks for"},

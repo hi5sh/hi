@@ -247,7 +247,8 @@ owners for it, saying what for, and waits for their answer:
 hi dev allow query1.finance.yahoo.com --why "daily price history for the game" --wait
 ```
 
-The ask shows as a card in the chat of the work that asked (in every
+The ask comes up in front of the dev page of an owner, by itself. **Later**
+puts it off. It also shows as a card in the chat of the work that asked (in every
 chat, for work without a workspace), with a count on **Keys**, and in
 the ops channel (the app's channel, without one) with **Allow** and
 **Say no** buttons that answer for an owner who clicks them, and a link.
@@ -540,7 +541,8 @@ dot.
   too, is kept in your browser, so a reload or a restart doesn't lose
   it. When the agent asks
   something in the terminal (a permission, a choice, a few questions in
-  a row), the chat shows it as a card at the end of the conversation:
+  a row), the question comes up in front of the page of the open workspace,
+  and **Later** leaves it as a card at the end of the conversation:
   tap an option, tick boxes, or open **Type something** and answer in
   your own words, and hi presses the keys for you. Claude Code's
   questions show as Claude wrote them, from its transcript: each
@@ -844,8 +846,9 @@ Good to know:
 - On an iPad or an iPhone, another app that plays takes the sound. The voice comes back
   after it, or with **Take it back**.
 - To publish, put work on the preview, finish or discard it, roll back, or allow a
-  website, it only opens the question on the page. Nothing happens until you
-  press the button.
+  website, it opens the question on the page and tells you what it asks. Press the
+  button, or say it: "yes, publish it". It presses only after you have spoken since
+  the question came up.
 - Files that keys are kept in, such as `.env`, stay closed to it.
 
 Your voice, your screen while you show it, what the coder says, and what the voice
