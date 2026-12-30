@@ -105,6 +105,32 @@ try {
   await use("look", { what: "jobs" }, /There are no jobs/);
   await use("open", { what: "chat", name: "pumps" }, /shows the chat/);
 
+  say("it uses the app beside the chat itself, and that can be undone");
+  await use("use", { do: "click", on: "Add" }, /no app is beside this chat/);
+  await use("start", { what: "app", text: "Build me an app for who has which tool" }, /answers/);
+  const card = page.locator(".app-card").last(), app = page.frameLocator(".panel iframe");
+  await card.getByRole("button", { name: "Build", exact: true }).click({ timeout: 15000 }); await app.getByText("Tool loans, part 1").waitFor({ timeout: 20000 });
+  await use("page", {}, /The app beside the chat, «Tool loans»[^]*\[p\d+ field «A loan», empty\]/);
+  await page.locator(".panel").getByLabel("Close").click(); // it opens again by itself
+  await use("use", { do: "type", on: "A loan", text: "A drill for Bo" }, /Typed «A drill for Bo»/); await shot("talk-hand");
+  await use("use", { do: "press", text: "Enter" }, /New on the page:[^]*A drill for Bo\./);
+  await use("use", { do: "click", on: "Remind them" }, /Errors: [^]*sendReminder is not defined/);
+  await use("use", { do: "click", on: "Close" }, /nothing on the page is called/); assert.ok(await page.locator(".panel iframe").isVisible(), "hi's own buttons are out of its reach");
+  await page.locator(".panel").getByLabel("More for this app").click(); await page.getByText("Undo what the voice did").click();
+  await page.getByText("Undo what the voice did in this talk?").waitFor(); await shot("talk-hand-undo"); await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByText("It is as it was before.").waitFor(); await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
+  assert.doesNotMatch(await app.locator("#k").innerText(), /drill/);
+  // A live model asks for several steps at once: one copy, from before the first.
+  const some = (...list) => Promise.all(list.map(async ([tool, args], i) => { await page.waitForTimeout(60 * i); return (await fetch(demo + "/voice?tool=" + tool, { method: "POST", body: JSON.stringify(args) })).text(); }));
+  let came = await some(["use", { do: "type", on: "A loan", text: "A saw" }], ["use", { do: "press", text: "Enter" }], ["use", { do: "type", on: "A loan", text: "A rake" }], ["use", { do: "press", text: "Enter" }], ["page", {}]);
+  assert.match(came[4], /A saw\. ?A rake\./, came.join("\n"));
+  await page.locator(".panel").getByLabel("More for this app").click(); await page.getByText("Undo what the voice did").click(); await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByText("It is as it was before.").last().waitFor(); await app.getByText("Tool loans, part 1").waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
+  assert.doesNotMatch(await app.locator("#k").innerText(), /saw|rake/);
+  came = await some(["use", { do: "type", on: "A loan", text: "A hammer for Bo and Cy" }], ["use", { do: "press", text: "Enter" }], ["stop", {}]);
+  assert.match(came[0], /Typed/); assert.match(came[1], /this step wasn't done, because the person said stop/, came.join("\n")); assert.doesNotMatch(await app.locator("#k").innerText(), /hammer/);
+  await use("open", { what: "chat", name: "pumps" }, /shows the chat/);
+
   say("off, paused, and on again");
   await page.keyboard.press("Alt+KeyM"); await bar.getByText("The microphone is off").waitFor(); await shot("talk-off"); await page.keyboard.press("Alt+KeyM");
   await bar.getByRole("button", { name: "Pause" }).click(); await bar.getByText("Paused.").waitFor(); await shot("talk-paused");
@@ -142,7 +168,7 @@ try {
   say("the end");
   await bar.getByRole("button", { name: "End the talk" }).click(); assert.equal(await bar.count(), 0);
   await page.getByRole("button", { name: "Talk, and show your screen" }).filter({ visible: true }).waitFor();
-  assert.deepEqual(logs.filter((l) => !/Content Security Policy|camera is not allowed|status of (4\d\d|5\d\d)/.test(l)), [], "the console");
+  assert.deepEqual(logs.filter((l) => !/Content Security Policy|camera is not allowed|status of (4\d\d|5\d\d)|sendReminder/.test(l)), [], "the console");
   console.log("everything works");
 } catch (e) {
   await shot("talk-failed").catch(() => {});

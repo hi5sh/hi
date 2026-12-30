@@ -2,7 +2,8 @@ package cli
 
 // One set of tools for each page of hi: the dev page (page_tools_dev.go) and
 // the chat (page_tools_chat.go), with the same nine names in both. The
-// person's voice uses them (talk_places.go), and other programs with a key
+// person's voice uses them, and has page and use beside them, for the app on
+// the screen (talk_places.go). Other programs with a key use them too
 // (door.go). Each goes through the page's own
 // routes as that person, so it can do what they can and no more, and what a
 // route refuses them it refuses here. What a person has to press themselves,
@@ -28,8 +29,10 @@ type pageTool struct {
 	Args        map[string]any
 	// Whats are what the argument "what" can be, each with what it is.
 	Whats []toolWhat
-	// Do does it here. Without it the page does, which has the session open.
-	Do func(ctx context.Context, args json.RawMessage) (string, error)
+	// Do does it here. Without it the page does, which has the session open,
+	// within Waits when that is longer than the others have.
+	Do    func(ctx context.Context, args json.RawMessage) (string, error)
+	Waits time.Duration
 }
 
 // pageActs has the person's open page do something, and gives what came of

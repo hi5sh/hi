@@ -262,6 +262,25 @@ func TestAppHelperScriptHasFinder(t *testing.T) {
 	}
 }
 
+// The voice's hands come at the helper's own address, and in production they
+// only read.
+func TestHelperHands(t *testing.T) {
+	setupAppTest(t)
+	b := newAppTestBroker(t)
+	for slot, want := range map[string]string{appSlotPreview: "const USES = true;", appSlotProduction: "const USES = false;"} {
+		answer := httptest.NewRecorder()
+		b.webHandler(slot).ServeHTTP(answer, httptest.NewRequest("GET", appHelperPrefix+"helper.js?hands", nil))
+		if body := answer.Body.String(); !strings.HasPrefix(body, want) || !strings.Contains(body, "export function hands(") {
+			t.Errorf("%s: %s", slot, body[:min(200, len(body))])
+		}
+		answer = httptest.NewRecorder()
+		b.webHandler(slot).ServeHTTP(answer, httptest.NewRequest("GET", appHelperPrefix+"helper.js", nil))
+		if strings.Contains(answer.Body.String(), "USES") {
+			t.Errorf("%s: the helper brings the hands to everyone", slot)
+		}
+	}
+}
+
 // TestHelperInABrowser runs helper/test, the helper's tests in happy-dom,
 // on the exact script hi serves. It needs Bun and the network for the
 // first install, so it is skipped without Bun; CI runs it whenever the

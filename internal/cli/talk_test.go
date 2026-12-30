@@ -383,6 +383,13 @@ func TestTalkNews(t *testing.T) {
 			t.Error("the microphone was heard while it only told the news")
 		}
 	}
+
+	// The person goes on just as news comes: it listens, and tells it too.
+	w.page.conn.WriteJSON(talkFromPage{T: "news", Text: "The coder is done again."})
+	w.page.conn.WriteJSON(talkFromPage{T: "go"})
+	line = w.model.next(t)
+	w.page.state(talkOn)
+	line.wait("response.create")
 }
 
 // Silence pauses a talk, a line that breaks is opened again, a new talk
@@ -663,6 +670,22 @@ func TestTalkOnTheDevPage(t *testing.T) {
 	if item := line.wait("conversation.item.create")["item"].(map[string]any); !strings.Contains(item["output"].(string), "The page shows it.") {
 		t.Errorf("%v", item)
 	}
+	// The app in the preview it uses itself, through the page. What looks like
+	// a key there stays here.
+	key := "sk-or-" + "v1-" + strings.Repeat("0a1b2c3d", 8)
+	line.say(map[string]any{"type": "response.function_call_arguments.done", "name": "use", "call_id": "c4", "arguments": `{"do":"click","on":"Save"}`})
+	click := page.wait("the hand", func(m talkToPage) bool { return m.T == "call" && m.Name == "use" })
+	if !strings.Contains(string(click.Args), `"on":"Save"`) {
+		t.Errorf("%+v", click)
+	}
+	page.conn.WriteJSON(talkFromPage{T: "result", ID: click.ID, Text: "Clicked button «Save». New on the page: Saved with " + key})
+	if item := line.wait("conversation.item.create")["item"].(map[string]any); !strings.Contains(item["output"].(string), "Saved with") || strings.Contains(item["output"].(string), key) {
+		t.Errorf("%v", item)
+	}
+	// Stop also stops the steps that it still has to take there.
+	line.say(map[string]any{"type": "response.function_call_arguments.done", "name": "stop", "call_id": "c5", "arguments": `{}`})
+	page.wait("stop, for its hand", func(m talkToPage) bool { return m.T == "halt" })
+	line.wait("conversation.item.create")
 	// What hi does itself, the page then looks at.
 	line.say(map[string]any{"type": "response.function_call_arguments.done", "name": "start", "call_id": "c3", "arguments": `{"what":"task","text":"A darker green"}`})
 	page.wait("that something changed", func(m talkToPage) bool { return m.T == "changed" })

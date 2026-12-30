@@ -27,7 +27,7 @@ func chatHelperFile(w http.ResponseWriter, r *http.Request, config chatConfig) {
 	chat := strings.TrimSuffix(chatBase(config, r), "/")
 	switch strings.TrimPrefix(r.URL.Path, chatAppHiPath) {
 	case "helper.js":
-		appServeScript(w, r, appHelperScriptFor([]string{chat}), "")
+		appServeHelper(w, r, []string{chat}, true)
 	case "problems.js":
 		at, _ := json.Marshal(chat)
 		appServeScript(w, r, []byte("(() => {\nif (window.parent === window) return;\nconst CHAT = "+string(at)+";\n"+string(hi.ChatProblemsSource)+"})();\n"), "")

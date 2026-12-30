@@ -56,6 +56,17 @@ func appHelperScriptFor(devPages []string) []byte {
 	return []byte(script)
 }
 
+// appServeHelper answers with the helper, or with its hands (hands.js), which
+// it asks for at its own address: another one would need a new relay for each
+// app. uses is whether the voice may use the page, or only read it.
+func appServeHelper(w http.ResponseWriter, r *http.Request, devPages []string, uses bool) {
+	if r.URL.Query().Has("hands") {
+		appServeScript(w, r, append(fmt.Appendf(nil, "const USES = %t;\n", uses), hi.AppHandsSource...), "")
+		return
+	}
+	appServeScript(w, r, appHelperScriptFor(devPages), "")
+}
+
 // appServeScript answers with one of the helper's scripts. Its ETag is its
 // hash, version when that is known: browsers check it on each page load,
 // so a new hi's helper reaches pages at once, without new links.
@@ -519,7 +530,7 @@ func (b *appBroker) webHandler(slot string) http.Handler {
 	// Back to the dev page, after a sign-in in front of the address.
 	mux.HandleFunc("GET "+appReturnPrefix, b.returnToPage)
 	mux.HandleFunc("GET "+appHelperPrefix+"helper.js", func(w http.ResponseWriter, r *http.Request) {
-		appServeScript(w, r, appHelperScriptFor(appDevPageOrigins(b.team)), "")
+		appServeHelper(w, r, appDevPageOrigins(b.team), slot != appSlotProduction)
 	})
 	// Geist, the helper's typeface, as the admin and dev pages have it.
 	for name, data := range map[string][]byte{"geist.woff2": hi.AppFontSans, "geist-mono.woff2": hi.AppFontMono} {

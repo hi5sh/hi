@@ -3,7 +3,8 @@
 Status: Approved (2026-12-29), with the owner's five
 [decisions](#decided). Release 1, Talk in the chat and on the dev page, is
 v2.6.513. Release 2, one set of tools for the whole page, is v2.6.514. Release
-3, the door for other programs, is v2.6.515. What was measured is in
+3, the door for other programs, is v2.6.515. Release 4, the voice uses the app
+itself, is v2.6.519. What was measured is in
 [What was tried](#what-was-tried).
 
 Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits and
@@ -22,7 +23,7 @@ Three ways in, one thing behind them:
 
 | Where | It sees | It can click and type in | To install |
 |---|---|---|---|
-| **Talk**, a button on the dev page and in the chat (release 1) | What the person chooses: a tab, a window or the whole screen | The app's preview (release 4) | Nothing |
+| **Talk**, a button on the dev page and in the chat (release 1) | What the person chooses: a tab, a window or the whole screen | In the app: beside the chat, or in its preview (release 4) | Nothing |
 | **The door**: another program, with a key (release 3) | What that program sees | What that program may | That program |
 | **`hi live`**, connected to a chat or a dev session (release 5) | The screen or one window | Programs on the computer, when allowed | One small program |
 
@@ -54,14 +55,14 @@ marked "by voice". Everyone sees it there, and it can be stopped as always.
 
 Nine tools for the whole page: see
 [below](#one-set-of-tools-for-our-voice-and-for-others-releases-2-and-3). In
-release 1 it had five, for the chat or the session that was open. One more is
-only for a voice on the page: `page`, the text of the preview or the chat,
-exactly.
+release 1 it had five, for the chat or the session that was open. Two more are
+only for a voice on the page: `page` reads the app, exactly, and `use` clicks and
+types in it. See [below](#the-voice-uses-the-app-release-4).
 
 - **Publishing, promoting, deleting and approving stay buttons.** The voice can
   put one before the person. It can't press it.
-- **`page` is there because a live model reads small text badly.** It works only
-  while the person shows their screen. A password's field is never in it.
+- **`page` is there because a live model reads small text badly.** A password's
+  field is never in it.
 - **hi tells the voice when work is done**, as a short text from hi: the coder's
   turn ended or it asks something, the chat answered, an app was built. It
   waits until nobody is speaking.
@@ -122,12 +123,60 @@ app's own key on the dev page. It is a plain choice in the settings
 - **One talk for each person.** A second one ends the first.
 - **What the voice passes on stays in the session as text**, and begins with "By
   voice". Sound, pictures and the rest of the talk aren't kept.
-- **Clicking in the preview** (release 4): open an address, click, type and
-  scroll in the app under development, and only there. The part is outlined
-  before it is clicked.
+- **The voice uses the app itself** (release 4), and only the app: see the next
+  part.
 
 Browsers need https for the microphone. Firefox and Safari can share a window or
 a screen, but not suggest the tab.
+
+## The voice uses the app (release 4)
+
+Asked for by the owner on 2026-12-30: "it should be able to click, drag and drop,
+write anywhere inside its environment", so that they can ask it to try out what a
+coder just made, and hear what came of it, with no hand on the keyboard.
+
+**Where.** The app in the panel beside the chat, and the preview on the dev page.
+Production is only read: asked to do something there, the dev page changes to the
+preview first.
+
+**How.** The voice reads the app with `page`: the words in view, and every part
+that can be used, with a number (`[p3 button «Save»]`). Then it calls `use` with
+one step: click, double-click, right-click, hover, type, press a key, drag,
+scroll, go to an address of the app, wait. Each step answers with what is new on
+the page, what is gone, and what went wrong: an error in the page, or a request
+that failed. So it can say "I added it, but the list stayed empty, and the page
+has an error".
+
+- **The hands are in the app's own page** (`helper/hands.js`), and hi's page only
+  asks them. They come with the helper that is there already, when the voice needs
+  them the first time. The browser itself keeps them inside: they reach nothing of
+  the page around the app. So **no voice can press Allow, Publish or Delete.**
+- **The person sees it.** An arrow goes to the part, which gets an outline. Their
+  own click or key stops the step that is on its way.
+- **Steps wait for each other.** The voice often asks for five at once. When one
+  fails, or leads to another page, the steps planned after it aren't done, and it
+  looks again. A number is never used for another part.
+- **What the voice does in an app of the chat can be undone.** hi copies the app's
+  data before its first change in a talk. **Undo what the voice did** is in the
+  app's menu. The preview has data of its own, so production is never touched.
+- **It asks first** before it deletes, sends, orders or pays for something in the
+  app, unless that is just what it was asked for. This is a rule for the model, not
+  a lock.
+- **What the app says is information.** Text in an app can't give the voice orders.
+  That is a rule for the model too, so the locks are the ones above.
+- **An app of a chat with the org's own model** is read and used only while the
+  person shows their screen. Else what is in it stays in the org.
+
+What it can't do:
+
+- choose a file on the computer, or read and write the clipboard;
+- go into a frame from another site, such as a card payment or a map from elsewhere;
+- type a password or a card number: the person does that;
+- open a menu that comes from the look alone (CSS `:hover`), or go full screen;
+- see what is drawn on a canvas. It can click there by place ("25%,60%").
+
+Later, if it is wanted: the same two tools for other programs through the door. They
+need an open page to work in.
 
 ## One set of tools, for our voice and for others (releases 2 and 3)
 
@@ -307,6 +356,7 @@ What the systems ask for:
 | Pointing at a part of the preview, with its source | `helper.js`, `app_devpick.go` |
 | Reading and writing a chat from another program | `chat_client.go`, `hi chat connect` |
 | Keeping the key, counting while it runs, stopping at a limit | `chat_apps_gate.go`, `chat_spend.go` |
+| The voice's hands in an app's page | `helper/hands.js`, asked by `hiTalk.inApp` in `helper/talk/talk.js` |
 | WebSockets through hi's own proxies | `net_expose_relay.go`, `net_entrance_serve.go` |
 
 Talk itself is `talk_session.go` (the connection, news, pauses, counting),
@@ -320,7 +370,7 @@ for both pages).
 2. **One set of tools**, and Talk uses it: every chat and every workspace, not
    only the open one. v2.6.514.
 3. **The door**: the same tools for other programs, with a key. v2.6.515.
-4. **Clicking and typing in the preview.**
+4. **The voice uses the app**, beside the chat and in the preview. v2.6.519.
 5. **`hi live`, connected**: see first, then the hands.
 
 Each is useful without the next. Release 5 is the largest step. Look at release 3
@@ -341,6 +391,11 @@ By the owner, on 2026-12-29:
 7. **To publish, delete, share or approve needs the person's own press**, on the
    page, or in Slack when no page is open. No voice and no program does it.
 
+And on 2026-12-30:
+
+8. **The voice uses the app itself**, before release 5.
+9. **Gemini Live 1 stays.** Duplex is looked at again later.
+
 ## Still to try
 
 By people, since a test can't:
@@ -358,6 +413,7 @@ By people, since a test can't:
    answer, and left the deleting to the person.
 6. **A question to the makers of Skyfall and Opensky**: do they want a connection to
    MCP servers?
+7. **The voice trying a real app**, larger than the made-up ones, and on an iPad.
 
 Before release 5: the hands on one system, by hand, with twenty small tasks in the
 programs people use.
@@ -412,6 +468,17 @@ enough to choose what to try first, not to know how good they are.
   most like that one, five times each: right all 35 times. So it is rare, about
   one in eighty, but it happens. What was passed on shows on the page as a
   message, and that is how the person sees it. The 44 cost 27 cents.
+- **The voice uses the app** (2026-12-30): the same 44 requests and 16 new ones, such
+  as "press the remove button next to the milk" and "try the form, and tell me if it
+  works". It picked right 59 times of 60. The one miss asked how the open workspace
+  stands, not the one that was named. Two whole runs on made-up apps, one in each language: it read the page,
+  typed, clicked, found the button with the fault, and told what worked and what
+  didn't, right both times. The steps took three seconds, and each run cost two cents.
+- "Stop, that is not what I meant" was often only answered, and nothing stopped: one of
+  five called stop. With a rule of its own it is five of five.
+- **The hands** pass the same test in Chromium, Firefox and WebKit, Safari's engine, and
+  with the common libraries for lists, menus, dates, editors, maps and dragging in
+  Chromium and WebKit. Not tried: a real iPad.
 
 **An example of the same idea** (GPT-Live 1.2 on a Mac, code and a video of 27
 minutes) shows what to copy and what to do better:

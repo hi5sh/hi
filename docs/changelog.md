@@ -10199,3 +10199,26 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] **Show my screen** in Chrome on a computer offers every tab, every window and the
   whole screen, as a video call does. Before, Chrome offered only the tab with the
   page.
+
+### v2.6.519 — the voice uses the app
+
+- [x] **Talk clicks and types in the app itself**: the one beside the chat, and the
+  preview on a dev page. It clicks, types, chooses, drags, scrolls and opens pages.
+  "Add a drill for Bo, press Remind them, and tell me if it works." Before, it passed
+  that on to a model that couldn't do it.
+- [x] It tells you what came of each step: what is new on the page, that nothing
+  changed, or which error came. Say yes, and the coder hears it too.
+- [x] An arrow shows where it clicks. Your own click or key stops it.
+- [x] It reaches the app and nothing around it. Allow, Publish, Delete, Share and
+  Promote stay your press. Production is only read.
+- [x] **Undo what the voice did**, in the menu of an app in Chat, puts the app's data
+  back as it was before.
+- [x] It asks first before it deletes, sends or pays for something in the app, if you
+  didn't ask for just that. It types no passwords or card numbers, and can't choose a
+  file on your computer.
+- [x] The text in the app goes to Google when the voice reads it. Talk's first question
+  says so, and comes once more. An app of a chat with the org's own model is only
+  read while you show your screen.
+- [x] When you say "stop", the voice stops the coder, and the steps it still had to
+  take in the app. Before, it often only said so.
+- [x] **Go on** was lost when news came in the same moment, and the talk stayed paused.

@@ -818,12 +818,23 @@ It reaches the whole page, not only the workspace that is open:
 - "Show me the logs." "Which file has this text?" "Draw me three ideas for the
   start page."
 
+It also uses the preview for you: it clicks, types, chooses, drags and scrolls there.
+So you can have it try what the coder just made:
+
+- "Fill in the form with made-up values, save it, and tell me what happens."
+- "Go to the orders page and drag the first one to Done."
+- "That gave an error. Tell the coder what you did and what you saw."
+
 Good to know:
 
 - **Show my screen** lets the voice see this tab, another window or the whole
   screen. Try the app, and say what you want: "make this button green, and why
   is the list empty?".
 - Click a part with **⌖** first, and it goes along with what you say.
+- An arrow shows where it clicks in the preview. Click or press a key yourself, and
+  it stops. It hears of errors in the page and of requests that fail.
+- It uses only the preview, which has its own copy of the data. Production it only
+  reads. It types no passwords and can't choose a file from your computer.
 - When the coder works, your message waits until its turn ends, as when you
   type.
 - The voice says when the coder is done, and reads its questions to you. Answer
@@ -838,7 +849,7 @@ Good to know:
 - Files that keys are kept in, such as `.env`, stay closed to it.
 
 Your voice, your screen while you show it, what the coder says, and what the voice
-looks up for you (tasks, code, logs) go to Google through OpenRouter. What looks
+looks up for you (tasks, code, logs, the text of the preview) go to Google through OpenRouter. What looks
 like a key is taken out. hi keeps no sound and no pictures. It costs about a dollar an
 hour, with the app's own OpenRouter key. More: [Talk](/guide/chat/#talk).
 

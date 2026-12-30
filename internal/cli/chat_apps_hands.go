@@ -74,6 +74,12 @@ func chatAppMCPServer(app chatApp, transport http.RoundTripper) *appMCPServer {
 		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
+// chatVoiceRun is a talk in which the voice uses an app's page, and
+// chatVoicePrefix is before it where the answers of a chat have their IDs.
+var chatVoiceRun = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+const chatVoicePrefix = "voice-"
+
 var chatAppToolName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 // tools are what can be done in an app that is up.

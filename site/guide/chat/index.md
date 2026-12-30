@@ -192,6 +192,15 @@ It reaches the whole page, not only the chat that is open:
 - "Use a smaller model here." "Put this chat in the kitchen project." "What did I
   spend this month?"
 
+It also uses the app beside the chat for you: it clicks, types, chooses, drags and
+scrolls there, and tells you what came of it.
+
+- "Search for Gothenburg in the app." "Move the first card to Done."
+- "Add a drill for Bo, press Remind them, and tell me if it works."
+- "It doesn't work? Tell the coder what you saw."
+
+You see an arrow go to each part. Click or press a key yourself, and it stops.
+
 Good to know:
 
 - **Show my screen** lets the voice see a tab, a window or the whole screen,
@@ -215,11 +224,17 @@ Good to know:
 - The voice sees a video that you show, and doesn't get its sound.
 - To delete, share or promote something, or to allow a website for an app, it only
   opens the question on the page. Nothing happens until you press the button.
+- **Undo what the voice did**, in the app's menu, puts the app's data back as it was
+  before the voice changed it.
+- In the app it asks you first before it deletes, sends or pays for something, if you
+  didn't ask for just that. It types no passwords and no card numbers, and it can't
+  choose a file from your computer.
 
 **What leaves the org.** Your voice goes to Google, through OpenRouter. So do
 your screen while you show it, the answers it tells you of, and what it looks
-up for you: your chats, projects, jobs and apps. Of what only the org's own models
-read, it gets the names and no words. What looks like a key is taken out. hi keeps no sound and no pictures, only the
+up for you: your chats, projects, jobs and apps, and the text in the app that it uses.
+Of what only the org's own models read, it gets the names and no words. It uses such a
+chat's app only while you show your screen. What looks like a key is taken out. hi keeps no sound and no pictures, only the
 messages. The check for secrets can't work on sound or on your screen: don't
 show passwords or keys.
 

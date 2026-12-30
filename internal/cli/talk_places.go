@@ -40,7 +40,24 @@ func talkKnownFor(slackID, email string) *talkKnown {
 
 // talkPage is done by the page: the words that are on the screen.
 func talkPage(about string) pageTool {
-	return pageTool{Name: "page", About: about + " Use it before you say a number, a name or an error that you saw in the picture.", Args: chatObject([]string{}, map[string]any{})}
+	return pageTool{Name: "page", Waits: 45 * time.Second, About: about + " Use it before you say a number, a name or an error that you saw in the picture.", Args: chatObject([]string{}, map[string]any{})}
+}
+
+// talkHand is done by the page too: the voice's hand in the app
+// (helper/hands.js). A step waits for the ones before it, and one that opens
+// another page for that page. talk.js begins none that could end later than
+// Waits.
+func talkHand(where string) pageTool {
+	return pageTool{Name: "use", Waits: 70 * time.Second,
+		About: "Use " + where + " yourself, with a mouse and a keyboard of your own: to try something, test it, fill it in, search, or show how it works. One step in each call. What comes back says what changed on the page and what went wrong. It reaches only the app, and nothing on the page around it.",
+		Args: chatObject([]string{"do"}, map[string]any{
+			"do": toolChoice("click, double_click, right_click, hover: on a part. type: words into a field, in place of what is there, or one of a list's choices. press: a key. drag: a part to another place. scroll: the page. go: to an address in the app. wait: until the words in text are on the page",
+				"click", "double_click", "right_click", "hover", "type", "press", "drag", "scroll", "go", "wait"),
+			"on":   chatText("Which part: its number, as p7, from page or from the last step, or else the words on it as they are written there. type and press without it go on where the cursor is"),
+			"text": chatText("type: the words. press: a key, as Enter, Tab, Escape, ArrowDown or Control+A. go: an address, as /orders, or back, or reload. wait: the words to wait for. click: ok, to answer yes when the browser asked something in a box"),
+			"to":   chatText("drag: the part to drop it on, or a way and how far, as right 120. scroll: up, down, top or bottom"),
+			"at":   chatText("Only on a map, a drawing or a slider: where in the part, as 25%,60% from its left and its top"),
+		})}
 }
 
 func talkOrigin(same func(*http.Request) bool) websocket.Upgrader {
@@ -57,7 +74,8 @@ var devTalkKey = appOpenRouterKey
 const talkDevAbout = `Where you are: the dev page of the app %q. The person tries the app in its preview, and an agent, called the coder, changes the app's code in a workspace of its own. There can be several workspaces, each with its coder, and one of them is open on the screen. tell gives a coder a message. If the coder is at work, the message waits until its turn ends.
 What is written down to do is a task. What the coders made goes on the preview, and from there it is published to production: both are the person's own presses.
 hi tells you when the coder of the open workspace is done, and when it asks something. When it asks, tell the person the question and the choices, and give their answer with answer. news says how a coder stands now, and look shows everything else.
-The picture you see is what the person shares of their screen. page brings the text of the app's preview.`
+The app's preview you can read with page and use yourself with use. It shows one workspace's work, or dev, which is what everyone added: page says which. Before you try what a coder just made, see that the preview shows its workspace, and if not, switch it with change.
+The picture you see is what the person shares of their screen.`
 
 func (b *appBroker) devTalkRoutes(mux *http.ServeMux, builder func(http.ResponseWriter, *http.Request) (appPersonKey, bool), failure func(http.ResponseWriter, int, error), page func() http.Handler) {
 	mux.HandleFunc("GET "+appDevPagePrefix+"api/talk", func(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +116,7 @@ func (b *appBroker) devTalk(ctx context.Context, conn *websocket.Conn, config ta
 		about: fmt.Sprintf(talkDevAbout, b.team), language: asked.Get("language"), zone: asked.Get("zone"),
 		tools: func(t *talk) []pageTool {
 			tools := &devTools{b: b, routes: page, person: person, by: "By voice: ", here: here, page: t.onPage, changed: t.changed}
-			return append(tools.tools(), talkPage("The text of the app's preview, exactly: its address, the words in view, what the person points at, and errors."))
+			return append(tools.tools(), talkPage("The text of the app's preview, exactly: its address, the words in view, the parts that can be used with their numbers, and what the person points at."), talkHand("the app in its preview"))
 		},
 		may: func() error {
 			now := loadTalkConfig()
@@ -107,6 +125,7 @@ func (b *appBroker) devTalk(ctx context.Context, conn *websocket.Conn, config ta
 			}
 			return talkOver(now, person.User, time.Now())
 		},
+		clean: redactQText,
 		note: func(use talkUse) {
 			if err := talkNote(use); err != nil {
 				fmt.Fprintf(os.Stderr, "hi: counting a talk: %v\n", err)
@@ -208,10 +227,11 @@ func talkCoderText(view appDevChatView) string {
 // the chat
 
 const talkChatAbout = `Where you are: Chat, where people of an organization talk to models. A chat is open on the person's screen, with a model of its own that is much more able than you. It searches the web, reads files, runs code, writes pages, and has apps built by a coder. tell writes the person's message in that chat, and the model answers there.
-Give every real question and every task to the chat with tell, or to a new chat with start when it is about something else. Answer yourself only what is about the picture you see, what the chat has said already, what look brings, and small talk.
+Give every real question and every task to the chat with tell, or to a new chat with start when it is about something else. Answer yourself only what is about the picture you see, what the chat has said already, what look brings, the app beside the chat, and small talk.
 There are more chats, in projects or on their own, jobs that a model does by itself, and apps. look shows them, and open goes to one.
 hi tells you when the chat has answered. The whole answer is on the person's screen: say what matters of it in one to three sentences, and don't read it out. news says how the open chat stands now.
-The picture you see is what the person shares of their screen. page brings the text of the chat that is open, and of the app beside it.`
+The app beside the chat you can read with page and use yourself with use. The chat's model can't press or type anything in it.
+The picture you see is what the person shares of their screen. page also brings the text of the open chat, while they share it.`
 
 func (s *chatServer) talkRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/talk", func(w http.ResponseWriter, r *http.Request) {
@@ -249,7 +269,7 @@ func (s *chatServer) startTalk(w http.ResponseWriter, r *http.Request, who chatA
 			tools := newChatTools(s, who.person.ID)
 			tools.here, tools.page, tools.changed = func() string { return at.Load().(string) }, t.onPage, t.changed
 			tools.zone = talkZone(r.URL.Query().Get("zone")).String()
-			return append(tools.tools(), talkPage("The text of the chat and of the app beside it, exactly."))
+			return append(tools.tools(), talkPage("The text of the app beside the chat, exactly: the words in view, and the parts that can be used with their numbers. And of the chat, while the person shows their screen."), talkHand("the app beside the chat"))
 		},
 		told: func(t *talk, message talkFromPage) {
 			if message.T == "at" {
@@ -262,6 +282,10 @@ func (s *chatServer) startTalk(w http.ResponseWriter, r *http.Request, who chatA
 				return errTalkOff
 			}
 			return chatMayCall(now.config, now.person.ID, false, time.Now())
+		},
+		clean: func(text string) string {
+			config, _ := loadChatConfig()
+			return chatCleaned(config, text)
 		},
 		note: func(use talkUse) {
 			if err := talkNote(use); err != nil {

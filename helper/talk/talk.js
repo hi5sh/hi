@@ -13,7 +13,7 @@
 "use strict";
 if (globalThis.hiTalk) return;
 const SOUND = 1, PICTURE = 2, VOICE_RATE = 24000, LONGEST = 1280;
-const noticeKey = "hi-talk-notice-2"; // 2: it reads more than what is open
+const noticeKey = "hi-talk-notice-3"; // 3: it uses an app itself, and reads it then
 
 const icons = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -350,6 +350,7 @@ class Talk {
       case "cost": this.usd = (this.before || 0) + (message.usd || 0); break;
       case "call": this.does(message); break;
       case "changed": this.opts.refresh?.(); break;
+      case "halt": turns("the person said stop"); break;
     }
   }
   async does({ id, name, args }) {
@@ -364,6 +365,7 @@ class Talk {
     this.state = state; this.why = why;
     if (state === "on") { this.listen().catch((error) => { this.send({ t: "pause" }); this.say(error.message); }); if (this.shows) this.shows.sent = 0, this.shows.seen = null; }
     if (state === "paused" || state === "telling" || state === "over") this.deaf();
+    if (state === "paused" || state === "over") turns("the person paused or ended the talk");
     if (state === "over") { this.hideScreen(); this.hush(); }
     this.draw();
     this.opts.changed?.(this);
@@ -427,8 +429,66 @@ function notice(opts) {
   });
 }
 
+// ---- an app in a frame of the page, which the voice reads and uses through
+// hi's script in it (helper/hands.js). at gives its window and its origin, once
+// the page around it is ready: only that one is asked, and only it is heard.
+let asks = 0;
+function heard(at, fits, ms, ask) {
+  return new Promise((done) => {
+    const end = (what) => { clearTimeout(timer); removeEventListener("message", hear); done(what); };
+    const hear = (event) => { if (event.source === at.window && event.origin === at.origin && typeof event.data?.hi === "string" && fits(event.data)) end(event.data); };
+    const timer = setTimeout(() => end(null), ms);
+    addEventListener("message", hear);
+    if (ask) at.window.postMessage(ask, at.origin);
+  });
+}
+const NO_ANSWER = "the app's page doesn't answer. It may be busy, or from before hi was updated: load it again, or have the person do it";
+// A model asks for several steps at once. They wait for each other, and what
+// was planned before a step failed, or before another page came, isn't done.
+// The numbers of the parts go on from page to page (after), so that one from
+// the page before means nothing on the next.
+let line = Promise.resolve(), turned = 0, turn = "", after = 0;
+const inTurn = (work) => { const mine = line.then(work); line = mine.catch(() => {}); return mine; };
+const counted = (text) => { for (const [, n] of String(text || "").matchAll(/\[p(\d+) /g)) after = Math.max(after, Number(n)); };
+const turns = (why) => { turned++; turn = why; };
+const inApp = {
+  // read gives { url, title, text }: the words in view, and the parts to use.
+  read: (at) => inTurn(async () => {
+    const id = "v" + ++asks, got = await heard(await at(), (data) => data.id === id, 6000, { hi: "read", id, after });
+    if (!got) throw new Error(NO_ANSWER);
+    if (got.error) throw new Error(got.error);
+    counted(got.text);
+    return got;
+  }),
+  // use does one step there, and says what came of it, also when the step
+  // went to another page of the app.
+  use(at, args) {
+    const planned = turned, since = Date.now();
+    return inTurn(async () => {
+      // hi waits 70 seconds for a step (talk_places.go), and then says that it
+      // failed: one that would end after that isn't begun.
+      if (planned === turned && Date.now() - since > 15000) turns("the ones before it took too long");
+      if (planned !== turned) throw new Error("this step wasn't done, because " + turn + ". See with page how it stands, and go on from there");
+      try { const text = await this.step(await at(), args); counted(text); return text; } catch (error) { turns("the one before it failed"); throw error; }
+    });
+  },
+  async step(at, args) {
+    const id = "v" + ++asks; let did = "";
+    const first = await heard(at, (data) => { if (data.id === id && data.text) did = data.text; return data.id === id && data.hi === "used" || data.hi === "ready"; }, 24000, { hi: "use", id, after, do: args.do, on: args.on, text: args.text, to: args.to, at: args.at });
+    if (!first) throw new Error(NO_ANSWER);
+    if (first.error) throw new Error(first.error);
+    if (first.id && !first.left) return first.text;
+    turns("the one before it led to another page");
+    if (first.left && !await heard(at, (data) => data.hi === "ready", 10000)) throw new Error(did + " Then the app went to a page that doesn't answer: it may still be loading, show an error, ask for a sign-in, or be outside of the app");
+    const next = "v" + ++asks, there = await heard(at, (data) => data.id === next, 9000, { hi: "use", id: next, after, do: "arrive" });
+    if (!there || there.error) throw new Error(did + " Then " + (there?.error || NO_ANSWER));
+    return did + " " + there.text;
+  },
+};
+
 globalThis.hiTalk = {
   get now() { return now; },
+  inApp,
   async start(opts) {
     if (now) { now.end(); return null; }
     if (!await notice(opts) || now) return null;

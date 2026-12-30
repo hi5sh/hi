@@ -333,6 +333,26 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 		_, err := changeChatApp(app.Person, app.ID, func(app *chatApp) error { app.Shut = !ask.On; return nil })
 		again(w, r, who, app.ID, err)
 	}))
+	// The voice of Talk is about to use the app's page for the first time in a
+	// talk: the app's data is copied, as before an answer that changes it.
+	mux.HandleFunc("POST /api/apps/{id}/keep", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		var ask struct {
+			Run string `json:"run"`
+		}
+		if !chatRead(w, r, 4<<10, &ask) {
+			return
+		}
+		if !chatVoiceRun.MatchString(ask.Run) {
+			replyError(w, http.StatusBadRequest, errors.New("this isn't a talk"))
+			return
+		}
+		up, err := s.apps.wake(r.Context(), who.config, app, false)
+		if err == nil {
+			defer up.visit()()
+			err = s.apps.keepBefore(app, up, chatVoicePrefix+ask.Run, "voice")
+		}
+		again(w, r, who, app.ID, err)
+	}))
 	mux.HandleFunc("POST /api/apps/{id}/undo", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
 		var ask struct {
 			Run string `json:"run"`

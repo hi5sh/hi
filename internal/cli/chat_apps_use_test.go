@@ -569,6 +569,41 @@ func TestChatUndoneAnswerStopsWriting(t *testing.T) {
 
 func second2[A any](_ A, err error) error { return err }
 
+// What the voice of a talk does in the app's page can be undone as one.
+func TestChatVoiceIsUndone(t *testing.T) {
+	w := newChatAppsWorld(t)
+	c := w.login("U0ANNA0001")
+	app := w.made(c, "Loans")
+	v := w.opens(c, app.ID)
+	v.ask("POST", "/notes", "mine.")
+	keep := func(run string) error {
+		return c.do("POST", "/api/apps/"+app.ID+"/keep", map[string]any{"run": run}, nil)
+	}
+	for _, bad := range []string{"", "../../data", "run0000001"} {
+		if keep(bad) == nil {
+			t.Errorf("%q was taken for a talk", bad)
+		}
+	}
+	for range 2 { // the second is the same talk: one copy, from before it
+		if err := keep("0a1b2c3d4e5f"); err != nil {
+			t.Fatal(err)
+		}
+		v.ask("POST", "/notes", "voice.")
+	}
+	if view := w.view(c, app.ID); len(view.Undo) != 1 || view.Undo[0].Run != "voice-0a1b2c3d4e5f" {
+		t.Fatalf("%+v", view.Undo)
+	}
+	if err := c.do("POST", "/api/apps/"+app.ID+"/undo", map[string]any{"run": "voice-0a1b2c3d4e5f"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, notes := v.ask("GET", "/notes", ""); notes != "mine." {
+		t.Errorf("%q", notes)
+	}
+	if err := w.login("U0BOB00001").do("POST", "/api/apps/"+app.ID+"/keep", map[string]any{"run": "0a1b2c3d4e5f"}, nil); err == nil {
+		t.Error("someone else's app")
+	}
+}
+
 // Three answers can be undone in a large app too; in a very large one the
 // last.
 func TestChatUndoInALargeApp(t *testing.T) {

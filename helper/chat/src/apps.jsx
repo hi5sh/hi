@@ -10,7 +10,7 @@ import { askFor, checked, keep, leaving, lookSoon, moved, pictured, pointed, ref
 import { branch } from "./chat.js";
 import * as store from "./store.js";
 import { say, set, state, tried, useChat } from "./store.js";
-import { readers } from "./talk.jsx";
+import { frames } from "./talk.jsx";
 import { Button, Dialog, Icon, Item, Menu, dollars, when } from "./ui.jsx";
 
 // ---- the card
@@ -156,7 +156,7 @@ function Change({ message, one }) {
 function Undo({ d, close }) {
   const app = state.appViews[d.app], at = app.undo?.findIndex((u) => u.run === d.run) ?? -1, later = at < 0 ? 0 : app.undo.length - at - 1;
   if (at < 0) return <Dialog title="This can't be undone any more" onClose={close}><p>The copy from before it is gone.</p></Dialog>;
-  return <Dialog title="Undo what this answer changed?" onClose={close}>
+  return <Dialog title={d.run.startsWith("voice-") ? "Undo what the voice did in this talk?" : "Undo what this answer changed?"} onClose={close}>
     <p>{app.name} gets back what was in it at {new Date(app.undo[at].at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.</p>
     <p>What was put in after that goes too, also what you{app.share ? " or others" : ""} typed in{later ? " and what " + (later === 1 ? "a later answer" : later + " later answers") + " changed" : ""}.</p>
     <div className="row end"><Button onClick={close}>Leave it</Button><Button kind="main" onClick={tried(async () => { close(); await tell(d.app, "undo", { run: d.run }); say("It is as it was before."); })}>Undo</Button></div></Dialog>;
@@ -201,7 +201,6 @@ export function AppPanel() {
       if (data.hi === "ready") { asked.current = 0; setAnswers(true); setPointing(false); try { const u = new URL(data.url); at.current = u.pathname + u.search + u.hash; } catch { /* as it was */ } }
       else if (data.hi === "pick" && !data.on) { asked.current = 0; setPointing(false); }
       else if (data.hi === "problems") wrong(id, data.list);
-      else if (data.hi === "words") words.current?.(data);
       else if (data.hi === "picture") pictured(app, data);
       // Only what the person asked for with Point, and at most ten.
       else if (data.hi === "picked" && asked.current > 0 && asked.current--) pointed(app, data)?.then(() => { if (innerWidth <= 1100) set({ page: null }); });
@@ -216,24 +215,19 @@ export function AppPanel() {
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [pointing, url]);
-  // The voice of Talk asks for the words in view (talk.jsx).
-  const words = useRef(null);
+  // The voice of Talk reads the page and uses it, once it answers (talk.jsx).
   useEffect(() => {
-    if (!url || !app) return undefined;
-    const read = () => new Promise((done) => {
-      const t = setTimeout(() => done("The app «" + app.name + "» is beside the chat, but its page doesn't answer."), 3000);
-      words.current = (data) => { clearTimeout(t); done("The app beside the chat, «" + app.name + "». In view:\n«" + String(data.text).slice(0, 7000) + "»"); };
-      say({ hi: "read" });
-    });
-    readers.add(read);
-    return () => readers.delete(read);
-  }, [url, app?.name]);
+    if (!url || !answers || !app) return undefined;
+    const one = { app: id, name: app.name, old, show: load, at: () => ({ window: box.current?.contentWindow, origin: new URL(url).origin }) };
+    frames.add(one);
+    return () => frames.delete(one);
+  }, [url, answers, turn, old, app?.name]);
   const chat = s.chats[app?.chat], point = () => {
     if (state.view !== "chat" || s.current !== app.chat) { store.openChat(app.chat); set({ page: { app: id } }); }
     asked.current = pointing ? 0 : 10; say({ hi: "pick", on: !pointing }); setPointing(!pointing);
   };
   if (!app || app.gone) return <aside className="panel" aria-label="App"><header><b>{app ? "This app isn't there any more" : ""}</b><span className="grow" /><Button icon="x" label="Close" onClick={() => set({ page: null })} /></header></aside>;
-  const going = app.going && app.build;
+  const going = app.going && app.build, voiced = app.undo?.findLast((u) => u.run.startsWith("voice-"));
   if (left) return <aside className="panel" aria-label={app.name}>
     <header><b>{app.name}</b><span className="grow" />{moved(app) && <Menu side="right" button={<Button icon="more" label="More for this app" />}><Item icon="trash" danger onClick={() => set({ dialog: { what: "app-delete", app: id } })}>Remove from Chat</Item></Menu>}
       <Button icon="x" label="Close" onClick={() => set({ page: null })} /></header>
@@ -250,6 +244,7 @@ export function AppPanel() {
         {s.coders.length > 0 && <Item icon="gear" onClick={() => set({ dialog: { what: "app-coder", app: id } })}>Its coder</Item>}
         {now > 0 && <Item icon="globe" note={app.reach?.length ? app.reach.length === 1 ? "It may reach one" : "It may reach " + app.reach.length : "None"} onClick={() => set({ dialog: { what: "app-sites", app: id } })}>Allowed sites</Item>}
         {now > 0 && <Item icon="edit" role="menuitemcheckbox" on={!app.shut} note={app.tools?.length ? "Find, add and change things when you ask" : "Once a change gave it tools for that"} onClick={tried(() => tell(id, "hands", { on: !!app.shut }))}>The chat may use this app</Item>}
+        {voiced && <Item icon="undo" note={"As it was " + new Date(voiced.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} onClick={() => set({ dialog: { what: "app-undo", app: id, run: voiced.run } })}>Undo what the voice did</Item>}
         {app.promote?.state !== "asked" && <Item icon="up" disabled={!now || !!going} onClick={() => set({ dialog: { what: "app-promote", app: id } })}>Promote…</Item>}
         <Item icon="again" disabled={!now} onClick={tried(async () => { await tell(id, "restart"); await load("/"); })}>Restart</Item>
         <Item icon="page" disabled={!now} onClick={() => set({ dialog: { what: "app-log", app: id } })}>Log</Item>

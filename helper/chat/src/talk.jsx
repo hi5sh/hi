@@ -141,14 +141,53 @@ export function askFor({ what, id, name }) {
   return "The page asks the person now. Nothing is done until they press the button there.";
 }
 
-// readers ask the page of an app beside the chat for its words (AppPanel).
-export const readers = new Set();
+// frames are the pages of apps beside the chat that answer (AppPanel).
+export const frames = new Set();
+// An app of a chat with the org's own model stays in the org, as its words
+// do, unless the person shows it.
+const stays = (app, talk) => !talk.shows && own(state.chats[app.chat]?.model);
+const STAYS = "this app is of a chat with the org's own model, so what is in it stays in the org: you can read and use it only while the person shows their screen";
+
 async function page(_, talk) {
-  if (!talk.shows) throw new Error("the person doesn't show the screen now: they press Show my screen for it");
   const doc = state.docs[state.current]?.doc, out = [];
-  if (doc) for (const m of branch(doc).slice(-2)) out.push((m.role === "user" ? "The person's message" : "The chat's answer") + ": «" + textOf(m).slice(0, 4000) + "»");
-  for (const read of readers) out.push(await read());
+  if (!talk.shows && !frames.size) throw new Error("the person doesn't show the screen now, and no app is open beside the chat: they press Show my screen for it, and open opens an app");
+  if (talk.shows && doc) for (const m of branch(doc).slice(-2)) out.push((m.role === "user" ? "The person's message" : "The chat's answer") + ": «" + textOf(m).slice(0, 4000) + "»");
+  for (const one of frames) {
+    if (stays(state.apps.find((a) => a.id === one.app) || {}, talk)) throw new Error(STAYS);
+    const got = await talks.inApp.read(one.at);
+    out.push("The app beside the chat, «" + one.name + "», at " + new URL(got.url).pathname + ". In view:\n«" + got.text + "»");
+  }
   return out.join("\n\n") || "A new chat is open, with nothing in it.";
+}
+
+// use is the voice's hand in the app beside the chat. Before its first change
+// in a talk, or in a new version, hi copies the app's data, so that the person
+// can undo it.
+const copies = new Map();
+const use = (args, talk) => talks.inApp.use(() => ready(args, talk), args);
+async function ready(args, talk) {
+  const app = beside();
+  if (!app) throw new Error("no app is beside this chat: look shows the apps, and open opens one");
+  if (stays(app, talk)) throw new Error(STAYS);
+  const view = () => state.appViews[app.id] || app;
+  if (!view().now) throw new Error("nothing of this app runs yet: its coder works on the first part");
+  if (state.page?.app !== app.id) store.set({ page: { app: app.id }, dialog: null });
+  let one, shown = false;
+  for (let i = 0; i < 100 && !one; i++) {
+    const found = [...frames].find((f) => f.app === app.id);
+    if (found && !found.old) one = found;
+    else { if (found && !shown) { shown = true; found.show(); } await new Promise((done) => setTimeout(done, 100)); } // a newer version first
+  }
+  if (!one) throw new Error("the app's page doesn't answer yet: it may be starting. Try again in a moment, and if it stays so, tell the person");
+  if (/click|type|press|drag/.test(args.do)) {
+    const copy = copies.get(app.id);
+    if (copy?.talk !== talk || copy.now !== view().now || view().undone?.includes("voice-" + copy.run)) {
+      const run = Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => n.toString(16).padStart(2, "0")).join("");
+      await tellApp(app.id, "keep", { run });
+      copies.set(app.id, { talk, run, now: view().now });
+    }
+  }
+  return one.at();
 }
 
 // here is the chat that hi knows too: one that isn't kept has no name there.
@@ -157,9 +196,9 @@ function start() {
   return talks.start({
     url: () => location.origin.replace(/^http/, "ws") + "/api/talk?" + new URLSearchParams({ person: state.me.person, chat: here(), language: navigator.language || "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" }),
     mic: "/talk-mic.js", known: state.me.talk,
-    goes: ["So does what it looks up for you: your chats, projects, jobs and apps. What only the org's own models read doesn't, except names."],
+    goes: ["So does what it looks up for you: your chats, projects, jobs and apps. And what an app shows, when it uses that app for you.", "What only the org's own models read doesn't, except names."],
     notes: ["It costs about a dollar an hour, and counts in your month."],
-    does: { tell, news, page, stop, open, start: begin, change, ask_for: askFor },
+    does: { tell, news, page, use, stop, open, start: begin, change, ask_for: askFor },
     refresh: () => { store.sync().catch(() => {}); refreshApps(); },
     home: () => home,
     changed: () => store.set({ talks: !!talks.now }),

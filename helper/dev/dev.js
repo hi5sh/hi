@@ -5261,22 +5261,34 @@
       });
     });
   }
-  function talkPage(args, talk) {
-    if (!talk.shows) throw new Error("the person doesn't show the screen now: they press Show my screen for it");
-    return new Promise(function (done, fail) {
-      var timer = setTimeout(function () { window.removeEventListener("message", hear); fail(new Error("the preview doesn't answer: it isn't open, or its page doesn't have hi's helper")); }, 3000);
-      function hear(event) {
-        var data = event.data;
-        if (!data || data.hi !== "words" || event.source !== frameWindow() || event.origin !== picks.origin) return;
-        clearTimeout(timer);
-        window.removeEventListener("message", hear);
-        var url = "";
-        try { url = new URL(data.url).pathname; } catch (e) { /* it stays empty */ }
-        done("The preview's page " + url + (data.title ? ", «" + data.title + "»" : "") + ". In view:\n«" + data.text + "»" + (picks.refs.length ? "\nThe person points at: " + picks.refs.map(function (item) { return "«" + item.name + "»"; }).join(", ") : ""));
-      }
-      window.addEventListener("message", hear);
-      tellFrame({ hi: "read" });
+  // talkFrame is the app in the Preview, for the voice's eyes and hands.
+  function talkFrame() { return { window: frameWindow(), origin: picks.origin }; }
+  function talkPage() {
+    if (!previewShown()) throw new Error("the preview isn't open on the page: open it with open, what panel, name preview");
+    if (!picks.origin || !preview.answers) throw new Error("the preview doesn't answer: it may be starting, or show a sign-in or an error");
+    return hiTalk.inApp.read(talkFrame).then(function (got) {
+      return "This is " + (preview.slot === "production" ? "production" : "the preview") + ", «" + preview.label + "», at " + new URL(got.url).pathname + (got.title ? ", «" + got.title + "»" : "") + ". In view:\n«" + got.text + "»" +
+        (picks.refs.length ? "\nThe person points at: " + picks.refs.map(function (item) { return "«" + item.name + "»"; }).join(", ") : "");
     });
+  }
+  // talkUse is the voice's hand in the preview, never in production: hi
+  // gives the page of production no hands either (app_helper.go).
+  function talkUse(args) { return hiTalk.inApp.use(talkReady, args); }
+  function talkReady() {
+    var slot = previewSlots().filter(function (one) { return one.id === "preview"; })[0], tries = 0;
+    if (!slot) throw new Error("the app has no preview now, and only the preview can be used");
+    if (picks.on) $("preview-pick").click();
+    return closeDialogs().then(function () {
+      if (!previewShown()) revealSide("preview");
+      if (preview.slot !== "preview") showPreviewSlot("preview");
+      return new Promise(function (done, fail) {
+        (function look() {
+          if (previewShown() && preview.answers && !preview.asked && picks.origin && picks.origin === originOf(slot.url)) done();
+          else if (++tries > 100) fail(new Error("the preview doesn't answer: it may be starting, or show a sign-in or an error. Tell the person, or look at the logs"));
+          else setTimeout(look, 100);
+        })();
+      });
+    }).then(talkFrame);
   }
   // The rest of what the voice's tools ask of the page (page_tools_dev.go).
   // hi has found which one is meant, and says it by its id.
@@ -5345,9 +5357,9 @@
       },
       mic: "talk-mic.js",
       known: state.talk,
-      goes: ["So does what it looks up for you in this app: tasks, code, logs, and what the coder says. Not the files that keys are in."],
+      goes: ["So does what it looks up for you in this app: tasks, code, logs, and what the coder says. And what the preview shows, when it reads or uses it for you.", "The files that keys are in don't."],
       notes: ["It costs about a dollar an hour, paid with the app's OpenRouter key."],
-      does: { tell: talkTell, page: talkPage, open: talkOpen, ask_for: function (args) { return talkAskFor(args); } },
+      does: { tell: talkTell, page: talkPage, use: talkUse, open: talkOpen, ask_for: function (args) { return talkAskFor(args); } },
       refresh: function () { refresh(); refreshTickets(true); pollChat(); },
       home: function () { return $("chat-talk-bar"); },
       changed: function (talk) { $("chat-talk").setAttribute("aria-pressed", talk ? "true" : "false"); },

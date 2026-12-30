@@ -163,6 +163,12 @@ var AppDocsPele []byte
 //go:embed helper/helper.js
 var AppHelperSource []byte
 
+// AppHandsSource reads an app's page for the voice, and uses it; the helper
+// loads it when that is asked.
+//
+//go:embed helper/hands.js
+var AppHandsSource []byte
+
 //go:embed third_party/finder/finder.js
 var AppFinderSource []byte
 
