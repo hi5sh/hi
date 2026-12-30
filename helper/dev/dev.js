@@ -1402,12 +1402,16 @@
   // ask asks in the page's own dialog, not the browser's confirm(), which
   // in-app browsers (Slack's) may answer no without showing it. It
   // resolves to null on Cancel, or to what was typed ("" without a box).
-  // Cancel isn't a submit button, so Enter in the answer is OK.
+  // Cancel isn't a submit button, so Enter in the answer is OK. more has
+  // what comes under the question, and the word on the button.
   $("ask-cancel").addEventListener("click", function () { $("ask-dialog").close("cancel"); });
-  function ask(question, withInput) {
+  function ask(question, withInput, more) {
     return new Promise(function (resolve) {
       var dialog = $("ask-dialog");
       $("ask-question").textContent = dialog.dataset.voice = question;
+      $("ask-more").replaceChildren.apply($("ask-more"), more ? more.parts : []);
+      $("ask-more").hidden = !more;
+      $("ask-ok").textContent = more ? more.yes : "OK";
       var input = $("ask-input");
       input.hidden = !withInput;
       input.value = "";
@@ -1418,7 +1422,8 @@
       };
       dialog.returnValue = "";
       dialog.showModal();
-      (withInput ? input : $("ask-ok")).focus();
+      // What comes up while someone types isn't answered by their Enter.
+      (withInput ? input : more ? $("ask-cancel") : $("ask-ok")).focus();
     });
   }
 
@@ -2631,13 +2636,18 @@
     });
   }
   var people = null;
-  function setLevel(person, level, row) {
+  // levelAsks is what somebody's new level means, "" when it needs no question.
+  function levelAsks(person, level, previewData) {
     var question = "";
-    var data = $("people-warn").hidden ? "" : " The preview uses a copy of the data in production. They can read that data in the preview.";
+    var data = !previewData ? "" : " The preview uses a copy of the data in production. They can read that data in the preview.";
     var words = { owner: "an owner", developer: "a developer", contributor: "a contributor" };
     if (level === "developer") question = "Make " + person.name + " a developer? They can use Chat, the terminal, and SSH in the dev box, and publish. They cannot roll back. They cannot change the data or Env variables of production, the keys, the sites, the addresses, or the users. Their dev page starts in Vibe mode. Pro mode is one click away." + data;
     else if (level === "none") question = "Remove the level of " + person.name + "? They cannot report bugs. The lead does not take their requests. Their links stop working.";
     else if (person.level === "developer") question = "Make " + person.name + " " + words[level] + "? Their dev page link and SSH key stop working. An open terminal closes.";
+    return question;
+  }
+  function setLevel(person, level, row) {
+    var question = levelAsks(person, level, !$("people-warn").hidden);
     (question ? ask(question) : Promise.resolve("")).then(function (answer) {
       if (answer === null) { renderPeople(people); return; }
       row.classList.add("busy");
@@ -2781,6 +2791,35 @@
         toast(result.message);
         renderSignIn(result.view);
       }).catch(function (error) { toast(error.message); refreshSignIn(); });
+    });
+  }
+
+  // ---- who gets in and who works on the app, changed by voice
+  // (page_tools_dev_who.go): each change is asked first, with what it is now
+  // and what it becomes. What a person changes in the panels themselves is
+  // asked as it always was.
+  function whoChange(label, now, then) {
+    return el("div", { class: "ask-change" }, [label ? el("h3", { text: label }) : null,
+      el("dl", {}, [el("dt", { text: "Now:" }), el("dd", { text: now }), el("dt", { text: "New:" }), el("dd", { class: "new", text: then })])]);
+  }
+  function askSignIn(wish) {
+    var parts = wish.addresses.map(function (one) { return whoChange(one.label, one.now, one.then); });
+    if (wish.addresses.some(function (one) { return one.who === "off"; })) parts.push(el("p", { class: "small warn", text: "The ops channel gets a message that sign-in is off." }));
+    if (wish.note) parts.push(el("p", { class: "muted small", text: wish.note }));
+    ask("Change who can open " + wish.addresses.map(function (one) { return one.label; }).join(" and ") + "?", "", { parts: parts, yes: "Change it" }).then(function (answer) {
+      if (answer === null) return;
+      var done = [];
+      wish.addresses.reduce(function (before, one) {
+        return before.then(function () { return api("POST", "signin", { slot: one.slot, who: one.who, chosen: one.chosen }); }).then(function (result) { done.push(result.message); renderSignIn(result.view); });
+      }, Promise.resolve()).then(function () { toast(done.join(" ")); }, function (error) { toast(done.concat("That didn't work: " + error.message).join(" ")); refreshSignIn(); });
+    });
+  }
+  function askLevel(wish) {
+    var words = { developer: "Developer", contributor: "Contributor", none: "No level" };
+    var means = levelAsks({ name: wish.name, level: wish.level }, wish.to, wish.data).replace(/^[^?]*\? /, "") || "They can report bugs as tasks, in Slack or in the app's helper.";
+    ask("Change what " + wish.name + " may do in the app?", "", { parts: [whoChange("", words[wish.level], words[wish.to]), el("p", { class: "small", text: means })], yes: "Change it" }).then(function (answer) {
+      if (answer === null) return;
+      api("POST", "people", { user: wish.id, level: wish.to }).then(function () { toast(wish.name + ": " + words[wish.to] + "."); }, function (error) { toast(error.message); }).then(refreshPeople);
     });
   }
 
@@ -5372,7 +5411,7 @@
   }
   // The rest of what the voice's tools ask of the page (page_tools_dev.go).
   // hi has found which one is meant, and says it by its id.
-  var talkPanels = { workspaces: "spaces", keys: "security", changes: "git", publish: "release", costs: "spend" };
+  var talkPanels = { workspaces: "spaces", users: "people", "sign-in": "signin", knowledge: "slack", keys: "security", changes: "git", publish: "release", costs: "spend" };
   function talkSpace(id) {
     var space = workSpaces().filter(function (one) { return one.id === id; })[0];
     if (!space) throw new Error("that workspace isn't there any more");
@@ -5423,6 +5462,8 @@
         ask("Add «" + workName(space) + "» to the preview, for the next version?").then(function (yes) { if (yes !== null) addToPreview(space); });
       } else if (args.what === "finish" || args.what === "discard") finishButton(talkSpace(args.id), args.what === "discard").click();
       else if (args.what === "roll_back") rollBack(args.number);
+      else if (args.what === "sign_in") askSignIn(args);
+      else if (args.what === "user_level") askLevel(args);
       else ask("Let the dev box reach " + args.name + "?").then(function (yes) { if (yes !== null) siteAct(args.name, true); });
       askedFor = by || { done: function (text) { hiTalk.news("The button was pressed. The page says: «" + text + "»"); }, no: function () {} };
       return "The page asks the person now. Nothing is done until they press the button there, or tell you to.";
@@ -5437,7 +5478,7 @@
       },
       mic: "talk-mic.js",
       known: state.talk,
-      goes: ["So does what it looks up for you in this app: tasks, code, logs, and what the coder says. And what the preview shows, when it reads or uses it for you.", "The files that keys are in don't."],
+      goes: ["So does what it looks up for you in this app: tasks, code, logs, who may open the app or works on it, and what the coder says. And what the preview shows, when it reads or uses it for you.", "The files that keys are in don't."],
       notes: ["It costs about a dollar an hour, paid with the app's OpenRouter key."],
       does: { tell: talkTell, page: talkPage, use: talkUse, open: talkOpen, ask_for: function (args) { return talkAskFor(args); } },
       refresh: function () { refresh(); refreshTickets(true); pollChat(); },

@@ -100,6 +100,7 @@ type toolAsk struct {
 	Name    toolText `json:"name"`
 	Text    string   `json:"text"`
 	To      toolText `json:"to"`
+	People  toolList `json:"people"`
 	Work    string   `json:"work"`
 	Project string   `json:"project"`
 	Picture bool     `json:"picture"`

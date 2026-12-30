@@ -117,6 +117,17 @@ func (d *devTools) tools() []pageTool {
 				"work": work,
 			}), Do: toolDo(d.askFor)},
 	}
+	if d.door == nil { // who may get in is between the person and their voice
+		for i := range tools {
+			switch tools[i].Name {
+			case "look":
+				tools[i].Whats = append(tools[i].Whats, devWhoLooks...)
+			case "ask_for":
+				tools[i].Whats = append(tools[i].Whats, devWhoAsks...)
+				devWhoArgs(tools[i].Args["properties"].(map[string]any))
+			}
+		}
+	}
 	return toolClean(d.gated(toolReady(tools, d.may())), redactQText)
 }
 
@@ -140,7 +151,7 @@ func (d *devTools) gated(tools []pageTool) []pageTool {
 }
 
 // devPanels are the dev page's panels, by the names people see.
-var devPanels = []string{"tasks", "incidents", "workspaces", "files", "search", "checks", "decisions", "people", "keys", "changes", "logs", "preview", "publish", "data", "costs", "usage", "system"}
+var devPanels = []string{"tasks", "incidents", "workspaces", "files", "search", "checks", "decisions", "users", "sign-in", "keys", "knowledge", "changes", "logs", "preview", "publish", "data", "costs", "usage", "system"}
 
 // ask asks one of the dev page's routes, as the person.
 func (d *devTools) ask(ctx context.Context, method, path string, body, into any) error {
@@ -331,6 +342,8 @@ func (d *devTools) look(ctx context.Context, ask toolAsk) (string, error) {
 		return toolLines(lines, 12), nil
 	case "decisions":
 		return d.lookDecisions(ctx, name)
+	case "sign_in", "users":
+		return d.lookWho(ctx, ask.What)
 	case "incidents":
 		s, err := d.sight(ctx)
 		if err != nil {
@@ -1066,7 +1079,7 @@ func (d *devTools) askFor(ctx context.Context, ask toolAsk) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	owners := map[string]bool{"roll_back": true, "allow_site": true}
+	owners := map[string]bool{"roll_back": true, "allow_site": true, "sign_in": true, "user_level": true}
 	if owners[ask.What] && s.Level != appLevelOwner {
 		return "", errors.New("only the app's owners do that, and the person isn't one")
 	}
@@ -1102,6 +1115,11 @@ func (d *devTools) askFor(ctx context.Context, ask toolAsk) (string, error) {
 			}
 		}
 		wish["name"] = hosts[i]
+	case "sign_in", "user_level":
+		if wish, err = d.devWhoWish(ctx, ask); err != nil {
+			return "", err
+		}
+		wish["what"] = ask.What
 	default:
 		return "", fmt.Errorf("there is no %q to ask for", clipRunes(ask.What, 40))
 	}

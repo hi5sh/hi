@@ -74,6 +74,7 @@ var devTalkKey = appOpenRouterKey
 const talkDevAbout = `Where you are: the dev page of the app %q. The person tries the app in its preview, and an agent, called the coder, changes the app's code in a workspace of its own. There can be several workspaces, each with its coder, and one of them is open on the screen. tell gives a coder a message. If the coder is at work, the message waits until its turn ends.
 What is written down to do is a task. What the coders made goes on the preview, and from there it is published to production: for both, hi's page asks the person first.
 hi tells you when the coder of the open workspace is done, and when it asks something. When it asks, tell the person the question and the choices, and give their answer with answer. news says how a coder stands now, and look shows everything else.
+Who may open the app, and who works on it, look tells with sign_in and users, and ask_for changes: hi's page shows the person what changes, and asks them. Keys, limits and other settings of the page you can't change.
 The app's preview you can read with page and use yourself with use. It shows one workspace's work, or dev, which is what everyone added: page says which. Before you try what a coder just made, see that the preview shows its workspace, and if not, switch it with change.
 The picture you see is what the person shares of their screen.`
 

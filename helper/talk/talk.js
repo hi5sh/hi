@@ -15,7 +15,7 @@
 "use strict";
 if (globalThis.hiTalk) return;
 const SOUND = 1, PICTURE = 2, VOICE_RATE = 24000, LONGEST = 1280;
-const noticeKey = "hi-talk-notice-4"; // 4: it presses a button of a question, when the person says which
+const noticeKey = "hi-talk-notice-5"; // 5: on a dev page it looks up who may get in, and changes it when the person says so
 
 const icons = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -455,7 +455,7 @@ function notice(opts) {
       "Your voice goes to " + opts.known.to + ", through OpenRouter. So does your screen, while you show it.",
       ...(opts.goes || []),
       "hi keeps no sound and no pictures. Only a message that says so has a picture with it.",
-      "When you say so, the voice presses a button for you, for example Allow, Publish or Delete. It asks you first.",
+      "When you say so, the voice presses a button for you, for example Allow, Publish or Change it. It asks you first.",
       "The microphone hears others in the room too. Tell them.",
       "hi can't check sound or pictures for secrets. Don't show passwords or keys.",
       ...(opts.notes || []),

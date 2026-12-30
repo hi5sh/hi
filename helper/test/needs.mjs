@@ -12,8 +12,8 @@ const { chromium } = createRequire(path.join(helper, "chat/package.json"))("play
 const [executablePath, shots] = process.argv.slice(2);
 
 const files = { "": ["dev/page.html", "text/html; charset=utf-8"], "dev.js": ["dev/dev.js", "text/javascript"], "dev.css": ["dev/dev.css", "text/css"], "presence.js": ["dev/presence.js", "text/javascript"], "canvas.js": ["dev/canvas.js", "text/javascript"], "canvas.css": ["dev/canvas.css", "text/css"], "talk.js": ["talk/talk.js", "text/javascript"], "talk-mic.js": ["talk/talk-mic.js", "text/javascript"], "theme.js": ["dev/theme.js", "text/javascript"], "reveal.js": ["dev/reveal.js", "text/javascript"], "xterm.js": ["../third_party/xterm/xterm.js", "text/javascript"], "xterm-addons.js": [["unicode11", "web-links", "image", "search", "webgl"].map((name) => "../third_party/xterm/addon-" + name + ".js"), "text/javascript"], "addon-fit.js": ["../third_party/xterm/addon-fit.js", "text/javascript"], "xterm.css": ["../third_party/xterm/xterm.css", "text/css"] };
-const world = { role: "", asks: [], wishes: [], ask: null, screen: "", posts: [], refuse: "" };
-const state = () => ({ team: "demo", you: "olga@example.com", role: world.role, developer: world.role === "developer", talk: { model: "A voice", to: "Google" }, workspaces: [{ id: "w1", label: "A chart for sales", branch: "chart", path: "/work/chart", agent: "claude", status: world.ask ? "blocked" : "idle" }], agents: [], status: { production: 3, preview: "chart" }, changes: [{ title: "A chart for sales", tickets: [] }], access: { asks: world.asks }, wishes: world.wishes, tasks: [] });
+const world = { level: "owner", asks: [], wishes: [], ask: null, screen: "", posts: [], refuse: "", signin: { preview: { who: "off" }, production: { who: "off" }, command: "/hi demo" } };
+const state = () => ({ team: "demo", you: "olga@example.com", level: world.level, talk: { model: "A voice", to: "Google" }, workspaces: [{ id: "w1", label: "A chart for sales", branch: "chart", path: "/work/chart", agent: "claude", status: world.ask ? "blocked" : "idle" }], agents: [], status: { production: 3, preview: "chart" }, changes: [{ title: "A chart for sales", tickets: [] }], access: { asks: world.asks }, wishes: world.wishes, tasks: [] });
 const chat = () => ({ session: "s1", session_agent: "claude", offset: 1, entries: [], turns: "t", agent: { running: true, agent: "claude", status: world.ask || world.screen ? "blocked" : "idle" }, ask: world.ask, screen: world.screen });
 const server = createServer(async (q, r) => {
   const at = new URL(q.url, "http://x").pathname.replace("/__hi/dev/", ""), json = (value, code = 200) => { r.writeHead(code, { "Content-Type": "application/json" }); r.end(JSON.stringify(value)); };
@@ -27,10 +27,13 @@ const server = createServer(async (q, r) => {
     if (at === "api/site") { if (world.refuse) return json({ error: world.refuse }, 409); world.asks = world.asks.filter((a) => a.host !== sent.host); }
     if (at === "api/doors/wish") world.wishes = world.wishes.filter((w) => w.id !== sent.id);
     if (at === "api/chat/answer") world.ask = null;
+    if (at === "api/signin") { if (world.refuse && sent.slot === "production") return json({ error: world.refuse }, 409); world.signin[sent.slot] = { who: sent.who }; return json({ message: (sent.slot === "preview" ? "Stage" : "Production") + ": changed.", view: world.signin }); }
     return json({});
   }
   if (at === "api/state") return json(state());
   if (at === "api/chat") return json(chat());
+  if (at === "api/signin") return json(world.signin);
+  if (at === "api/people") return json({ people: [{ id: "U1", name: "Ari Ek", level: "contributor", in_channel: true }] });
   if (at === "api/tickets") return json({ tickets: [] });
   if (at.startsWith("api/")) return json({});
   r.writeHead(404); r.end();
@@ -99,9 +102,35 @@ try {
   assert.match(await use("press_button", { on: "What changes", text: "- A chart for sales, in green", question: id }), /has it now/); await shot("publish");
   assert.match(await use("press_button", { on: "Publish", question: id }), /Pressed «Publish/); assert.equal((await posted("api/release")).notes, "- A chart for sales, in green");
 
+  say("who may open the app: the voice has the page ask, with what it is and what it becomes");
+  await page.keyboard.press("Escape"); await page.waitForTimeout(5200); world.posts = [];
+  const box = page.locator("#ask-dialog"), offText = "No sign-in: everyone who can reach it gets in", stage = { slot: "preview", label: "Stage", now: offText, then: "Sign-in, for owners, and @sales and Anna Berg", who: "chosen", chosen: ["@sales", "U2"] }, live = { slot: "production", label: "Production", now: offText, then: "Sign-in, for owners, and the app's Slack channel", who: "channel", chosen: [] };
+  assert.match(await use("ask_for", { what: "sign_in", addresses: [stage, live], note: "" }), /Change who can open Stage and Production\?[^]*Now: No sign-in[^]*New: Sign-in, for owners, and @sales and Anna Berg[^]*button «Cancel»; button «Change it»/);
+  id = await question(/Change who can open Stage and Production/); await shot("sign-in"); assert.deepEqual(world.posts, []);
+  await page.keyboard.press("Enter"); await box.waitFor({ state: "hidden" }); await page.waitForTimeout(300); assert.deepEqual(world.posts, [], "a key that was meant for the page changes nothing");
+  sent = []; await use("ask_for", { what: "sign_in", addresses: [stage, live], note: "" }); id = await question(/Change who can open/);
+  assert.match(await use("press_button", { on: "Cancel", question: id }), /gone/); await page.waitForTimeout(300); assert.deepEqual(world.posts, []);
+  sent = []; await use("ask_for", { what: "sign_in", addresses: [stage, live], note: "" }); id = await question(/Change who can open/);
+  assert.match(await use("press_button", { on: "Change it", question: id }), /Pressed «Change it»[^]*Stage: changed\. Production: changed\./);
+  assert.deepEqual(world.posts.filter(([at]) => at === "api/signin").map(([, sent]) => sent), [{ slot: "preview", who: "chosen", chosen: ["@sales", "U2"] }, { slot: "production", who: "channel", chosen: [] }]);
+  await page.waitForTimeout(5200); world.posts = []; sent = []; world.refuse = "Slack doesn't answer.";
+  await use("ask_for", { what: "sign_in", addresses: [{ ...stage, then: offText, who: "off", chosen: [] }, live], note: "The app also has a public address." }); assert.match(await box.innerText(), /ops channel[^]*public address/);
+  await box.getByRole("button", { name: "Change it" }).click(); await heard("news", (m) => /Stage: changed\. That didn't work: Slack doesn't answer/.test(m.text)); world.refuse = "";
+
+  say("and what somebody may do in it");
+  await page.waitForTimeout(5200); world.posts = []; sent = [];
+  assert.match(await use("ask_for", { what: "user_level", id: "U1", name: "Ari Ek", level: "contributor", to: "developer", data: true }), /what Ari Ek may do in the app\?[^]*Now: Contributor New: Developer They can use Chat[^]*copy of the data in production/);
+  id = await question(/Ari Ek/); await shot("level"); assert.deepEqual(world.posts, []);
+  assert.match(await use("press_button", { on: "Change it", question: id }), /Ari Ek: Developer/); assert.deepEqual(await posted("api/people"), { user: "U1", level: "developer" });
+  assert.match(await use("open", { what: "panel", name: "sign-in" }), /shows it/); await page.locator("#side-signin").waitFor(); assert.match(await use("open", { what: "panel", name: "users" }), /shows it/);
+
+  say("what the person changes in the panel themselves asks as before, and isn't the voice's");
+  await page.waitForTimeout(5200); await page.locator("#people").getByRole("radio", { name: "Ari Ek: developer" }).click(); await box.getByText("Make Ari Ek a developer?").waitFor(); assert.ok(!await page.locator("#ask-more").isVisible()); assert.equal(await page.locator("#ask-ok").innerText(), "OK");
+  sent = []; await page.waitForTimeout(1000); assert.ok(!sent.some((m) => m.t === "asks" && m.id)); await box.getByRole("button", { name: "Cancel" }).click();
+
   say("a question of the page's own isn't the voice's, and a developer is asked for no site");
-  await page.keyboard.press("Escape"); world.role = "developer"; world.asks = [site("more.example")]; await look(); await page.waitForTimeout(3000); assert.ok(!await up.isVisible());
-  world.role = "";
+  await page.keyboard.press("Escape"); world.level = "developer"; world.asks = [site("more.example")]; await look(); await page.waitForTimeout(3000); assert.ok(!await up.isVisible());
+  world.level = "owner";
 
   say("on a tablet, and in the light");
   await page.emulateMedia({ colorScheme: "light" }); await page.setViewportSize({ width: 820, height: 1100 }); await look(); await up.getByText("more.example").waitFor({ timeout: 15000 }); await ready(); await shot("tablet");

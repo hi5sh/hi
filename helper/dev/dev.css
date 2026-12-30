@@ -1089,6 +1089,11 @@ dialog {
 dialog h2 { font-size: 16px; font-weight: 500; color: var(--bright); margin-top: 0; }
 dialog textarea { width: 100%; resize: vertical; }
 #ask-input { width: 100%; margin-bottom: 12px; }
+.ask-more { margin-bottom: 14px; } .ask-more p { margin: 8px 0 0; }
+#ask-dialog:has(.ask-more:not([hidden])) { width: min(520px, calc(100vw - 32px)); } #ask-dialog:has(.ask-more:not([hidden])) #ask-question { font-weight: 600; }
+.ask-change { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.ask-change h3 { font-size: 13px; margin: 0 0 6px; } .ask-change dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+.ask-change dt { color: var(--muted); } .ask-change dd { margin: 0; overflow-wrap: anywhere; } .ask-change .new { font-weight: 600; }
 h2.with-action { display: flex; align-items: center; gap: 4px; }
 h2.with-action .small { font-size: 13px; color: var(--text); }
 #ticket-title { width: 100%; margin-bottom: 8px; }

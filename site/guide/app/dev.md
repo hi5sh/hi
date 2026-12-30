@@ -849,10 +849,16 @@ Good to know:
   website, it opens the question on the page and tells you what it asks. Press the
   button, or say it: "yes, publish it". It presses only after you have spoken since
   the question came up.
+- An owner can have it change who gets in, and who works on the app: "only the Slack
+  channel on Stage", "let Anna Berg open production too", "make Bo a developer". The
+  page shows what it is now and what it becomes. Say yes or press **Change it**.
+  Nothing changes before that. An admin of the machine changes the owners.
+- It can't change keys, limits, or the settings in the other panels. It opens the
+  panel for you.
 - Files that keys are kept in, such as `.env`, stay closed to it.
 
 Your voice, your screen while you show it, what the coder says, and what the voice
-looks up for you (tasks, code, logs, the text of the preview) go to Google through OpenRouter. What looks
+looks up for you (tasks, code, logs, the text of the preview, the names of who may open the app) go to Google through OpenRouter. What looks
 like a key is taken out. hi keeps no sound and no pictures. It costs about a dollar an
 hour, with the app's own OpenRouter key. More: [Talk](/guide/chat/#talk).
 

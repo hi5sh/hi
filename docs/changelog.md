@@ -10244,3 +10244,21 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   sites**, opened by the voice or a program, said that nothing was asked for.
 - [x] An app that answers `/mcp` with a web page has no tools. hi took it for a broken
   one, and tried again and again.
+
+### v2.6.521 — the voice changes sign-in and users
+
+- [x] **On a dev page, an owner can have the voice change who gets in**: "only the Slack
+  channel on Stage", "let Anna Berg open production too". And who works on the app:
+  "make Bo a developer". Before, it couldn't, and didn't say why.
+- [x] **Each of these changes comes up in front of the page first**, with what it is now
+  and what it becomes. Say yes, or press **Change it**. Nothing changes before that.
+- [x] This question is only for what the voice changes. In the panels themselves your
+  own clicks work as before.
+- [x] A name that only sounds like somebody's isn't taken: the voice asks who you mean.
+- [x] The voice tells who may open the app and who works on it, and opens the
+  **Sign-in** and **Knowledge** panels. Those two were missing from its list.
+- [x] When it can't do something, such as change a key or a limit, it says so and opens
+  the place where you do it.
+- [x] Other programs with a key neither see nor ask for who gets in.
+- [x] Talk's first question on a page comes once more: it now says that these names go
+  to the voice's maker when it looks them up.

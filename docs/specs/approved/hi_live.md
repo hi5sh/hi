@@ -186,7 +186,13 @@ before them.
   gets an outline first, and the voice says what it did.
 - **One question at a time.** A press is for the question that hi knows is open. When
   another came meanwhile, nothing is pressed.
-- **Only those questions.** Not who may get in, keys, limits or signing in.
+- **Only those questions.** Not keys or limits, and not what the person began
+  themselves in a panel.
+- **Who may open the app, and who works on it, it changes this way too**, on the dev
+  page and for the app's owners. The question shows each address with what it is now
+  and what it becomes, or the person with their level now and then. Without the
+  person's word or click nothing changes. A name that only sounds like somebody's is
+  asked about, and never taken. Owners stay with the machine's admin.
 - **A coder's question is the person's too.** `answer` waits for their words in the
   same way, while the question is open on the page.
 - **Another program never presses.** It has no `press_button`, and no person to hear.
@@ -224,7 +230,7 @@ the dev page:
 | `news` | What answers now, and the last answer. It can wait for it | What the coder does or asks. It can wait for it |
 | `answer`, `stop` | A question that waits; the answer that is being written | The same, for the coder |
 | `change` | A chat's name, model, project; web on or off | The coder's model; a task's words and state; the preview's workspace |
-| `ask_for` | Delete, share, promote, allow a site | Publish, add to the preview, finish, discard, roll back, allow a site |
+| `ask_for` | Delete, share, promote, allow a site | Publish, add to the preview, finish, discard, roll back, allow a site. For the voice alone: sign-in, and somebody's level |
 
 - **Nine tools, not a hundred.** A live model picks the wrong one when there are
   many.
@@ -232,8 +238,9 @@ the dev page:
   page is open. It is for what can't be undone or what others see. The reason:
   these models read screens and web pages, and a text there can tell them what
   to do. A press by the person, or their word to the voice, stops that.
-- **Never through a tool**: keys and secrets, signing in, who may get in, limits,
-  and new keys for this door.
+- **Never through a tool**: keys and secrets, limits, and new keys for this door.
+  Who may get in is between the person and their voice (decision 11): a program with
+  a key neither sees it nor asks for it.
 - **The person's own rights, and no more.** Each tool goes through the same checks
   as the page's own button, with the person's name on it.
 - **Names as people say them.** "The login page" finds "#8 The login page". When
@@ -425,6 +432,10 @@ And on 2026-12-30:
 9. **Gemini Live 1 stays.** Duplex is looked at again later.
 10. **What needs the person's answer comes up in front of the page**, and the voice
     presses there when the person says so. Other programs still don't.
+11. **The voice may change sign-in and users**, with one more question in front of the
+    page, which the person answers by voice or with a click. That question comes for
+    sensitive changes by the voice alone: small ones, and what the person changes in
+    the panels themselves, are as before.
 
 ## Still to try
 

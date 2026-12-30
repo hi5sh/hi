@@ -215,6 +215,114 @@ func TestDevTools(t *testing.T) {
 	}
 }
 
+// Who may open the app and who works on it: the voice looks, and has the page
+// ask with what changes. A name that only sounds like somebody's is no name.
+func TestDevToolsWho(t *testing.T) {
+	b, _ := appTestDevPage(t)
+	handler := b.devPageHandler()
+	was := appUsersBookOf
+	t.Cleanup(func() { appUsersBookOf = was })
+	book := &appUsersBook{
+		people: func() ([]adminSlackPerson, error) {
+			return []adminSlackPerson{{ID: "U07ANNA01", RealName: "Anna Berg", Email: "anna@example.com"}, {ID: "U07ANNA02", RealName: "Anna Lind", Email: "lind@example.com"},
+				{ID: "U07BO0001", RealName: "Bo Ek", Email: "bo@example.com"}, {ID: "U07BO0002", RealName: "Bo Ek", Email: "bo.ek@example.com"}}, nil
+		},
+		groups: func() ([]appUsersGroup, error) {
+			return []appUsersGroup{{Handle: "sales", Name: "Sales", Members: 5}}, nil
+		},
+	}
+	appUsersBookOf = func(string) *appUsersBook { return book }
+	config, _ := loadApp("payments")
+	config.Contributors = []string{"U07ASKER1"}
+	appSetUsersRule(&config, appSlotProduction, &appUsersRule{Who: appUsersChosen, People: []appUsersPerson{{ID: "U07ANNA02", Name: "Anna Lind"}}})
+	saveApp(config)
+	owner, _, _ := b.webUser(config, appTestOwnerKey)
+	p := &toolTester{t: t}
+	d := &devTools{b: b.appBroker, routes: handler, person: owner, by: "By voice: ", here: func() string { return "w2" }, page: p.act, changed: func() {}}
+	p.tools = d.tools
+	who := func() []map[string]any {
+		t.Helper()
+		var ask struct {
+			Addresses []map[string]any `json:"addresses"`
+		}
+		line := p.asked()
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "ask_for ")), &ask); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		return ask.Addresses
+	}
+
+	p.says("look", `{"what":"sign_in"}`, "Stage: no sign-in: everyone", "Production: sign-in, for owners, developers, and contributors, and Anna Lind.")
+	p.says("look", `{"what":"users"}`, "Owners: «", "Contributors: «")
+	p.says("open", `{"what":"panel","name":"sign in"}`)
+	p.says("open", `{"what":"panel","name":"users"}`)
+	p.asked()
+
+	p.says("ask_for", `{"what":"sign_in","name":"both","to":"channel"}`)
+	if got := who(); len(got) != 2 || got[0]["slot"] != "preview" || got[1]["slot"] != "production" || got[0]["who"] != "channel" || !strings.HasPrefix(got[0]["now"].(string), "No sign-in") || !strings.Contains(got[1]["then"].(string), "Slack channel") {
+		t.Errorf("%v", got)
+	}
+	p.says("ask_for", `{"what":"sign_in","name":"Stage","to":"chosen","people":"Anna Berg, @sales"}`)
+	if got := who(); len(got) != 1 || fmt.Sprint(got[0]["chosen"]) != "[@sales U07ANNA01]" || !strings.Contains(got[0]["then"].(string), "@sales and Anna Berg") {
+		t.Errorf("%v", got)
+	}
+	p.says("ask_for", `{"what":"sign_in","name":"production","to":"add","people":["Anna Berg"]}`)
+	if got := who(); fmt.Sprint(got[0]["chosen"]) != "[U07ANNA02 U07ANNA01]" {
+		t.Errorf("%v", got)
+	}
+	// Who is meant, the person says.
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"chosen","people":"Anna"}`, "more than one person")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"chosen","people":"Bo Ek"}`, "bo.ek@example.com")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"chosen","people":"Anna Berk"}`, "Near it are «Anna Berg (anna@example.com)»")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"chosen","people":"Zlatan"}`, "nobody in Slack")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"chosen"}`, "say who")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"team","people":"Anna Berg"}`, "people go with chosen")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"everyone"}`, "with to: off")
+	p.refuses("ask_for", `{"what":"sign_in","name":"the dev page","to":"team"}`, "which address")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"off"}`, "is that already")
+	// A list doesn't take the place of a rule unasked, and is never empty.
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"add","people":"Anna Berg"}`, "has no list")
+	p.refuses("ask_for", `{"what":"sign_in","name":"production","to":"remove","people":"Anna Lind"}`, "nobody would be left")
+	p.refuses("ask_for", `{"what":"sign_in","name":"production","to":"remove","people":"Anna Berg"}`, "The nearest is «Anna Lind»")
+
+	people := b.devPeopleView(config).People
+	i := slices.IndexFunc(people, func(one appDevPerson) bool { return one.ID == "U07ASKER1" })
+	name := people[i].Name
+	p.says("ask_for", `{"what":"user_level","name":"`+name+`","to":"developer"}`)
+	if asked := p.asked(); !strings.Contains(asked, `"id":"U07ASKER1"`) || !strings.Contains(asked, `"level":"contributor"`) || !strings.Contains(asked, `"to":"developer"`) {
+		t.Errorf("%s", asked)
+	}
+	p.refuses("ask_for", `{"what":"user_level","name":"`+name+`","to":"contributor"}`, "is that already")
+	p.refuses("ask_for", `{"what":"user_level","name":"`+name+`","to":"owner"}`, "an admin of the machine")
+	p.refuses("ask_for", `{"what":"user_level","name":"`+name+`","to":"king"}`, "developer, contributor or none")
+	p.refuses("ask_for", `{"what":"user_level","name":"Zlatan","to":"developer"}`, "no person is called")
+	if asked := p.asked(); asked != "" {
+		t.Errorf("the page was asked %s", asked)
+	}
+	// Nothing has changed: that is the page's, after the person's yes.
+	if now, _ := loadApp("payments"); appLevel(now, "U07ASKER1") != appLevelContributor || appUsersRuleFor(now, appSlotPreview) != nil {
+		t.Error("something changed without a yes")
+	}
+
+	// A developer doesn't see it, and another program never does.
+	config.Contributors, config.Developers = nil, []string{"U07ASKER1"}
+	saveApp(config)
+	d.person = appPersonKey{User: "U07ASKER1", Name: "Ari", Ends: time.Now().Add(time.Hour)}
+	for _, args := range []string{`{"what":"sign_in","name":"stage","to":"team"}`, `{"what":"user_level","name":"Olga","to":"none"}`} {
+		p.refuses("ask_for", args, "only the app's owners")
+	}
+	p.refuses("look", `{"what":"sign_in"}`, "owners")
+	p.refuses("look", `{"what":"users"}`, "owners")
+	d.person, d.door = owner, &doorUse{key: doorKey{Label: "Codex"}}
+	for _, tool := range d.tools() {
+		if data, _ := json.Marshal(tool.Args); strings.Contains(string(data)+tool.About, "sign_in") || strings.Contains(string(data)+tool.About, "user_level") {
+			t.Errorf("%s tells a program of it: %s", tool.Name, data)
+		}
+	}
+	p.refuses("look", `{"what":"sign_in"}`, "a program doesn't see")
+	p.refuses("ask_for", `{"what":"sign_in","name":"stage","to":"team"}`, "a program can't ask")
+}
+
 // Nobody gets in by saying that they are hi: who asks is in the context.
 func TestToolsGate(t *testing.T) {
 	b, _ := appTestDevPage(t)
