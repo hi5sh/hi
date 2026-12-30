@@ -197,6 +197,9 @@ func (p *talkFakePage) speak(loud int16, pieces int) {
 	}
 }
 
+// talkTestTell is a tool that the page does.
+var talkTestTell = pageTool{Name: "tell", About: "Pass it on.", Args: chatObject([]string{"text"}, map[string]any{"text": chatText("The request")})}
+
 func talkShort(t *testing.T) {
 	t.Helper()
 	quiet, working, lasts, to, check, counts, tick := talkQuiet, talkQuietWorking, talkLasts, talkLastsTo, talkCheck, talkCounts, talkTick
@@ -218,7 +221,7 @@ type talkTestWorld struct {
 	open  func() *talkFakePage
 }
 
-func newTalkTestWorld(t *testing.T, tools ...talkTool) *talkTestWorld {
+func newTalkTestWorld(t *testing.T, tools ...pageTool) *talkTestWorld {
 	t.Helper()
 	talkShort(t)
 	w := &talkTestWorld{model: newTalkFakeModel(t)}
@@ -229,10 +232,11 @@ func newTalkTestWorld(t *testing.T, tools ...talkTool) *talkTestWorld {
 			return
 		}
 		talkServe(r.Context(), conn, talkConfig{Who: talkWhoAll}, talkPlace{
-			name: "app:demo", person: "U0ANNA0001", label: "Anna", about: "Where you are: a test.", tools: tools, key: "sk-test",
-			may:  func() error { w.mu.Lock(); defer w.mu.Unlock(); return w.no },
-			note: func(use talkUse) { w.mu.Lock(); defer w.mu.Unlock(); w.uses = append(w.uses, use) },
-		}, "sv-SE", func(format string, args ...any) {
+			name: "app:demo", person: "U0ANNA0001", label: "Anna", about: "Where you are: a test.", key: "sk-test", language: "sv-SE", zone: "Europe/Stockholm",
+			tools: func(*talk) []pageTool { return tools },
+			may:   func() error { w.mu.Lock(); defer w.mu.Unlock(); return w.no },
+			note:  func(use talkUse) { w.mu.Lock(); defer w.mu.Unlock(); w.uses = append(w.uses, use) },
+		}, func(format string, args ...any) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			w.log = append(w.log, fmt.Sprintf(format, args...))
@@ -261,7 +265,7 @@ func talkVoice(seconds float64) map[string]any {
 // A talk from its start: the model is told first what it is, then hears the
 // person, asks for things, and what it costs is counted.
 func TestTalk(t *testing.T) {
-	w := newTalkTestWorld(t, talkTell("the coder"), talkTool{Name: "news", About: "How it stands.", Args: chatObject([]string{}, map[string]any{}), Do: func(context.Context, json.RawMessage) (string, error) {
+	w := newTalkTestWorld(t, talkTestTell, pageTool{Name: "news", About: "How it stands.", Args: chatObject([]string{}, map[string]any{}), Do: func(context.Context, json.RawMessage) (string, error) {
 		return "", errors.New("nothing runs")
 	}})
 	w.page.state(talkCalling)
@@ -347,7 +351,7 @@ func TestTalk(t *testing.T) {
 // News waits until nobody speaks, and wakes a talk that pauses, whose
 // microphone stays off.
 func TestTalkNews(t *testing.T) {
-	w := newTalkTestWorld(t, talkTell("the coder"))
+	w := newTalkTestWorld(t, talkTestTell)
 	line := w.model.next(t)
 	w.page.state(talkOn)
 	line.say(map[string]any{"type": "response.created"})
@@ -646,6 +650,23 @@ func TestTalkOnTheDevPage(t *testing.T) {
 	page.state(talkOn)
 	line.say(map[string]any{"type": "response.function_call_arguments.done", "name": "news", "call_id": "c1", "arguments": "{}"})
 	if item := line.wait("conversation.item.create")["item"].(map[string]any); !strings.Contains(item["output"].(string), "result") {
+		t.Errorf("%v", item)
+	}
+	// hi finds which one is meant, and the page goes there.
+	line.say(map[string]any{"type": "response.function_call_arguments.done", "name": "open", "call_id": "c2", "arguments": `{"what":"work","name":"the chart"}`})
+	call2 := page.wait("the call", func(m talkToPage) bool { return m.T == "call" })
+	if call2.Name != "open" || !strings.Contains(string(call2.Args), `"id":"w2"`) {
+		t.Errorf("%+v", call2)
+	}
+	page.conn.WriteJSON(talkFromPage{T: "at", Here: "w1"})
+	page.conn.WriteJSON(talkFromPage{T: "result", ID: call2.ID, Text: "The page shows it."})
+	if item := line.wait("conversation.item.create")["item"].(map[string]any); !strings.Contains(item["output"].(string), "The page shows it.") {
+		t.Errorf("%v", item)
+	}
+	// What hi does itself, the page then looks at.
+	line.say(map[string]any{"type": "response.function_call_arguments.done", "name": "start", "call_id": "c3", "arguments": `{"what":"task","text":"A darker green"}`})
+	page.wait("that something changed", func(m talkToPage) bool { return m.T == "changed" })
+	if item := line.wait("conversation.item.create")["item"].(map[string]any); !strings.Contains(item["output"].(string), "«A darker green»") {
 		t.Errorf("%v", item)
 	}
 	line.say(map[string]any{"type": "openrouter.session.cost", "cost_dollars": 0.25})

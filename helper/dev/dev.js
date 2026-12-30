@@ -5,6 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var state = null;
   var releasing = 0; // the version being released, while it is
+  var talkAsked = false; // the voice put a button before the person (talkAskFor)
   var pending = {}; // what's being done, by its button's busy key
   var tickets = null;
 
@@ -52,6 +53,7 @@
     box.hidden = false;
     clearTimeout(toast.timer);
     if (!stay) toast.timer = setTimeout(function () { box.hidden = true; }, 5000);
+    if (!stay && talkAsked) { talkAsked = false; hiTalk.news("The person pressed the button. The page says: «" + text + "»"); }
   }
 
   function api(method, path, body) {
@@ -1403,7 +1405,10 @@
       input.hidden = !withInput;
       input.value = "";
       input.placeholder = withInput || "";
-      dialog.onclose = function () { resolve(dialog.returnValue === "ok" ? input.value.trim() : null); };
+      dialog.onclose = function () {
+        if (dialog.returnValue !== "ok") talkAsked = false;
+        resolve(dialog.returnValue === "ok" ? input.value.trim() : null);
+      };
       dialog.returnValue = "";
       dialog.showModal();
       (withInput ? input : $("ask-ok")).focus();
@@ -2021,6 +2026,9 @@
     } });
   }
 
+  function rollBack(version) {
+    act("Put production back to the code of v" + version + "? The data does not change. hi makes a snapshot first.", "rollback", { version: version }, function (r) { return "Production runs v" + r.release.version + " now."; }, "rollback:" + version);
+  }
   function renderOwnerActions() {
     var production = (state.status || {}).production || 0;
     // Releases, each one production can go back to.
@@ -2032,9 +2040,7 @@
       if (release.version === production) {
         actions.push(el("span", { class: "muted small", text: "in production" }));
       } else {
-        actions.push(el("button", { class: "owners-only", text: "Roll back to v" + release.version, busy: "rollback:" + release.version, onclick: function () {
-          act("Put production back to the code of v" + release.version + "? The data does not change. hi makes a snapshot first.", "rollback", { version: release.version }, function (r) { return "Production runs v" + r.release.version + " now."; }, "rollback:" + release.version);
-        } }));
+        actions.push(el("button", { class: "owners-only", text: "Roll back to v" + release.version, busy: "rollback:" + release.version, onclick: function () { rollBack(release.version); } }));
         if (release.data) {
           actions.push(el("button", { class: "danger owners-only", text: "…and its data", busy: "rollback:" + release.version, onclick: function () {
             act("Put production back to v" + release.version + ", code and data? Production loses all data that people added after v" + release.version + ". hi makes a snapshot first.", "rollback", { version: release.version, data: true }, function (r) { return "Production runs v" + r.release.version + ", with its data, now."; }, "rollback:" + release.version);
@@ -3308,6 +3314,7 @@
     });
     return numbers.sort(function (a, b) { return a - b; });
   }
+  $("release-dialog").addEventListener("close", function () { if (!releasing) talkAsked = false; });
   $("release-form").addEventListener("submit", function (event) {
     if (event.submitter && event.submitter.value !== "go") return;
     event.preventDefault();
@@ -5138,7 +5145,7 @@
   }
   // ---- Talk (helper/talk/talk.js, talk_places.go): the person speaks with
   // the coder, and shows their screen. What the voice passes on goes as the
-  // box would send it; the rest that the voice may do, hi does.
+  // box would send it.
   function talkTell(args, talk) {
     var said = String(args.text || "").trim(), space = chat.space, input = $("chat-input");
     if (!said) throw new Error("there was no text");
@@ -5174,15 +5181,78 @@
       tellFrame({ hi: "read" });
     });
   }
+  // The rest of what the voice's tools ask of the page (page_tools_dev.go).
+  // hi has found which one is meant, and says it by its id.
+  var talkPanels = { workspaces: "spaces", keys: "security", changes: "git", publish: "release", costs: "spend" };
+  function talkSpace(id) {
+    var space = workSpaces().filter(function (one) { return one.id === id; })[0];
+    if (!space) throw new Error("that workspace isn't there any more");
+    return space;
+  }
+  // closeDialogs closes what is open, and waits until the page has told so:
+  // the same dialog may open again right after.
+  function closeDialogs() {
+    var open = document.querySelectorAll("dialog[open]");
+    open.forEach(function (dialog) { dialog.close(); });
+    return new Promise(function (done) { setTimeout(done, open.length ? 50 : 0); });
+  }
+  function talkOpen(args) {
+    if (args.what === "work") {
+      return refresh().then(function () {
+        var space = talkSpace(args.id);
+        closeDialogs();
+        setCodeView("chat");
+        focus(space);
+        return "The page shows «" + workName(space) + "» now. What you pass on goes to its coder.";
+      });
+    }
+    if (args.what === "file") {
+      return api("GET", "files/stat?root=" + encodeURIComponent(spaceRoot()) + "&path=" + encodeURIComponent(args.path)).then(function () {
+        openTab(spaceRoot(), args.path);
+        return "The file is open on the page.";
+      });
+    }
+    if (args.what === "task") {
+      return closeDialogs().then(function () {
+        openTicket(args.number);
+        return "Task #" + args.number + " is open on the page.";
+      });
+    }
+    var view = talkPanels[args.name] || args.name, tab = document.querySelector('.side-tabs button[data-side="' + view + '"]');
+    if (!tab || developer() && tab.classList.contains("owners-only")) throw new Error("the person's page doesn't have that panel");
+    revealSide(view);
+    return "The page shows it.";
+  }
+  // talkAskFor puts the page's own question before the person. What they
+  // press there does it, and what comes of it the voice hears (toast).
+  function talkAskFor(args) {
+    if (releasing) throw new Error("the page is publishing now: wait until that is done");
+    return refresh().then(closeDialogs).then(function () {
+      if (args.what === "publish") openRelease();
+      else if (args.what === "add") {
+        var space = talkSpace(args.id);
+        ask("Add «" + workName(space) + "» to the preview, for the next version?").then(function (yes) { if (yes !== null) addToPreview(space); });
+      } else if (args.what === "finish" || args.what === "discard") finishButton(talkSpace(args.id), args.what === "discard").click();
+      else if (args.what === "roll_back") rollBack(args.number);
+      else ask("Let the dev box reach " + args.name + "?").then(function (yes) { if (yes !== null) siteAct(args.name, true); });
+      talkAsked = true;
+      return "The page asks the person now. Nothing is done until they press the button there.";
+    });
+  }
   $("chat-talk").addEventListener("click", function () {
     if (!state || !state.talk) return;
     hiTalk.start({
-      url: function () { return new URL("api/talk?workspace=" + encodeURIComponent(chat.space) + "&language=" + encodeURIComponent(navigator.language || ""), location.href).href.replace(/^http/, "ws"); },
+      url: function () {
+        var asked = new URLSearchParams({ workspace: chat.space, language: navigator.language || "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" });
+        return new URL("api/talk?" + asked, location.href).href.replace(/^http/, "ws");
+      },
       mic: "talk-mic.js",
       known: state.talk,
-      notes: ["What the coder says goes there too, so that the voice can tell you of it.", "It costs about a dollar an hour, paid with the app's OpenRouter key."],
+      goes: ["So does what it looks up for you in this app: tasks, code, logs, and what the coder says. Not the files that keys are in."],
+      notes: ["It costs about a dollar an hour, paid with the app's OpenRouter key."],
       thisTab: true,
-      does: { tell: talkTell, page: talkPage },
+      does: { tell: talkTell, page: talkPage, open: talkOpen, ask_for: talkAskFor },
+      refresh: function () { refresh(); refreshTickets(true); pollChat(); },
       home: function () { return $("chat-talk-bar"); },
       changed: function (talk) { $("chat-talk").setAttribute("aria-pressed", talk ? "true" : "false"); },
     }).catch(function (error) { toast(error.message); });

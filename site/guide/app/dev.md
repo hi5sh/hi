@@ -808,6 +808,18 @@ and what you ask for goes to the coder as a message that starts with "By
 voice". An admin turns it on, for the admins first
 (`hi server talk on`).
 
+It reaches the whole page, not only the workspace that is open:
+
+- "How is the login page going?" "Did the tests pass?" "Which tasks are left?"
+- "Start on task twelve in a workspace of its own." "Write down a task for the
+  export."
+- "Go to the prices workspace." "Tell the coder on the login page to add a
+  reset link."
+- "Show me the logs." "Which file has this text?" "Draw me three ideas for the
+  start page."
+
+Good to know:
+
 - **Show my screen** lets the voice see this tab, another window or the whole
   screen. Try the app, and say what you want: "make this button green, and why
   is the list empty?".
@@ -818,10 +830,14 @@ voice". An admin turns it on, for the admins first
   by voice, or on the page.
 - It pauses after two minutes of silence, or ten while the coder works. Your
   microphone is off then. It still tells you when the coder is done.
-- It can't publish, build, approve or delete. You press those buttons.
+- To publish, put work on the preview, finish or discard it, roll back, or allow a
+  website, it only opens the question on the page. Nothing happens until you
+  press the button.
+- Files that keys are kept in, such as `.env`, stay closed to it.
 
-Your voice, your screen while you show it, and what the coder says go to Google
-through OpenRouter. hi keeps no sound and no pictures. It costs about a dollar an
+Your voice, your screen while you show it, what the coder says, and what the voice
+looks up for you (tasks, code, logs) go to Google through OpenRouter. What looks
+like a key is taken out. hi keeps no sound and no pictures. It costs about a dollar an
 hour, with the app's own OpenRouter key. More: [Talk](/guide/chat/#talk).
 
 ### Canvas: draw the app

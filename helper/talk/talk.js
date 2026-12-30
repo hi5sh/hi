@@ -3,16 +3,17 @@
 // talk is. hi is at the other end (talk_session.go): sound and pictures go
 // there as bytes, and the rest as JSON.
 //
-//   hiTalk.start({ url, mic, known: { model, to }, does: { tell, page, … }, home, ended })
+//   hiTalk.start({ url, mic, known: { model, to }, does: { tell, open, … }, refresh, home, changed })
 //
-// does has what the voice may ask of the page: each gets its arguments, and
-// gives a text or throws. home() is where the bar sits; when that isn't on
+// does has what the voice's tools (page_tools.go) ask of the page: each gets
+// its arguments, and gives a text or throws. refresh looks again, after a
+// tool changed something. home() is where the bar sits; when that isn't on
 // the screen, the bar floats in the corner.
 (() => {
 "use strict";
 if (globalThis.hiTalk) return;
 const SOUND = 1, PICTURE = 2, VOICE_RATE = 24000, LONGEST = 1280;
-const noticeKey = "hi-talk-notice-1";
+const noticeKey = "hi-talk-notice-2"; // 2: it reads more than what is open
 
 const icons = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -281,6 +282,7 @@ class Talk {
       case "hush": this.hush(); break;
       case "cost": this.usd = (this.before || 0) + (message.usd || 0); break;
       case "call": this.does(message); break;
+      case "changed": this.opts.refresh?.(); break;
     }
   }
   async does({ id, name, args }) {
@@ -340,8 +342,9 @@ function notice(opts) {
     root.adoptedStyleSheets = [sheet];
     root.innerHTML = `<dialog aria-labelledby="t"><h2 id="t">Talk, and show your screen</h2><ul></ul><div class="row"><button type="button" class="no">Not now</button><button type="button" class="main yes">Start to talk</button></div></dialog>`;
     for (const line of [
-      "You speak, and the voice passes on what you ask for as a message. You see each message here.",
+      "You speak, and the voice does what you ask for on this page. What it passes on shows here as a message.",
       "Your voice goes to " + opts.known.to + ", through OpenRouter. So does your screen, while you show it.",
+      ...(opts.goes || []),
       "hi keeps no sound and no pictures. Only a message that says so has a picture with it.",
       "The microphone hears others in the room too. Tell them.",
       "hi can't check sound or pictures for secrets. Don't show passwords or keys.",
@@ -369,6 +372,7 @@ globalThis.hiTalk = {
   // news and working are for a page that knows what happens in it.
   news(text) { now?.send({ t: "news", text }); },
   working(on) { now?.send({ t: "working", on: !!on }); },
-  at(workspace) { now?.send({ t: "at", workspace }); },
+  // at is what is open on the page now: a workspace, or a chat.
+  at(here) { now?.send({ t: "at", here }); },
 };
 })();

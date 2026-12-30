@@ -1317,6 +1317,9 @@ func (b *appBroker) devPagePerson(r *http.Request) (appPersonKey, string, error)
 		return appPersonKey{}, "", err
 	}
 	person, ok, ended := b.webUser(config, r.Header.Get(netExposeUserHeader))
+	if asks, own := r.Context().Value(devAsks{}).(appPersonKey); own { // hi itself, for them (page_tools_dev.go)
+		person, ok, ended = asks, true, false
+	}
 	switch {
 	case ended:
 		return person, "", fmt.Errorf("your link has ended: type %s dev in the app's Slack channel for a new one", appSlashCommand(b.team))
@@ -1479,7 +1482,8 @@ func (b *appBroker) devPageHandler() http.Handler {
 	b.devToolRoutes(mux, builder, reply, failure)
 	b.devPickRoutes(mux, builder, reply, failure)
 	b.devChatRoutes(mux, builder, reply, failure)
-	b.devTalkRoutes(mux, builder, failure)
+	var page http.Handler
+	b.devTalkRoutes(mux, builder, failure, func() http.Handler { return page })
 	b.devDecisionRoutes(mux, builder, reply, failure, decode)
 	b.devStateRoutes(mux, builder, reply, failure, decode)
 	b.devPeopleRoutes(mux, builder, reply, failure)
@@ -1519,7 +1523,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		return true
 	}
 	// Every action is in the service's log, with how it went.
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	page = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !gate(w, r) {
 			return
 		}
@@ -1574,6 +1578,7 @@ func (b *appBroker) devPageHandler() http.Handler {
 		}
 		fmt.Fprintln(os.Stderr, line)
 	})
+	return page
 }
 
 // appDevPageRecorder keeps an answer's status, and its error, for the log.

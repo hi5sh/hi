@@ -7,6 +7,7 @@ import { ChatRuntime, Thread } from "./thread.jsx";
 import { PagePanel } from "./pages.jsx";
 import { AppDialogs, AppPanel, Apps, dropApp } from "./apps.jsx";
 import { refreshApps } from "./appdata.js";
+import { post } from "./api.js";
 import { SignIn, Welcome } from "./signin.jsx";
 import { Connect, Jobs, Projects, Settings } from "./settings.jsx";
 import { Button, Dialog, Icon, Item, Menu, Switch, when } from "./ui.jsx";
@@ -39,7 +40,7 @@ function Side() {
     for (const c of list) { const g = c.pinned ? "Pinned" : when(c.changed); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
     return [...(groups.has("Pinned") ? [["Pinned", groups.get("Pinned")]] : []), ...[...groups].filter(([g]) => g !== "Pinned")];
   }, [s.chats]);
-  const go = (view) => () => set({ view, side: false, page: null });
+  const go = (view) => () => set({ view, side: false, page: null, inProject: null });
   return <nav className={"side" + (s.side ? " open" : "")} aria-label="Chats">
     <div className="side-top"><b className="grow">Chat</b><TalkButton /><Button icon="ghost" label="A chat that isn't kept" onClick={() => { store.newChat(null, true); set({ side: false }); }} /></div>
     <Button icon="plus" className="new" onClick={() => { store.newChat(); set({ side: false }); }}>New chat</Button>
@@ -66,6 +67,8 @@ function Dialogs() {
   if (!d) return null;
   if (d.what.startsWith("app-")) return <AppDialogs d={d} close={close} />;
   if (d.what === "delete") return <DeleteChat chat={d.chat} close={close} />;
+  if (d.what === "delete-job") return <Dialog title="Delete this job?" onClose={close}><p><b>{d.name}</b> doesn't run again. The chats with its results stay.</p>
+    <div className="row end"><Button onClick={close}>Keep it</Button><Button kind="danger" autoFocus onClick={tried(async () => { close(); await post("/api/jobs/" + d.job, {}, "DELETE"); store.say("The job is deleted."); })}>Delete</Button></div></Dialog>;
   if (d.what === "move") {
     const chat = s.chats[d.chat], list = Object.values(s.projects);
     const move = (project) => tried(async () => { close(); const { project: _, ...rest } = chat; await store.saveMeta(d.chat, project ? { ...rest, project } : rest, true); });

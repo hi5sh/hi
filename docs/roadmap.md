@@ -30,10 +30,11 @@ Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
   (v2.6.510: sharing one with a link) are there. Left: the org's own models as
   the coder (5).
 - [ ] `hi live`: talk to the chat or to a dev session, and show it your
-  screen. Spec: [hi_live.md](specs/approved/hi_live.md). Release 1 (v2.6.513:
-  Talk, in the chat and on the dev page) is there. Left: one set of tools for
-  the whole page, for our voice (2) and for other programs with a key (3), clicking in the preview (4), and a small program for macOS, Windows
-  and Linux (5).
+  screen. Spec: [hi_live.md](specs/approved/hi_live.md). Releases 1 (v2.6.513:
+  Talk, in the chat and on the dev page) and 2 (v2.6.514: it reaches the whole
+  page) are there. Left: the same tools for other programs, with a key (3),
+  clicking in the preview (4), and a small program for macOS, Windows and Linux
+  (5).
 - [ ] Later, each with a spec of its own: Drive and connectors, the person's
   own computer, pictures and 3D, computer use, ArtCraft.
 

@@ -10127,3 +10127,27 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   none.
 - [x] Spec: docs/specs/approved/hi_live.md, with what comes next: one set of
   tools for the whole page, for the voice and for other programs with a key.
+
+### v2.6.514 — the voice reaches the whole page
+
+- [x] **Talk** works for the whole page, not only for what is open. In Chat: every
+  chat, project, job and app. On a dev page: every workspace, task, file, check
+  and log. "How is the login page going?" "Start on task twelve in a workspace of
+  its own." "Every Monday at eight, check the building rules."
+- [x] You can say a name as you remember it. When two fit, the voice asks which
+  one. A chat is also found by what was said in it.
+- [x] It opens things on your screen: a chat, a workspace, a task, a file, a panel.
+  What it starts or changes shows on the page at once.
+- [x] To publish, put work on the preview, discard, roll back, delete, share,
+  promote, or allow a website, it opens the question on the page. Nothing
+  happens until you press the button.
+- [x] A talk can start on a dev page with no workspace open.
+- [x] The voice knows the date and the time where you are.
+- [x] What looks like a key is taken out of what the voice gets, and files that keys
+  are kept in, such as `.env`, stay closed to it. The words of the org's own
+  models stay in the org, as before.
+- [x] The page says once more what goes to Google through OpenRouter: also what the
+  voice looks up for you, such as chats, tasks, code and logs.
+- [x] The nine tools behind it have the same names in Chat and on a dev page. They go
+  through the page's own checks, as the person. Next, other programs get them,
+  with a key: docs/specs/approved/hi_live.md.

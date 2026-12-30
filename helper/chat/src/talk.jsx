@@ -7,6 +7,7 @@ import * as store from "./store.js";
 import { useChat, state, tried, say } from "./store.js";
 import { branch, textOf } from "./chat.js";
 import { readFile } from "./files.js";
+import { checked, refreshApps, tell as tellApp } from "./appdata.js";
 import { Button } from "./ui.jsx";
 
 const talks = globalThis.hiTalk;
@@ -16,7 +17,10 @@ let home = null;
 const waits = new Map(), asked = new Set();
 const answers = (chat) => !!chat && Object.values(state.running).includes(chat);
 const own = (model) => /^own:/.test(model || "") || store.modelOf(model)?.group === "own";
-const title = (chat) => chat === state.current ? "" : " in the chat «" + (state.chats[chat]?.title || "without a name") + "»";
+const title = (chat) => { // a chat without a name shows its first words, and those of the org's own models stay in the org
+  const meta = state.chats[chat];
+  return chat === state.current ? "" : " in the chat «" + (!meta?.title || meta.untitled && own(meta.model) ? "without a name" : meta.title) + "»";
+};
 
 // told is an answer for the voice. The words of the org's own models stay in
 // the org: the voice is somebody else's.
@@ -47,9 +51,25 @@ async function give(chat, text, files) {
   return "The chat has it, and answers." + (files.length && !sees ? " Without the picture: its model can't see pictures." : "");
 }
 
-async function tell({ text, picture }, talk) {
+// beside is the app of the chat that is open, if it has one.
+const beside = () => state.apps.find((a) => a.id === state.page?.app) || state.apps.find((a) => a.chat && a.chat === state.current);
+
+// tellCoder has the coder of the app change it. The org's rules may want the
+// person to look first: then the page asks, and the voice doesn't wait.
+async function tellCoder(text) {
+  const app = beside();
+  if (!app) throw new Error("no app is beside this chat");
+  const sent = checked((accept) => tellApp(app.id, "ask", { text: "By voice: " + text, accept })).then((view) => view ? "The coder of «" + app.name + "» has it." : "The person didn't send it.");
+  let look;
+  const asks = new Promise((done) => { look = setInterval(() => { if (state.dialog?.what === "app-found") done("It isn't sent yet: the page asks the person whether it may be. They answer there."); }, 100); });
+  try { return await Promise.race([sent, asks]); } finally { clearInterval(look); sent.catch(() => {}); }
+}
+
+async function tell({ text, picture, chat: other, to }, talk) {
   text = String(text || "").trim();
   if (!text) throw new Error("there was no text");
+  if (other && other !== state.current) { store.openChat(other); await store.loadChat(other); }
+  if (to === "coder") return await tellCoder(text);
   if (state.view !== "chat") store.set({ view: "chat" }); // the person sees what goes in
   const chat = state.current, shot = picture ? await talk.shot() : null, files = shot ? [new File([shot.bytes], shot.name, { type: "image/jpeg" })] : [];
   const without = picture && !shot ? " Without a picture: the person shows no screen." : "";
@@ -65,9 +85,59 @@ async function tell({ text, picture }, talk) {
 function news() {
   const chat = state.current, doc = state.docs[chat]?.doc;
   if (!doc) return "A new chat is open. Nothing was asked in it yet.";
-  const list = branch(doc), last = list.filter((m) => m.role === "assistant").pop();
-  if (answers(chat)) return "The chat is answering now." + (waits.has(chat) ? " One more message waits." : "");
-  return last ? "The chat waits for the next message. " + told(last) : "Nothing was answered yet.";
+  const list = branch(doc), last = list.filter((m) => m.role === "assistant").pop(), app = beside(), is = app && (state.appViews[app.id] || app);
+  const coder = !is ? "" : is.going ? " The coder works on the app «" + is.name + "»." : is.build?.state === "asks" ? " The coder of the app «" + is.name + "» asks: «" + is.build.question + "»" + (is.build.choices || []).map((c, i) => " " + (i + 1) + ". «" + c + "»").join("") : "";
+  if (answers(chat)) return "The chat is answering now." + (waits.has(chat) ? " One more message waits." : "") + coder;
+  return (last ? "The chat waits for the next message. " + told(last) : "Nothing was answered yet.") + coder;
+}
+
+// The rest of what the voice's tools ask of the page (page_tools_chat.go).
+// hi has found which one is meant, and says it by its id.
+function open({ what, id, name, chat }) {
+  store.set({ side: false, dialog: null });
+  switch (what) {
+    case "chat": store.openChat(id); return "The page shows the chat «" + name + "» now. What you pass on goes there.";
+    case "new_chat": store.newChat(); return "A new chat is open.";
+    case "project": store.set({ view: "projects", inProject: id, page: null }); break;
+    case "app":
+      if (state.chats[chat]) store.openChat(chat); else store.set({ view: "apps" });
+      store.set({ page: { app: id } });
+      return "The app «" + name + "» is open.";
+    default: store.set({ view: what, page: null });
+  }
+  return "The page shows it.";
+}
+
+function begin({ text, project }, talk) {
+  store.newChat(project || null);
+  return tell({ text }, talk);
+}
+
+function change({ what, id, on }) {
+  if (what === "web") { store.setWeb(on); return on ? "The model may search the web now." : "The model doesn't search the web now."; }
+  const was = store.chosenModel()?.group, model = store.modelOf(id);
+  if (!model) throw new Error("that model isn't there now");
+  store.chooseModel(id);
+  return "The next answer in this chat is from " + model.name + "." + (was === "own" && model.group !== "own" && state.docs[state.current] ? " With the next message, what was said in this chat so far goes to " + model.to + ": tell the person." : "");
+}
+
+async function stop({ what }) {
+  if (what === "coder") {
+    const app = beside();
+    if (!(state.appViews[app?.id] || app)?.going) throw new Error("no coder works on an app of this chat now");
+    await tellApp(app.id, "stop");
+    return "The coder is stopped.";
+  }
+  if (!answers(state.current)) throw new Error("the chat isn't answering now");
+  await store.stop();
+  return "Stopped.";
+}
+
+// askFor puts the page's own question before the person.
+function askFor({ what, id, name }) {
+  const kind = { delete_chat: "delete", delete_job: "delete-job", delete_app: "app-delete", share_app: "app-share", promote_app: "app-promote", allow_site: "app-sites" }[what];
+  store.set({ side: false, dialog: what === "delete_chat" ? { what: kind, chat: id } : what === "delete_job" ? { what: kind, job: id, name } : { what: kind, app: id } });
+  return "The page asks the person now. Nothing is done until they press the button there.";
 }
 
 // readers ask the page of an app beside the chat for its words (AppPanel).
@@ -80,12 +150,16 @@ async function page(_, talk) {
   return out.join("\n\n") || "A new chat is open, with nothing in it.";
 }
 
+// here is the chat that hi knows too: one that isn't kept has no name there.
+const here = () => state.unsaved ? "" : state.current || "";
 function start() {
   return talks.start({
-    url: () => location.origin.replace(/^http/, "ws") + "/api/talk?person=" + encodeURIComponent(state.me.person) + "&language=" + encodeURIComponent(navigator.language || ""),
+    url: () => location.origin.replace(/^http/, "ws") + "/api/talk?" + new URLSearchParams({ person: state.me.person, chat: here(), language: navigator.language || "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" }),
     mic: "/talk-mic.js", known: state.me.talk, thisTab: true,
-    notes: ["What the chat answers goes there too, so that the voice can tell you of it. What the org's own models answer doesn't.", "It costs about a dollar an hour, and counts in your month."],
-    does: { tell, news, page, stop: async () => { if (!answers(state.current)) throw new Error("the chat isn't answering now"); await store.stop(); return "Stopped."; } },
+    goes: ["So does what it looks up for you: your chats, projects, jobs and apps. What only the org's own models read doesn't, except names."],
+    notes: ["It costs about a dollar an hour, and counts in your month."],
+    does: { tell, news, page, stop, open, start: begin, change, ask_for: askFor },
+    refresh: () => { store.sync().catch(() => {}); refreshApps(); },
     home: () => home,
     changed: () => store.set({ talks: !!talks.now }),
   });
@@ -109,6 +183,7 @@ export function TalkBar() {
 export function useTalkNews() {
   const s = useChat(), working = Object.keys(s.running).length > 0;
   useEffect(() => { talks.working(working); }, [working, s.talks]);
+  useEffect(() => { talks.at(here()); }, [s.current, s.unsaved, s.talks]);
   // An app is built long after the answer that asked for it.
   const built = useRef({});
   useEffect(() => {

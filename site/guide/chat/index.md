@@ -181,21 +181,37 @@ an app's [dev page](/guide/app/dev/#talk-with-the-coder). You speak, a voice ans
 and what you ask for goes into the chat as a message that starts with "By
 voice". The chat's own model does the work, as when you type.
 
+It reaches the whole page, not only the chat that is open:
+
+- "Open the chat about the kitchen tiles." "What did we say about grout?"
+- "Start a new chat, and ask it for three names." "Write in the budget chat that
+  the rent is higher."
+- "Every Monday at eight, check what changed in the building rules."
+- "Build a small app where I write down who borrowed a tool." "Tell its coder to
+  make the title blue."
+- "Use a smaller model here." "Put this chat in the kitchen project." "What did I
+  spend this month?"
+
+Good to know:
+
 - **Show my screen** lets the voice see a tab, a window or the whole screen,
   also of another program. Then you can say "why is this one red?".
 - You can speak while it speaks: it stops and listens.
+- What you asked for shows in the chat as a message. If it isn't there, say it
+  again: now and then the voice says "I'll pass it on" and forgets.
 - When the chat has answered, the voice tells you what matters of it. The
   whole answer is on the page.
 - The microphone button turns the sound off (Alt+M). While it is off, hold the
   button to say one thing.
 - After two minutes of silence it pauses, and your microphone is off. It still
   tells you when an answer or an app is ready. **Go on** goes on.
-- The voice can't publish, promote, approve or delete anything. You press those
-  buttons.
+- To delete, share or promote something, or to allow a website for an app, it only
+  opens the question on the page. Nothing happens until you press the button.
 
 **What leaves the org.** Your voice goes to Google, through OpenRouter. So do
-your screen while you show it, and the answers it tells you of. What the org's
-own models answer doesn't. hi keeps no sound and no pictures, only the
+your screen while you show it, the answers it tells you of, and what it looks
+up for you: your chats, projects, jobs and apps. Of what only the org's own models
+read, it gets the names and no words. What looks like a key is taken out. hi keeps no sound and no pictures, only the
 messages. The check for secrets can't work on sound or on your screen: don't
 show passwords or keys.
 

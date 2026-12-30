@@ -123,6 +123,9 @@ func (s *chatServer) asker(r *http.Request) (chatAsker, bool) {
 	}
 	token, byHeader := chatToken(r)
 	session, ok := chatFindSession(token)
+	if id, own := r.Context().Value(chatAsks{}).(string); own { // hi itself, for them (page_tools_chat.go)
+		session, ok = chatSession{Person: id}, true
+	}
 	if !ok {
 		return chatAsker{}, false
 	}
@@ -139,7 +142,7 @@ type chatHandler func(http.ResponseWriter, *http.Request, chatAsker)
 // from the page itself, and so does every read that a browser says where
 // it came from.
 func fromChatPage(r *http.Request) bool {
-	if _, byHeader := chatToken(r); byHeader {
+	if _, byHeader := chatToken(r); byHeader || r.Context().Value(chatAsks{}) != nil {
 		return true
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {

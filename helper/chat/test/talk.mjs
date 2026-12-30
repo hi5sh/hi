@@ -14,6 +14,11 @@ const page = await context.newPage(), logs = [];
 page.on("pageerror", (e) => logs.push("ERROR " + e.message));
 page.on("console", (m) => { if (["error", "warning"].includes(m.type())) logs.push(m.text().slice(0, 300)); });
 let step = ""; const say = (what) => { step = what; console.log("· " + what); };
+// use has the voice use one of its tools, and gives what came of it.
+const use = async (tool, args, want) => {
+  const answer = await (await fetch(demo + "/voice?tool=" + tool, { method: "POST", body: JSON.stringify(args) })).text();
+  assert.match(answer, want, tool + " " + JSON.stringify(args) + ": " + answer);
+};
 const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, name + ".png") }); };
 const bar = page.locator("[data-hi-talk]");
 try {
@@ -42,6 +47,33 @@ try {
   await bar.getByText("News: [hi] The chat has answered").waitFor({ timeout: 20000 });
   await page.locator(".chats a").first().click(); await page.locator(".composer textarea").waitFor(); await page.waitForTimeout(400);
   assert.ok(await bar.evaluate((b) => !b.classList.contains("floats")), "it is back over the box");
+
+  say("its tools reach what isn't open, and the page follows");
+  await use("look", { what: "overview" }, /open on the screen/);
+  await use("start", { what: "chat", text: "Three names for a cat" }, /answers/);
+  await page.locator(".question").getByText("By voice: Three names for a cat").waitFor();
+  await page.waitForTimeout(3000); // it is kept, with its name
+  await use("change", { what: "title", to: "Names for a cat" }, /«Names for a cat»/);
+  await page.locator(".chats .now").getByText("Names for a cat").waitFor();
+  await use("open", { what: "chat", name: "heat pumps" }, /shows the chat/);
+  await page.locator(".question").getByText("By voice: Tell me about heat pumps, slowly").waitFor();
+  await use("change", { what: "title", to: "Pumps" }, /«Pumps»/); await page.locator(".chats .now").getByText("Pumps").waitFor();
+  await use("look", { what: "chats", name: "cat" }, /^(?!.*Pumps).*Names for a cat/s);
+  await use("change", { what: "model", to: "sonnet" }, /The next answer in this chat is from .*Sonnet/);
+  await use("start", { what: "job", text: "What changed in the rules?", name: "Rules", every: "week", day: 1, at: "08:00" }, /every Monday at 08:00/);
+  await page.getByRole("heading", { name: "Jobs" }).waitFor(); await page.getByText("Rules", { exact: true }).waitFor(); await shot("talk-job");
+  await use("open", { what: "settings" }, /shows it/); await page.getByRole("heading", { name: "How to answer" }).waitFor();
+  await use("open", { what: "chat", name: "the moon" }, /no chat is called/);
+
+  say("what only the person does waits for their press");
+  await use("ask_for", { what: "delete_chat", name: "cat" }, /until they press/);
+  const dialog = page.getByRole("dialog", { name: "Delete this chat?" }); await dialog.getByText("Names for a cat").waitFor(); await shot("talk-ask");
+  await dialog.getByRole("button", { name: "Keep it" }).click();
+  await use("look", { what: "chats", name: "cat" }, /Names for a cat/);
+  await use("ask_for", { what: "delete_job", name: "rules" }, /until they press/);
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("The job is deleted.").waitFor();
+  await use("look", { what: "jobs" }, /There are no jobs/);
+  await use("open", { what: "chat", name: "pumps" }, /shows the chat/);
 
   say("off, paused, and on again");
   await page.keyboard.press("Alt+KeyM"); await bar.getByText("The microphone is off").waitFor(); await shot("talk-off"); await page.keyboard.press("Alt+KeyM");

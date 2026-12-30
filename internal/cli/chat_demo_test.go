@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -138,15 +139,63 @@ func chatDemoCoder(w *chatAppsWorld) {
 	}
 }
 
+// talkDemoUse has the voice of the demo use a tool: POST /voice?tool=open with
+// its arguments. The answer is what the tool gave.
+type talkDemoUse struct {
+	name, args string
+	came       chan string
+}
+
+var talkDemoUses = make(chan talkDemoUse)
+
+func talkDemoRoute(w http.ResponseWriter, r *http.Request) {
+	args, _ := io.ReadAll(r.Body)
+	use := talkDemoUse{r.URL.Query().Get("tool"), string(args), make(chan string, 1)}
+	select {
+	case talkDemoUses <- use:
+		fmt.Fprint(w, <-use.came)
+	case <-time.After(5 * time.Second):
+		http.Error(w, "nobody talks", http.StatusConflict)
+	}
+}
+
+// talkDemoConn is its connection, which writes one thing at a time.
+type talkDemoConn struct {
+	*websocket.Conn
+	mu sync.Mutex
+}
+
+func (c *talkDemoConn) WriteJSON(v any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Conn.WriteJSON(v)
+}
+
 // talkDemoVoice is a live model that hears one sentence when somebody
 // speaks, passes it on, and hums what it is told.
 func talkDemoVoice(w http.ResponseWriter, r *http.Request) {
 	up := websocket.Upgrader{}
-	conn, err := up.Upgrade(w, r, nil)
+	line, err := up.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer line.Close()
+	conn := &talkDemoConn{Conn: line}
+	var asked sync.Map
+	gone := make(chan struct{})
+	defer close(gone)
+	go func() {
+		for n := 0; ; n++ {
+			select {
+			case use := <-talkDemoUses:
+				id := fmt.Sprintf("use%d", n)
+				asked.Store(id, use.came)
+				conn.WriteJSON(map[string]any{"type": "response.function_call_arguments.done", "name": use.name, "call_id": id, "arguments": use.args})
+			case <-gone:
+				return
+			}
+		}
+	}()
 	say := func(text string) {
 		sound := make([]byte, talkVoiceRate*2)
 		for i := 0; i < len(sound); i += 2 {
@@ -165,6 +214,7 @@ func talkDemoVoice(w http.ResponseWriter, r *http.Request) {
 			Type, Audio, Video string
 			Item               struct {
 				Type, Output string
+				CallID       string `json:"call_id"`
 				Content      []struct{ Text string }
 			}
 		}
@@ -185,7 +235,9 @@ func talkDemoVoice(w http.ResponseWriter, r *http.Request) {
 				conn.WriteJSON(map[string]any{"type": "response.function_call_arguments.done", "name": "tell", "call_id": "c1", "arguments": `{"text":"Tell me about heat pumps, slowly","picture":true}`})
 			}
 		case "conversation.item.create":
-			if event.Item.Type == "function_call_output" {
+			if came, waits := asked.LoadAndDelete(event.Item.CallID); waits {
+				came.(chan string) <- event.Item.Output
+			} else if event.Item.Type == "function_call_output" {
 				say(fmt.Sprintf("It said %s I saw %d pictures.", event.Item.Output, min(pictures, 1)))
 			} else if len(event.Item.Content) > 0 {
 				say("News: " + clipRunes(event.Item.Content[0].Text, 80))
@@ -232,6 +284,7 @@ func TestChatDemo(t *testing.T) {
 		}
 		fmt.Fprintf(rw, "%s/#ticket=%s", w.page.URL, ticket)
 	})
+	http.HandleFunc("/voice", talkDemoRoute)
 	// What the model was asked, and what the server keeps.
 	http.HandleFunc("/asked", func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, w.models.all()) })
 	http.HandleFunc("/coder", func(rw http.ResponseWriter, r *http.Request) {

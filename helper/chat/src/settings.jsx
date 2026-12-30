@@ -33,8 +33,8 @@ function Form({ first, onSave, children, label = "Save", onCancel }) {
 
 // ---- projects
 export function Projects() {
-  const s = useChat(), [open, setOpen] = useState(null);
-  const project = s.projects[open];
+  const s = useChat(), setOpen = (id) => set({ inProject: id });
+  const project = s.projects[s.inProject];
   if (project) return <Project project={project} back={() => setOpen(null)} />;
   const list = Object.values(s.projects).sort((a, b) => a.name.localeCompare(b.name));
   return <Page title="Projects" about="Chats about the same thing, with instructions and files that every chat in the project has.">

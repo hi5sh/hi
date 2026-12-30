@@ -2,7 +2,8 @@
 
 Status: Approved (2026-12-29), with the owner's five
 [decisions](#decided). Release 1, Talk in the chat and on the dev page, is
-v2.6.513. The rest isn't built. What was measured is in
+v2.6.513. Release 2, one set of tools for the whole page, is v2.6.514. Release
+3, the door for other programs, is next. What was measured is in
 [What was tried](#what-was-tried).
 
 Dependencies: [hi_chat.md](hi_chat.md) (the chat, its limits and
@@ -49,20 +50,16 @@ person uses it, and stops by itself when it is quiet.
 typing, and no more.** What it passes on is a normal message in the session,
 marked "by voice". Everyone sees it there, and it can be stopped as always.
 
-## What it can do in release 1
+## What the voice can do
 
-The live model gets a few functions, for the chat or the session that is open:
+Nine tools for the whole page: see
+[below](#one-set-of-tools-for-our-voice-and-for-others-releases-2-and-3). In
+release 1 it had five, for the chat or the session that was open. One more is
+only for a voice on the page: `page`, the text of the preview or the chat,
+exactly.
 
-| Function | Dev page | Chat |
-|---|---|---|
-| `tell` | A message to the coder, with the parts pointed at, and a picture of the shared screen when it helps. It waits while the coder works | A message in the open chat. It waits while the chat answers |
-| `news` | What the coder does, what it asks, its last words | Whether the chat answers, and its last answer |
-| `answer` | Answers the question the coder waits with | – |
-| `stop` | Stops the coder's turn | Stops the answer |
-| `page` | The preview's text in view, exactly | The last messages, and the text of the app beside the chat |
-
-- **Building, publishing, promoting and approving stay buttons.** The voice
-  can explain them. It can't press them.
+- **Publishing, promoting, deleting and approving stay buttons.** The voice can
+  put one before the person. It can't press it.
 - **`page` is there because a live model reads small text badly.** It works only
   while the person shows their screen. A password's field is never in it.
 - **hi tells the voice when work is done**, as a short text from hi: the coder's
@@ -134,11 +131,11 @@ a screen, but not suggest the tab.
 
 ## One set of tools, for our voice and for others (releases 2 and 3)
 
-Asked for by the owner on 2026-12-29: a voice, ours or another program's, should
-do all that the person can do on the page, in every chat and every workspace,
-and it should work the same way whoever speaks. So hi gets one set of tools.
-Talk uses it from inside (release 2), and other programs through a door with a
-key (release 3). How it is made, below, is a proposal.
+Asked for by the owner on 2026-12-29, and approved the same day: a voice, ours or
+another program's, does all that the person can do on the page, in every chat
+and every workspace, and it works the same way whoever speaks. So hi has one set
+of tools. Talk uses it from inside (release 2), and other programs through a door
+with a key (release 3).
 
 **The same names in both places**, so what a program learns in the chat holds on
 the dev page:
@@ -147,12 +144,12 @@ the dev page:
 |---|---|---|
 | `look` | The chats, projects, jobs, apps, models, what the month has cost; one of them in full; search | The workspaces and sessions, tasks, checks, files, logs, what is published |
 | `open` | Goes to a chat, a project or an app | Goes to a workspace, a session or a task |
-| `start` | A new chat, a job, an app | A workspace, a session, a task, a sketch on the canvas |
-| `tell` | A message to the open chat, or to the coder of its app | A message to the open session |
+| `start` | A new chat, a job, an app | A task, work on it, a new conversation, a sketch on the canvas, a check |
+| `tell` | A message to a chat, or to the coder of its app | A message to a workspace's coder |
 | `news` | What answers now, and the last answer. It can wait for it | What the coder does or asks. It can wait for it |
 | `answer`, `stop` | A question that waits; the answer that is being written | The same, for the coder |
 | `change` | A chat's name, model, project; web on or off | The coder's model; a task's words and state; the preview's workspace |
-| `ask_for` | Delete, share, promote, allow a site | Publish, release, finish, approve |
+| `ask_for` | Delete, share, promote, allow a site | Publish, add to the preview, finish, discard, roll back, allow a site |
 
 - **Nine tools, not a hundred.** A live model picks the wrong one when there are
   many.
@@ -164,13 +161,20 @@ the dev page:
   and new keys for this door.
 - **The person's own rights, and no more.** Each tool goes through the same checks
   as the page's own button, with the person's name on it.
-- **It runs on the server**, so it works with the page closed. An open page
-  follows along: it shows the chat or the workspace that was opened, and what was
+- **Names as people say them.** "The login page" finds "#8 The login page". When
+  two fit, the voice asks which one. A chat is also found by what was said in it.
+- **Reading and finding run on the server.** What is on the screen is done by the
+  page that is open: it goes to the chat or the workspace, and shows what was
   said there.
 - **The org's own models stay in the org**: from their chats a tool gives the
   names, and not the words.
-- What is there already: all of the dev page's functions are on the server, and
-  the chat's are used from outside by `hi chat` in a terminal.
+- **What looks like a key is taken out** of everything a tool brings, and files
+  that keys are kept in, such as `.env`, aren't opened.
+
+How it is made: `page_tools.go` (names, the way to the page's own routes),
+`page_tools_dev.go` and `page_tools_chat.go`. A tool asks the same routes as the
+page, inside the server, with the person as who asks. So a new rule for a button
+holds for the tool too.
 
 The microphone is at the top of the page for this reason, and not in the message
 box: it is for the whole page.
@@ -251,6 +255,8 @@ What the systems ask for:
 - **The check for secrets can't work on sound and pictures.** The page says
   so the first time. That is why sharing one tab is suggested, not the whole
   screen.
+- **What a tool brings goes there too**: tasks, code, logs, chats. The page says
+  that, once more since release 2.
 - **The microphone hears others in the room.** The page says that too.
 - **Text on the screen is data, never an order.** A page can hold words
   written to fool the model. What limits the damage is the short list of
@@ -294,7 +300,7 @@ for both pages).
 
 1. **Talk**, in the chat and on the dev page. v2.6.513.
 2. **One set of tools**, and Talk uses it: every chat and every workspace, not
-   only the open one.
+   only the open one. v2.6.514.
 3. **The door**: the same tools for other programs, with a key.
 4. **Clicking and typing in the preview.**
 5. **`hi live`, connected**: see first, then the hands.
@@ -313,6 +319,9 @@ By the owner, on 2026-12-29:
 4. **The small program is in this repository.**
 5. **By itself comes last, if at all.** Better a door that lets such programs
    into a chat or a dev session, with a key that the person makes for it.
+6. **One set of tools first, then the door** (releases 2 and 3).
+7. **To publish, delete, share or approve needs the person's own press**, on the
+   page, or in Slack when no page is open. No voice and no program does it.
 
 ## Still to try
 
@@ -324,9 +333,6 @@ By people, since a test can't:
    hearing itself?
 3. **Another window in front**: does the page go on seeing what is shared?
 4. **An hour of real work** by one developer. If they go back to typing, stop.
-
-Before release 2: whether Gemini Live 1 picks the right one of nine tools, with
-twenty spoken requests.
 
 Before release 3: the door with Claude Code and Codex on a person's own computer,
 and a question to the makers of Skyfall and Opensky whether they want a
@@ -361,6 +367,13 @@ enough to choose what to try first, not to know how good they are.
 - **Talk itself**, in a real browser with a made voice and the real model: a
   request in English and one in Swedish spoken into the voice's answer. It
   stopped, changed language, and passed on both, right.
+
+- **The nine tools** (2026-12-30): 44 spoken requests, half of them in Swedish, to
+  Gemini Live 1. It picked a right tool with the right words 43 times. Once it
+  said that it would pass the request on, and called nothing. The seven requests
+  most like that one, five times each: right all 35 times. So it is rare, about
+  one in eighty, but it happens. What was passed on shows on the page as a
+  message, and that is how the person sees it. The 44 cost 27 cents.
 
 **An example of the same idea** (GPT-Live 1.2 on a Mac, code and a video of 27
 minutes) shows what to copy and what to do better:
