@@ -367,7 +367,7 @@ export function Thread() {
       <ThreadPrimitive.Messages components={{ UserMessage: Question, AssistantMessage: Answer, UserEditComposer: Edit }} />
       <ThreadPrimitive.ViewportFooter className="foot">
         <ThreadPrimitive.ScrollToBottom asChild><Button icon="down" label="To the end" className="to-end" /></ThreadPrimitive.ScrollToBottom>
-        <TalkBar /><Limit /><Gone /><Composer /><p className="quiet small">Models make mistakes. Check what matters.</p>
+        <TalkBar /><Limit /><Gone /><Composer />
       </ThreadPrimitive.ViewportFooter>
     </ThreadPrimitive.Viewport>
   </ThreadPrimitive.Root>;
