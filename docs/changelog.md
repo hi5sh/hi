@@ -10262,3 +10262,9 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] Other programs with a key neither see nor ask for who gets in.
 - [x] Talk's first question on a page comes once more: it now says that these names go
   to the voice's maker when it looks them up.
+
+### v2.6.522 — Chat's empty page
+
+- [x] An empty chat greets with “Ask, and it shall be given you; seek, and ye shall
+  find; knock, and it shall be opened unto you.” It was “What do you want to know”.
+- [x] The line about models' mistakes under the input box is gone.
