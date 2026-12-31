@@ -7,6 +7,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,7 +91,7 @@ func (d *devTools) tools() []pageTool {
 				"work":  work,
 			}), Do: toolDo(d.start)},
 		{Name: "tell", About: "Pass the person's request or answer on to the coder. It returns at once. " + say("hi tells you later what came of it.", "news says later what came of it."),
-			Args: chatObject([]string{"text"}, tell), Do: toolDo(d.tell)},
+			Args: chatObject([]string{"text"}, tell), Do: toolDo(d.tell), Picture: d.door != nil},
 		{Name: "news", About: "How a coder stands now: whether it works, what it asks, and what it said last." + say("", " Also what came of what you asked the person for."),
 			Args: chatObject([]string{}, news), Do: toolDo(d.news)},
 		{Name: "answer", About: "Answer the question the coder waits with. Only with the person's own answer.",
@@ -934,7 +935,12 @@ func (d *devTools) tell(ctx context.Context, ask toolAsk) (string, error) {
 	if d.door != nil {
 		defer d.door.told()
 	}
-	return said, d.ask(ctx, http.MethodPost, route, map[string]any{"workspace": id, "text": d.by + text, "shown": d.by + text}, nil)
+	message := map[string]any{"workspace": id, "text": d.by + text, "shown": d.by + text}
+	if picture := doorPictureOf(ctx); picture != nil {
+		message["files"] = []map[string]string{{"name": picture.Name, "data": base64.StdEncoding.EncodeToString(picture.Data)}}
+		said += " The picture is with it."
+	}
+	return said, d.ask(ctx, http.MethodPost, route, message, nil)
 }
 
 func (d *devTools) news(ctx context.Context, ask toolAsk) (string, error) {

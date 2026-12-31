@@ -112,6 +112,7 @@ func (s mcpServer) serve(w http.ResponseWriter, r *http.Request) {
 		Meta      struct {
 			Version string          `json:"io.modelcontextprotocol/protocolVersion"`
 			Can     json.RawMessage `json:"io.modelcontextprotocol/clientCapabilities"`
+			Picture string          `json:"sh.hi5/picture"` // doorPictureMeta
 		} `json:"_meta"`
 	}
 	if len(ask.Params) > 0 && json.Unmarshal(ask.Params, &params) != nil {
@@ -174,8 +175,12 @@ func (s mcpServer) serve(w http.ResponseWriter, r *http.Request) {
 		list := []map[string]any{}
 		for _, tool := range s.tools {
 			// None destroys anything: that takes the person's press.
-			list = append(list, map[string]any{"name": tool.Name, "description": tool.About, "inputSchema": tool.Args,
-				"annotations": map[string]any{"readOnlyHint": tool.Name == "look" || tool.Name == "news", "destructiveHint": false, "openWorldHint": false}})
+			one := map[string]any{"name": tool.Name, "description": tool.About, "inputSchema": tool.Args,
+				"annotations": map[string]any{"readOnlyHint": tool.Name == "look" || tool.Name == "news", "destructiveHint": false, "openWorldHint": false}}
+			if tool.Picture {
+				one["_meta"] = map[string]any{doorPictureMeta: map[string]any{"mimeTypes": []string{"image/jpeg", "image/png"}, "maxBytes": doorPictureMost}}
+			}
+			list = append(list, one)
 		}
 		reply(kept(map[string]any{"tools": list}))
 	case ask.Method == "tools/call":
@@ -189,7 +194,13 @@ func (s mcpServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), doorCallLasts)
 		defer cancel()
-		text, err := s.tools[i].Do(ctx, params.Arguments)
+		text, err := "", error(nil)
+		if params.Meta.Picture != "" {
+			ctx, err = doorWithPicture(ctx, s.tools[i], params.Meta.Picture)
+		}
+		if err == nil {
+			text, err = s.tools[i].Do(ctx, params.Arguments)
+		}
 		if err != nil {
 			text = err.Error()
 		}

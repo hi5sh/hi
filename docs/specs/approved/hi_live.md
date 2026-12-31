@@ -293,11 +293,18 @@ the same under the dev page's address), with the tools above.
   question ends.
 - **No tool gives keys, sign-ins, who may get in, limits, or another key for this
   door.**
+- **A picture can go with `tell`** (v2.6.524), such as the window the person has in
+  front of them. The program puts it beside the arguments, in `_meta`, as
+  `sh.hi5/picture`: a JPEG or PNG in base64, of at most 700 KB. The program's model
+  can't write one, so it isn't an argument. The list of tools says it at the tool, in
+  the same place, with the kinds and the size. The coder of a dev page finds the
+  picture in its box, and a chat keeps it. A wrong picture stops the request, and
+  then the words aren't passed on either.
 - **It speaks two kinds of MCP**: the version of 2026-07-28, which has no
   handshake and no sessions, and the older ones that begin with `initialize`.
   hi keeps nothing between two requests but which chat is open.
 
-The code: `door.go` (keys, questions), `door_mcp.go`, `door_dev.go`,
+The code: `door.go` (keys, questions), `door_mcp.go`, `door_picture.go`, `door_dev.go`,
 `door_chat.go`, and the tools in `page_tools*.go`.
 
 What works with it, as far as their own pages say (2026-12-29):

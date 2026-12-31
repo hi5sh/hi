@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -66,6 +69,40 @@ func (d *doorTester) use(name string, args map[string]any) (string, bool) {
 	}
 	text, _ := content[0].(map[string]any)["text"].(string)
 	return text, result["isError"] == false
+}
+
+// shows is use, with a picture beside the arguments.
+func (d *doorTester) shows(name string, args map[string]any, picture string) (string, bool) {
+	d.t.Helper()
+	code, result := d.ask("tools/call", map[string]any{"name": name, "arguments": args, "_meta": map[string]any{doorPictureMeta: picture}})
+	content, _ := result["content"].([]any)
+	if code != http.StatusOK || len(content) != 1 {
+		d.t.Fatalf("%s: %d %v", name, code, result)
+	}
+	text, _ := content[0].(map[string]any)["text"].(string)
+	return text, result["isError"] == false
+}
+
+// pictured are the tools that say they take a picture.
+func (d *doorTester) pictured() string {
+	_, result := d.ask("tools/list", nil)
+	names := []string{}
+	for _, one := range result["tools"].([]any) {
+		tool := one.(map[string]any)
+		if meta, _ := tool["_meta"].(map[string]any); meta[doorPictureMeta] != nil {
+			names = append(names, tool["name"].(string))
+		}
+	}
+	return strings.Join(names, " ")
+}
+
+func doorTestPicture(t *testing.T, wide, high int) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, image.NewGray(image.Rect(0, 0, wide, high)), nil); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }
 
 func (d *doorTester) says(name string, args map[string]any, want ...string) string {
@@ -320,6 +357,38 @@ func TestDevDoor(t *testing.T) {
 	if queue := b.devQueue("w2"); len(queue) != 1 || queue[0].Text != "From Claude Code: Make the button green" || queue[0].By != "Olga" {
 		t.Errorf("the coder hears %+v", queue)
 	}
+	// With a picture, which the coder finds in its box.
+	picture := doorTestPicture(t, 640, 400)
+	if names := d.pictured(); names != "tell" {
+		t.Errorf("a picture may go with %q", names)
+	}
+	if text, ok := d.shows("tell", map[string]any{"text": "This one"}, base64.StdEncoding.EncodeToString(picture)); !ok || !strings.HasSuffix(text, "The picture is with it.") {
+		t.Errorf("%t %s", ok, text)
+	}
+	queue := b.devQueue("w2")
+	if len(queue) != 2 || queue[1].Shown != "From Claude Code: This one" {
+		t.Fatalf("%+v", queue)
+	}
+	_, at, _ := strings.Cut(queue[1].Text, "\n\nAttached, in the box: /box/home/")
+	if saved, err := os.ReadFile(filepath.Join(appDevHome("payments"), at)); err != nil || !bytes.Equal(saved, picture) || !strings.HasSuffix(at, ".jpg") {
+		t.Errorf("%q: %v", queue[1].Text, err)
+	}
+	for what, wrong := range map[string]string{
+		"isn't in base64": "not a picture!",
+		"isn't a JPEG":    base64.StdEncoding.EncodeToString([]byte("<svg onload=alert(1)>")),
+		"larger than":     base64.StdEncoding.EncodeToString(append(slices.Clone(picture), make([]byte, doorPictureMost)...)),
+		"pixels a side":   base64.StdEncoding.EncodeToString(doorTestPicture(t, doorPictureSide+1, 1)),
+	} {
+		if text, ok := d.shows("tell", map[string]any{"text": "This one"}, wrong); ok || !strings.Contains(text, what) || !strings.Contains(text, "Nothing was passed on") {
+			t.Errorf("%s: %t %s", what, ok, text)
+		}
+	}
+	if text, ok := d.shows("start", map[string]any{"what": "task", "text": "x"}, base64.StdEncoding.EncodeToString(picture)); ok || !strings.Contains(text, "takes no picture") {
+		t.Errorf("%t %s", ok, text)
+	}
+	if queue := b.devQueue("w2"); len(queue) != 2 {
+		t.Errorf("a wrong picture's words were passed on: %+v", queue)
+	}
 	d.says("news", map[string]any{})
 
 	// It waits until the coder is done.
@@ -462,6 +531,37 @@ func TestChatDoor(t *testing.T) {
 	if left, _ := os.ReadDir(chatItemDir(anna.person, chatInbox)); len(left) != 0 {
 		t.Errorf("%d in the inbox", len(left))
 	}
+
+	// With a picture: the model gets it, and the chat keeps it. A model that
+	// reads none gets the words, and the program hears that.
+	picture := doorTestPicture(t, 64, 40)
+	coded := base64.StdEncoding.EncodeToString(picture)
+	if text, ok := d.shows("tell", map[string]any{"text": "What is this?"}, coded); !ok || !strings.HasSuffix(text, "The picture is with it.") {
+		t.Errorf("%t %s", ok, text)
+	}
+	d.says("news", map[string]any{"wait": 5}, "«In blue too.»")
+	if asked := w.models.all(); !strings.Contains(asked, "data:image/jpeg;base64,"+coded) {
+		t.Error("the model didn't see the picture")
+	}
+	doc = read(list[0].ID)
+	parts := doc.Messages[doc.Messages[doc.Head].Parent].Parts
+	if len(parts) != 2 || parts[1].T != "image" || parts[1].URL != "" || parts[1].Mime != "image/jpeg" {
+		t.Fatalf("%+v", parts)
+	}
+	if kept, err := anna.file(t.Context(), parts[1].File); err != nil || !bytes.Equal(kept, picture) {
+		t.Errorf("the chat kept %d bytes, %v", len(kept), err)
+	}
+	w.set(func(c *chatConfig) { c.Models = []string{"anthropic/claude-sonnet-9", "qwen/qwen4-small"} })
+	d.says("change", map[string]any{"what": "model", "to": "small"})
+	if text, ok := d.shows("tell", map[string]any{"text": "And this?"}, coded); !ok || !strings.HasSuffix(text, "Without the picture: this model reads none.") {
+		t.Errorf("%t %s", ok, text)
+	}
+	d.says("news", map[string]any{"wait": 5}, "«In blue too.»")
+	if doc = read(list[0].ID); len(doc.Messages[doc.Messages[doc.Head].Parent].Parts) != 1 {
+		t.Error("the chat keeps a picture that its model didn't get")
+	}
+	d.says("change", map[string]any{"what": "model", "to": "sonnet"})
+	w.set(func(c *chatConfig) { c.Models = []string{"anthropic/claude-sonnet-9"} })
 
 	// What came while nobody was there is kept before it is looked at: an
 	// answer, and a job's result, which is a chat of its own.

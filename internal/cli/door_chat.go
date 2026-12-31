@@ -341,6 +341,14 @@ func (c *chatTools) doorAsk(ctx context.Context, id, project, text string) (stri
 		return "", fmt.Errorf("%s isn't there now: %s", model.Name, model.Down)
 	}
 	question := &chatMessage{ID: newChatID(), Parent: doc.Head, Role: "user", At: now, Parts: []chatMessagePart{{T: "text", Text: c.door.key.by() + text}}}
+	shown, with := doorPictureOf(ctx), ""
+	switch {
+	case shown != nil && model.Pictures:
+		question.Parts = append(question.Parts, chatMessagePart{T: "image", Name: shown.Name, Mime: shown.Mime, Size: int64(len(shown.Data)), URL: shown.url()})
+		with = " The picture is with it."
+	case shown != nil:
+		shown, with = nil, " Without the picture: this model reads none."
+	}
 	if doc.Messages == nil {
 		doc.Messages = map[string]*chatMessage{}
 	}
@@ -371,13 +379,20 @@ func (c *chatTools) doorAsk(ctx context.Context, id, project, text string) (stri
 	// Now it is asked, so it is kept, also when the program goes away.
 	ctx = context.WithoutCancel(ctx)
 	defer c.changed()
-	err = c.client.changeDoc(ctx, id, fresh, func(doc *chatDocument) bool {
-		if doc.Messages[question.Parent] == nil {
-			question.Parent = doc.Head
-		}
-		doc.Messages[question.ID], doc.Head = question, question.ID
-		return true
-	})
+	if shown != nil { // the chat names it, and keeps it beside
+		part := &question.Parts[len(question.Parts)-1]
+		part.File, part.URL = newChatID(), ""
+		err = c.client.putFile(ctx, "/api/items/file/"+part.File, shown.Data)
+	}
+	if err == nil {
+		err = c.client.changeDoc(ctx, id, fresh, func(doc *chatDocument) bool {
+			if doc.Messages[question.Parent] == nil {
+				question.Parent = doc.Head
+			}
+			doc.Messages[question.ID], doc.Head = question, question.ID
+			return true
+		})
+	}
 	if err == nil {
 		_, _, err = c.client.changeMeta(ctx, id, rev, meta, func(meta *chatMeta) { meta.Changed = now })
 	}
@@ -388,9 +403,9 @@ func (c *chatTools) doorAsk(ctx context.Context, id, project, text string) (stri
 	c.door.desk.set(c.door.key.ID, func(at *doorAt) { at.open = id })
 	go c.keepWhenDone(ctx, run)
 	if fresh {
-		return "The new chat has it, and " + model.Name + " answers. It is the open chat now.", nil
+		return "The new chat has it, and " + model.Name + " answers. It is the open chat now." + with, nil
 	}
-	return model.Name + " answers now.", nil
+	return model.Name + " answers now." + with, nil
 }
 
 // chatDoorRefused says why the chat took something not. What the org's rules
@@ -443,7 +458,11 @@ func (c *chatTools) doorCoder(ctx context.Context, text string) (string, error) 
 	if err := c.client.call(ctx, http.MethodPost, "/api/apps/"+app.ID+"/ask", map[string]any{"text": c.door.key.by() + text}, nil); err != nil {
 		return "", chatDoorRefused(err)
 	}
-	return "The coder of «" + app.Name + "» has it.", nil
+	said := "The coder of «" + app.Name + "» has it."
+	if doorPictureOf(ctx) != nil { // nor does it from the page's own voice
+		said += " Without the picture: the coder of a chat's app gets only words."
+	}
+	return said, nil
 }
 
 // doorChange is the model of the open chat, and whether it searches the web.

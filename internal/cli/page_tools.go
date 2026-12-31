@@ -34,6 +34,9 @@ type pageTool struct {
 	// within Waits when that is longer than the others have.
 	Do    func(ctx context.Context, args json.RawMessage) (string, error)
 	Waits time.Duration
+	// Picture says that another program may send a picture along
+	// (door_picture.go).
+	Picture bool
 }
 
 // pageActs has the person's open page do something, and gives what came of

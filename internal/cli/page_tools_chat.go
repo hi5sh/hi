@@ -130,7 +130,7 @@ func (c *chatTools) tools() []pageTool {
 				"day":     map[string]any{"type": "integer", "description": "A weekly job's day, from 0 for Sunday to 6 for Saturday; a monthly job's, from 1 to 28"},
 			}), Do: toolDo(c.start)},
 		{Name: "tell", About: "Pass the person's request or answer on to the chat. It returns at once. " + say("hi tells you later what came of it.", "news says later what came of it."),
-			Args: chatObject([]string{"text"}, tell), Do: toolDo(c.tell)},
+			Args: chatObject([]string{"text"}, tell), Do: toolDo(c.tell), Picture: c.door != nil},
 		news,
 		{Name: "answer", About: "Answer the question that an app's coder waits with. Only with the person's own answer.",
 			Args: chatObject([]string{}, map[string]any{

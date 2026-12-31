@@ -10281,3 +10281,17 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   and Create works when the coder is done. Before, you had to close it and open it again.
 - [x] New apps from the web templates get ws 8.23.4, a part of their tests. The one
   before has four known ways to make it hang or run out of memory.
+
+### v2.6.524 — another program can send a picture along
+
+- [x] **A program with a key can send a picture with what it passes on**, such as the
+  window you have in front of you. Before, only hi's own voice could, and a coder that
+  heard "this button is too close to the edge" from another program had to guess which.
+- [x] The coder on a dev page finds the picture with the message, as when you attach one
+  yourself. In a chat its model sees it, and the chat keeps it.
+- [x] When a chat's model reads no pictures, it gets the words, and the program hears that
+  the picture isn't with them.
+- [x] hi takes a JPEG or PNG of at most 700 KB. With another file, nothing is passed on,
+  and the program hears why.
+- [x] The program has to be made for it. For Claude Code, Codex and others that have a key
+  now, nothing changes.
