@@ -557,7 +557,7 @@ func TestSlackChannelCosts(t *testing.T) {
 	config.SlackIngest = append(config.SlackIngest, appSlackIngest{Channel: "C0PRODHUB1", Name: "prod-hub", From: "now", Added: time.Now()})
 	saveApp(config)
 	now := time.Now().UTC()
-	month, last := now.Format("2006-01"), now.AddDate(0, -1, 0).Format("2006-01")
+	month, last := now.Format("2006-01"), appWebMonthStart(now).AddDate(0, -1, 0).Format("2006-01") // from the 1st: a month before the 31st can be the same month
 	saveAppSlackMemory("orders", appSlackMemoryState{Units: map[string]int{month: 40, last: 10},
 		Channels: map[string]*appSlackMemoryChannel{
 			"C0PRODLAMP": {Units: map[string]int{month: 30, last: 10}},

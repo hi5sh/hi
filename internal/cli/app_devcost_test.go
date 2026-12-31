@@ -119,12 +119,12 @@ func TestDevCostRecordAndView(t *testing.T) {
 	}
 	// A developer sees their own row alone.
 	own := appDevCostViewOf("payments", modelSpendYear, "U07DEV001", false, time.Now())
-	if len(own.People) != 1 || own.People[0].Name != "Dana" || !own.Own || own.Total.Hours != view.Total.Hours {
+	if len(own.People) != 1 || own.People[0].Name != "Dana" || !own.Own || math.Abs(own.Total.Hours-view.Total.Hours) > 1e-9 {
 		t.Fatalf("%+v", own.People)
 	}
 	// A month, by day.
-	month := time.Now().UTC().Format("2006-01")
-	if m := appDevCostViewOf("payments", month, "U07OWNER1", true, time.Now()); len(m.ByDay) == 0 || m.Period.Hours != view.Total.Hours {
+	month := start.Format("2006-01")
+	if m := appDevCostViewOf("payments", month, "U07OWNER1", true, time.Now()); len(m.ByDay) == 0 || math.Abs(m.Period.Hours-view.Total.Hours) > 1e-9 {
 		t.Fatalf("%+v", m)
 	}
 
