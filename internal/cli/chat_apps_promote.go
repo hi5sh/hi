@@ -130,8 +130,6 @@ type chatPromoteForm struct {
 	Brief    string              `json:"brief"`
 	Channels []adminSlackChannel `json:"channels"`
 	Domain   string              `json:"domain,omitempty"`
-	// Going says that a coder works on it: that comes first.
-	Going bool `json:"going,omitempty"`
 }
 
 // chatPromoteAsk is the form, sent.
@@ -189,9 +187,6 @@ var chatPromoteProblem = func() string {
 func (a *chatApps) promoteForm(who chatAsker, app chatApp) chatPromoteForm {
 	form := chatPromoteForm{Name: chatPromoteName(app.Name), Purpose: app.About, May: chatMayPromote(who.person), Problem: chatPromoteProblem(),
 		Bytes: chatFolderSize(chatAppData(app.Person, app.ID)), Channels: []adminSlackChannel{}}
-	if b := app.build(); b != nil {
-		form.Going = b.going()
-	}
 	if domain, ok := loadHiDomain(); ok {
 		form.Domain = domain.Domain
 	}

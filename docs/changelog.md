@@ -10268,3 +10268,16 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
 - [x] An empty chat greets with “Ask, and it shall be given you; seek, and ye shall
   find; knock, and it shall be opened unto you.” It was “What do you want to know”.
 - [x] The line about models' mistakes under the input box is gone.
+
+### v2.6.523 — the voice hears what a form still needs
+
+- [x] **The voice said that it pressed Create, and nothing happened.** "Who needs
+  access?" had no answer yet, and the browser says so only on the screen. Now the voice
+  hears what is still needed, asks you, and presses again. It is so in every question
+  that hi's pages ask.
+- [x] The voice hears that a button is greyed out. Before, it heard that there was no
+  such button.
+- [x] **Make it a hi app**, opened while the coder still works on the app: it says so,
+  and Create works when the coder is done. Before, you had to close it and open it again.
+- [x] New apps from the web templates get ws 8.23.4, a part of their tests. The one
+  before has four known ways to make it hang or run out of memory.

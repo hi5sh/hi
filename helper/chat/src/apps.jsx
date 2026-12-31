@@ -390,7 +390,7 @@ function Whom({ app, chosen, onChange }) {
   </div>;
 }
 function Promote({ app, close }) {
-  const s = useChat(), view = s.appViews[app], [form, setForm] = useState(null), [ask, setAsk] = useState({ data: true, channel: "", private: false, who: "", chosen: [] }), [why, setWhy] = useState(""), [busy, setBusy] = useState(false);
+  const s = useChat(), view = useApp(app), [form, setForm] = useState(null), [ask, setAsk] = useState({ data: true, channel: "", private: false, who: "", chosen: [] }), [why, setWhy] = useState(""), [busy, setBusy] = useState(false);
   const [chosen, setChosen] = useState({ coder: view.coder || s.firstCoder, model: view.model, effort: view.effort }), now = s.coders.find((c) => c.id === chosen.coder) || s.coders[0];
   const change = (more) => { setAsk((was) => ({ ...was, ...more })); setWhy(""); };
   useEffect(() => { get("/api/apps/" + app + "/promote").then((f) => { setForm(f); change({ name: f.name, purpose: f.purpose }); }, (e) => setWhy(e.message)); }, [app]);
@@ -416,8 +416,9 @@ function Promote({ app, close }) {
     <div className="row middle"><span className="quiet">Its coder</span><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
     <details className="step"><summary>What goes along</summary><div className="step-in"><p>Its code with every version, and the brief below. Your chat doesn't go along.</p><p className="wrapped">{form.brief}</p></div></details>
     {why && <p className="problem" role="alert">{why}</p>}
+    {view.going && <p className="quiet small">Its coder still works on it. You can go on when that is done.</p>}
     {!form.may && <p className="quiet small">An admin creates it: they are asked in Slack, in the server's ops channel. You become its owner.</p>}
-    <div className="row end"><Button onClick={close}>Not now</Button><Button kind="main" type="submit" disabled={busy || form.going}>{form.may ? "Create" : "Ask for it"}</Button></div>
+    <div className="row end"><Button onClick={close}>Not now</Button><Button kind="main" type="submit" disabled={busy || !!view.going}>{form.may ? "Create" : "Ask for it"}</Button></div>
   </form></Dialog>;
 }
 export function AppDialogs({ d, close }) {

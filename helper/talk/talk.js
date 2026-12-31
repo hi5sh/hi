@@ -479,7 +479,7 @@ const seen = (el) => el.checkVisibility ? el.checkVisibility({ visibilityPropert
 const FIELDS = "input:not([type=checkbox], [type=radio]), textarea, select", PARTS = "button, input, textarea, select";
 const asking = {
   open: (opts) => [...document.querySelectorAll("dialog[open][data-voice]")].filter((dialog) => opts.asks?.(dialog) ?? true).pop() || null,
-  parts: (dialog) => [...dialog.querySelectorAll(PARTS)].filter((el) => !el.matches(":disabled") && seen(el) && !el.closest("[data-hi-talk]")),
+  parts: (dialog) => [...dialog.querySelectorAll(PARTS)].filter((el) => seen(el) && !el.closest("[data-hi-talk]")),
   named: (el) => flat(el.getAttribute("aria-label") || (el.matches("button") ? el.innerText : el.labels?.[0] ? asking.said(el.labels[0]) : el.placeholder || el.title)),
   // said are the words in it, without those on what can be used.
   said(from) {
@@ -489,12 +489,25 @@ const asking = {
   },
   words(dialog) {
     const part = (el) => { const name = "«" + asking.named(el).slice(0, 120) + "»", value = el.closest("[data-unsaid]") ? "" : flat(el.matches("select") ? el.selectedOptions[0]?.textContent : el.value).slice(0, 500); return el.matches("button") ? "button " + name : el.matches("[type=checkbox], [type=radio]") ? "choice " + name + (el.checked ? ", chosen" : "") : "field " + name + (value ? " with «" + value + "»" : ""); };
-    return "«" + asking.said(dialog).slice(0, 1500) + "» In it: " + asking.parts(dialog).filter((el) => !el.matches("header button")).map(part).join("; ") + ".";
+    const lacks = asking.lacks(dialog);
+    return "«" + asking.said(dialog).slice(0, 1500) + "» In it: " + asking.parts(dialog).filter((el) => !el.matches("header button")).map((el) => part(el) + (el.matches(":disabled") ? ", greyed out" : "")).join("; ") + "." + (lacks ? " Still needed from the person: " + lacks + "." : "");
+  },
+  // lacks is what the browser wants filled in or chosen before it sends a form.
+  // It says so to the person alone, and the page stays as it was.
+  lacks(from) {
+    const lines = new Set();
+    for (const el of from.querySelectorAll("input:invalid, textarea:invalid, select:invalid")) {
+      if (!seen(el) || el.closest("[data-hi-talk]")) continue;
+      if (el.type !== "radio") { lines.add("«" + asking.named(el).slice(0, 120) + "»" + (el.validity.valueMissing ? "" : ", written another way" + (el.title ? " (" + flat(el.title) + ")" : ""))); continue; }
+      const group = [...(el.form || from).querySelectorAll("input[type=radio]")].filter((one) => one.name === el.name), about = flat(el.closest("fieldset")?.querySelector("legend")?.textContent);
+      lines.add((about ? "«" + about + "», " : "") + "one of " + group.map((one) => "«" + asking.named(one).slice(0, 120) + "»").join(", "));
+    }
+    return [...lines].join("; ");
   },
   find(dialog, on) {
     const parts = asking.parts(dialog), like = flat(on).replace(/^(the )?(button|choice|field) /i, "").replace(/[«»"“”]/g, "").toLowerCase(), names = parts.map((el) => asking.named(el).toLowerCase());
     for (const fits of [(name) => name === like, (name) => name.startsWith(like), (name) => name.includes(like)]) {
-      const found = parts.filter((_, i) => like && fits(names[i]));
+      const all = parts.filter((_, i) => like && fits(names[i])), works = all.filter((el) => !el.matches(":disabled")), found = works.length ? works : all;
       if (found.length === 1) return found[0];
       if (found.length) throw new Error("more than one part of the question is called that: " + found.map((el) => "«" + asking.named(el) + "»").join(", ") + ". Ask the person which one");
     }
@@ -504,18 +517,21 @@ const asking = {
     const dialog = asking.open(talk.opts), gone = "that question isn't open any more";
     if (!dialog || talk.question().id !== question) throw new Error(gone);
     const el = asking.find(dialog, on), name = "«" + asking.named(el) + "»", before = asking.words(dialog), said = talk.opts.said?.();
+    if (el.matches(":disabled")) throw new Error("nothing was pressed: " + name + " is greyed out now. " + before);
     // The person sees which one it is, before it is pressed.
     el.scrollIntoView({ block: "nearest" });
     el.animate([{ outline: "3px solid var(--link, var(--brand-text))", outlineOffset: "2px" }, { outline: "3px solid var(--link, var(--brand-text))", outlineOffset: "2px" }], 700);
     await wait(500);
     if (!el.isConnected || talk.question().id !== question || asking.open(talk.opts) !== dialog) throw new Error(gone);
+    const lacks = el.matches("button") && el.type === "submit" && el.form && !el.form.noValidate && !el.formNoValidate ? asking.lacks(el.form) : "";
     if (el.matches(FIELDS)) {
       let value = String(text ?? "");
       if (el.matches("select")) { const option = [...el.options].find((o) => !o.disabled && flat(o.textContent).toLowerCase() === flat(value).toLowerCase()); if (!option) throw new Error("that list has: " + [...el.options].filter((o) => !o.disabled).map((o) => "«" + flat(o.textContent) + "»").join(", ")); value = option.value; }
       // As typed: a page that keeps the value itself hears it only this way.
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value);
       el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
-    } else el.click();
+    } else el.click(); // with something lacking, the browser shows the person where
+    if (lacks) throw new Error("nothing was done: " + name + " works only when nothing is lacking. Still needed from the person: " + lacks + ". Tell them, and ask. Press what they choose, and then " + name + " again");
     // What came of it: the question goes, or another comes, or the page says
     // why not.
     let now = dialog, words = before, news = "";

@@ -101,7 +101,7 @@ try {
   await use("press_button", { on: "Delete" }, /the page asks nothing now/);
   await use("ask_for", { what: "delete_chat", name: "cat" }, /until they press the button there, or tell you to\. It asks: «Delete this chat\? [^]*Names for a cat[^]*» In it: button «Keep it»; button «Delete»\./);
   await use("press_button", { on: "Delete" }, /nothing was pressed: the person has said nothing since/);
-  const dialog = page.getByRole("dialog", { name: "Delete this chat?" }); await dialog.getByText("Names for a cat").waitFor(); await shot("talk-ask");
+  const dialog = page.getByRole("dialog", { name: "Delete this chat?" }); await dialog.getByText("Names for a cat", { exact: true }).waitFor(); await shot("talk-ask");
   assert.ok(await dialog.locator("[data-hi-talk]").getByText(/Listens|Speaks/).isVisible(), "the bar is in the question, where it can be used");
   await says("No, keep it"); await use("press_button", { on: "keep it" }, /Pressed «Keep it»\. The question is gone/); assert.equal(await dialog.count(), 0);
   await page.waitForTimeout(400); assert.ok(await bar.isVisible(), "and then where it was");
@@ -152,6 +152,18 @@ try {
   await use("ask_for", { what: "allow_site" }, /It asks: «The sites Tool loans may reach[^]*post\.example[^]*button «Remove post\.example»[^]*field «Another site»/);
   await says("Add one more"); await use("press_button", { on: "Another site", text: "inside.example" }, /«Another site» has it now/);
   await use("press_button", { on: "Allow" }, /The page asks now: [^]*(private|inside|isn't|address)/); await use("press_button", { on: "Close" }, /The question is gone/);
+
+  say("a form that lacks something: the voice hears what, and a button that is greyed out says so");
+  for (const text of ["And once more", "And again"]) await use("tell", { to: "coder", text }, /has it/); // the second waits for the first
+  await use("ask_for", { what: "promote_app", name: "tool loans" }, /«Make Tool loans a hi app[^]*Its coder still works on it[^]*button «Not now»; button «Create», greyed out\. Still needed from the person: «Who needs access\?», one of «Only me, to begin with», /);
+  await says("Yes, create it"); await use("press_button", { on: "Create" }, /nothing was pressed: «Create» is greyed out now/);
+  const promote = page.getByRole("dialog", { name: "Make Tool loans a hi app" }), create = promote.getByRole("button", { name: "Create" });
+  await page.waitForFunction(() => [...document.querySelectorAll("dialog button")].some((b) => b.textContent === "Create" && !b.disabled), null, { timeout: 25000 });
+  await use("press_button", { on: "Create" }, /nothing was done: «Create» works only when nothing is lacking\. Still needed from the person: «Who needs access\?», one of «Only me[^]*and then «Create» again/); assert.ok(await create.isVisible()); await shot("talk-lacks");
+  await use("press_button", { on: "Only me, to begin with" }, /^(?![^]*Still needed)[^]*«Only me, to begin with», chosen/);
+  await use("press_button", { on: "Its name", text: "Tool Loans!" }, /Still needed from the person: «Its name», written another way \(Lowercase letters/);
+  await use("press_button", { on: "Its name", text: "tool-loans" }, /^(?![^]*Still needed)[^]*has it now/);
+  await use("press_button", { on: "Create" }, /Pressed «Create»\. The page says: «It becomes a hi app now/); assert.equal(await promote.count(), 0);
   await use("open", { what: "chat", name: "pumps" }, /shows the chat/);
 
   say("off, paused, and on again");
