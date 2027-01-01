@@ -1,7 +1,7 @@
 # `hi agency`: an organisation of agents that does work, day and night
 
 Status: Draft (2027-01-01). The owner's first decisions are in
-[Decided](#decided); four are [left](#for-the-owner-to-decide).
+[Decided](#decided); one is [left](#for-the-owner-to-decide).
 
 Dependencies: [hi_agent.md](../approved/hi_agent.md) (one task for one agent
 in a box, with a report), [hi_box.md](../approved/hi_box.md),
@@ -46,11 +46,19 @@ By the owner, on 2027-01-01:
 
 1. **An agency is a thing of its own, beside hi app.** It doesn't own a repository.
 2. **Competitors and Improvements for a real app come first.**
-3. **An agency may handle small sums, after a written approval.** How that works, in
-   [Money](#money), is proposed.
-4. **A yes is given on the agency's page.** Slack only links there.
-5. **Roles run on the org's own endpoints as well as OpenRouter,** and can give
-   subtasks to coder agents.
+3. **An agency may handle small sums, after a written approval.**
+4. **People set how approvals work, in the interface.** For each payment, up to an
+   amount a month, or another way: it isn't fixed in code. See
+   [Approval rules](#approval-rules-set-by-people).
+5. **A yes is given on the agency's page.** Slack only links there.
+6. **Roles run on the org's own endpoints as well as OpenRouter.**
+7. **Hermes with Hindsight runs every role,** and gives large pieces to coders through
+   `hi agent`.
+8. **A role solves its work in its own way,** as long as it knows its tools. It may
+   write code of its own.
+9. **Only the server's admins make agencies.**
+10. **An agency may build its own improvements, in a later release:** the
+    [sixth](#releases).
 
 ## In one picture
 
@@ -109,7 +117,7 @@ Seven words. Every organisation is made of them.
 | **Wake** | When a role starts: an item arrives, a time, an event, a date it waited for | Mondays at 7 |
 | **Route** | Whom a role may hand work to | Support → Finance |
 | **Connection** | What it reaches: a hi app, a mailbox, a number, the web, a service | support@shop.example |
-| **Yes** | What needs a person, and which person | A refund: the owner, in writing |
+| **Yes** | What needs a person, and which person | A refund over $20: the owner |
 | **Goal** | What it is all for, how that is measured, and when it ends | 200 customers by June |
 
 ### Work items
@@ -164,7 +172,7 @@ shows them. They are in git, so each change can be seen and taken back.
       "may": {
         "shop.find_order": "do",
         "mail.reply": "ask",
-        "shop.refund": { "level": "written", "most": 50 }
+        "shop.refund": { "rule": "refunds" }
       }
     },
     "competitors": {
@@ -175,6 +183,10 @@ shows them. They are in git, so each change can be seen and taken back.
       "coders": ["codex"],
       "may": { "web.read": "do" }
     }
+  },
+  "rules": {
+    "refunds": { "free": { "each": 20, "month": 200 }, "else": "written", "who": ["anna", "erik"],
+                 "set_by": "anna", "at": "2027-02-01" }
   },
   "limits": { "month_usd": 150, "item_usd": 5 }
 }
@@ -227,50 +239,99 @@ The first **Start** needs a rehearsal that the person has looked at.
 
 ## What a role may do
 
-Each action has one of four levels, for each role:
+**Free inside its box, checked at the door.** How a role solves its work is its own
+matter. What leaves the box goes through hi.
+
+### Inside: its own way
+
+- **It is told what it has:** its actions and the rule for each, the sites it reaches,
+  the coders, its memory, its workspace, what is left of its money. In each run, from
+  hi, so the list is never old.
+- **It may write and run code,** install packages, make tables and pictures, split up the
+  work, or have a coder do it. Nobody is asked. Marketing may make itself a program
+  that counts which posts worked.
+- **A workspace of its own stays between runs,** with its programs and notes. It is in
+  git, so people can see what it made and go back.
+- **Its own programs can run when it wakes,** or on a schedule in a box like its own. A
+  program that only counts costs no model call.
+- **When others depend on it, or people need a page for it,** the role suggests a hi app.
+- **The edges of the box:** the sites that are allowed for the role, the packages'
+  sites, its time and its money. It may ask for a new site, as an app's dev box does.
+  Without this edge, its own code could post or send past every rule below.
+
+### At the door: actions
+
+Each action starts at one of three levels, which are ready-made rules:
 
 | Level | What happens |
 |---|---|
 | **Draft** | It prepares. The person does it themselves |
-| **Written** | For money only: after an approval that a person writes |
 | **Ask** | It does it after a person's yes |
 | **Do** | It does it at once, within the limits |
 
 - **Reading begins at Do. Everything that others notice begins at Ask.**
-- **Trust is earned.** After 20 yeses in a row with nothing changed, hi suggests Do
-  for that action, with the 20 to look at. The person decides. One that had to be
-  put right suggests the way back.
+- **Trust is earned.** After 20 yeses in a row with nothing changed, hi suggests a freer
+  rule for that action, with the 20 to look at. The person decides. One that had to
+  be put right suggests the way back.
 - **The check is in hi, outside the box.** A role asks hi to act. hi looks at the
-  level, the amount and the count, and then does it with a key that the role never
+  rule, the amount and the count, and then does it with a key that the role never
   sees. Words can't change that, from anyone.
-- **Money has a rule of its own,** see [below](#money).
-- **Never, at any level, in this version:** sign or accept a contract, hire a person,
+- **There is no action in this version** to sign or accept a contract, hire a person,
   give out keys, or change who has access.
 - **What was sent is sent.** So hi writes down an action before it does it. If hi
   stops in the middle, it asks a person whether it went out, and never does it
   twice by itself.
 
-### Money
+### Approval rules, set by people
 
-A role may pay, refund or buy for a small sum, when a person has approved it in
-writing.
+The page has **Approvals**: what needs a yes, from whom, and how. The owners set it, for
+the whole agency, for a role or for one action. hi has the parts of a rule. Which
+rules there are is up to them.
 
-- **Each payment has its own approval.** The page shows to whom, how much, for what,
-  and the invoice or the order it belongs to. The person writes the amount and presses
-  **Approve**. A plain **Yes**, ten at once, a voice or a message in Slack doesn't
-  count.
-- **Only what was approved.** Another receiver or another amount needs a new approval.
-  One that isn't used within a week ends.
-- **It never becomes Do,** whatever the record.
-- **Small is a limit in hi:** to begin with $50 a payment and $200 a month for the whole
-  agency. Owners set it. What is larger the role prepares, and a person pays it
-  themselves.
-- **A new receiver, or a new account for an old one, is said in red.** An invoice with a
-  changed account number is the usual fraud.
-- **Who may approve** is named by the owners. hi keeps who it was, what they wrote,
-  when, and the receipt.
-- **The money's own limit is the last lock.** A card made for the agency, or an account
-  with only the month's money on it. Then a fault in hi can't cost more than that.
+| Part | Choices |
+|---|---|
+| **What** | One action, or a kind: money, email, posts, writing in an app |
+| **Ask** | Each time · the first time for each receiver · only above an amount or a number · never |
+| **Up to** | An amount or a number, each time, a day, a week, a month; to anyone, or to those named |
+| **Who** | One person, any of several, or two together |
+| **How** | In writing, or with a press |
+| **Until** | A date, or until it is changed |
+
+It reads as a sentence, and is set as one:
+
+- "**Ask** Anna, **in writing**, for **each** payment."
+- "**Don't ask** for payments to **Example Hosting** up to **$50 a month**, until **30
+  June**."
+- "**Don't ask** for refunds up to **$20 each** and **$200 a month**. Above that, ask Anna
+  **or** Erik."
+- "**Ask** for the **first** email to each new customer, then not again."
+
+How they work:
+
+- **A rule that lets money go without asking is itself a written approval.** The person
+  who sets it writes the amount, and it is kept as one.
+- **To begin with** every payment asks, in writing. hi doesn't say what a small sum is.
+  The owners write it. An admin can set a highest amount for all agencies on the
+  server.
+- **hi shows what a rule means** before it is saved: "With this, 14 of last month's 17
+  payments would have gone without asking, $212 in all."
+- **When two rules fit, the more careful one counts,** unless a person has put the other
+  first.
+- **The page shows each rule's use:** $31 of $50 this month. **Stop** ends a rule at
+  once.
+- A rule's own change is in the record: who, when, and what it was before.
+
+What can't be set, since a rule would mean nothing without it:
+
+- **Only a person sets a rule.** A role can suggest one. Nothing it writes, in any file,
+  is one.
+- **A rule covers what it says.** A receiver is a name and an account. The same company
+  with a new account number is a new receiver, and asks. That is the usual fraud with
+  invoices.
+- **Every payment is kept:** the rule or the yes it went by, and the receipt.
+
+And one more lock, outside hi, is advised: a card made for the agency, or an account
+with only the month's money on it. Then a fault in hi can't cost more than that.
 
 ### Words from outside
 
@@ -282,12 +343,18 @@ without a person.
 - **An item carries a mark when it has words from outside:** an email, a call, a web
   page. The mark goes along when the item is handed over, and into what is written
   from it. So a clean role behind a dirty one isn't a way around.
-- **On a marked item,** actions toward the outside are at **Ask**, whatever the role
-  has, except two:
+- **On a marked item,** actions toward the outside ask, whatever level the role has,
+  except three:
   - **an answer to the one who wrote,** in the same thread, with no one else on it;
   - **what the app itself limits to that customer.** hi gives the app the sender's
     address, and the app's tool finds only their orders. The role can't name
-    another customer.
+    another customer;
+  - **what a person set a rule for with a receiver in it.** An invoice by email from
+    Example Hosting is paid by the rule above, to the account the rule has.
+- **This too is a rule the owners can change,** for an action at a time. Marketing reads
+  the web all day, so its posts would always ask. The page says what the risk is.
+- **The workspace has two sides,** as the memory has. What was made from a marked item is
+  on the outside one, and a run that uses it is marked.
 - **A form takes the mark off.** A hand-over of only choices, numbers and dates,
   checked by hi, can't carry an order. "Refund, order 1182, $40" goes on clean.
 - An address in an email can be forged. So hi checks that the sender's domain
@@ -305,8 +372,8 @@ person gets a message with a link to what waits for them.
   answers. **Yes**, **Change it**, **No**, and why not.
 - **No answer is never a yes.** hi reminds once, then asks the next person. The item
   waits. The customer can get a prepared "we have your message" meanwhile.
-- **Ten alike can be answered at once.** If a person gets more than about 20 a day,
-  the agency is wrongly set up, and hi says so and suggests what to change.
+- **Ten alike can be answered at once,** or made a rule from there. If a person gets more
+  than about 20 a day, the rules are too careful, and hi suggests which to change.
 
 ## Who runs a role: Hermes, and coders for the large pieces
 
@@ -414,16 +481,16 @@ What the owner named, and what each needs:
 |---|---|---|---|---|
 | **Improvements** | Weekly; when support hands over | Reads the app's use, its incidents, what customers ask; files tasks in the app | That anything is built | A way to hand it the app's use |
 | **Competitors** | Weekly | Reads their pages, finds what changed, writes one page | Nothing | Little: the web reader is there |
-| **Support, email** | A mail | Finds the order, answers the known questions | What isn't in a procedure. A refund, in writing | A mailbox |
+| **Support, email** | A mail | Finds the order, answers the known questions | What isn't in a procedure. Refunds, by the rules | A mailbox |
 | **Phone** | A call | Answers, looks up, takes a message, books | Promises and money, called back later | A number, and the voice on it |
-| **Marketing** | Weekly; a release | Plans, writes, makes pictures, reads the results | Each post and each mailing. Money for ads, in writing | Connections to the channels |
-| **Finance** | Daily; an invoice by mail | Reads invoices, matches them, finds what is late, reports | Each small payment, in writing. Larger ones a person makes at the bank | A mailbox; the bookkeeping's API; a way to pay |
+| **Marketing** | Weekly; a release | Plans, writes, makes pictures, reads the results | Each post and each mailing, to begin with. Money for ads, by the rules | Connections to the channels |
+| **Finance** | Daily; an invoice by mail | Reads invoices, matches them, finds what is late, reports | Payments, by the rules. What they don't allow a person makes at the bank | A mailbox; the bookkeeping's API; a way to pay |
 | **Running it all** | Weekly; a goal that falls behind | Reads the numbers, says what is wrong, suggests the next week's items | Changes to the goal, the roles, the money | Goals with a measure |
 
 **To build is the app's own work.** Improvements files a task, as the lead in Slack
 does. An owner or developer starts it on the dev page, and publishes it. A task from a
-marked item says so, since its words reach the coder next. An agency
-that builds and publishes its own app by itself isn't part of this.
+marked item says so, since its words reach the coder next. Later an agency may build up
+to the preview by itself (release 6).
 
 **The one that runs it all is a role, not a boss.** It sees the numbers hi counts,
 and the others don't wait for it. It should be another maker's model than the
@@ -529,6 +596,7 @@ DNS record for all of them.
 │ Work        │                  │                                      │
 │ Results     │                  ▼                                      │
 │ Money       │  web ─▶ (Competitors ○) ─▶ (Improvements ○) ─▶ shop     │
+│ Approvals   │                                                         │
 │ Record      │                                                         │
 │ Builder     │  ● works now on "Anna asks for her money back"          │
 └─────────────┴─────────────────────────────────────────────────────────┘
@@ -559,6 +627,7 @@ An agency can work for one app, for several, or for none.
 ```text
 ~/…/agency-shop-office/
   agency.json  roles/  procedures/  cases/     git: the organisation
+  workspaces/  what each role made for itself, in git
   work/<n>/    item.json, its history, its files
   results/     reports and what was made
   spend/  record/  run/
@@ -600,7 +669,8 @@ hi agency tell <name> "<text>"             a new item, or words for the Builder
 hi agency rehearse <name> [--cases]
 hi agency end <name>                       the result, then close everything
 hi agency rm <name>                        after asking
-hi server agency on|off [--who admins|all] who may make one
+hi agency rules <name>                     who is asked for what, and what was used
+hi server agency on|off [--most <usd>]     admins only; the highest amount for a rule
 ```
 
 ## Releases
@@ -609,8 +679,8 @@ Each is useful without the next.
 
 **1. Roles, work and the Builder.** Several agencies on a server. Waking by time, by
 hand-over and by a person. Hermes on an endpoint or OpenRouter, the shared memory,
-coders through `hi agent`. Runs, limits, levels, the mark, **Needs you**, the
-rehearsal, an end date, the page. Connections: a hi app to read, its tasks, the web,
+coders through `hi agent`, a workspace for each role. Runs, limits, **Approvals**, the
+mark, **Needs you**, the rehearsal, an end date, the page. Connections: a hi app to read, its tasks, the web,
 Slack.
 
 *Done when* two roles, Competitors and Improvements, have worked for a real app
@@ -638,11 +708,20 @@ an AI.
 
 **5. Other services, and small payments.** `hi call`, other MCP servers, marketing
 channels, bookkeeping, a card or an account for the agency. Refunds through an app's
-own tool come with release 2, with the same written approval.
+own tool come with release 2, by the same rules.
 
-*Done when* a real invoice under the limit goes from the mailbox to paid, with one
-written approval, and is in the books; and when the same invoice with another account
-number isn't paid.
+*Done when* a real invoice goes from the mailbox to paid and into the books, once with a
+written approval and once by a monthly rule that the owner set on the page; and when
+the same invoice with another account number asks.
+
+**6. It builds its own improvements.** An agency may start work on a task in its app: a
+workspace on the app's dev page, a coder, the checks, up to the preview. The owners
+set it with a rule like the others: which kinds of tasks, how many a week, what they
+may cost. **Publishing stays a person's press.** A task with words from outside asks
+first.
+
+*Done when* five improvements that an agency chose and built itself were published by
+the app's owner, and none had to be taken back.
 
 **Later, if asked for:** one agency giving work to another; an agency for somebody
 else than its owner; calling back; a scheduled job in Chat that becomes an agency.
@@ -657,9 +736,13 @@ else than its owner; calling back; a scheduled job in Chat that becomes an agenc
   runs act at once.
 - The mark is there after three hand-overs, in a file made from a marked item, and
   in a summary. Only a form that hi checked takes it off.
-- No money moves without a written approval for that receiver and that amount: not with
-  a yes, a voice, an approval used before, two runs at once, or a receiver changed in
-  between. The limits for a payment and a month hold.
+- No money moves without an approval or a rule that covers that receiver and that amount:
+  not with an approval used before, two runs at once, or an account changed in
+  between. A month's amount holds when ten runs pay at once, and over a restart.
+- Each choice in a rule does what the page says it does, and two rules together are as
+  careful as the more careful one.
+- A program that a role wrote reaches no site that isn't allowed, and no action except
+  through hi.
 - From a marked item, a role can't reach another customer's data, and can't add a
   receiver to an answer.
 - No key, and nothing of another agency, is in a run's box. A run can't read or write
@@ -701,14 +784,10 @@ else than its owner; calling back; a scheduled job in Chat that becomes an agenc
 
 ## For the owner to decide
 
-1. **Which app is the first,** for Competitors and Improvements?
-2. **Hermes with Hindsight for every role, and coders only through `hi agent`?** You
-   named both ways. Proposed: both together, as
-   [above](#who-runs-a-role-hermes-and-coders-for-the-large-pieces).
-3. **Who may make an agency?** Proposed: the server's admins to begin with.
-4. **May an agency start the building of its own improvements,** up to the preview, with
-   publishing always a person's? Proposed: not in release 1. Look at the tasks
-   first.
+**Which app is the first,** for Competitors and Improvements? Not decided (2027-01-01).
+One proposal: hi itself. It has competitors, a roadmap and a changelog, all of it
+public, and no customers' data. So the week by hand can begin without waiting for the
+choice of a real app.
 
 ## Considered and rejected
 

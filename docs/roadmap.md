@@ -44,8 +44,8 @@ Spec: [hi_agency.md](specs/ideas/hi_agency.md), a draft: roles with
 instructions, work that goes between them, and what needs a person's yes, in
 any structure, several on one server, with an end or without.
 
-- [ ] The owner's decisions that are
-  [left](specs/ideas/hi_agency.md#for-the-owner-to-decide), then approve it.
+- [ ] The owner approves it, and chooses the
+  [first app](specs/ideas/hi_agency.md#for-the-owner-to-decide).
 - [ ] Two roles by hand for a week, for one real app, before anything is
   built.
 
