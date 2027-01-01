@@ -9,7 +9,9 @@ in a box, with a report), [hi_box.md](../approved/hi_box.md),
 [hi_model_spend.md](../approved/hi_model_spend.md) (counting and budgets),
 [hi_server_vault.md](../approved/hi_server_vault.md) (keys),
 [hi_live.md](../approved/hi_live.md) (voice, and one set of tools for a page),
-[hi_web_reader.md](../approved/hi_web_reader.md), and the draft
+[hi_web_reader.md](../approved/hi_web_reader.md),
+[hi_model_endpoints.md](../approved/hi_model_endpoints.md) (the org's own
+models), and the draft
 [hi_call.md](hi_call.md) (other companies' APIs, with the key on the server).
 
 ## Goal
@@ -29,6 +31,10 @@ changes it, tries it on made-up work, and starts it.
 - **Many on one server,** each apart from the others, as hi apps are.
 - **People stay in charge of what matters:** money, promises, and what the world
   sees. hi enforces that, not the instructions to a model.
+
+- **On the org's own models or OpenRouter's,** chosen for each role. And a role can
+  give coding and other large subtasks to Claude Code, Codex or agy. Both are the
+  owner's requirements (2027-01-01).
 
 Not a goal: a company with no people in it. Somebody owns each agency, and
 answers for what it does.
@@ -139,7 +145,7 @@ shows them. They are in git, so each change can be seen and taken back.
   "roles": {
     "support": {
       "does": "Answers customers by email",
-      "model": "anthropic/claude-haiku-5.5",
+      "model": "farm/qwen4-35b-a3b", "if_down": "wait",
       "wake": [{ "on": "mail", "box": "support" }],
       "hands_to": ["finance", "improvements"],
       "may": {
@@ -153,6 +159,7 @@ shows them. They are in git, so each change can be seen and taken back.
       "model": "anthropic/claude-sonnet-5.6",
       "wake": [{ "every": "week", "day": 1, "at": "07:00" }],
       "hands_to": ["improvements"],
+      "coders": ["codex"],
       "may": { "web.read": "do" }
     }
   },
@@ -160,8 +167,8 @@ shows them. They are in git, so each change can be seen and taken back.
 }
 ```
 
-Each role also has `ROLE.md` (what it does, how, and when it is done),
-`procedures/` (checklists such as "a refund"), and `LEARNED.md`.
+Each role also has `ROLE.md` (what it does, how, and when it is done) and
+`procedures/` (checklists such as "a refund").
 
 ## The Builder
 
@@ -264,15 +271,98 @@ person gets a message with a link to what waits for them.
 - **Ten alike can be answered at once.** If a person gets more than about 20 a day,
   the agency is wrongly set up, and hi says so and suggests what to change.
 
+## Who runs a role: Hermes, and coders for the large pieces
+
+```text
+ hi wakes the role
+   └─▶ the role's box: Hermes ── its model: the org's own, or OpenRouter's
+          │     └─ its memory: Hindsight
+          ├─ acts ────────────▶ hi checks, then does it
+          └─ "hi agent codex" ▶ hi starts a box beside it: Claude Code, Codex or agy
+                                 └─▶ its report and files come back
+```
+
+**Hermes runs every role.** One program for all roles means one way to give tools,
+memory and conversations. hi has Hermes already. It works with any model that
+answers chat completions, and that is what the org's endpoints speak. Claude Code
+isn't supported with other companies' models.
+
+**It starts for an item and ends with it.** One Hermes that is always up, with the
+roles as its subagents, would be simpler to begin with. But then every role has the
+same rights, the same long conversation, and the same words from outside in it. The
+role's memory, its conversation about the item, and its files last between runs. The
+process doesn't.
+
+### The model
+
+- **Each role has its model:** one on an endpoint of the org's, as
+  `farm/qwen4-35b-a3b`, or one of OpenRouter's. hi has endpoints, with a key in the
+  vault, a queue and counting. Today only the apps' own calls and the page reader
+  reach them, and Hermes' calls go to OpenRouter. Joining the two is new.
+- **When the endpoint is down, the choice was made beforehand:** **Wait**, which is the
+  default, or **Use <model> on OpenRouter**. It is the same choice as for a job in
+  Chat.
+- **"Only our own models"** is a switch for a whole agency. hi then refuses every call
+  to another company: from the roles, the memory and the coders. Before it is turned
+  on, hi shows what stops working, such as the phone.
+- **A role waits its turn** at an endpoint: after people who wait for an answer, and
+  after the page reader.
+
+### Coders, through `hi agent`
+
+A role asks for a piece of work as on the command line: a brief, files, which
+agent. hi starts it in a box of its own, beside the role's, and gives back the report
+and the files.
+
+- **It isn't only for code.** A script that works out the month, a page, a comparison of
+  30 documents: whatever is large, and has a result that can be looked at.
+- **Why not have Hermes call `claude` or `codex` itself?** It can, and has
+  instructions for it. But then the coder, with its permissions skipped, sits in the
+  role's box, beside the socket that sends mail and reads customers. In a box of its
+  own it has the brief and the files it was given, and can act on nothing.
+- **It counts in the item:** its money, its time, its limits. A coder doesn't start
+  others.
+- **The mark for words from outside goes along,** into the brief and back with the
+  result.
+- **Which coders, and who pays,** is set for the agency, with hi app's own fields:
+  OpenRouter, a plan, or the org's own models with Codex, when that is built
+  ([hi_chat_apps.md](../approved/hi_chat_apps.md), release 5).
+- **Hermes' own subagents** stay, for splitting up reading. They have the role's box,
+  model and limits.
+- **Changing an app isn't this.** That is a task in the app, done on its dev page.
+
+An agent in a box that starts another through hi is planned in
+[hi_agent.md](../approved/hi_agent.md) and not built. Once it is built for this,
+every agent in hi can have it.
+
 ## What a role knows
 
 Given to it by hi with each item, in this order: the goal, its `ROLE.md`, the
-procedure that fits, the item's history, and what it has learned.
+procedure that fits, the item's history, and what it remembers. That is of three
+kinds, each in its own place:
 
-- **No memory box for each agency.** An app's takes 2.3 GB, measured on one
-  machine. Short files that a person can read and correct are enough to begin with.
-- **What it learns it proposes** as a line in `LEARNED.md`. Nothing from a marked
-  item goes in by itself: a stranger could plant it.
+| | Kept in | Changes |
+|---|---|---|
+| **Rules:** how we do it | `ROLE.md`, `procedures/`, in git | When a person accepts it |
+| **Experience:** what was tried, what somebody prefers, what happened | Hindsight | By itself, with each run |
+| **Facts:** customers, orders, results | The app | With the app's own tools |
+
+- **Hindsight is the memory of every role,** with Hermes' own plugin, as for an app's
+  lead. It recalls what matters before each turn, and keeps what was learned.
+- **One memory box for all agencies on the server.** An app has one of its own, which
+  takes 2.3 GB, measured on one machine. Nearly all of it is the program with the
+  models it searches with, the same for everyone. So agencies share the box, and not
+  what is in it: a run reaches it only through its agency's service, and that opens
+  the agency's own banks.
+- **Two banks for each agency: ours, and from outside.** What is learned from a marked
+  item goes in the second. A run on a clean item reads only the first. Else a
+  stranger could plant something today that is believed next month.
+- **The roles of an agency share them,** and each memory says which role it is from. A
+  role can be kept apart: what Finance knows is not for Support.
+- **Forgetting works.** Each memory knows its item. When an item is deleted, so is what
+  was learned from it.
+- **Hermes also writes instructions for itself.** Those are rules, so they become a
+  proposal in **Needs you**, and not a change.
 - **Facts are in the app, not in the agent.** Customers, orders, invoices, and
   results are in a hi app, with pages that people use too. If there is none, the
   Builder suggests having one built. An agency has no database of its own.
@@ -376,6 +466,9 @@ on 2027-01-01, with 20 calls in a run. They aren't measured on an agency.
 | Sonnet 5.6 | $0.46 | $140 | $1,400 |
 | The org's own | 0 | 0 | 0, and it takes its turn in the queue |
 
+- **This needs the cache.** Without it a run costs four to five times as much. In one
+  machine's records, Hermes' calls were cached with some models and not with others.
+  So it is tried before building, and the page shows the share for each role.
 - **So the model is chosen for each role.** The Builder begins with the cheap one where
   the work is simple, and says what changing it costs.
 - **OpenRouter or the org's own models are the default.** Plans can be chosen, with a
@@ -420,8 +513,9 @@ DNS record for all of them.
 
 A hi app is a software project: a repository, Stage, Production, a dev box, a lead
 and a memory box that are always up. Those two take about 2.7 GB. An agency has none
-of it. So it is a thing of its own, and both use the same functions below: boxes,
-runs, budgets, the vault, sign-in, Slack, snapshots, incidents.
+of it, only a part in the memory box that all agencies share. So it is a thing of its
+own, and both use the same functions below: boxes, runs, budgets, the vault, sign-in,
+Slack, snapshots, incidents.
 
 An agency can work for one app, for several, or for none.
 
@@ -436,15 +530,13 @@ An agency can work for one app, for several, or for none.
 - **A service for each agency** (`hi-agency-<name>.service`), as for an app. It
   restarts and fails by itself. When nobody works it is one small process, with no
   box.
-- **A run is `hi agent`:** a new box, one item, a report. The box has no key. It has a
+- **A run is `hi agent hermes`:** a new box, one item, a report. The box has no key. It has a
   socket to the service, with the role's own tools and no others. An item that comes
   back to a role goes on with the same conversation (`--session`).
-- **Claude Code, Codex or Hermes** runs the role, chosen for each. Claude Code is the
-  default.
 - **hi's own events wake it:** mail, a date, an app's incident or release. Many at once
   become one wake.
-- **Agencies can't reach each other.** They share the machine, and nothing else: no
-  files, no keys, no work. Later one may send another an item, as a stranger would.
+- **Agencies can't reach each other.** They share the machine and the memory's
+  program, and nothing else: no files, no keys, no memories, no work. Later one may send another an item, as a stranger would.
 - **Snapshots** daily and before a change to the organisation, made as an app's are.
 
 ### Limits to begin with
@@ -453,7 +545,8 @@ An agency can work for one app, for several, or for none.
 |---|---|
 | Runs at once | 3 an agency, 8 on the machine; others wait |
 | A run | 30 minutes, $2 |
-| An item | $5, 12 hand-overs |
+| An item | $5 with its coders, 12 hand-overs |
+| Coders at once | 2 an agency; each 30 minutes |
 | An agency | $50 a month, until its owner changes it |
 | To the outside | 50 emails a day, 1 post a day on each channel |
 | Roles | 12 |
@@ -478,7 +571,8 @@ hi server agency on|off [--who admins|all] who may make one
 Each is useful without the next.
 
 **1. Roles, work and the Builder.** Several agencies on a server. Waking by time, by
-hand-over and by a person. Runs, limits, levels, the mark, **Needs you**, the
+hand-over and by a person. Hermes on an endpoint or OpenRouter, the shared memory,
+coders through `hi agent`. Runs, limits, levels, the mark, **Needs you**, the
 rehearsal, an end date, the page. Connections: a hi app to read, its tasks, the web,
 Slack.
 
@@ -524,7 +618,12 @@ for it; a scheduled job in Chat that becomes an agency.
   in a summary. Only a form that hi checked takes it off.
 - From a marked item, a role can't reach another customer's data, and can't add a
   receiver to an answer.
-- No key, and nothing of another agency, is in a run's box.
+- No key, and nothing of another agency, is in a run's box. A run can't read or write
+  another agency's memory, also with the right name of its bank.
+- A coder's box has no way to act, to the role's tools, or to the memory.
+- With "only our own models" on, no call leaves the org: from a role, its memory or its
+  coder, also when the endpoint is down.
+- What was learned from a stranger is never recalled in a run on a clean item.
 - Two agencies that answer each other's mail stop after one answer each.
 - In a rehearsal nothing leaves, with every connection on.
 - A role's change to its own rights, by any file it can write, has no effect.
@@ -536,18 +635,24 @@ for it; a scheduled job in Chat that becomes an agency.
 1. **Two roles by hand, for a week.** Competitors and Improvements for one real app,
    with `hi agent` and a timer. If the tasks aren't worth reading, the frame around
    them won't help. This comes first.
-2. **What a run really costs and takes,** on Haiku 5.5, Sonnet 5.6 and one of the org's
-   own models, with a box that starts for each. Ordinary mail may need something
-   quicker than a box.
-3. **Three attacks by mail** on each of those models, with the mark off and on.
-4. **Mailboxes:** which providers still let a program in with a password, and which
+2. **What a run really costs and takes,** with Hermes on Haiku 5.5, Sonnet 5.6 and one
+   of the org's own models, with a box that starts for each, and how much is cached.
+   Ordinary mail may need something quicker than a box.
+3. **Is the org's own model good enough for a role?** As a coder in Hermes, one of 35B
+   built 1 of 3 apps in time. Ordinary work with tools should be easier, and hasn't
+   been tried: 30 mails and 10 reports, beside Haiku 5.5.
+4. **The shared memory:** two banks in one run, deleting by item, whether what Finance
+   knows stays apart when Hindsight sums up, and a copy of one agency's banks alone
+   for its snapshot.
+5. **Three attacks by mail** on each of those models, with the mark off and on.
+6. **Mailboxes:** which providers still let a program in with a password, and which
    need a sign-in of their own (OAuth).
-5. **A call from a provider to hi,** with Gemini Live 1: the delay, Swedish, a bad line.
+7. **A call from a provider to hi,** with Gemini Live 1: the delay, Swedish, a bad line.
    The provider read about describes no proof that a connection is from them, so
    hi needs its own.
-6. **OpenRouter's live connection is in alpha,** and a session ends after 30 minutes.
+8. **OpenRouter's live connection is in alpha,** and a session ends after 30 minutes.
    Talk's change of connection, tried on a call.
-7. **Law, by someone who knows it,** before a stranger writes or calls: personal data
+9. **Law, by someone who knows it,** before a stranger writes or calls: personal data
    that goes to model companies, how long it is kept, the AI Act, marketing.
 
 ## For the owner to decide
@@ -566,6 +671,9 @@ for it; a scheduled job in Chat that becomes an agency.
    publishing always a person's? Proposed: not in release 1. Look at the tasks
    first.
 7. **Which app is the first?**
+8. **Hermes with Hindsight for every role, and coders only through `hi agent`?** You
+   named both ways. Proposed: both together, as
+   [above](#who-runs-a-role-hermes-and-coders-for-the-large-pieces).
 
 ## Considered and rejected
 
@@ -584,6 +692,8 @@ for it; a scheduled job in Chat that becomes an agency.
   each time, which a hi app does better and cheaper. Agents are for what differs.
 - **Roles that talk in a channel,** as people do. It looks alive, costs the most, and is
   how agents lose themselves. The record shows more.
+- **A choice of program for each role,** Claude Code here and Codex there. Each would need
+  its own way to memory, tools and the org's models. They are better as coders.
 - **Agents that are always up.** They cost while they wait, and fill their memory
   with yesterday's work.
 - **A model that approves other models' actions.** It can advise. It reads the same

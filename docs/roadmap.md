@@ -45,7 +45,7 @@ instructions, work that goes between them, and what needs a person's yes, in
 any structure, several on one server, with an end or without.
 
 - [ ] The owner's decisions: its
-  [seven questions](specs/ideas/hi_agency.md#for-the-owner-to-decide).
+  [eight questions](specs/ideas/hi_agency.md#for-the-owner-to-decide).
 - [ ] Two roles by hand for a week, for one real app, before anything is
   built.
 
