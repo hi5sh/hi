@@ -82,7 +82,7 @@ var adminLatest = latestRelease
 
 func newAdminServer(hiPath string, log io.Writer) *adminServer {
 	s := &adminServer{hi: hiPath, log: log, wake: make(chan struct{}, 1), asked: map[string]time.Time{}}
-	s.handler = chatFront(s.routes())
+	s.handler = agencyFront(chatFront(s.routes()))
 	return s
 }
 

@@ -13,6 +13,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -175,12 +176,18 @@ func (g *chatGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.stop("OpenRouter can't be paid: " + err.Error())
 		return
 	}
-	// A call that was paid for is counted to its end, also when the box is
-	// stopped in the middle.
+	if err := passToOpenRouter(w, r, secret, model, body, func(call modelCall) { later = g.count(config, model, call, int64(len(body))/4, in, out, release) }); err != nil {
+		g.refuse(w, http.StatusBadGateway, err.Error())
+	}
+}
+
+// passToOpenRouter sends a box's call on with the org's key, and the answer
+// back as it comes. count is told what it used when it ends, also when the box
+// was stopped in the middle. An error is one that nothing was answered for.
+func passToOpenRouter(w http.ResponseWriter, r *http.Request, secret, model string, body []byte, count func(modelCall)) error {
 	request, err := http.NewRequestWithContext(r.Context(), http.MethodPost, chatOpenRouterURL()+strings.TrimPrefix(r.URL.Path, "/api/v1"), bytes.NewReader(body))
 	if err != nil {
-		g.refuse(w, http.StatusBadGateway, "the call can't be made")
-		return
+		return errors.New("the call can't be made")
 	}
 	for _, name := range []string{"Content-Type", "Accept", "Anthropic-Version", "Anthropic-Beta"} {
 		if value := r.Header.Get(name); value != "" {
@@ -191,17 +198,22 @@ func (g *chatGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	appPlainAnswers(request.Header)
 	response, err := chatHTTP.Do(request)
 	if err != nil {
-		g.refuse(w, http.StatusBadGateway, "OpenRouter can't be reached")
-		return
+		return errors.New("OpenRouter can't be reached")
 	}
+	passCounted(w, response, modelCall{Via: "openrouter", Model: model}, count)
+	return nil
+}
+
+// passCounted gives a model's answer on as it comes, and tells count what it
+// used.
+func passCounted(w http.ResponseWriter, response *http.Response, seed modelCall, count func(modelCall)) {
 	for _, name := range []string{"Content-Type", "Retry-After", "Request-Id", "X-Request-Id"} {
 		if value := response.Header.Get(name); value != "" {
 			w.Header().Set(name, value)
 		}
 	}
 	w.WriteHeader(response.StatusCode)
-	reader := &appCostReader{body: response.Body, seed: modelCall{Via: "openrouter", Model: model},
-		call: func(call modelCall) { later = g.count(config, model, call, int64(len(body))/4, in, out, release) }}
+	reader := &appCostReader{body: response.Body, seed: seed, call: count}
 	defer reader.Close()
 	control := http.NewResponseController(w)
 	buffer := make([]byte, 32<<10)

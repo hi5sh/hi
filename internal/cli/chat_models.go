@@ -592,7 +592,9 @@ func chatSendOwn(ctx context.Context, m chatModel, body map[string]any, for_ str
 		return nil, 0, nil, fmt.Errorf("the server %s has no key: %w", e.Name, err)
 	}
 	fields := map[string]json.RawMessage{}
-	body["stream_options"] = map[string]any{"include_usage": true}
+	if stream, _ := body["stream"].(bool); stream {
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
 	for name, value := range body {
 		fields[name], _ = json.Marshal(value)
 	}

@@ -10315,3 +10315,34 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   and only companies that don't keep what they get are asked.
 - [x] For admins: `hi server chat apps ai on|off`, and `limit ai <dollars>`; both are under
   Server → Chat → Apps too.
+
+### v2.6.526 — agencies: an organisation of agents that works day and night
+
+- [x] **`hi server agency on`** gives the server a page at `agencies.<domain>`, for as
+  many agencies as you want. An agency is an organisation of AI agents with a job: watch
+  the competitors, find a supplier before February, write a report each Friday. It can
+  look after a hi app, but it doesn't need one. It is off until an admin turns it on.
+- [x] **You say what it is for, and the Builder proposes the organisation**: the roles, what
+  each may do, and about what a month costs. Nothing changes until you take it over.
+- [x] **A rehearsal first.** The roles work as on a real day, and nothing leaves. An agency
+  can't start before somebody has read the result of one.
+- [x] **A role wakes at a time, or when there is work for it.** It works in a closed box, and
+  then it is gone. It has Hermes, a memory (Hindsight), files of its own, and may write
+  programs. If you allow it, it gives large pieces to Claude Code or Codex.
+- [x] **On your own models or OpenRouter's**, for each role. An agency can be kept to your
+  own models only.
+- [x] **What others would notice needs your yes.** You see the exact text, and say yes, no,
+  or change it. A Slack message tells you that something waits.
+- [x] **You set the rules for approvals on the page**: who is asked for what, each time or
+  only above a number of times or an amount, for how long, by one person or two, with a
+  press or in writing. hi can't pay by itself yet, so a person still pays.
+- [x] **Work with words from outside is marked**, such as from a web page. It always asks,
+  until a rule says that it doesn't have to.
+- [x] **Limits from the start:** $50 a month for an agency, $5 for an item, $2 and 30 minutes
+  for a run. At a limit the work waits.
+- [x] **Work that you corrected becomes a case.** After you change a role, run the cases
+  again and compare.
+- [x] `hi agency` on the server's machine lists them, shows one, and gives a role work. A yes
+  and the rules are on the page only.
+- [x] Not there yet: email, the phone, a computer with a browser, other services, payments.
+- [x] The server's backup has the agencies and their memory in it.

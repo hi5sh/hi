@@ -512,7 +512,13 @@ func serverStageState(staging string) error {
 			}
 			continue
 		}
-		if err := copyOne(); err != nil {
+		goOn := func() {}
+		if source.name == "org" && fileExists(filepath.Join(agenciesDir(), "memory")) {
+			goOn = pauseAgencyMemory()
+		}
+		err := copyOne()
+		goOn()
+		if err != nil {
 			return fmt.Errorf("copying %s: %w", source.dir, err)
 		}
 	}

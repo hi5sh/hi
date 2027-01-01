@@ -1,7 +1,7 @@
 # `hi agency`: an organisation of agents that does work, day and night
 
-Status: Approved (2027-01-01), and being built: release 1 first. The owner's
-decisions are in [Decided](#decided).
+Status: Approved (2027-01-01). Release 1 is built (v2.6.526), and is tried on
+something real next. The owner's decisions are in [Decided](#decided).
 
 Dependencies: [hi_agent.md](hi_agent.md) (one task for one agent
 in a box, with a report), [hi_box.md](hi_box.md),
@@ -467,8 +467,10 @@ kinds, each in its own place:
 - **One memory box for all agencies on the server.** An app has one of its own, which
   takes 2.3 GB, measured on one machine. Nearly all of it is the program with the
   models it searches with, the same for everyone. So agencies share the box, and not
-  what is in it: a run reaches it only through its agency's service, and that opens
-  the agency's own banks.
+  what is in it: a run reaches it only through hi, and that opens the agency's own
+  banks. The box has no network. Its model calls go through hi too.
+- **A run doesn't wait for it.** When the memory is down, or its model isn't one that the
+  agency may ask, the role works without, and the run's record says so.
 - **Two banks for each agency: ours, and from outside.** What is learned from a marked
   item goes in the second. A run on a clean item reads only the first. Else a
   stranger could plant something today that is believed next month.
@@ -642,8 +644,9 @@ on 2027-01-01, with 20 calls in a run. They aren't measured on an agency.
 
 ## The page
 
-One for each agency, at `<name>.agencies.<domain>`, with one certificate and one
-DNS record for all of them.
+One for all of them, at `agencies.<domain>`, and each agency is at `/<name>`. So there
+is one sign-in, and one list of what needs you, for a person who is in several. An
+agency's pages show no HTML that a role made.
 
 ```text
 ┌ shop-office ─────────── 124 of 200 customers · $38 of $150 · ⏸ Pause ┐
@@ -664,7 +667,7 @@ DNS record for all of them.
 - **A click on an item** opens everything that happened to it.
 - **Pause** stops all of it at once: no new runs, no actions. What comes in is kept.
   The server's admins have one for all agencies.
-- **Talk works here too,** with the nine tools it has: "what has Support done today?"
+- **Talk works here too, later,** with the nine tools it has: "what has Support done today?"
 - **Who:** owners change it, members answer what needs a yes, viewers look. Signing in
   is as for hi's other pages.
 
@@ -690,9 +693,11 @@ service, a report, or the books in order.
   spend/  record/  run/
 ```
 
-- **A service for each agency** (`hi-agency-<name>.service`), as for an app. It
-  restarts and fails by itself. When nobody works it is one small process, with no
-  box.
+- **One service for all agencies** (`hi-agencies.service`, `hi server __agencies`). It is
+  the only one that writes their files, so no two can take the same item. The limits
+  for the machine, the memory and the page are in one place. When it is replaced, the
+  boxes go on, and the next one picks them up. When nobody works it is one small
+  process, with no box but the memory's.
 - **A run is `hi agent hermes`:** a new box, one item, a report. The box has no key. It has a
   socket to the service, with the role's own tools and no others. An item that comes
   back to a role goes on with the same conversation (`--session`).
@@ -717,18 +722,18 @@ service, a report, or the books in order.
 ### Commands
 
 ```text
-hi agency new <name> [--from <template>]   the Builder, in the terminal
-hi agency ls                               all on this machine: state, goal, cost
-hi agency up|down|pause|resume <name>
-hi agency status <name>                    what works, what waits, what it cost
-hi agency work <name> [<n>]                items; one with its history
-hi agency tell <name> "<text>"             a new item, or words for the Builder
-hi agency rehearse <name> [--cases]
-hi agency end <name>                       the result, then close everything
-hi agency rm <name>                        after asking
-hi agency rules <name>                     who is asked for what, and what was used
-hi server agency on|off [--most <usd>]     admins only; the highest amount for a rule
+hi agency                                  all on this machine: state, goal, what waits
+hi agency open [<name>]                    a link that signs you in on the page, once
+hi agency new <name> ["<what it is for>"]  a draft; the Builder answers on the page
+hi agency show <name>                      its roles and its work
+hi agency tell <name> "<text>"             an item for a role
+hi agency try <name> "<text>"              the same, as a rehearsal
+hi agency pause|resume|end|rm <name>
+hi server agency on|off|limit|most|builder|key|search    admins only
 ```
+
+A yes, the rules, and "I looked at the rehearsal" are on the page only. What can run a
+command on the machine isn't always a person.
 
 ## Releases
 
@@ -736,9 +741,19 @@ Each is useful without the next.
 
 **1. Roles, work and the Builder.** Several agencies on a server. Waking by time, by
 hand-over and by a person. Hermes on an endpoint or OpenRouter, the shared memory,
-coders through `hi agent`, a workspace for each role. Runs, limits, **Approvals**, the
+coders in boxes beside it, a workspace for each role. Runs, limits, **Approvals**, the
 mark, **Needs you**, the rehearsal, an end date, the page. Connections: a hi app to read, its tasks, the web,
 Slack.
+
+Left for later, and where:
+
+- Writing in an app, other than its tasks: with release 2.
+- Templates: there are three texts to begin with. Real ones come with release 4.
+- A closing report when an agency's last day comes: release 4. Until then hi drops what is open.
+- hi paying by itself: release 6. Until then a role asks a person to pay, and a rule
+  that would let money go is refused.
+- Talk on the page, a role's own program on a schedule, files that a person uploads, and
+  asking the next person when one doesn't answer: when somebody misses them.
 
 *Done when* two roles, Competitors and Improvements, have worked on something real
 for two weeks with nobody starting them, its owner kept at least half of what they
@@ -829,9 +844,16 @@ else than its owner; calling back; a scheduled job in Chat that becomes an agenc
 1. **Is what the two roles write worth reading?** The plan was a week by hand before
    anything is built. The owner said to go ahead (2027-01-01), so the week is done
    with release 1 itself, before anything is built on top of it.
+   *First answer (2027-01-01):* a role on one of the org's own models, of 35B, was given
+   a weekly page on two open source projects. It took 16 calls and ten minutes. The page
+   has a link for each claim, and says what it couldn't check. One page is no proof.
 2. **What a run really costs and takes,** with Hermes on Haiku 5.5, Sonnet 5.6 and one
    of the org's own models, with a box that starts for each, and how much is cached.
    Ordinary mail may need something quicker than a box.
+   *First answer:* a box is at work in about 10 seconds. A short item on Haiku 5.5 took
+   15 to 35 seconds and cost one or two cents for each role. With the cache, a later call costs a
+   quarter to an eighth of the same call without. A coder on Opus 5.6 took $0.18 for a
+   program of ten lines, so a role may be given a cheaper one.
 3. **Is the org's own model good enough for a role?** As a coder in Hermes, one of 35B
    built 1 of 3 apps in time. Ordinary work with tools should be easier, and hasn't
    been tried: 30 mails and 10 reports, beside Haiku 5.5.

@@ -3,25 +3,43 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"path/filepath"
 	"time"
 )
 
 // Sockets hi's own processes talk on: a file in a folder only the
 // machine's user opens.
 
+// unixPathMost is how long the name of a socket may be.
+const unixPathMost = 103
+
 // listenUnix opens a socket at path, in place of one a process that is
 // gone left there, for the machine's user alone.
 func listenUnix(path string) (net.Listener, error) {
 	os.Remove(path)
-	listener, err := net.Listen("unix", path)
+	address := path
+	if len(path) > unixPathMost {
+		// Linux takes no longer name. Its folder, once open, has a short one.
+		dir, err := os.Open(filepath.Dir(path))
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Close()
+		address = fmt.Sprintf("/proc/self/fd/%d/%s", dir.Fd(), filepath.Base(path))
+	}
+	listener, err := net.Listen("unix", address)
 	if err != nil {
 		return nil, err
+	}
+	if address != path {
+		listener.(*net.UnixListener).SetUnlinkOnClose(false) // that name is gone by then
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		listener.Close()

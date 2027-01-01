@@ -219,6 +219,10 @@ func chatReservedNames() []string {
 	if config, ok := loadChatConfig(); ok && config.name() != chatDefaultName {
 		names = append(names, config.name())
 	}
+	names = append(names, agencyDefaultName)
+	if settings, ok := loadAgencySettings(); ok && settings.name() != agencyDefaultName {
+		names = append(names, settings.name())
+	}
 	return names
 }
 

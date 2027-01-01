@@ -102,6 +102,8 @@ type boxMeta struct {
 	// Payer is hi agent --payer: who pays for what the agent asks
 	// (box_payer.go). It has folders in it, and no key.
 	Payer *boxPayer `json:"payer,omitempty"`
+	// Role is hi agent --role: a role of an agency (box_role.go).
+	Role *boxRole `json:"role,omitempty"`
 }
 
 type boxOptions struct {
@@ -148,6 +150,8 @@ type boxOptions struct {
 	session string
 	// payer is hi agent --payer <file>, for hi's own services.
 	payer *boxPayer
+	// role is hi agent --role <file>: a role of an agency (box_role.go).
+	role *boxRole
 	// noDevcontainer leaves the project's devcontainer.json out: an agent
 	// may have written it, and its image is built outside the box.
 	noDevcontainer bool
@@ -173,6 +177,9 @@ func runBox(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if command == "__forward" {
 		return runBoxForward(rest, stderr)
+	}
+	if command == "__memory-door" {
+		return runMemoryDoor(rest, stderr)
 	}
 	options, err := parseBoxOptions(command, rest)
 	if err != nil {
@@ -298,6 +305,10 @@ func parseBoxOptions(command string, args []string) (boxOptions, error) {
 		case command == "agent" && (flagIs(arg, "--payer")):
 			if text, err = value(); err == nil {
 				options.payer, err = readBoxPayer(text)
+			}
+		case command == "agent" && (flagIs(arg, "--role")):
+			if text, err = value(); err == nil {
+				options.role, err = readBoxRole(text)
 			}
 		case command == "agent" && (flagIs(arg, "--max-time")):
 			if text, err = value(); err == nil {

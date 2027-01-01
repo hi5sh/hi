@@ -18,6 +18,7 @@ description: Every hi command and option in one place.
 | `hi agent …`                     | Hand a task to Claude Code, Codex, Hermes, or Antigravity in a box; see below |
 | `hi app …`                       | An app in a Slack channel, built by its owners in a dev box; see below |
 | `hi dev …`                       | In an app's dev box: how it works with the rest of the app; see `hi app` below |
+| `hi agency …`                    | This server's organisations of AI agents, which work day and night; see below |
 | `hi box …`                       | Run a shell or a command in a rootless box; see below  |
 | `hi bundle …`                    | Bundles of skills for `hi agent --bundle`; see below   |
 | `hi skill …`                     | Find, install, and update agent skills; see below      |
@@ -629,6 +630,38 @@ encrypted on the server. See the [guide](/guide/chat/).
 
 Suppliers, the org's own rules, and what was used by day are on the admin
 page, in Server → Chat.
+
+## hi server agency
+
+Organisations of AI agents that do work day and night, on one page. See the
+[guide](/guide/agency/).
+
+| Command | What it does |
+|---|---|
+| `hi server agency` | On or off, its address, and the agencies |
+| `hi server agency on [--name <name> \| --host <host> \| --local] [--entrance <name>]` | Turn it on at `agencies.<domain>`, or change it; the choices are the chat's |
+| `hi server agency off` | Stop it, with what runs now; the agencies are kept |
+| `hi server agency limit <dollars>\|off` | Dollars a month for all agencies together |
+| `hi server agency most <dollars>\|off` | The highest amount that a rule may let go without asking |
+| `hi server agency builder <model>\|default` | The model that makes organisations with people |
+| `hi server agency key [shared/<name> \| server \| chat]` | The key OpenRouter is paid with; the chat's until you say |
+| `hi server agency search [shared/<name> \| openrouter \| chat]` | What searches the web; as the chat until you say |
+
+## hi agency
+
+On the server's machine. What needs a yes, and the rules for that, are on the
+page only.
+
+| Command | What it does |
+|---|---|
+| `hi agency` | The agencies, with what waits for people |
+| `hi agency open [<name>]` | A link that signs you in on the page, once |
+| `hi agency new <name> [--title <title>] [--owner <email>] [<what it is for>]` | A new agency; the Builder answers on its page |
+| `hi agency show <name>` | Its roles and its work |
+| `hi agency tell <name> [--role <role>] <text>` | Give a role a piece of work; `-` reads the text from stdin |
+| `hi agency try <name> [--role <role>] <text>` | The same, as a rehearsal: nothing leaves |
+| `hi agency pause <name>`, `resume <name>`, `end <name>` | Stop it for now, let it go on, or close it |
+| `hi agency rm <name>` | Delete an agency that has ended, with all that it made |
 
 ## hi server talk
 

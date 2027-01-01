@@ -215,3 +215,15 @@ var TalkScript []byte
 
 //go:embed helper/talk/talk-mic.js
 var TalkMicScript []byte
+
+// AgencyPageHTML, AgencyPageScript and AgencyPageStyle are the agencies'
+// page (hi server agency), which loads the dev page's stylesheet too.
+//
+//go:embed helper/agency/page.html
+var AgencyPageHTML []byte
+
+//go:embed helper/agency/agency.js
+var AgencyPageScript []byte
+
+//go:embed helper/agency/agency.css
+var AgencyPageStyle []byte

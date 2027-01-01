@@ -315,10 +315,14 @@ func (s *netEntranceServer) handler(entrance netEntrance) http.Handler {
 			http.Error(recorder, "hi: this connection is for "+r.TLS.ServerName, http.StatusMisdirectedRequest)
 			return
 		}
-		if chatEntranceName(entrance.Name, host) {
+		if agencies := agencyEntranceName(entrance.Name, host); agencies || chatEntranceName(entrance.Name, host) {
 			// The org's chat (chat_reach.go), over https as browsers want.
 			if !https && !(entrance.HTTPS && entrance.tls() == netEntranceTLSNone) {
-				http.Error(recorder, "Chat needs https.", http.StatusForbidden)
+				http.Error(recorder, "This page needs https.", http.StatusForbidden)
+				return
+			}
+			if agencies {
+				pageProxy(agencyPageSocket(), "Agencies aren't up at this moment.", client.String(), "https").ServeHTTP(recorder, r)
 				return
 			}
 			chatProxy(client.String(), "https").ServeHTTP(recorder, r)

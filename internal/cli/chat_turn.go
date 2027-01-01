@@ -97,6 +97,14 @@ type chatTurn struct {
 	kept func([]map[string]any)
 	// steps is how many it may take; 0 is chatStepsMost.
 	steps int
+	// purse pays for it when it isn't a person of the chat's.
+	purse *chatPurse
+}
+
+// chatPurse is another payer than a person of the chat's, such as an agency.
+type chatPurse struct {
+	may  func() error
+	note func(chatUse)
 }
 
 // chatStep is one answer of the model.
@@ -122,7 +130,11 @@ func (t *chatTurn) run(ctx context.Context) error {
 		steps = chatStepsMost
 	}
 	for step := range steps {
-		if err := chatMayCall(t.config, t.person.ID, t.model.own(), time.Now()); err != nil {
+		if t.purse != nil {
+			if err := t.purse.may(); err != nil {
+				return err
+			}
+		} else if err := chatMayCall(t.config, t.person.ID, t.model.own(), time.Now()); err != nil {
 			return err
 		}
 		if t.most > 0 && t.spent >= t.most {
@@ -181,7 +193,10 @@ func (t *chatTurn) ask(ctx context.Context, last bool) (*chatStep, error) {
 		waits := time.AfterFunc(1500*time.Millisecond, func() { t.emit(chatEvent{T: chatEventWait}) })
 		defer waits.Stop()
 	}
-	release, err := chatHold(t.config, t.person.ID, nil, t.model, fields, time.Now())
+	release, err := func() {}, error(nil)
+	if t.purse == nil {
+		release, err = chatHold(t.config, t.person.ID, nil, t.model, fields, time.Now())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -362,6 +377,10 @@ func chatTextSize(messages []map[string]any, all int) int {
 }
 
 func (t *chatTurn) note(use chatUse) {
+	if t.purse != nil {
+		t.purse.note(use)
+		return
+	}
 	use.Chat = t.chat
 	news, err := chatNote(t.config, use, time.Now())
 	if err != nil {

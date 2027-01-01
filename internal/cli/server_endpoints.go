@@ -10,6 +10,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -207,6 +208,49 @@ var endpointListModels = func(e serverEndpoint) ([]string, error) {
 		return nil, fmt.Errorf("%s lists no models", e.Name)
 	}
 	return ids, nil
+}
+
+// endpointContext is how many tokens the endpoint says that one of its
+// models takes in, as vLLM and LiteLLM say it; 0 when it doesn't say.
+var endpointContext = func(ctx context.Context, e serverEndpoint, id string) int {
+	key, err := e.key()
+	if err != nil {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for _, address := range []string{e.URL + "/models", strings.TrimSuffix(e.URL, "/v1") + "/model/info"} {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return 0
+		}
+		request.Header.Set("Authorization", "Bearer "+key)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			return 0
+		}
+		body, _ := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+		response.Body.Close()
+		var list struct {
+			Data []struct {
+				ID     string `json:"id"`
+				Name   string `json:"model_name"`
+				Length int    `json:"max_model_len"`
+				Info   struct {
+					Input int `json:"max_input_tokens"`
+				} `json:"model_info"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(body, &list) != nil {
+			continue
+		}
+		for _, m := range list.Data {
+			if size := max(m.Length, m.Info.Input); size > 0 && (m.ID == id || m.Name == id) {
+				return size
+			}
+		}
+	}
+	return 0
 }
 
 // endpointTestModel sends the test page to one model, with the page

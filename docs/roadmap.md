@@ -45,7 +45,8 @@ work that goes between them, and what needs a person's yes, in any
 structure, several on one server, with an end or without. An app is one thing
 an agency may look after, not something it must have.
 
-- [ ] Release 1: roles, work, the rules, the Builder and the page.
+Release 1 is there (v2.6.526): roles, work, the rules, the Builder and the page.
+
 - [ ] Two roles for two weeks on something real, before more is built on it.
 - [ ] Release 2: email.
 - [ ] Release 3: a computer of its own, for programs without an API.

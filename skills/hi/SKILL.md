@@ -296,6 +296,17 @@ when it makes no sense. One that starts with "From <name>:" was sent by a
 person's own program with a key (Settings → Programs in the chat, Keys →
 Programs on a dev page), for that person.
 
+## Agencies (hi server agency, hi agency)
+
+`hi server agency` hosts organisations of AI agents that do work day and
+night, at `agencies.<domain>`. Turning it on, and its limits, are for the
+server's admins: say which command they run. On the server's machine,
+`hi agency` lists them, `hi agency show <name>` says what a role does now and
+what waits, and `hi agency try <name> --role <role> "<text>"` has a role work
+with nothing leaving. Use `tell`, `pause`, `end` and `rm` only when the user
+asks. A yes, and the rules for what needs one, are given on the page by a
+person: never try to do that for them. Read more: `hi agency help`.
+
 ## Hand a task to another agent (hi agent)
 
 `hi agent` runs Claude Code, Codex, Hermes, or Antigravity on a task in a box, without permission

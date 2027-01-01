@@ -28,6 +28,11 @@ func chatTakenFile() string  { return filepath.Join(chatDir(), "https-taken") }
 // chatProxy passes requests to the chat's service. client and proto are
 // what the listener in front knows of the browser.
 func chatProxy(client, proto string) http.Handler {
+	return pageProxy(chatPageSocket(), "Chat isn't up at this moment.", client, proto)
+}
+
+// pageProxy passes requests to a page's service on its socket.
+func pageProxy(socket, down, client, proto string) http.Handler {
 	return &httputil.ReverseProxy{
 		FlushInterval: -1, // an answer is shown as it is written
 		Rewrite: func(request *httputil.ProxyRequest) {
@@ -36,19 +41,19 @@ func chatProxy(client, proto string) http.Handler {
 			request.Out.Header.Set("X-Forwarded-For", client)
 			request.Out.Header.Set("X-Forwarded-Proto", proto)
 		},
-		Transport: chatTransport(),
+		Transport: chatTransport(socket),
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, _ error) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			fmt.Fprintln(w, "Chat isn't up at this moment. Try again in a minute; if it stays so, tell the IT team.")
+			fmt.Fprintln(w, down+" Try again in a minute; if it stays so, tell the IT team.")
 		},
 	}
 }
 
 // chatTransport is for one listener's proxy: many answers at once, each
 // for minutes.
-func chatTransport() *http.Transport {
-	transport := unixTransport(chatPageSocket())
+func chatTransport(socket string) *http.Transport {
+	transport := unixTransport(socket)
 	transport.DisableKeepAlives = true
 	return transport
 }
@@ -124,10 +129,19 @@ func chatTarget(config chatConfig, admin adminConfig) (netip.Addr, error) {
 // to turn its chat on has the name. The admin page's loop asks.
 func chatKeepName(logf func(string, ...any)) error {
 	config, ok := loadChatConfig()
+	names := []string{chatHost(config)}
+	if config.Apps.On {
+		names = append(names, "*."+chatAppsDomain(config)) // each app is a name under it
+	}
+	return keepPageName(chatRecordFile(), chatTakenFile(), config, ok && config.On && !config.Local && config.Host == "", names, logf)
+}
+
+// keepPageName keeps a page's names, which lead to where place says.
+func keepPageName(recordFile, takenFile string, place chatConfig, wanted bool, names []string, logf func(string, ...any)) error {
 	domain, hasDomain := loadHiDomain()
 	var record appHTTPSRecord
-	readJSONFile(chatRecordFile(), &record)
-	wanted := ok && config.On && !config.Local && config.Host == "" && hasDomain
+	readJSONFile(recordFile, &record)
+	wanted = wanted && hasDomain
 	if !hasDomain || !wanted && len(record.Names) == 0 {
 		return nil
 	}
@@ -149,16 +163,12 @@ func chatKeepName(logf func(string, ...any)) error {
 	}
 	if !wanted {
 		drop()
-		return os.Remove(chatRecordFile())
+		return os.Remove(recordFile)
 	}
 	admin, _ := loadAdminConfig()
-	ip, err := chatTarget(config, admin)
+	ip, err := chatTarget(place, admin)
 	if err != nil {
 		return err
-	}
-	names := []string{chatHost(config)}
-	if config.Apps.On {
-		names = append(names, "*."+chatAppsDomain(config)) // each app is a name under it
 	}
 	from := ""
 	if record.Mark != "" && record.Mark != hiMachineID() {
@@ -167,16 +177,16 @@ func chatKeepName(logf func(string, ...any)) error {
 	if slices.Equal(record.Names, names) && record.IP == ip.String() && from == "" {
 		return nil
 	}
-	if why := hiDomainTakenNow(chatTakenFile()); why != "" {
+	if why := hiDomainTakenNow(takenFile); why != "" {
 		return errors.New(why)
 	}
 	err = hiDomainKeep(ctx, dns, domain, names, ip, nil, from, appHTTPSTTL)
-	hiDomainNoteTaken(chatTakenFile(), err)
+	hiDomainNoteTaken(takenFile, err)
 	if err != nil {
 		return err
 	}
 	drop(names...)
-	return writeJSONFile(chatRecordFile(), appHTTPSRecord{Names: names, IP: ip.String(), Marked: true, Mark: hiMachineID(), Set: time.Now().UTC()}, 0o600)
+	return writeJSONFile(recordFile, appHTTPSRecord{Names: names, IP: ip.String(), Marked: true, Mark: hiMachineID(), Set: time.Now().UTC()}, 0o600)
 }
 
 // ---------------------------------------------------------------------------

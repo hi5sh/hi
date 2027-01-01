@@ -338,10 +338,13 @@ func hermesBoxSetup(prompt string, meta boxMeta, homeDir, results string, run *[
 		return nil, err
 	}
 	host := readHermesModelConfig(filepath.Join(hermesHome(), "config.yaml"))
-	model := firstNonEmpty(meta.Model, host.Default)
+	model, mode := firstNonEmpty(meta.Model, host.Default), firstNonEmpty(host.APIMode, "chat_completions")
+	if meta.Role != nil {
+		mode = "chat_completions" // which the org's own models speak too
+	}
 	// Hermes sends the OpenRouter key only to openrouter.ai, so the box
 	// names the proxy as a custom endpoint with the placeholder as its key.
-	config := fmt.Sprintf("model:\n  provider: custom\n  base_url: http://%s:%d/api/v1\n  api_key: %s\n  api_mode: %s\n", meta.ProxyIP, boxInjectPort, boxClaudePlacehold, firstNonEmpty(host.APIMode, "chat_completions"))
+	config := fmt.Sprintf("model:\n  provider: custom\n  base_url: http://%s:%d/api/v1\n  api_key: %s\n  api_mode: %s\n", meta.ProxyIP, boxInjectPort, boxClaudePlacehold, mode)
 	if model != "" {
 		config = "model:\n  default: " + model + "\n" + strings.TrimPrefix(config, "model:\n")
 	}
@@ -351,6 +354,33 @@ func hermesBoxSetup(prompt string, meta boxMeta, homeDir, results string, run *[
 	config += fmt.Sprintf("agent:\n  local_stream_stale_timeout: %d\n", appLeadSilentCall)
 	if meta.Effort != "" {
 		config += "  reasoning_effort: " + meta.Effort + "\n"
+	}
+	librarySite := ""
+	if role := meta.Role; role != nil {
+		config += hermesRoleConfig(*role, meta.ProxyIP)
+		if role.Context > 0 {
+			config = strings.Replace(config, "  api_mode:", fmt.Sprintf("  context_length: %d\n  api_mode:", role.Context), 1)
+		}
+		if len(role.Memory) > 0 {
+			if err := writeRoleMemory(*role, hermesDir, meta.ProxyIP); err != nil {
+				return nil, err
+			}
+			if err := appInstallHindsightPlugin(hermesDir); err != nil {
+				return nil, err
+			}
+			site, err := appHindsightSite(runtime)
+			if err != nil {
+				return nil, err
+			}
+			*run = append(*run, "-v", site+":"+site+":ro", "-e", "PYTHONPATH="+site)
+			runtime.Command, _ = hermesWithSite(runtime.Command, site)
+			librarySite = site
+		}
+		if role.Before != "" {
+			if out, err := exec.Command("cp", "-a", role.Before+"/.", hermesDir).CombinedOutput(); err != nil {
+				return nil, fmt.Errorf("the conversation to go on with: %s", qFirstLine(string(out), err.Error()))
+			}
+		}
 	}
 	if err := os.WriteFile(filepath.Join(hermesDir, "config.yaml"), []byte(config), 0o600); err != nil {
 		return nil, err
@@ -367,6 +397,9 @@ func hermesBoxSetup(prompt string, meta boxMeta, homeDir, results string, run *[
 	var quoted []string
 	for _, arg := range hermes {
 		quoted = append(quoted, shellQuote(arg))
+	}
+	if meta.Role != nil {
+		return hermesRoleCommand(*meta.Role, strings.Join(quoted, " "), results, librarySite), nil
 	}
 	script := strings.Join(quoted, " ") + " chat --query-file " + results + "/task.md -Q --yolo > " + results + "/last.txt; status=$?; cat " + results + "/last.txt; exit $status"
 	return []string{"sh", "-c", script}, nil

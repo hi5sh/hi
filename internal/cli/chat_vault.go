@@ -76,17 +76,22 @@ var chatVaultPoll = 10 * time.Second
 // chatWaitForVault waits while the server's vault is locked, and then the
 // chat starts by itself.
 func chatWaitForVault(ctx context.Context, logf func(string, ...any)) error {
+	return waitForVault(ctx, "the chat", logf, func() error { _, err := chatServerKey(); return err })
+}
+
+// waitForVault waits for as long as read says that the vault is locked.
+func waitForVault(ctx context.Context, what string, logf func(string, ...any), read func() error) error {
 	for said := false; ; {
-		_, err := chatServerKey()
+		err := read()
 		var locked vaultLockedError
 		if !errors.As(err, &locked) {
 			if err == nil && said {
-				logf("the server's vault is open; the chat starts")
+				logf("the server's vault is open; %s starts", what)
 			}
 			return err
 		}
 		if !said {
-			logf("the chat waits: %v", locked)
+			logf("%s waits: %v", what, locked)
 			said = true
 		}
 		select {

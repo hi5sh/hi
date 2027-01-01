@@ -42,6 +42,8 @@ const (
 	// The secrets of a proxy without a plan: OpenRouter pays.
 	boxPaidClaude = "paid:claude"
 	boxPaidCodex  = "paid:codex"
+	// boxGateOnly is a proxy that passes on everything to its gate: a role's.
+	boxGateOnly = "gate"
 	// boxChatGPTOnly is a proxy that passes on calls to ChatGPT alone.
 	boxChatGPTOnly = "chatgpt"
 )
@@ -219,6 +221,17 @@ func boxMakes(inject http.Handler, gate, keys string) http.Handler {
 		}
 		inject.ServeHTTP(w, r)
 	})
+}
+
+// newBoxGate passes everything to the gate, with the gate's key.
+func newBoxGate(gate, keys string) http.Handler {
+	target, _ := url.Parse("http://gate")
+	proxy := newInjector(target, func(r *http.Request) {
+		key, _ := readDotEnvValue(keys, "OPENROUTER_API_KEY")
+		r.Header.Set("Authorization", "Bearer "+key)
+	})
+	proxy.Transport, proxy.FlushInterval = unixTransport(gate), -1
+	return proxy
 }
 
 // newBoxFallback is OpenRouter beside a plan, as the proxy's variables say;

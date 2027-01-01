@@ -30,7 +30,17 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 	if warning != "" {
 		fmt.Fprintln(stderr, "hi: "+warning)
 	}
-	root, inGit := boxProjectRoot()
+	root, inGit := "", false
+	if options.role != nil {
+		// A box wrote in this folder before, also what git reads: hi doesn't
+		// run git there, and takes nothing from it.
+		if kind != "hermes" || options.payer == nil || options.payer.Gate == "" {
+			return meta, errors.New("--role is for hi agent hermes with a payer that has a gate")
+		}
+		root, options.here, options.noDevcontainer = options.role.Folder, true, true
+	} else {
+		root, inGit = boxProjectRoot()
+	}
 	home, _ := os.UserHomeDir()
 	if root == "" || root == "/" || strings.HasPrefix(home+"/", root+"/") {
 		return meta, fmt.Errorf("run hi box in a project folder, not in %s: the box gets the whole folder", firstNonEmpty(root, "/"))
@@ -146,7 +156,7 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 	if agent {
 		meta.Model, meta.Untrusted, meta.BudgetUSD = options.model, options.untrusted, options.budgetUSD
 		meta.NoProjectSettings, meta.Team, meta.Effort, meta.Session = options.noProjectSettings, options.team, options.effort, options.session
-		meta.Payer = options.payer
+		meta.Payer, meta.Role = options.payer, options.role
 	}
 	// Agents get a worktree in a git repository, and work in place outside
 	// one.
@@ -178,6 +188,9 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 		if dirty := boxGit(root, "status", "--porcelain"); dirty != "" && options.from == "" {
 			fmt.Fprintln(stdout, "Note: the box starts from your last commit; uncommitted changes in the project are not in it.")
 		}
+	} else if options.role != nil {
+		meta.Workdir = "/work"
+		mounts = append(mounts, options.role.mounts()...)
 	} else {
 		meta.Workdir, _ = os.Getwd()
 		mounts = append(mounts, root+":"+root)
@@ -211,7 +224,9 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 	if len(custom.Domains) > 0 && boxDomainDecision(root, custom.Domains, stdin, stdout) {
 		hosts = append(hosts, custom.Domains...)
 	}
-	hosts = append(hosts, agentHosts[kind]...)
+	if options.role == nil {
+		hosts = append(hosts, agentHosts[kind]...)
+	}
 	hosts = append(hosts, options.allow...)
 	hosts = append(hosts, bundleHosts...)
 	if data {
@@ -322,6 +337,9 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 		env["HF_TOKEN"] = boxClaudePlacehold
 	}
 	for _, key := range []string{"name", "email"} {
+		if options.role != nil {
+			break
+		}
 		if value := boxGit(root, "config", "user."+key); value != "" {
 			upper := strings.ToUpper(key)
 			env["GIT_AUTHOR_"+upper], env["GIT_COMMITTER_"+upper] = value, value
@@ -493,6 +511,12 @@ func startBoxNetwork(engine boxEngine, meta *boxMeta, stateDir string, kind stri
 			secret = "gemini:/secrets/gemini"
 		}
 	case "hermes":
+		if meta.Role != nil {
+			// All that it asks goes to the gate.
+			args = append(args, "-v", meta.Payer.Gate+":"+boxGateDir, "-e", boxGateEnv+"="+boxGateDir+"/gate.sock")
+			secret = boxGateOnly
+			break
+		}
 		// Only the proxy sees Hermes' .env, and takes only the OpenRouter
 		// key from it.
 		args = append(args, "-v", hermesEnvPath()+":/secrets/hermes.env:ro")

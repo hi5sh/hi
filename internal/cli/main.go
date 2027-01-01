@@ -136,6 +136,9 @@ func commands() []command {
 		{names: []string{"q"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return runQ(args[1:], stdin, stdout, stderr)
 		}},
+		{names: []string{"agency", "agencies"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+			return runAgency(args[1:], stdin, stdout, stderr)
+		}},
 		{names: []string{"chat"}, run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return runChat(args[1:], stdin, stdout, stderr)
 		}},
@@ -293,6 +296,7 @@ Usage:
   hi q <what you want to do>    Ask an AI model for a shell command, then run, copy, or explain it
   hi q                          Chat with it; hi q --setup chooses the model and sets up the shell
   hi chat                       Your org's chat, here: hi chat connect chat.<your org's domain> first
+  hi agency                     This server's organisations of AI agents, which work day and night (hi agency help)
   hi shell-init bash|zsh        The shell integration for hi q, for eval in an rc file
   hi agent [claude|codex|hermes|agy] [task]
                                 Hand a task to a coding agent in a box and get its report (hi agent help)

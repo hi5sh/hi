@@ -536,6 +536,9 @@ func (s *adminServer) keepReach(ctx context.Context) {
 		if err := chatKeepName(s.logf); err != nil {
 			s.logf("the chat's name: %v", err)
 		}
+		if err := agencyKeepName(s.logf); err != nil {
+			s.logf("the agencies' name: %v", err)
+		}
 		if config.Reach == adminReachPeer {
 			if err := adminKeepPeer(s.hi); err != nil {
 				s.logf("%v", err)

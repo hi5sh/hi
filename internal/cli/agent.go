@@ -493,8 +493,11 @@ func agentBoxSetup(kind, prompt string, meta boxMeta, homeDir string, run *[]str
 			return nil, err
 		}
 		contract := agentContract
-		if kind == "claude" {
+		switch {
+		case kind == "claude":
 			contract = agentClaudeTools + "\n\n" + agentContract
+		case meta.Role != nil:
+			contract = boxRoleEnd
 		}
 		if err := os.WriteFile(filepath.Join(homeDir, agentResultDir, "task.md"), []byte(prompt+"\n\n"+contract+"\n"), 0o600); err != nil {
 			return nil, err
