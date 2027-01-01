@@ -38,6 +38,17 @@ Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
 - [ ] Later, each with a spec of its own: Drive and connectors, the person's
   own computer, pictures and 3D, computer use, ArtCraft.
 
+### Next up — agencies: an organisation of agents that runs day and night
+
+Spec: [hi_agency.md](specs/ideas/hi_agency.md), a draft: roles with
+instructions, work that goes between them, and what needs a person's yes, in
+any structure, several on one server, with an end or without.
+
+- [ ] The owner's decisions: its
+  [seven questions](specs/ideas/hi_agency.md#for-the-owner-to-decide).
+- [ ] Two roles by hand for a week, for one real app, before anything is
+  built.
+
 ### Now — knowledge: an app's Slack channels and documents in one memory
 
 Spec: [hi_knowledge.md](specs/approved/hi_knowledge.md). What an app
