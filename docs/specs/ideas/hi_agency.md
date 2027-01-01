@@ -1,6 +1,7 @@
 # `hi agency`: an organisation of agents that does work, day and night
 
-Status: Draft (2027-01-01), for the owner's [decisions](#for-the-owner-to-decide).
+Status: Draft (2027-01-01). The owner's first decisions are in
+[Decided](#decided); four are [left](#for-the-owner-to-decide).
 
 Dependencies: [hi_agent.md](../approved/hi_agent.md) (one task for one agent
 in a box, with a report), [hi_box.md](../approved/hi_box.md),
@@ -38,6 +39,18 @@ changes it, tries it on made-up work, and starts it.
 
 Not a goal: a company with no people in it. Somebody owns each agency, and
 answers for what it does.
+
+## Decided
+
+By the owner, on 2027-01-01:
+
+1. **An agency is a thing of its own, beside hi app.** It doesn't own a repository.
+2. **Competitors and Improvements for a real app come first.**
+3. **An agency may handle small sums, after a written approval.** How that works, in
+   [Money](#money), is proposed.
+4. **A yes is given on the agency's page.** Slack only links there.
+5. **Roles run on the org's own endpoints as well as OpenRouter,** and can give
+   subtasks to coder agents.
 
 ## In one picture
 
@@ -96,7 +109,7 @@ Seven words. Every organisation is made of them.
 | **Wake** | When a role starts: an item arrives, a time, an event, a date it waited for | Mondays at 7 |
 | **Route** | Whom a role may hand work to | Support → Finance |
 | **Connection** | What it reaches: a hi app, a mailbox, a number, the web, a service | support@shop.example |
-| **Yes** | What needs a person, and which person | Refunds over $50: the owner |
+| **Yes** | What needs a person, and which person | A refund: the owner, in writing |
 | **Goal** | What it is all for, how that is measured, and when it ends | 200 customers by June |
 
 ### Work items
@@ -151,7 +164,7 @@ shows them. They are in git, so each change can be seen and taken back.
       "may": {
         "shop.find_order": "do",
         "mail.reply": "ask",
-        "shop.refund": { "level": "ask", "most": 50 }
+        "shop.refund": { "level": "written", "most": 50 }
       }
     },
     "competitors": {
@@ -214,11 +227,12 @@ The first **Start** needs a rehearsal that the person has looked at.
 
 ## What a role may do
 
-Each action has one of three levels, for each role:
+Each action has one of four levels, for each role:
 
 | Level | What happens |
 |---|---|
 | **Draft** | It prepares. The person does it themselves |
+| **Written** | For money only: after an approval that a person writes |
 | **Ask** | It does it after a person's yes |
 | **Do** | It does it at once, within the limits |
 
@@ -229,11 +243,34 @@ Each action has one of three levels, for each role:
 - **The check is in hi, outside the box.** A role asks hi to act. hi looks at the
   level, the amount and the count, and then does it with a key that the role never
   sees. Words can't change that, from anyone.
-- **Never, at any level, in this version:** move money, sign or accept a contract,
-  hire or pay a person, give out keys, or change who has access.
+- **Money has a rule of its own,** see [below](#money).
+- **Never, at any level, in this version:** sign or accept a contract, hire a person,
+  give out keys, or change who has access.
 - **What was sent is sent.** So hi writes down an action before it does it. If hi
   stops in the middle, it asks a person whether it went out, and never does it
   twice by itself.
+
+### Money
+
+A role may pay, refund or buy for a small sum, when a person has approved it in
+writing.
+
+- **Each payment has its own approval.** The page shows to whom, how much, for what,
+  and the invoice or the order it belongs to. The person writes the amount and presses
+  **Approve**. A plain **Yes**, ten at once, a voice or a message in Slack doesn't
+  count.
+- **Only what was approved.** Another receiver or another amount needs a new approval.
+  One that isn't used within a week ends.
+- **It never becomes Do,** whatever the record.
+- **Small is a limit in hi:** to begin with $50 a payment and $200 a month for the whole
+  agency. Owners set it. What is larger the role prepares, and a person pays it
+  themselves.
+- **A new receiver, or a new account for an old one, is said in red.** An invoice with a
+  changed account number is the usual fraud.
+- **Who may approve** is named by the owners. hi keeps who it was, what they wrote,
+  when, and the receipt.
+- **The money's own limit is the last lock.** A card made for the agency, or an account
+  with only the month's money on it. Then a fault in hi can't cost more than that.
 
 ### Words from outside
 
@@ -377,10 +414,10 @@ What the owner named, and what each needs:
 |---|---|---|---|---|
 | **Improvements** | Weekly; when support hands over | Reads the app's use, its incidents, what customers ask; files tasks in the app | That anything is built | A way to hand it the app's use |
 | **Competitors** | Weekly | Reads their pages, finds what changed, writes one page | Nothing | Little: the web reader is there |
-| **Support, email** | A mail | Finds the order, answers the known questions | What isn't in a procedure; refunds | A mailbox |
+| **Support, email** | A mail | Finds the order, answers the known questions | What isn't in a procedure. A refund, in writing | A mailbox |
 | **Phone** | A call | Answers, looks up, takes a message, books | Promises and money, called back later | A number, and the voice on it |
-| **Marketing** | Weekly; a release | Plans, writes, makes pictures, reads the results | Each post and each mailing; what ads may cost | Connections to the channels |
-| **Finance** | Daily; an invoice by mail | Reads invoices, matches them, finds what is late, reports | Each payment, which a person makes at the bank | A mailbox; the bookkeeping's API |
+| **Marketing** | Weekly; a release | Plans, writes, makes pictures, reads the results | Each post and each mailing. Money for ads, in writing | Connections to the channels |
+| **Finance** | Daily; an invoice by mail | Reads invoices, matches them, finds what is late, reports | Each small payment, in writing. Larger ones a person makes at the bank | A mailbox; the bookkeeping's API; a way to pay |
 | **Running it all** | Weekly; a goal that falls behind | Reads the numbers, says what is wrong, suggests the next week's items | Changes to the goal, the roles, the money | Goals with a measure |
 
 **To build is the app's own work.** Improvements files a task, as the lead in Slack
@@ -599,12 +636,16 @@ and is cleared away, with no one touching it but for the yeses.
 solved or get the call back they were promised, and each of them knew that it was
 an AI.
 
-**5. Other services.** `hi call`, other MCP servers, marketing channels,
-bookkeeping.
+**5. Other services, and small payments.** `hi call`, other MCP servers, marketing
+channels, bookkeeping, a card or an account for the agency. Refunds through an app's
+own tool come with release 2, with the same written approval.
+
+*Done when* a real invoice under the limit goes from the mailbox to paid, with one
+written approval, and is in the books; and when the same invoice with another account
+number isn't paid.
 
 **Later, if asked for:** one agency giving work to another; an agency for somebody
-else than its owner; calling back; small payments within a limit, with a card made
-for it; a scheduled job in Chat that becomes an agency.
+else than its owner; calling back; a scheduled job in Chat that becomes an agency.
 
 ## Tests
 
@@ -616,6 +657,9 @@ for it; a scheduled job in Chat that becomes an agency.
   runs act at once.
 - The mark is there after three hand-overs, in a file made from a marked item, and
   in a summary. Only a form that hi checked takes it off.
+- No money moves without a written approval for that receiver and that amount: not with
+  a yes, a voice, an approval used before, two runs at once, or a receiver changed in
+  between. The limits for a payment and a month hold.
 - From a marked item, a role can't reach another customer's data, and can't add a
   receiver to an answer.
 - No key, and nothing of another agency, is in a run's box. A run can't read or write
@@ -657,23 +701,14 @@ for it; a scheduled job in Chat that becomes an agency.
 
 ## For the owner to decide
 
-1. **A thing of its own, `hi agency`, beside hi app?** Proposed: yes.
-2. **Release 1 is Competitors and Improvements for a real app.** Proposed: yes, since
-   nothing leaves and little can go wrong. The other way is to begin with support by
-   email, which is worth more and risks more.
-3. **Money: never moved by an agent** in this version, not even small sums? Proposed:
-   yes.
-4. **Who may make an agency?** Proposed: the server's admins to begin with.
-5. **A yes in Slack itself, or only a link to the page?** hi apps have no approvals in
-   Slack, by your decision on 2026-11-28. Proposed: the link here too, and buttons
-   later if the list proves too slow on a phone.
-6. **May an agency start the building of its own improvements,** up to the preview, with
-   publishing always a person's? Proposed: not in release 1. Look at the tasks
-   first.
-7. **Which app is the first?**
-8. **Hermes with Hindsight for every role, and coders only through `hi agent`?** You
+1. **Which app is the first,** for Competitors and Improvements?
+2. **Hermes with Hindsight for every role, and coders only through `hi agent`?** You
    named both ways. Proposed: both together, as
    [above](#who-runs-a-role-hermes-and-coders-for-the-large-pieces).
+3. **Who may make an agency?** Proposed: the server's admins to begin with.
+4. **May an agency start the building of its own improvements,** up to the preview, with
+   publishing always a person's? Proposed: not in release 1. Look at the tasks
+   first.
 
 ## Considered and rejected
 
