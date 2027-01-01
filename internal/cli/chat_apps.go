@@ -43,6 +43,8 @@ type chatAppsConfig struct {
 	// ClaudeFrom is a shared Claude token in the vault for the builds on a
 	// Claude plan; "" is this machine's sign-in.
 	ClaudeFrom string `json:"claude_from,omitempty"`
+	// NoAI turns AI models off for everyone's apps (chat_apps_ai.go).
+	NoAI bool `json:"no_ai,omitempty"`
 	// Limits are the admin's; 0 is hi's start value.
 	Limits chatAppLimits `json:"limits,omitzero"`
 }
@@ -124,13 +126,14 @@ type chatAppLimits struct {
 	Builds    int     `json:"builds,omitempty"`     // at once, a person's
 	BuildsAll int     `json:"builds_all,omitempty"` // and everyone's
 	USD       float64 `json:"usd,omitempty"`        // a build, on OpenRouter
+	AI        float64 `json:"ai,omitempty"`         // an app's AI a month, until its person says another sum
 	Minutes   int     `json:"minutes,omitempty"`    // a build
 	Plan      int     `json:"plan,omitempty"`       // percent of a plan's week that builds may use up
 	MemoryMB  int     `json:"memory_mb,omitempty"`  // an app's box
 	DataMB    int     `json:"data_mb,omitempty"`    // an app keeps
 }
 
-var chatAppLimitsStart = chatAppLimits{Apps: 20, Awake: 3, AwakeAll: 20, Builds: 2, BuildsAll: 4, USD: 5, Minutes: 30, Plan: 80, MemoryMB: 1024, DataMB: 1024}
+var chatAppLimitsStart = chatAppLimits{Apps: 20, Awake: 3, AwakeAll: 20, Builds: 2, BuildsAll: 4, USD: 5, AI: chatAIMonth, Minutes: 30, Plan: 80, MemoryMB: 1024, DataMB: 1024}
 
 // limits are those that count: the admin's where one is set.
 func (c chatAppsConfig) limits() chatAppLimits {
@@ -143,6 +146,9 @@ func (c chatAppsConfig) limits() chatAppLimits {
 	}
 	if l.USD <= 0 {
 		l.USD = start.USD
+	}
+	if l.AI <= 0 {
+		l.AI = start.AI
 	}
 	return l
 }
@@ -163,6 +169,9 @@ func (l chatAppLimits) check() error {
 	}
 	if l.USD < 0 || l.USD > 1000 {
 		return fmt.Errorf("%s isn't a limit for a build", formatDollars(l.USD))
+	}
+	if l.AI < 0 || l.AI > 1000 {
+		return fmt.Errorf("%s isn't a limit for an app's AI", formatDollars(l.AI))
 	}
 	return nil
 }
@@ -224,6 +233,10 @@ type chatApp struct {
 	// them, and Wants those that are asked for (chat_apps_sites.go).
 	Reach []string      `json:"reach,omitempty"`
 	Wants []chatAppWant `json:"wants,omitempty"`
+	// AI is whether it may call AI models while it is used, and Jobs are its
+	// videos, whose cost is known when they are done (chat_apps_ai.go).
+	AI   *chatAppAI  `json:"ai,omitempty"`
+	Jobs []chatAIJob `json:"jobs,omitempty"`
 	// Share is the link that lets others in (chat_apps_share.go).
 	Share *chatAppShare `json:"share,omitempty"`
 	// Tools are what the chat's model can do in the app, unless its person
@@ -288,6 +301,9 @@ type chatBuild struct {
 	Began time.Time `json:"began,omitzero"`
 	Ended time.Time `json:"ended,omitzero"`
 	USD   float64   `json:"usd,omitempty"`
+	// Made is the part of USD for what the coder made with other models for
+	// the app to keep: speech, pictures.
+	Made float64 `json:"made,omitempty"`
 	// What the coder said at its end.
 	Text      string   `json:"text,omitempty"`
 	Tests     string   `json:"tests,omitempty"`

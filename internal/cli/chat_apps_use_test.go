@@ -354,7 +354,9 @@ func TestChatAppGetsTheRulesOfToday(t *testing.T) {
 	w := newChatAppsWorld(t)
 	c := w.login("U0ANNA0001")
 	app := mustChatApp(t, c.person, w.made(c, "Loans").ID)
-	task := func() string { return chatBuildTask(app, chatBuild{N: 2, Ask: "in red"}, t.TempDir()) }
+	task := func() string {
+		return chatBuildTask(mustChatConfig(t), app, chatBuild{N: 2, Ask: "in red"}, t.TempDir())
+	}
 	if strings.Contains(task(), "hi's rules have changed") {
 		t.Error(task())
 	}
@@ -404,7 +406,7 @@ func TestChatAppConnectionsOut(t *testing.T) {
 			go io.Copy(conn, conn)
 		}
 	}()
-	out.server.Handler.(*boxEgressProxy).dial = func(context.Context, string, string) (net.Conn, error) { return net.Dial("tcp", far.Addr().String()) }
+	out.sites.dial = func(context.Context, string, string) (net.Conn, error) { return net.Dial("tcp", far.Addr().String()) }
 	socket := filepath.Join(chatAppRunDir(app.ID), "o", "out.sock")
 	dial := func() net.Conn {
 		t.Helper()

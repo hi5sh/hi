@@ -10295,3 +10295,23 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   and the program hears why.
 - [x] The program has to be made for it. For Claude Code, Codex and others that have a key
   now, nothing changes.
+
+### v2.6.525 — AI in the chat's apps
+
+- [x] **An app in the chat can use AI models**, every one that OpenRouter has: it reads
+  words aloud, makes pictures, answers, translates, writes down a recording. Before,
+  an app had no models.
+- [x] **What is the same each time is made once, while the app is built**, and kept in the
+  app. An app that reads its words aloud costs cents to build, and nothing when it
+  is used. It works on every device, also where the device has no voice for the language.
+- [x] **What costs money while you use the app needs your yes.** The card, or a question
+  that comes up, says what for, about what each use costs, and where it stops: $5 a
+  month for each app, until you say another sum. It is paid from your month in Chat.
+- [x] **AI in this app**, in the app's menu: what it cost this month by model, its limit, and
+  a way to turn it off. A build's card says what it made with AI, also on a plan.
+- [x] **A box in the chat when a limit is near, and when it is reached**: an app's, a build's
+  and your own. Slack tells you too. The rest of the app goes on working.
+- [x] The apps have no key. A model can't be told to fetch from a site the app may not reach,
+  and only companies that don't keep what they get are asked.
+- [x] For admins: `hi server chat apps ai on|off`, and `limit ai <dollars>`; both are under
+  Server → Chat → Apps too.

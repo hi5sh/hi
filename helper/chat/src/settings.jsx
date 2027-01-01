@@ -164,6 +164,7 @@ function Use() {
   if (!use) return null;
   const most = Math.max(...use.days.map((d) => d.usd), 0.01);
   return <><h1>What you used</h1><p>This month: <b>{dollars(use.usd)}</b>, {count(use.tokens)} tokens, {use.calls} calls.{use.stop > 0 ? " The limit is " + dollars(use.stop) + (use.warn > 0 ? ", with a word at " + dollars(use.warn) : "") + "." : " There is no limit."}</p>
+    {use.built + use.in_apps > 0 && <p>Of that, {dollars(use.built)} was for building apps, and {dollars(use.in_apps)} for the AI in them.</p>}
     {use.over && <p className="limit bad">{use.over}</p>}
     {use.days.length > 0 && <div className="days" role="img" aria-label="Dollars by day">{use.days.map((d) => <i key={d.day} style={{ height: Math.max(2, d.usd / most * 70) }} title={d.day + ": " + dollars(d.usd) + ", " + d.calls + " calls"} />)}</div>}
     <table><thead><tr><th>Model</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr></thead><tbody>{use.models.map((m) => <tr key={m.model}><td>{m.model.replace(/^[a-z]+:/, "")}</td><td>{m.calls}</td><td>{count(m.in + m.out)}</td><td>{dollars(m.usd)}</td></tr>)}</tbody></table>

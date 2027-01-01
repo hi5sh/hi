@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +36,9 @@ const (
 	// boxGateDir is the gate's folder in the proxy: gate.sock, and the key
 	// for it in openrouter.env.
 	boxGateDir = "/gate"
+	// boxMakePath is where the box's own programs reach OpenRouter's API,
+	// through the gate: a coder makes speech or pictures for an app.
+	boxMakePath = "/openrouter/api/v1"
 	// The secrets of a proxy without a plan: OpenRouter pays.
 	boxPaidClaude = "paid:claude"
 	boxPaidCodex  = "paid:codex"
@@ -192,6 +196,28 @@ func boxPlan(kind string, plan http.Handler, log *boxNetworkLog) http.Handler {
 			return
 		}
 		failover.ServeHTTP(w, r)
+	})
+}
+
+// boxMakes is a proxy's injector with the door for what the box's programs
+// make (boxMakePath), when there is a gate. keys has the gate's key.
+func boxMakes(inject http.Handler, gate, keys string) http.Handler {
+	if gate == "" || inject == nil {
+		return inject
+	}
+	target, _ := url.Parse("http://openrouter" + chatMakePath)
+	makes := newInjector(target, func(r *http.Request) {
+		key, _ := readDotEnvValue(keys, "OPENROUTER_API_KEY")
+		r.Header.Set("Authorization", "Bearer "+key)
+	})
+	makes.Transport = unixTransport(gate)
+	door := http.StripPrefix(boxMakePath, makes)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, boxMakePath+"/") {
+			door.ServeHTTP(w, r)
+			return
+		}
+		inject.ServeHTTP(w, r)
 	})
 }
 

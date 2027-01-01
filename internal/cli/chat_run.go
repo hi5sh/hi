@@ -441,7 +441,7 @@ func (s *chatServer) startRun(w http.ResponseWriter, r *http.Request, who chatAs
 		replyError(w, http.StatusConflict, err)
 		return
 	}
-	turn := &chatTurn{s: s, config: who.config, person: who.person, model: model, messages: messages, effort: ask.Effort, for_: chatForAnswer, emit: run.emit}
+	turn := &chatTurn{s: s, config: who.config, person: who.person, model: model, messages: messages, effort: ask.Effort, for_: chatForAnswer, chat: ask.Chat, emit: run.emit}
 	turn.tools = s.toolsFor(turn, ask)
 	turn.system = chatPrompt(who.person, ask.Zone, ask.About, turn.tools, time.Now())
 	if slices.ContainsFunc(turn.tools, func(tool chatTool) bool { return tool.Name == "build_app" }) {

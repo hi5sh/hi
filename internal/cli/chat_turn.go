@@ -86,7 +86,9 @@ type chatTurn struct {
 	// for_ is what it is counted as, and key the person's key it came
 	// with.
 	for_, key string
-	emit      func(chatEvent)
+	// chat is where it is answered, "" for a job's and a key's.
+	chat string
+	emit func(chatEvent)
 	// most is the turn's own stop limit in dollars, 0 for none, and spent
 	// what it cost so far.
 	most, spent float64
@@ -360,6 +362,7 @@ func chatTextSize(messages []map[string]any, all int) int {
 }
 
 func (t *chatTurn) note(use chatUse) {
+	use.Chat = t.chat
 	news, err := chatNote(t.config, use, time.Now())
 	if err != nil {
 		t.s.logf("noting what a call cost: %v", err)

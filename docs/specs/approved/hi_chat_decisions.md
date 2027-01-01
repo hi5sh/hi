@@ -130,6 +130,11 @@ decided is in the spec; these came up while building it.
 - **An app has no port on this machine, but a socket in a folder.** The spec
   said a port on 127.0.0.1. Every user of the machine could open that, and
   the app would believe whoever they said they were. *Medium.*
+- **AI models come through the port that leads out** (v2.6.525), and not
+  through a socket of their own. Every app has that port already, so apps from
+  before can use it after their next start. *Easy.*
+- **An app that tries a model without a yes asks for it once.** A "no" stays: only
+  the person turns it on then. *Easy.*
 - **An app has no network at all,** not even to look up a name. Its packages
   are fetched before it starts, in another box that has the registries and
   not the data. *Easy.*

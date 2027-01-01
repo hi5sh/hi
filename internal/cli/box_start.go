@@ -297,6 +297,12 @@ func startBox(kind string, options boxOptions, stdin io.Reader, stdout, stderr i
 		"NO_PROXY": boxNoProxy + "," + meta.ProxyIP, "no_proxy": boxNoProxy + "," + meta.ProxyIP,
 		"HI_BOX": name, "PATH": "/opt/codex/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 	}
+	if meta.Payer != nil && meta.Payer.Gate != "" {
+		// A build in Chat: what its coder makes with AI models goes through
+		// the gate (box_payer.go).
+		env["OPENROUTER_BASE_URL"] = fmt.Sprintf("http://%s:%d%s", meta.ProxyIP, boxInjectPort, boxMakePath)
+		env["OPENROUTER_API_KEY"] = boxClaudePlacehold
+	}
 	if bundles != nil {
 		// The bundle image's tools come first. Chrome ignores HTTPS_PROXY,
 		// so agent-browser passes the proxy to it.

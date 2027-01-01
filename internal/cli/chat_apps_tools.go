@@ -50,6 +50,10 @@ func chatAppWords(app chatApp, long bool) string {
 	if reach := chatReachWords(app); reach != "" {
 		b.WriteString("  " + reach + "\n")
 	}
+	if app.AI != nil {
+		config, _ := loadChatConfig()
+		b.WriteString("  " + chatAIWords(config, app) + "\n")
+	}
 	var tools []string
 	for _, tool := range app.Tools {
 		if tools = append(tools, tool.Name); !tool.Reads {
@@ -97,7 +101,8 @@ func (a *chatApps) about(person, chat string) string {
 	b.WriteString("\nYou can have an app built with build_app: a small web app with its own address, whose data is kept. Another model, the coder, builds it; you write its brief. " +
 		"Offer it for something people come back to and that keeps what they put in, such as a list, a register, a tracker or a tool. For something to read or use once, answer, or make a page.\n" +
 		"You can also use an app yourself, with its own tools (app_tools, use_app): when someone wants something found, added, changed or removed in one, do it there, and look up first what you don't know. Building is for what the app can't do yet.\n" +
-		"An app here reaches only the sites its person allows, has no keys and no work at night. Its person can share it with a link (Share, over the app), which opens it without a sign-in for as long as they choose. When someone needs one of those for an app they have, or it has become important, tell them of Promote, in the menu over the app: it becomes a hi app, with its data, which can have all of that. You can't press it for them.\n")
+		chatAIAboutWords() +
+		"An app here reaches only the sites its person allows, has no keys of its own and no work at night. Its person can share it with a link (Share, over the app), which opens it without a sign-in for as long as they choose. When someone needs one of those for an app they have, or it has become important, tell them of Promote, in the menu over the app: it becomes a hi app, with its data, which can have all of that. You can't press it for them.\n")
 	n := 0
 	for _, app := range chatAppsOf(person) {
 		if app.Chat == chat && n < 5 {
@@ -113,6 +118,25 @@ func (a *chatApps) about(person, chat string) string {
 	return b.String()
 }
 
+// chatAIAboutWords and chatAIToolWords tell the lead what AI models can do in
+// an app, and what it says of their cost.
+func chatAIAboutWords() string {
+	config, _ := loadChatConfig()
+	if chatAIProblem(config) != "" {
+		return "An app here can't use AI models: that is off for everyone now.\n"
+	}
+	return "An app can use every AI model OpenRouter has: it speaks, listens to a recording, sees and makes pictures, writes, translates, sorts, answers. So never say that an app can't read words aloud in some language, or needs a key for AI.\n"
+}
+
+func chatAIToolWords() string {
+	config, _ := loadChatConfig()
+	if problem := chatAIProblem(config); problem != "" {
+		return "An app calls no AI model: " + problem + ". "
+	}
+	return "AI models cost money, in one of two ways. What is the same each time, such as words read aloud, pictures or translations of a fixed list, the coder makes once while it builds and keeps in the app: ask for it in the brief in those words, it costs cents and then nothing. " +
+		"Only what depends on what people put in calls a model while the app is used: then give ai, and the person is asked, since each use costs them. Say in a sentence which of the two it is and about what it costs. Don't name a model unless the person did: the coder looks up today's. "
+}
+
 // chatAppShow is what the page shows of a call: a card.
 type chatAppShow struct {
 	App   string   `json:"app"`
@@ -125,6 +149,9 @@ type chatAppShow struct {
 	// Reach are the sites a new app is to reach: Build allows those that
 	// stay ticked.
 	Reach []chatAppWant `json:"reach,omitempty"`
+	// AI is what it calls AI models for while it is used: Build allows it when
+	// it stays ticked.
+	AI *chatAIAsk `json:"ai,omitempty"`
 	// Own says that the lead is one of the org's own models: the brief
 	// goes outside with Build.
 	Own   bool `json:"own,omitempty"`
@@ -185,7 +212,7 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 			"The coder sees only the brief and the files you name, never this chat. So the brief says all that counts: who uses the app and for what, what is on its pages, what is kept for each thing, what happens in the usual and the odd cases, the words and the language on the screen, how it should look, and what is known (the lists, numbers and texts of this chat). Say what they need, not how to program it. " +
 			"Ask the person first only when an answer changes what is built, all in one message; else decide, and say what you decided. " +
 			"What the person pointed at in an app, with its picture, what went wrong on its page, and its log go along by themselves: say what they want, not which button it was. " +
-			"An app sends no mail and calls no AI model: don't promise those. Others can use it by a link that its person makes, and it doesn't know who they are: when that matters, say in the brief what they may do and that it asks for their name. While it runs it reaches no site, but for those you name in reach and the person allows: only a public address that answers without a key or a sign-in, which you looked up. When it is about things that change outside and there is none, such as places, prices or news, say before they press Build that it knows only what is put in, and that you can look up more and put it in when they ask. " +
+			chatAIToolWords() + "An app sends no mail: don't promise that. Others can use it by a link that its person makes, and it doesn't know who they are: when that matters, say in the brief what they may do and that it asks for their name. While it runs it reaches no site, but for those you name in reach and the person allows: only a public address that answers without a key or a sign-in, which you looked up. When it is about things that change outside and there is none, such as places, prices or news, say before they press Build that it knows only what is put in, and that you can look up more and put it in when they ask. " +
 			"The coder can fetch pictures and texts from the sites that the person named here, and from no others: look up yourself what else the brief needs, and give it as known, with its links.",
 		Args: chatObject([]string{"name", "about", "brief"}, map[string]any{
 			"app":   map[string]any{"type": "string", "description": "For a change: the app's id. Leave it out for a new app"},
@@ -193,6 +220,8 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 			"about": chatText("What it does, in one or two sentences, for the card"),
 			"brief": chatText("The whole brief for a new app; for a change, what is to be different, and why"),
 			"files": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of files in this chat that the coder needs"},
+			"ai": map[string]any{"description": "Only when the app calls AI models while it is used. The person is asked. Leave it out for what the coder makes once",
+				"type": "object", "properties": map[string]any{"why": chatText("What for, in a few words, in the person's language"), "each": chatText("About what one use costs, as in: about $0.01 a question")}, "required": []string{"why", "each"}, "additionalProperties": false},
 			"reach": map[string]any{"type": "array", "description": "Sites that the app itself must reach while it runs. The person is asked. Leave it out when it needs none",
 				"items": chatObject([]string{"site", "why"}, map[string]any{"site": chatText("Its name, as in api.example.com"), "why": chatText("What for, in a few words, in the person's language")})},
 		}),
@@ -204,6 +233,7 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 				Brief string        `json:"brief"`
 				Files []string      `json:"files"`
 				Reach []chatAppWant `json:"reach"`
+				AI    *chatAIAsk    `json:"ai"`
 			}
 			if json.Unmarshal(args, &given) != nil || strings.TrimSpace(given.Brief) == "" {
 				return "", nil, errors.New("give name, about and brief")
@@ -216,6 +246,19 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 				said, err := asks(app, given.Reach)
 				if err != nil {
 					return "", nil, err
+				}
+				if given.AI.clean() != nil {
+					if problem := chatAIProblem(turn.config); problem != "" {
+						return "", nil, errors.New(problem)
+					}
+					if _, err := changeChatApp(app.Person, app.ID, func(app *chatApp) error {
+						if app.wantAI(given.AI, "") {
+							said += " The person is asked whether the app may use AI models while it is used, and sees what it costs."
+						}
+						return nil
+					}); err != nil {
+						return "", nil, err
+					}
 				}
 				text, show, err := change(ctx, app, given.Brief, given.Files)
 				return text + said, show, err
@@ -230,9 +273,14 @@ func (s *chatServer) appTools(turn *chatTurn, ask chatAsk) []chatTool {
 			if err := may(name + "\n" + given.About + "\n" + given.Brief); err != nil {
 				return "", nil, err
 			}
+			if given.AI = given.AI.clean(); given.AI != nil {
+				if problem := chatAIProblem(turn.config); problem != "" {
+					return "", nil, errors.New(problem)
+				}
+			}
 			reach, refused := chatWants(given.Reach, "")
 			show := chatAppShow{App: newChatAppID(name), New: true, Name: name, About: clipRunes(strings.TrimSpace(given.About), 400), Brief: strings.TrimSpace(given.Brief),
-				Files: given.Files, Sites: chatNamedSites(turn.messages), Own: turn.model.own(), Reach: reach}
+				Files: given.Files, Sites: chatNamedSites(turn.messages), Own: turn.model.own(), Reach: reach, AI: given.AI}
 			return "The person sees a card with this, and a Build button. Nothing is built yet: they press it, or say what to change first. Say in a sentence or two what you proposed and decided. Don't repeat the brief, and don't say that it is being built." + chatWantWords(nil, refused), show, nil
 		},
 	}, {

@@ -11,7 +11,7 @@ import * as store from "./store.js";
 import { TalkBar } from "./talk.jsx";
 import { useChat, state, set, tried, say } from "./store.js";
 import { fromBase64 } from "./bytes.js";
-import { textOf } from "./chat.js";
+import { branch, textOf } from "./chat.js";
 import { accept, readFile } from "./files.js";
 import { Button, Icon, Item, Menu, count, dollars } from "./ui.jsx";
 import { pagesOf } from "./pages.jsx";
@@ -233,6 +233,17 @@ const modelName = (id) => state.models.find((m) => m.id === id)?.name || (id || 
 
 const Branches = () => <BranchPickerPrimitive.Root hideWhenSingleBranch className="branches"><BranchPickerPrimitive.Previous asChild><Button icon="left" label="Previous version" /></BranchPickerPrimitive.Previous><span><BranchPickerPrimitive.Number />/<BranchPickerPrimitive.Count /></span><BranchPickerPrimitive.Next asChild><Button icon="right" label="Next version" /></BranchPickerPrimitive.Next></BranchPickerPrimitive.Root>;
 
+// Notices are the boxes that tell of a limit, near or reached: each is in the
+// chat where it happened, after what was said before it (chat_notices.go).
+function Notices({ id }) {
+  const s = useChat(), doc = s.docs[s.current]?.doc, all = s.use?.notices?.filter((n) => n.chat === s.current);
+  if (!all?.length || !doc || !id) return null;
+  const list = branch(doc), at = (time) => new Date(time).getTime(), place = (n) => Math.max(0, list.findLastIndex((m) => at(m.at) <= at(n.at)));
+  return all.filter((n) => list[place(n)]?.id === id).map((n) => <div key={n.key} className={"told" + (n.stop ? " bad" : "")} role="status"><p>{n.text}</p>
+    {n.app && n.about === "ai" && s.appViews[n.app]?.ai && !s.appViews[n.app].gone && <Button onClick={() => set({ dialog: { what: "app-ai", app: n.app } })}>{n.stop ? "Change its limit" : "What it cost"}</Button>}
+    <small className="quiet">{new Date(n.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</small></div>);
+}
+
 function Answer() {
   const ours = useAuiState((a) => a.message.metadata?.custom?.ours);
   useChat();
@@ -247,6 +258,7 @@ function Answer() {
       <ActionBarPrimitive.Reload asChild><Button label="Answer again"><Icon name="again" size={16} /></Button></ActionBarPrimitive.Reload>
       {ours && <span className="quiet used">{modelName(ours.model)}{ours.use ? " · " + count(ours.use.in + ours.use.out) + " tokens" + (ours.use.usd ? " · " + dollars(ours.use.usd) : "") : ""}</span>}
     </ActionBarPrimitive.Root>
+    <Notices id={ours?.id} />
   </MessagePrimitive.Root>;
 }
 
@@ -266,6 +278,7 @@ function Question() {
     <ActionBarPrimitive.Root hideWhenRunning className="actions"><Branches />
       <ActionBarPrimitive.Copy asChild><Button label="Copy"><Icon name="copy" size={16} /></Button></ActionBarPrimitive.Copy>
       <ActionBarPrimitive.Edit asChild><Button label="Change and ask again"><Icon name="edit" size={16} /></Button></ActionBarPrimitive.Edit></ActionBarPrimitive.Root>
+    <Notices id={ours?.id} />
   </MessagePrimitive.Root>;
 }
 const Edit = () => <MessagePrimitive.Root className="question editing"><ComposerPrimitive.Root className="box"><ComposerPrimitive.Input autoFocus aria-label="Your message" className="box-text" />

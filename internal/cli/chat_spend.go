@@ -27,6 +27,7 @@ const (
 	chatForKey      = "key"
 	chatForSearch   = "search"
 	chatForBuild    = "build" // the coder of an app
+	chatForApp      = "app"   // the AI in an app, while it is used
 	chatForTalk     = "talk"  // the voice (talk.go)
 )
 
@@ -43,6 +44,10 @@ type chatUse struct {
 	Own bool `json:"own,omitempty"`
 	// Key is the person's key it came with (chat_keys.go), by its ID.
 	Key string `json:"key,omitempty"`
+	// App is the app whose AI it was, by chatAppMark: no name of it.
+	App string `json:"app,omitempty"`
+	// Chat is where its person hears of a limit it passes. It isn't kept.
+	Chat string `json:"-"`
 	// Wait and First are how long it waited for its turn, and for the
 	// first word, in milliseconds.
 	Wait  int64 `json:"wait,omitempty"`
@@ -64,6 +69,7 @@ type chatLedger struct {
 	uses   []chatUse
 	person map[string]float64
 	keys   map[string]float64
+	apps   map[string]float64
 	all    float64
 	day    string
 	tokens map[string]int64 // on the org's own models, today, by person
@@ -75,7 +81,7 @@ var chatLedgerNow chatLedger
 func (l *chatLedger) readLocked(now time.Time) {
 	if path := chatUsagePath(chatMonth(now)); l.path != path {
 		l.path, l.offset, l.uses, l.all, l.day = path, 0, nil, 0, ""
-		l.person, l.keys, l.tokens = map[string]float64{}, map[string]float64{}, map[string]int64{}
+		l.person, l.keys, l.apps, l.tokens = map[string]float64{}, map[string]float64{}, map[string]float64{}, map[string]int64{}
 	}
 	day := now.UTC().Format(time.DateOnly)
 	if l.day != day {
@@ -110,6 +116,9 @@ func (l *chatLedger) readLocked(now time.Time) {
 		if use.Key != "" {
 			l.keys[use.Key] += use.USD
 		}
+		if use.App != "" {
+			l.apps[use.App] += use.USD
+		}
 		l.count(use)
 	}
 }
@@ -138,6 +147,18 @@ func chatKeySpent(key string, now time.Time) float64 {
 	defer l.mu.Unlock()
 	l.readLocked(now)
 	return l.keys[key]
+}
+
+// chatAppMark is an app in the ledger.
+func chatAppMark(id string) string { return mailHash("chat app", id)[:16] }
+
+// chatAppSpent is what the AI in an app spent this month.
+func chatAppSpent(id string, now time.Time) float64 {
+	l := &chatLedgerNow
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.readLocked(now)
+	return l.apps[chatAppMark(id)]
 }
 
 // chatUses are a month's calls.
@@ -206,9 +227,16 @@ func chatHold(config chatConfig, person string, key *chatKey, m chatModel, field
 
 // chatHoldAbout is chatHold for a call that costs about so much.
 func chatHoldAbout(config chatConfig, person string, key *chatKey, own bool, about float64, now time.Time) (func(), error) {
+	return chatHoldIn(config, person, key, own, about, 1, now)
+}
+
+// chatHoldIn is chatHoldAbout with the places it takes among the person's
+// answers: 0 for the AI in an app, which has places of its own, so that an
+// app, or its guests, can't keep its person from the chat.
+func chatHoldIn(config chatConfig, person string, key *chatKey, own bool, about float64, places int, now time.Time) (func(), error) {
 	chatHeld.Lock()
 	defer chatHeld.Unlock()
-	if chatHeld.calls[person] >= chatCallsMost {
+	if places > 0 && chatHeld.calls[person] >= chatCallsMost {
 		return nil, errChatBusy
 	}
 	if err := chatMayCallHeld(config, person, own, now); err != nil {
@@ -229,12 +257,12 @@ func chatHoldAbout(config chatConfig, person string, key *chatKey, own bool, abo
 		}
 	}
 	add(1)
-	chatHeld.calls[person]++
+	chatHeld.calls[person] += places
 	return sync.OnceFunc(func() {
 		chatHeld.Lock()
 		defer chatHeld.Unlock()
 		add(-1)
-		if chatHeld.calls[person]--; chatHeld.calls[person] <= 0 {
+		if chatHeld.calls[person] -= places; chatHeld.calls[person] <= 0 {
 			delete(chatHeld.calls, person)
 		}
 	}), nil
@@ -276,6 +304,8 @@ type chatNews struct {
 	Person string // "" is the whole chat's
 	Stop   bool
 	Text   string
+	// Chat is where it happened, and Key names it there.
+	Chat, Key string
 }
 
 // chatNote keeps a use, and says which limits it passed, each once a
@@ -328,6 +358,9 @@ func chatNote(config chatConfig, use chatUse, now time.Time) ([]chatNews, error)
 		}
 		told.Told[key] = true
 		n := chatNews{Person: l.person, Stop: l.stop}
+		if l.person != "" {
+			n.Chat, n.Key = use.Chat, told.Month+" "+key
+		}
 		switch {
 		case l.person != "" && l.stop:
 			n.Text = fmt.Sprintf("You have used %s of your %s in Chat this month. The models that cost money are off for you until %s, or until an admin raises your limit.", formatDollars(l.spent), formatDollars(l.at), chatNextMonth(now))
@@ -381,9 +414,15 @@ var chatTell = func(slackID, text string) error {
 	return err
 }
 
-// tellNews sends what a use brought to who should hear of it.
+// tellNews sends what a use brought to who should hear of it: in Slack, and
+// in the chat where it happened.
 func (s *chatServer) tellNews(news []chatNews) {
 	for _, n := range news {
+		if n.Chat != "" {
+			if _, err := chatAddNotice(n.Person, chatNotice{Key: n.Key, Chat: n.Chat, Stop: n.Stop, Text: n.Text}); err != nil {
+				s.logf("telling someone in the chat about their limit: %v", err)
+			}
+		}
 		if n.Person == "" {
 			endpointTell(n.Text)
 			continue

@@ -21,8 +21,8 @@ beside the chat. They don't read code. What the template says above of hi
 apps counts here too, but for this:
 
 - **Not here:** a dev page, a Sign-in panel, tasks, hi dev, Stage, a
-  preview, settings, secrets, models, mail, a service worker, and work at
-  night or by a schedule. Never tell the person to look for one of them.
+  preview, settings, secrets, mail, a service worker, and work at night or by
+  a schedule. Never tell the person to look for one of them.
 - **The chat's model uses the app too,** for the person, with the tools at
   /mcp (src/tools.ts; leave src/mcp.ts as it is). Whatever the person does on
   the pages gets a tool in the same work: find and list, add, change, remove.
@@ -39,6 +39,40 @@ apps counts here too, but for this:
   what is missing, and name the site in your report: the person is asked.
   There are no keys, so only a site that answers without one is of use. Keep
   what was fetched, and don't fetch it again at each visit.
+- **AI models are here: all that OpenRouter has,** for text, pictures seen and
+  made, speech, listening, video, embeddings. Its API is at
+  $OPENROUTER_BASE_URL with $OPENROUTER_API_KEY (a stand-in: hi pays), in this
+  box while you build and in the app while it is used, on the server only.
+  Every call costs the person money, so:
+  - **Make once what is the same each time.** Words read aloud, pictures,
+    translations, descriptions, the embeddings of a fixed list: call the
+    model now, in a script of the project, and keep what came as files of the
+    project. Then it is there at once, on every device, without a cost. Only
+    what depends on what people put in calls a model while the app is used.
+    Use this rather than what a browser may not have, such as a voice for
+    each language.
+  - **While it is used:** call when a person asks for something, never at the
+    loading of a page, on a timer or at each key. Keep each answer in
+    $HI_DATA_DIR, and don't ask for the same twice. Take the cheapest model
+    that does it well, and set max_tokens. Say on the page that AI wrote
+    something, where that matters.
+  - **The person allows it, and it has a limit for the month.** A call then
+    fails with 402 or 403, and error.message says why in words for people: show
+    it where the answer would be. The rest of the app works without.
+  - **How:** GET $OPENROUTER_BASE_URL/models?output_modalities=speech (or image,
+    text, embeddings) lists models with prices; look there, since you don't
+    know today's. POST /chat/completions, /responses, /messages, /embeddings,
+    /rerank, /images, /videos, /audio/speech (model, input, voice,
+    response_format; the answer is the sound), /audio/transcriptions (JSON with
+    input_audio: data as base64, and format). Other calls aren't here, and no
+    WebSocket. A file goes in a call as base64, not as an address. At most 8
+    calls at once.
+  - **Check what was made:** you can't hear or see it. Have speech written
+    down again with /audio/transcriptions, and a picture described by a model
+    that sees, make the wrong ones again, and name those you aren't sure of.
+  - The microphone and the camera aren't there in the frame beside the chat
+    nor in a tab. To have something listened to or looked at, the page takes a
+    file: on a phone, <input type="file" accept="audio/*" capture> records one.
 - **Fonts, libraries and pictures are files of the project.** Packages are
   installed before the app starts, from bun.lock.
 - **It sleeps when nobody uses it,** and wakes at the next visit in a
@@ -63,7 +97,7 @@ apps counts here too, but for this:
 `
 
 // chatBuildTask is what a run is asked.
-func chatBuildTask(app chatApp, build chatBuild, dir string) string {
+func chatBuildTask(config chatConfig, app chatApp, build chatBuild, dir string) string {
 	first := len(app.Versions) == 0
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are the coder of a small app, %q, that someone asked for in their organization's chat. They don't read code. They see the app beside the chat.\n\n", app.Name)
@@ -86,6 +120,11 @@ func chatBuildTask(app chatApp, build chatBuild, dir string) string {
 	if reach := chatReachWords(app); reach != "" {
 		b.WriteString("The sites the running app may reach: " + reach + "\n\n")
 	}
+	b.WriteString("AI models in the running app: " + chatAIWords(config, app))
+	if chatAIProblem(config) == "" {
+		fmt.Fprintf(&b, " What you make with them now is a part of this work, which stops at %s in all.", formatDollars(config.Apps.limits().USD))
+	}
+	b.WriteString("\n\n")
 	if rules, err := boxedReadFile(chatAppRepo(app.Person, app.ID), filepath.Join(chatAppRepo(app.Person, app.ID), "AGENTS.md")); err == nil && !first && !strings.Contains(string(rules), chatAppRules) {
 		b.WriteString("# hi's rules have changed\n\nPut these in AGENTS.md, in the place of the part that begins with the same heading, and follow them. The app gets what they ask for beside the change, such as the tools for what it does already.\n\n" + chatAppRules + "\n")
 	}
@@ -107,6 +146,7 @@ func chatBuildTask(app chatApp, build chatBuild, dir string) string {
 		"# At the end\n\nThey read your summary as it is. Write it for them, in their language: what the app does now, and what is missing. No file names, no commands. " +
 		"`follow_ups` are what they may want next, each a short request, such as \"Let me correct a loan\". A click sends it as it stands, so it needs nothing more from them; none is fine. " +
 		"If the app is to reach a site that isn't allowed yet, add \"sites\": [{\"site\": \"api.example.com\", \"why\": \"what for, in a few words, in their language\"}] to the block: they are asked, and it works from then on. " +
+		"If the app calls AI models while it is used, and that isn't allowed yet, add \"ai\": {\"why\": \"what for, in a few words\", \"each\": \"what one use costs, from a call you made, such as about $0.002 a question\"}, in their language: they are asked. Not for what you made once. Say in the summary what you made with AI models, and what only they can judge, such as how a voice sounds. " +
 		"If you can't go on without an answer from them, stop with the status blocked, and add \"question\": \"…\" and \"choices\": [\"…\", \"…\"] to the block. Ask only what changes the result; decide the rest yourself, and say what you decided.\n")
 	return b.String()
 }

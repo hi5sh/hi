@@ -17,7 +17,9 @@ import { Button, Dialog, Icon, Item, Menu, dollars, when } from "./ui.jsx";
 const short = (model) => state.models.find((m) => m.id.endsWith(":" + model))?.name.replace(/^[^:]+: /, "") || (model || "").replace(/^.*\//, "");
 const plans = { claude: "the Claude plan", chatgpt: "the ChatGPT plan" };
 const took = (seconds) => seconds < 90 ? Math.round(seconds || 0) + " s" : Math.floor(seconds / 60) + " min " + String(Math.round(seconds % 60)).padStart(2, "0") + " s";
-const paid = (b) => b.payer && b.payer !== "openrouter" ? " · on " + (plans[b.payer] || "a plan") : b.usd ? " · " + dollars(b.usd) : "";
+// What the coder made with AI models costs also when a plan pays for the coder.
+const paid = (b) => b.payer && b.payer !== "openrouter" ? " · on " + (plans[b.payer] || "a plan") + (b.made ? ", and " + dollars(b.made) + " for what it made with AI" : "") : b.usd ? " · " + dollars(b.usd) + (b.made ? ", of it " + dollars(b.made) + " for what it made with AI" : "") : "";
+const round = (n) => dollars(n).replace(".00", "");
 const cardsOf = (doc) => doc ? branch(doc).flatMap((m) => m.parts).filter((p) => p.t === "tool" && ["build_app", "tell_coder"].includes(p.name) && p.done && !p.why && p.data?.app) : [];
 
 export function AppCard({ id, args, done, failed, why, show }) {
@@ -51,14 +53,14 @@ function CoderMenu({ chosen, onChoose, coders }) {
 // the card, and comes up in front of the page (needs.jsx).
 const Offer = ({ show }) => <section className="app-card" aria-label={"An app: " + show.name}><header><Icon name="app" size={20} /><b>{show.name}</b></header><OfferIn show={show} /></section>;
 export function OfferIn({ show, later }) {
-  const s = useChat(), [chosen, setChosen] = useState({ coder: s.firstCoder }), [busy, setBusy] = useState(false), [not, setNot] = useState([]);
+  const s = useChat(), [chosen, setChosen] = useState({ coder: s.firstCoder }), [busy, setBusy] = useState(false), [not, setNot] = useState([]), [ai, setAI] = useState(true);
   const coder = s.coders.find((c) => c.id === chosen.coder) || s.coders[0];
   const build = async () => {
     setBusy(true);
     await tried(async () => {
       const chat = s.current;
       if (show.files?.length) await store.giveFiles(chat, branch(state.docs[chat].doc));
-      const view = await checked((accept) => post("/api/apps", { id: show.app, chat, name: show.name, about: show.about, brief: show.brief, files: show.files || [], sites: show.sites || [], reach: (show.reach || []).map((w) => w.site).filter((site) => !not.includes(site)), ...chosen, accept }));
+      const view = await checked((accept) => post("/api/apps", { id: show.app, chat, name: show.name, about: show.about, brief: show.brief, files: show.files || [], sites: show.sites || [], reach: (show.reach || []).map((w) => w.site).filter((site) => !not.includes(site)), ...(show.ai ? { ai: { ...show.ai, on: ai } } : {}), ...chosen, accept }));
       if (view) keep(view);
     })();
     setBusy(false);
@@ -68,8 +70,9 @@ export function OfferIn({ show, later }) {
     <p data-unsaid={show.own || undefined}>{show.about}</p>
     {coder && s.mayApps ? <>
       {show.reach?.length > 0 && <div className="wants" data-unsaid={show.own || undefined}><p>The app itself asks to reach:</p>{show.reach.map((w) => <label key={w.site} className="check"><input type="checkbox" checked={!not.includes(w.site)} onChange={(e) => setNot(e.target.checked ? not.filter((site) => site !== w.site) : [...not, w.site])} /><span><b>{w.site}</b>{w.why && ": " + w.why}<Known want={w} /></span></label>)}</div>}
+      {show.ai && <div className="wants" data-unsaid={show.own || undefined}><label className="check"><input type="checkbox" checked={ai} onChange={(e) => setAI(e.target.checked)} /><span><b>It may use AI models</b>: {show.ai.why}<small className="quiet block">{show.ai.each && "Costs " + show.ai.each.replace(/^costs /i, "").replace(/\.$/, "") + ", while you use it. "}It is paid from your month in Chat, and stops at {round(s.appLimits.ai)} a month.</small></span></label></div>}
       <div className="row middle"><span className="quiet">Coder</span><CoderMenu coders={s.coders} chosen={chosen} onChoose={setChosen} /></div>
-      <p className="quiet small">Usually {coder.low} to {coder.high} minutes{coder.payer === "openrouter" ? " and under " + dollars(coder.usd).replace(".00", "") + ". Stops at " + dollars(s.appLimits.most).replace(".00", "") + "." : ", on " + (plans[coder.payer] || "a plan") + "."}
+      <p className="quiet small">Usually {coder.low} to {coder.high} minutes{coder.payer === "openrouter" ? " and under " + dollars(coder.usd).replace(".00", "") + ". Stops at " + dollars(s.appLimits.most).replace(".00", "") + "." : ", on " + (plans[coder.payer] || "a plan") + ". Sounds and pictures it makes with AI cost extra, usually cents, from your month in Chat."}
         {show.sites?.length > 0 && " The coder may fetch from " + show.sites.join(", ") + "."}{show.own && " The brief and the app's code go to " + coder.name + ", outside the org."}{!s.apps.length && " Whoever runs this server can read an app's code and data; your chats stay encrypted."}</p>
       <div className={later ? "row end" : "row middle"}>{later && <Button onClick={later}>Later</Button>}<Button kind="main" disabled={busy} onClick={build}>Build</Button>{busy && <span className="dots" />}</div></>
       : <p className="quiet small">Apps are off for you now. Ask the IT team.</p>}
@@ -84,6 +87,17 @@ export function Wants({ app, answer = tried((site, allow) => tell(app.id, "site"
   const which = (w, word) => app.wants.length > 1 ? word + " " + w.site : undefined;
   return app.wants?.length > 0 && <div className="wants">{app.wants.map((w) => <div key={w.site}><p>{app.name} asks to reach <b>{w.site}</b>{w.why && ": " + w.why}</p><Known want={w} />
     <div className="row middle"><Button kind="main" aria-label={which(w, "Allow")} onClick={() => answer(w.site, true)}>Allow</Button><Button aria-label={which(w, "No to")} onClick={() => answer(w.site, false)}>No</Button></div></div>)}</div>;
+}
+
+// AskAI is the app's question whether it may use AI models: what for, and what
+// it costs. Only its person can answer.
+export function AskAI({ app, later }) {
+  const { ai } = app, [why, setWhy] = useState("");
+  const answer = async (on) => { setWhy(""); try { await tell(app.id, "ai", { on }); } catch (e) { setWhy(e.message); } };
+  return <div className={later ? "" : "wants"}><p>{later ? <>What for: {ai.why}</> : app.name + " asks to use AI models: " + ai.why}</p>
+    <ul className="plain quiet small">{ai.each && <li>What it costs: {ai.each}.</li>}<li>It is paid from your month in Chat.</li><li>It stops at {round(ai.most)} a month. You change that in the app's menu, under AI in this app.</li><li>What you put in can go to the company behind the model.</li></ul>
+    {why && <p className="problem" role="alert">{why}</p>}
+    <div className={later ? "row end" : "row middle"}>{later && <Button onClick={later}>Later</Button>}<Button onClick={() => answer(false)}>No</Button><Button kind="main" onClick={() => answer(true)}>Allow</Button></div></div>;
 }
 
 function Working({ app, build }) {
@@ -115,6 +129,7 @@ function Work({ app, build, newest }) {
     {!going && build.text && <div className="md app-report"><Report text={build.text} /></div>}
     {build.state === "asks" && <Question app={app} build={build} />}
     {newest && !leaving(app) && <Wants app={app} />}
+    {newest && !leaving(app) && app.ai?.asked && <AskAI app={app} />}
     {newest && app.promote && <Promotion app={app} />}
     {!going && !leaving(app) && build.state !== "asks" && newest && <>
       {build.follow_ups?.length > 0 && <div className="follow-ups"><span className="quiet small">Next, if you like:</span>{build.follow_ups.map((f) => <Button key={f} onClick={() => askFor(app.id, f)}>{f}</Button>)}</div>}
@@ -245,6 +260,7 @@ export function AppPanel() {
         {now > 0 && <Item icon="out" onClick={() => window.open(app.url, "_blank", "noopener")}>Open in a tab</Item>}
         {s.coders.length > 0 && <Item icon="gear" onClick={() => set({ dialog: { what: "app-coder", app: id } })}>Its coder</Item>}
         {now > 0 && <Item icon="globe" note={app.reach?.length ? app.reach.length === 1 ? "It may reach one" : "It may reach " + app.reach.length : "None"} onClick={() => set({ dialog: { what: "app-sites", app: id } })}>Allowed sites</Item>}
+        {now > 0 && <Item icon="spark" note={app.ai?.on ? dollars(app.ai.usd) + " of " + round(app.ai.most) + " this month" : "Off"} onClick={() => set({ dialog: { what: "app-ai", app: id } })}>AI in this app</Item>}
         {now > 0 && <Item icon="edit" role="menuitemcheckbox" on={!app.shut} note={app.tools?.length ? "Find, add and change things when you ask" : "Once a change gave it tools for that"} onClick={tried(() => tell(id, "hands", { on: !!app.shut }))}>The chat may use this app</Item>}
         {voiced && <Item icon="undo" note={"As it was " + new Date(voiced.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} onClick={() => set({ dialog: { what: "app-undo", app: id, run: voiced.run } })}>Undo what the voice did</Item>}
         {app.promote?.state !== "asked" && <Item icon="up" disabled={!now || !!going} onClick={() => set({ dialog: { what: "app-promote", app: id } })}>Promote…</Item>}
@@ -258,6 +274,8 @@ export function AppPanel() {
     {going && now > 0 && <p className="app-bar" role="status"><span className="dots" /> {app.build.state === "waits" ? app.build.why || "The next change waits." : "The coder works on it."} You can go on using it.</p>}
     {old && <p className="app-bar" role="status">{now !== shown.now ? "Version " + now + " is ready." : "Something in it changed."} <button type="button" className="link" onClick={() => load()}>Show it</button></p>}
     {app.wants?.length > 0 && <p className="app-bar" role="status">It asks to reach {app.wants.length === 1 ? app.wants[0].site : app.wants.length + " sites"}. <button type="button" className="link" onClick={() => set({ dialog: { what: "app-sites", app: id } })}>Look at it</button></p>}
+    {app.ai?.asked && <p className="app-bar" role="status">It asks to use AI models. <button type="button" className="link" onClick={() => set({ dialog: { what: "app-ai", app: id } })}>Look at it</button></p>}
+    {app.ai?.on && app.ai.usd >= app.ai.most && <p className="app-bar problem" role="status">Its AI has used its {round(app.ai.most)} for this month, and is off. <button type="button" className="link" onClick={() => set({ dialog: { what: "app-ai", app: id } })}>Change its limit</button></p>}
     {app.full && <p className="app-bar problem">This app keeps more than it may, and is stopped. Ask in the chat for a change that keeps less, or ask an admin for more room.</p>}
     {now > 0 ? url && <iframe key={turn} ref={box} title={app.name} src={url} sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups" /> : <div className="panel-in quiet"><p>{going ? "The app comes up here when its first part runs." : "Nothing of it runs yet."}</p>{going && <Working app={app} build={app.build} />}</div>}
   </aside>;
@@ -332,6 +350,24 @@ function Sites({ app, close }) {
     <form className="row middle" onSubmit={async (e) => { e.preventDefault(); if (await answer(site, true)) setSite(""); }}><input aria-label="Another site" placeholder="api.example.com" value={site} onChange={(e) => setSite(e.target.value)} /><Button type="submit" disabled={!site.trim()}>Allow</Button></form>
     {why && <p className="problem" role="alert">{why}</p>}</Dialog>;
 }
+// AI is the AI models an app uses: whether it may, what it cost, and where it
+// stops.
+function AI({ app, close }) {
+  const view = useApp(app), [most, setMost] = useState(null), [why, setWhy] = useState("");
+  if (!view || view.gone) return null;
+  const ai = view.ai || {}, send = async (body) => { setWhy(""); try { await tell(app, "ai", body); return true; } catch (e) { setWhy(e.message); return false; } };
+  const limit = async (e) => { e.preventDefault(); const n = Number(String(most).trim().replace(/^\$/, "").replace(",", ".")); if (!(n > 0)) { setWhy("Give a sum in dollars, as in 5."); return; } if (await send({ most: n })) { setMost(null); say("It stops at " + round(n) + " a month."); } };
+  return <Dialog title={"AI in " + view.name} voice onClose={close}>
+    {ai.off ? <p className="problem">{ai.off}.</p> : ai.asked ? <AskAI app={view} /> : <>
+      <p>{ai.on ? <>It may use AI models{ai.why && ": " + ai.why}.</> : "It may not use AI models."}</p>
+      <ul className="plain"><li>It costs money only while the app is used, from your month in Chat.</li>{ai.on && ai.each && <li>What it costs: {ai.each}.</li>}{view.share && <li>What others do with your link costs you too.</li>}<li>Sounds and pictures that the coder made are in the app, and cost nothing more.</li></ul></>}
+    <p>This month: <b>{dollars(ai.usd)}</b> of {round(ai.most)}.</p>
+    {ai.models?.length > 0 && <table><thead><tr><th>Model</th><th>Calls</th><th>Cost</th></tr></thead><tbody>{ai.models.map((m) => <tr key={m.model}><td>{m.model}</td><td>{m.calls}</td><td>{dollars(m.usd)}</td></tr>)}</tbody></table>}
+    <form className="row middle" onSubmit={limit}><label className="works"><span>Stops at, dollars a month</span><input inputMode="decimal" size={6} value={most ?? String(ai.most ?? "")} onChange={(e) => setMost(e.target.value)} /></label><Button type="submit" disabled={most === null}>Save</Button></form>
+    <p className="quiet small">Near the limit, and at it, you are told in the chat and in Slack.</p>
+    {why && <p className="problem" role="alert">{why}</p>}
+    <div className="row end">{!ai.off && !ai.asked && <Button onClick={() => send({ on: !ai.on })}>{ai.on ? "Turn AI off" : "Turn AI on"}</Button>}<Button onClick={close}>Done</Button></div></Dialog>;
+}
 // How long a link works, in hours; 0 never expires.
 const lengths = [[1, "1 hour"], [24, "1 day"], [168, "1 week"], [720, "30 days"], [0, "Never expires"]];
 function Share({ app, close }) {
@@ -342,7 +378,7 @@ function Share({ app, close }) {
   const lasts = (n) => send(() => tell(app, "share", n ? { hours: n } : { never: true }));
   const copy = async () => { link.current.select(); try { await navigator.clipboard.writeText(now.url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setWhy("Copy it from the field."); } };
   return <Dialog title={"Share " + view.name} voice onClose={close}>
-    <ul className="plain"><li>Anyone with the link can open the app, without signing in.</li><li>They see and change what is in it, as you do.</li><li>They don't see your chat.</li></ul>
+    <ul className="plain"><li>Anyone with the link can open the app, without signing in.</li><li>They see and change what is in it, as you do.</li><li>They don't see your chat.</li>{view.ai?.on && <li>The app uses AI models: what they do with it costs you, up to {round(view.ai.most)} a month in all.</li>}</ul>
     {now ? <>
       <div className="row middle"><input ref={link} data-unsaid className="grow" readOnly aria-label="The link" value={now.url} onFocus={(e) => e.target.select()} /><Button kind="main" icon={copied ? "check" : "copy"} onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>
       <label className="works"><span>It works</span><select value="" disabled={busy} onChange={(e) => lasts(Number(e.target.value))}><option value="" disabled>{now.ends ? "until " + new Date(now.ends).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "without an end"}</option>{lengths.map(([n, name]) => <option key={n} value={n}>{n ? name + " from now" : name}</option>)}</select></label>
@@ -403,7 +439,7 @@ function Promote({ app, close }) {
   const title = "Make " + view.name + " a hi app";
   if (!form || form.problem) return <Dialog title={title} onClose={close}><p className={why || form ? "problem" : "quiet"}>{why || form?.problem || "…"}</p></Dialog>;
   return <Dialog wide title={title} voice onClose={close}><form className="form" onSubmit={send}>
-    <ul className="plain"><li>It gets an address of its own, and other people can use it.</li><li>It gets a Slack channel with a lead, and a dev page where you and others change it.</li><li>It can use the network, keys and AI models, and work at night.</li><li>It is changed there from then on, not in this chat.</li></ul>
+    <ul className="plain"><li>It gets an address of its own, and other people can use it.</li><li>It gets a Slack channel with a lead, and a dev page where you and others change it.</li><li>It can have keys of its own, send mail, and work at night.</li><li>It is changed there from then on, not in this chat.</li></ul>
     <label>Its name<input required maxLength={20} pattern="[a-z][a-z0-9\-]*" title="Lowercase letters, digits and dashes; a letter first" value={ask.name} onChange={(e) => change({ name: e.target.value.toLowerCase() })} /></label>
     <label>What it is for<textarea rows={2} maxLength={600} value={ask.purpose || ""} onChange={(e) => change({ purpose: e.target.value })} /></label>
     <label>Its Slack channel<select value={ask.channel} onChange={(e) => change({ channel: e.target.value })}><option value="">A new one, #{ask.name || "…"}</option>{form.channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}</select></label>
@@ -428,6 +464,7 @@ export function AppDialogs({ d, close }) {
   if (d.what === "app-log") return <Log app={d.app} close={close} />;
   if (d.what === "app-wrong") return <Wrong app={d.app} close={close} />;
   if (d.what === "app-sites") return <Sites app={d.app} close={close} />;
+  if (d.what === "app-ai") return <AI app={d.app} close={close} />;
   if (d.what === "app-share") return <Share app={d.app} close={close} />;
   if (d.what === "app-undo") return <Undo d={d} close={close} />;
   if (d.what === "app-back") return <Back d={d} close={close} />;

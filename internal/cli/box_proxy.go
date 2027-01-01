@@ -198,7 +198,7 @@ func runBoxProxy(args []string, stderr io.Writer) int {
 	}()
 	// A team's dev box: its DNS and the databases' TLS (box_proxy_tls.go).
 	startBoxDatabases(egress)
-	if inject := boxInjector(args[2], log); inject != nil {
+	if inject := boxMakes(boxInjector(args[2], log), os.Getenv(boxGateEnv), boxGateDir+"/openrouter.env"); inject != nil {
 		go func() {
 			errs <- http.ListenAndServe(fmt.Sprintf(":%d", boxInjectPort), inject)
 		}()

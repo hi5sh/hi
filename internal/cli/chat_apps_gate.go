@@ -38,6 +38,9 @@ type chatGate struct {
 	server *http.Server
 	// over is told once when a limit is reached.
 	over func(why string)
+	// places are for what the coder makes with other models, for the app to
+	// keep (chatMaker).
+	places chan struct{}
 
 	mu    sync.Mutex
 	spent float64
@@ -50,7 +53,7 @@ func chatGateHash(key string) string { return mailHash("chat build", key) }
 // chatOpenGate listens for a build. key is new for a new build, and "" for
 // one that goes on after the service was started again.
 func (a *chatApps) openGate(app chatApp, b chatBuild, model, key string, most float64, over func(string)) (*chatGate, error) {
-	gate := &chatGate{a: a, person: app.Person, app: app.ID, build: b.N, key: b.Key, model: model, most: most, spent: b.USD, over: over,
+	gate := &chatGate{a: a, person: app.Person, app: app.ID, build: b.N, key: b.Key, model: model, most: most, spent: b.USD, over: over, places: make(chan struct{}, chatAIAtOnce),
 		dir: filepath.Join(chatAppRunDir(app.ID), "g")}
 	if err := os.MkdirAll(gate.dir, 0o700); err != nil {
 		return nil, err
@@ -107,6 +110,11 @@ func (g *chatGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case ended != "":
 		g.refuse(w, http.StatusForbidden, ended)
+		return
+	case strings.HasPrefix(r.URL.Path, chatMakePath+"/"):
+		// What the coder makes for the app, such as speech and pictures, and
+		// how it tries the app's own AI: with any model.
+		g.a.serveAI(w, r, strings.TrimPrefix(r.URL.Path, chatMakePath), chatMaker{g})
 		return
 	case r.Method != http.MethodPost || !chatGatePaths[r.URL.Path]:
 		g.refuse(w, http.StatusNotFound, "a build only asks its model")
@@ -219,6 +227,7 @@ func (g *chatGate) hold(config chatConfig, about float64) (release func(), why s
 	g.mu.Unlock()
 	if spent >= g.most {
 		why = fmt.Sprintf("It has used its %s.", formatDollars(g.most))
+		g.tell(config, spent, true)
 		g.stop(why)
 		return nil, why
 	}
@@ -287,23 +296,9 @@ func (g *chatGate) count(config chatConfig, model string, call modelCall, sent i
 		if use.USD == 0 {
 			use.USD = float64(use.In)*in + float64(use.Out)*out
 		}
-		news, err := chatNote(config, use, time.Now())
-		if err != nil {
-			g.a.s.logf("noting what a build's call cost: %v", err)
-		}
-		g.a.s.tellNews(news)
-		g.mu.Lock()
-		g.spent += use.USD
-		spent := g.spent
-		g.mu.Unlock()
-		changeChatApp(g.person, g.app, func(app *chatApp) error {
-			if b := app.buildN(g.build); b != nil {
-				b.USD = spent
-			}
-			return nil
-		})
+		g.add(config, use, false)
 	}
-	use := chatUse{Person: g.person, For: chatForBuild, Model: model, In: call.In, Out: call.Out, USD: call.USD}
+	use := chatUse{Model: model, In: call.In, Out: call.Out, USD: call.USD}
 	if call.USD == 0 && call.ID != "" {
 		// Stopped in the middle: OpenRouter knows, a little later.
 		go func() {
@@ -319,6 +314,50 @@ func (g *chatGate) count(config chatConfig, model string, call modelCall, sent i
 	}
 	add(use)
 	return false
+}
+
+// add counts a call of the build, for the person and on its card. made says
+// that it made something for the app.
+func (g *chatGate) add(config chatConfig, use chatUse, made bool) {
+	use.Person, use.For = g.person, chatForBuild
+	if app, ok := loadChatApp(g.person, g.app); ok {
+		use.Chat = app.Chat
+	}
+	news, err := chatNote(config, use, time.Now())
+	if err != nil {
+		g.a.s.logf("noting what a build's call cost: %v", err)
+	}
+	g.a.s.tellNews(news)
+	g.mu.Lock()
+	g.spent += use.USD
+	spent := g.spent
+	g.mu.Unlock()
+	changeChatApp(g.person, g.app, func(app *chatApp) error {
+		if b := app.buildN(g.build); b != nil {
+			b.USD = spent
+			if made {
+				b.Made += use.USD
+			}
+		}
+		return nil
+	})
+	if spent >= chatAIWarnAt*g.most && spent < g.most {
+		g.tell(config, spent, false)
+	}
+}
+
+// tell says in the chat that a build is near what it may cost, or at it. In
+// Slack its person hears of the end (chatBuilder.end).
+func (g *chatGate) tell(config chatConfig, spent float64, stop bool) {
+	app, ok := loadChatApp(g.person, g.app)
+	if !ok {
+		return
+	}
+	text := fmt.Sprintf("This work on %s has cost %s. At %s it stops, and what is made by then stays.", app.Name, formatDollars(spent), formatDollars(g.most))
+	if stop {
+		text = fmt.Sprintf("The work on %s has used the %s it may cost, and was stopped. What was made so far stays. Say “go on” to have it continued, with %s more.", app.Name, formatDollars(g.most), formatDollars(g.most))
+	}
+	g.a.notice(config, app, chatNotice{Key: fmt.Sprintf("build %s %d %v", app.ID, g.build, stop), About: "build", Stop: stop, Text: text}, false)
 }
 
 // chatSmallClaude is the model of Claude Code's own small calls.

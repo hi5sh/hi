@@ -49,6 +49,7 @@ type chatAppWant struct {
 type chatAppOut struct {
 	allow  *boxAllowlist
 	server *http.Server
+	sites  *boxEgressProxy
 
 	mu    sync.Mutex
 	tried []string // sites it couldn't reach, the last one last
@@ -108,8 +109,9 @@ func (o *chatAppOut) hangUp() {
 	}
 }
 
-// openChatAppOut listens for an app's box. Its caller holds the app.
-func openChatAppOut(app chatApp) (*chatAppOut, error) {
+// openChatAppOut listens for an app's box. What is asked of this port itself
+// is for the AI models (chat_apps_ai.go). Its caller holds the app.
+func openChatAppOut(app chatApp, ai http.Handler) (*chatAppOut, error) {
 	dir := filepath.Join(chatAppRunDir(app.ID), "o")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -123,7 +125,14 @@ func openChatAppOut(app chatApp) (*chatAppOut, error) {
 	listener.(*net.UnixListener).SetUnlinkOnClose(false)
 	out := &chatAppOut{allow: &boxAllowlist{}, open: map[*chatOutConn]bool{}, reach: app.Reach}
 	out.allow.set(app.Reach)
-	out.server = &http.Server{Handler: &boxEgressProxy{allow: out.allow, dial: boxPublicDialer(nil), refused: out.refused}, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: serverIdleTimeout}
+	out.sites = &boxEgressProxy{allow: out.allow, dial: boxPublicDialer(nil), refused: out.refused}
+	out.server = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect && (r.URL.Host == "" || strings.HasPrefix(chatAIBase, "http://"+r.URL.Host+"/")) && strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			ai.ServeHTTP(w, r)
+			return
+		}
+		out.sites.ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 15 * time.Second, IdleTimeout: serverIdleTimeout}
 	go out.server.Serve(chatOutListener{listener, out})
 	return out, nil
 }

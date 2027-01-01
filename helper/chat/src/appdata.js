@@ -2,15 +2,20 @@
 // what an app's own page beside the chat tells.
 import { useEffect } from "react";
 import { get, post, Refused } from "./api.js";
-import { set, state, tried, useChat } from "./store.js";
+import { refreshUse, set, state, tried, useChat } from "./store.js";
 
 export const refreshApps = tried(async () => {
   const got = await get("/api/apps");
-  set({ apps: got.apps, coders: got.coders, firstCoder: got.first, appLimits: { most: got.most, minutes: got.minutes }, mayApps: got.may });
+  set({ apps: got.apps, coders: got.coders, firstCoder: got.first, appLimits: { most: got.most, minutes: got.minutes, ai: got.ai }, mayApps: got.may });
 });
 export const leaving = (app) => ["approved", "moving"].includes(app?.promote?.state), moved = (app) => app?.promote?.state === "moved";
 const watched = new Map(), asked = new Map();
-export const keep = (view) => set((s) => ({ appViews: { ...s.appViews, [view.id]: view }, apps: s.apps.some((a) => a.id === view.id) ? s.apps.map((a) => a.id === view.id ? view : a) : view.gone ? s.apps : [view, ...s.apps] }));
+export const keep = (view) => {
+  // A limit was told of since: its box comes with what was used (Notices in
+  // thread.jsx).
+  if (view.told && !state.use?.notices?.some((n) => n.app === view.id && n.at === view.told)) refreshUse();
+  return set((s) => ({ appViews: { ...s.appViews, [view.id]: view }, apps: s.apps.some((a) => a.id === view.id) ? s.apps.map((a) => a.id === view.id ? view : a) : view.gone ? s.apps : [view, ...s.apps] }));
+};
 async function look(id) {
   asked.set(id, Date.now());
   try { keep(await get("/api/apps/" + id)); } catch (e) {
@@ -61,6 +66,7 @@ export function needs(s) {
   for (const app of s.apps) {
     if (app.gone || leaving(app) || moved(app)) continue;
     if (app.wants?.length) list.push({ what: "sites", app, ids: app.wants.map((w) => "site " + app.id + " " + w.site + " " + (w.at || "")) });
+    if (app.ai?.asked) list.push({ what: "ai", app, ids: ["ai " + app.id + " " + (app.ai.at || "")] });
     if (app.build?.state === "asks") list.push({ what: "asks", app, ids: ["asks " + app.id + " " + app.build.n] });
   }
   const { offer } = s;

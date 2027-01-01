@@ -70,21 +70,26 @@ function chatAppsCard(v, can) {
       can ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: save }, "Save"), c.first || c.off ? null : el("button", { class: "small", onclick: () => chatDo({ what: "apps-coder", apps: { coder: c.agent, first: true } }) }, "Make it the first choice"),
         el("button", { class: "small", onclick: () => chatDo({ what: "apps-coder", apps: { coder: c.agent, switch: c.off ? "on" : "off" } }) }, c.off ? "Turn on" : "Turn off")) : null));
   }
+  // AI models in apps.
+  if (a.on) box.append(el("div", { class: "data-actions chat-row" }, el("span", { class: "small" }, a.ai ? "Apps may use AI models, when their person allows it." : "Apps can't use AI models."), can ? el("button", { class: "small", onclick: async () => {
+    if (a.ai && !(await ask({ title: "Turn AI in apps off?", text: "Apps that use AI models say that it is off. The rest of each app works.", ok: "Turn it off" }))) return;
+    chatDo({ what: "apps-ai", apps: { switch: a.ai ? "off" : "on" } });
+  } }, a.ai ? "Turn AI off" : "Turn AI on") : null));
   // The limits.
-  const names = [["apps", "Apps, a person"], ["awake", "Awake at once, a person"], ["awake_all", "Awake at once, all"], ["builds", "Builds at once, a person"], ["builds_all", "Builds at once, all"], ["usd", "Dollars, a build"], ["minutes", "Minutes, a build"], ["plan", "A plan's week builds may use, %"], ["memory_mb", "Memory of an app, MB"], ["data_mb", "What an app keeps, MB"]];
+  const names = [["apps", "Apps, a person"], ["awake", "Awake at once, a person"], ["awake_all", "Awake at once, all"], ["builds", "Builds at once, a person"], ["builds_all", "Builds at once, all"], ["usd", "Dollars, a build"], ["ai", "Dollars, an app's AI a month"], ["minutes", "Minutes, a build"], ["plan", "A plan's week builds may use, %"], ["memory_mb", "Memory of an app, MB"], ["data_mb", "What an app keeps, MB"]];
   const boxes = names.map(([key]) => input({ value: String(a.limits[key]), inputmode: "decimal", "aria-label": names.find((n) => n[0] === key)[1], disabled: off }));
   box.append(el("details", { class: "chat-coder" }, el("summary", {}, el("b", {}, "Limits"), el("span", { class: "muted small" }, " " + a.limits.apps + " apps a person, " + a.limits.builds_all + " builds at once, " + chatMoney(a.limits.usd) + " and " + a.limits.minutes + " minutes a build")),
     el("div", { class: "policy-fields" }, ...names.map(([, text], i) => field(text, boxes[i]))),
     can ? el("div", { class: "data-actions" }, el("button", { class: "small", onclick: () => {
       const limits = {};
-      for (const [i, [key, text]] of names.entries()) { const n = Number(boxes[i].value.trim().replace(",", ".")); if (!(n > 0) || (key !== "usd" && n % 1)) { toast(text + ": give a number above 0.", true); return; } limits[key] = n; }
+      for (const [i, [key, text]] of names.entries()) { const n = Number(boxes[i].value.trim().replace(",", ".")); if (!(n > 0) || (key !== "usd" && key !== "ai" && n % 1)) { toast(text + ": give a number above 0.", true); return; } limits[key] = n; }
       chatDo({ what: "apps-limits", apps: { limits } });
     } }, "Save the limits")) : null));
   // The numbers.
-  if (a.apps) box.append(el("p", { class: "small" }, a.apps + (a.apps === 1 ? " app, " : " apps, ") + a.awake + " awake, " + (a.shared ? a.shared + " shared by a link, " : "") + a.working + " being built. This month: " + a.built + " built" + (a.seconds ? ", " + Math.max(1, Math.round(a.seconds / 60)) + " min each" : "") + (a.failed ? ", " + a.failed + " failed" : "") + (a.stopped ? ", " + a.stopped + " stopped" : "") + ", " + chatMoney(a.usd) + "."),
+  if (a.apps) box.append(el("p", { class: "small" }, a.apps + (a.apps === 1 ? " app, " : " apps, ") + a.awake + " awake, " + (a.shared ? a.shared + " shared by a link, " : "") + a.working + " being built. This month: " + a.built + " built" + (a.seconds ? ", " + Math.max(1, Math.round(a.seconds / 60)) + " min each" : "") + (a.failed ? ", " + a.failed + " failed" : "") + (a.stopped ? ", " + a.stopped + " stopped" : "") + ", " + chatMoney(a.usd) + "." + (a.ai ? " AI in apps: " + a.with_ai + (a.with_ai === 1 ? " app uses it, " : " apps use it, ") + chatMoney(a.ai_usd) + " this month." : "")),
     chatTable(["Who", "Apps", "Awake", "Keeps", "Cost", ""], a.people.map((p) => el("tr", {}, el("td", {}, p.name), el("td", {}, String(p.apps)), el("td", {}, String(p.awake)), el("td", {}, p.mb + " MB"), el("td", {}, chatMoney(p.usd)),
       el("td", {}, can ? el("button", { class: "small", onclick: async () => { if (await ask({ title: "Delete " + p.name + "'s apps?", text: "All their apps are deleted, with everything in them. Nobody can bring them back.", ok: "Delete them" })) chatDo({ what: "apps-rm", person: p.id }); } }, "Delete…") : null)))));
-  box.append(chatBullets("Use a plan only if its terms allow it for these people. A plan of one person is for that person.", "On OpenRouter a build counts in the person's month. On a plan it costs them nothing.", "An app has no way out to the network. A coder has only what it needs to build.", "Whoever runs this machine can read an app's code and data. The chats stay encrypted."));
+  box.append(chatBullets("Use a plan only if its terms allow it for these people. A plan of one person is for that person.", "On OpenRouter a build counts in the person's month. On a plan it costs them nothing, except for what it makes with AI.", "An app reaches only the sites its person allows. A coder has only what it needs to build.", "AI in an app: its person allows it, and it stops at the limit above, or theirs. It counts in the person's month. They are told in the chat and in Slack.", "Whoever runs this machine can read an app's code and data. The chats stay encrypted."));
   return card("Apps", box);
 }
 

@@ -189,6 +189,22 @@ func chatAppsDo(change chatChange, by string) (string, error) {
 			return "", err
 		}
 		return chatCoderWords(next, ask.Coder) + ". It counts from the next build.", nil
+	case "apps-ai":
+		if ask.Switch != "on" && ask.Switch != "off" {
+			return "", errors.New("AI in apps is on or off")
+		}
+		off := ask.Switch == "off"
+		if err := set("turned AI in the chat's apps "+ask.Switch, func(c *chatAppsConfig) error { c.NoAI = off; return nil }); err != nil {
+			return "", err
+		}
+		if off {
+			return "AI in apps is off, at once. The rest of each app works. What was made with AI while an app was built stays in it.", nil
+		}
+		config, _ = loadChatConfig()
+		if problem := chatAIProblem(config); problem != "" {
+			return "AI in apps is on. But " + problem + ".", nil
+		}
+		return fmt.Sprintf("AI in apps is on. Each app asks its person first, and stops at %s a month until they say another sum. It counts in their month in Chat.", formatDollars(config.Apps.limits().AI)), nil
 	case "apps-limits":
 		if ask.Limits == nil {
 			return "", errors.New("give limits")
@@ -270,6 +286,7 @@ type chatAppsView struct {
 	Domain  string           `json:"domain,omitempty"`
 	Coders  []chatCoderAdmin `json:"coders"`
 	From    string           `json:"from,omitempty"`
+	AI      bool             `json:"ai"` // apps may call AI models
 	Limits  chatAppLimits    `json:"limits"`
 	// In numbers.
 	Apps    int             `json:"apps"`
@@ -281,6 +298,8 @@ type chatAppsView struct {
 	Stopped int             `json:"stopped"`
 	Seconds int             `json:"seconds"` // the middle one
 	USD     float64         `json:"usd"`
+	WithAI  int             `json:"with_ai"` // apps whose people allowed it
+	AIUSD   float64         `json:"ai_usd"`  // what it cost this month
 	MB      int64           `json:"mb"`
 	People  []chatAppsOwner `json:"people"`
 }
@@ -329,7 +348,7 @@ var chatAppsAwake = func() map[string]bool {
 
 func chatAppsViewOf(config chatConfig, uses []chatUse, month time.Time) chatAppsView {
 	view := chatAppsView{On: config.Apps.On, Who: firstNonEmpty(config.Apps.Who, chatWhoAdmins), WhoText: chatAppsWhoWords(config), Problem: chatAppsProblem(config),
-		Domain: chatAppsDomain(config), From: config.Apps.ClaudeFrom, Limits: config.Apps.limits(), People: []chatAppsOwner{}, Coders: []chatCoderAdmin{}}
+		Domain: chatAppsDomain(config), From: config.Apps.ClaudeFrom, AI: !config.Apps.NoAI, Limits: config.Apps.limits(), People: []chatAppsOwner{}, Coders: []chatCoderAdmin{}}
 	for _, kind := range chatCoderKinds {
 		coder := config.Apps.coder(kind)
 		one := chatCoderAdmin{Agent: kind, Role: agentDisplayName(kind), Off: coder.Off, First: config.Apps.first() == kind, Provider: appProvider(coder.Member), Model: coder.Member.Model,
@@ -356,6 +375,9 @@ func chatAppsViewOf(config chatConfig, uses []chatUse, month time.Time) chatApps
 			if app.Share.on() {
 				view.Shared++
 			}
+			if app.AI != nil && app.AI.On {
+				view.WithAI++
+			}
 		}
 		if awake[app.ID] {
 			owner.Awake++
@@ -381,8 +403,12 @@ func chatAppsViewOf(config chatConfig, uses []chatUse, month time.Time) chatApps
 		}
 	}
 	for _, use := range uses {
-		if use.For == chatForBuild {
-			view.USD += use.USD
+		if use.For == chatForBuild || use.For == chatForApp {
+			if use.For == chatForApp {
+				view.AIUSD += use.USD
+			} else {
+				view.USD += use.USD
+			}
 			if owner := owners[use.Person]; owner != nil {
 				owner.USD += use.USD
 			}
@@ -414,9 +440,10 @@ them in a box, and each runs in a box of its own at <app>.chat-apps.<domain>.
                                        The options are those of hi app member. --fallback off waits for the plan;
                                        --models and --efforts are what people may choose themselves; --from is a
                                        shared Claude token for the plan. A plan's terms must allow this use
+  hi server chat apps ai on|off        Whether apps may call AI models. Each asks its person first
   hi server chat apps limit <which> <number>|default
                                        apps, awake and builds (a person's), awake-all and builds-all (everyone's),
-                                       dollars and minutes (a build), plan (percent of its week), memory and data (MB)
+                                       dollars and minutes (a build), ai (dollars, an app's AI a month), plan (percent of its week), memory and data (MB)
   hi server chat apps rm <email> [<app>]
                                        Delete someone's apps, or one of them, with their data`
 
@@ -447,6 +474,11 @@ func chatAppsCommand(args []string, stdin io.Reader, stdout io.Writer, by string
 			fmt.Fprintln(stdout, view.Problem)
 		}
 		fmt.Fprintf(stdout, "%d apps, %d awake, %d shared by a link, %d MB. This month: %d builds done, %d failed, %d stopped, %s.\n", view.Apps, view.Awake, view.Shared, view.MB, view.Built, view.Failed, view.Stopped, formatDollars(view.USD))
+		if view.AI {
+			fmt.Fprintf(stdout, "AI models: %d apps may call them, for %s this month.\n", view.WithAI, formatDollars(view.AIUSD))
+		} else {
+			fmt.Fprintln(stdout, "AI models are off in apps.")
+		}
 		return nil
 	}
 	rest := args[1:]
@@ -512,6 +544,11 @@ func chatAppsCommand(args []string, stdin io.Reader, stdout io.Writer, by string
 			i++
 		}
 		return say(chatDo(chatChange{What: "apps-coder", Apps: &change}, by))
+	case "ai":
+		if len(rest) != 1 {
+			return usageError{chatAppsUsage}
+		}
+		return say(chatDo(chatChange{What: "apps-ai", Apps: &chatAppsChange{Switch: rest[0]}}, by))
 	case "limit":
 		if len(rest) != 2 {
 			return usageError{chatAppsUsage}
@@ -527,6 +564,8 @@ func chatAppsCommand(args []string, stdin io.Reader, stdout io.Writer, by string
 			*field = int(value)
 		} else if rest[0] == "dollars" {
 			limits.USD = value
+		} else if rest[0] == "ai" {
+			limits.AI = value
 		} else {
 			return usageError{chatAppsUsage}
 		}

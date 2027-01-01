@@ -327,6 +327,12 @@ type chatMyUse struct {
 	Tokens int64          `json:"tokens"`
 	Models []chatModelUse `json:"models"`
 	Days   []chatDayUse   `json:"days"`
+	// Notices are what they were told of limits, each for its place in a chat.
+	Notices []chatNotice `json:"notices"`
+	// Built and InApps are the parts of USD for building apps, and for the AI
+	// in them.
+	Built  float64 `json:"built"`
+	InApps float64 `json:"in_apps"`
 }
 
 func chatOwnUse(config chatConfig, person string, now time.Time) chatMyUse {
@@ -336,10 +342,16 @@ func chatOwnUse(config chatConfig, person string, now time.Time) chatMyUse {
 			mine = append(mine, use)
 		}
 	}
-	use := chatMyUse{Calls: len(mine), Models: chatModelUses(mine), Days: chatDayUses(mine)}
+	use := chatMyUse{Notices: chatNoticesOf(person), Calls: len(mine), Models: chatModelUses(mine), Days: chatDayUses(mine)}
 	for _, one := range mine {
 		use.USD += one.USD
 		use.Tokens += one.In + one.Out
+		switch one.For {
+		case chatForBuild:
+			use.Built += one.USD
+		case chatForApp:
+			use.InApps += one.USD
+		}
 	}
 	use.Warn, use.Stop = config.limitsOf(person)
 	if err := chatMayCall(config, person, false, now); err != nil {

@@ -1,7 +1,7 @@
 // The page in a real browser, on the demo chat (TestChatDemo):
 //   HI_CHAT_DEMO=8975 go test -run TestChatDemo -timeout 0 ./internal/cli &
 //   node helper/chat/test/browser.mjs 8975 [chromium] [folder for pictures]
-// PART=apps or PART=chat runs one half, each on a demo of its own.
+// PART=apps, PART=ai or PART=chat runs a part, each on a demo of its own.
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 import os from "node:os";
@@ -206,6 +206,25 @@ try {
   await panel.getByText("This is a hi app now").waitFor({ timeout: 30000 }); assert.equal(await panel.getByRole("link", { name: "Open the app" }).getAttribute("href"), "https://loans.corp.example"); await panel.getByText("Who can use it: its owner, @sales and Bo").waitFor(); await shot("promote-moved");
   await page.setViewportSize({ width: 390, height: 844 }); await shot("promote-moved-phone"); await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: "Remove from Chat" }).click(); await page.getByText("The hi app stays.").waitFor(); await page.locator("dialog").getByRole("button", { name: "Delete" }).click(); await page.getByText("None yet.").waitFor();
+
+  }
+  if (part("ai")) {
+  say("AI in an app: the card says what it costs, and the chat tells when it is near its limit, and at it");
+  const app = page.frameLocator(".panel iframe"), dialog = page.locator("dialog"), ai = async (name, cost) => (await fetch(demo + "/ai?app=" + encodeURIComponent(name) + "&cost=" + cost)).text();
+  await page.getByRole("button", { name: "New chat" }).click(); await send("Can you make an app that answers?");
+  await dialog.getByText("It may use AI models").waitFor(); await page.waitForTimeout(600); assert.match(await dialog.innerText(), /answers what you ask about a tool\s+Costs about \$0\.01 a question, while you use it\. It is paid from your month in Chat, and stops at \$5 a month\./); await shot("ai-offer");
+  await dialog.getByRole("button", { name: "Build", exact: true }).click(); await app.getByText("Tool loans, part").waitFor({ timeout: 15000 }); await page.locator(".app-card").last().getByText("keeps your loans.").waitFor({ timeout: 15000 });
+  assert.match(await ai("Tool answers", 4.2), /^200/); const box = page.locator(".view .told"); await box.getByText("The AI in Tool answers has used $4.20 of its $5.00 this month.").waitFor({ timeout: 30000 }); await shot("ai-near");
+  assert.match(await ai("Tool answers", 1), /^200/); await box.getByText("has used its $5.00 for this month, and is off until").waitFor({ timeout: 30000 }); assert.match(await ai("Tool answers", 1), /^402/); await page.locator(".panel").getByText("Its AI has used its $5 for this month").waitFor(); await shot("ai-stopped");
+  await page.setViewportSize({ width: 390, height: 844 }); await page.locator(".panel").getByLabel("Close").click(); await page.waitForTimeout(500); await shot("ai-stopped-phone"); await page.setViewportSize({ width: 1280, height: 800 });
+  await box.getByRole("button", { name: "Change its limit" }).click(); await dialog.getByText("$5.20 of $5").waitFor(); await dialog.getByLabel("Stops at, dollars a month").fill("90"); await dialog.getByRole("button", { name: "Save" }).click(); await dialog.getByRole("alert").getByText("an app's can't be higher").waitFor();
+  await dialog.getByLabel("Stops at, dollars a month").fill("12,5"); await dialog.getByRole("button", { name: "Save" }).click(); await dialog.getByText("$5.20 of $12.50").waitFor(); await shot("ai-dialog"); assert.match(await ai("Tool answers", 0.1), /^200/);
+  await dialog.getByRole("button", { name: "Turn AI off" }).click(); await dialog.getByText("It may not use AI models.").waitFor(); assert.match(await ai("Tool answers", 1), /^403/); await dialog.getByRole("button", { name: "Done" }).click();
+  await send("And then?"); assert.equal(await box.count(), 2, "the boxes stay where they were"); assert.equal(await last().locator(".told").count(), 0);
+  say("an app that tries a model without asking: its person is asked");
+  await page.getByRole("button", { name: "New chat" }).click(); await send("Can you make an app for this?"); await dialog.waitFor(); await page.waitForTimeout(600); await dialog.getByRole("button", { name: "Build", exact: true }).click(); await app.getByText("Tool loans, part").waitFor({ timeout: 15000 }); await page.locator(".app-card").last().getByText("keeps your loans.").waitFor({ timeout: 15000 });
+  assert.match(await ai("Tool loans", 1), /^403/); const may = page.getByRole("dialog", { name: "Tool loans asks to use AI models" }); await may.waitFor({ timeout: 30000 }); await page.waitForTimeout(600); await shot("ai-asks"); await may.getByRole("button", { name: "Allow" }).click(); await may.waitFor({ state: "detached" }); assert.match(await ai("Tool loans", 1), /^200/);
+  await page.getByLabel("More for this app").click(); await page.getByRole("menuitem", { name: /^AI in this app/ }).waitFor(); await shot("ai-menu"); await page.keyboard.press("Escape");
 
   }
   if (part("chat")) {

@@ -1,10 +1,11 @@
 // What waits for the person comes up by itself in front of the page, so that
-// nobody misses it: an app that asks to reach a site, a question of its coder, an
+// nobody misses it: an app that asks to reach a site
+// or to use AI models, a question of its coder, an
 // app to build, and what another program asks for. One at a time. Later puts it
 // off: it stays on the app's card, and doesn't come up again.
 import React, { useRef, useState } from "react";
 import { needs, putOff, tell } from "./appdata.js";
-import { OfferIn, Question, Wants } from "./apps.jsx";
+import { AskAI, OfferIn, Question, Wants } from "./apps.jsx";
 import { WishButtons } from "./doors.jsx";
 import { finished, set, useChat } from "./store.js";
 import { Button, Dialog } from "./ui.jsx";
@@ -21,6 +22,7 @@ export function Needs() {
   if (!need) return null;
   const later = () => putOff(need), { what, app, show, wish } = need;
   if (what === "sites") return <Sites key={"sites " + app.id} app={app} ids={need.ids} later={later} />;
+  if (what === "ai") return <Dialog key={need.ids[0]} title={app.name + " asks to use AI models"} voice={need.ids[0]} firm onClose={later}><AskAI app={app} later={later} /></Dialog>;
   if (what === "asks") return <Dialog key={need.ids[0]} title={"The coder of " + app.name + " asks"} voice={need.ids[0]} firm onClose={later}><Question app={app} build={app.build} /><div className="row end"><Button onClick={later}>Later</Button></div></Dialog>;
   if (what === "build") return <Dialog key={need.ids[0]} title={"Build " + show.name + "?"} voice={need.ids[0]} firm onClose={later}><OfferIn show={show} later={later} /></Dialog>;
   return <Dialog key={need.ids[0]} title={wish.from + " asks you"} voice={need.ids[0]} firm onClose={later}><p>It asks you to {wish.words}.</p><WishButtons wish={wish}><Button onClick={later}>Later</Button></WishButtons></Dialog>;

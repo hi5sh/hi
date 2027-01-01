@@ -621,7 +621,8 @@ encrypted on the server. See the [guide](/guide/chat/).
 | `hi server chat code on\|off` | Whether models may run code, in a closed box |
 | `hi server chat apps [on\|off] [--who admins\|all]` | Apps that people have built in the chat: whether, for whom, how many, and what they cost this month. Off keeps them |
 | `hi server chat apps coder [claude\|codex] [on\|off] [--default] [--provider openrouter\|claude\|chatgpt] [--model M] [--fallback M\|off] [--effort L]` | The coders, and who pays each, as in `hi app member`. `--fallback off` waits for the plan. `--models` and `--efforts` are what people may choose, and `--from shared/<name>` is a shared Claude token for the plan |
-| `hi server chat apps limit <which> <number>\|default` | `apps`, `awake`, `builds` for each person, `awake-all` and `builds-all`, `dollars` and `minutes` for a build, `plan` in percent of its week, `memory` and `data` in MB |
+| `hi server chat apps ai on\|off` | Whether apps may use AI models. Each asks its person first, and stops at its limit for the month |
+| `hi server chat apps limit <which> <number>\|default` | `apps`, `awake`, `builds` for each person, `awake-all` and `builds-all`, `dollars` and `minutes` for a build, `ai` in dollars for an app's AI models a month, `plan` in percent of its week, `memory` and `data` in MB |
 | `hi server chat apps rm <email> [<app>]` | Delete someone's apps, or one, with their data |
 | `hi server chat people` | Who used it this month, and what it cost |
 | `hi server chat rm <email>` | Delete the chats of someone who left |

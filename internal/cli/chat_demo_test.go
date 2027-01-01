@@ -25,6 +25,10 @@ import (
 // page's own tests and for looking at the page.
 func chatDemoReply(ask map[string]any, w http.ResponseWriter, r *http.Request) {
 	messages, _ := ask["messages"].([]any)
+	if r.URL.Path == "/embeddings" { // the AI of an app, which says what it costs
+		fmt.Fprintf(w, `{"data":[],"usage":{"prompt_tokens":10,"completion_tokens":1,"cost":%s}}`, ask["input"])
+		return
+	}
 	if len(messages) == 0 { // what a stopped answer cost
 		io.WriteString(w, `{"data":{"total_cost":0.001}}`)
 		return
@@ -53,6 +57,8 @@ func chatDemoReply(ask map[string]any, w http.ResponseWriter, r *http.Request) {
 		chatStream(w, 0.0001, "A chat with a name")
 	case last["role"] == "tool":
 		chatStream(w, 0.003, "Done: ", text)
+	case strings.Contains(text, "an app that answers"):
+		tool("build_app", map[string]any{"name": "Tool answers", "about": "Answers questions about the tools.", "brief": "A box for a question, and the answer.", "ai": map[string]any{"why": "answers what you ask about a tool", "each": "about $0.01 a question"}})
 	case strings.Contains(text, "an app"):
 		tool("build_app", map[string]any{"name": "Tool loans", "about": "A list of who has which tool.", "brief": "One page with the loans. Add one, mark it returned.",
 			"reach": []any{map[string]any{"site": "tools.example", "why": "what a tool is worth"}, map[string]any{"site": "files.example", "why": "pictures of tools"}}})
@@ -308,6 +314,16 @@ func TestChatDemo(t *testing.T) {
 			}
 		}
 		fmt.Fprintln(rw, "== task\n"+run.task)
+	})
+	// An app calls a model: /ai?app=Tool answers&cost=1.5.
+	http.HandleFunc("/ai", func(rw http.ResponseWriter, r *http.Request) {
+		for _, app := range chatAppsOf("") {
+			if app.Name == r.URL.Query().Get("app") {
+				status, body := w.calls(app.ID, "POST", "/embeddings", `{"model":"google/gemini-embedding-001","input":"`+r.URL.Query().Get("cost")+`"}`)
+				fmt.Fprint(rw, status, " ", body)
+				return
+			}
+		}
 	})
 	http.HandleFunc("/jobs", func(rw http.ResponseWriter, r *http.Request) { w.s.startJobs(t.Context(), time.Now().Add(time.Second)) })
 	fmt.Println("the demo is at http://127.0.0.1:" + port + "/ticket")

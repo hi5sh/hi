@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -67,6 +68,8 @@ type chatApps struct {
 	moving map[string]bool
 	plans  map[string]chatPlanSeen
 	doors  chatAppDoors
+	// videos says that somebody asks now what the videos cost.
+	videos atomic.Bool
 	// book is who can be given an app that is promoted.
 	book appUsersBook
 	ctx  context.Context
@@ -408,7 +411,7 @@ func (a *chatApps) start(ctx context.Context, config chatConfig, app chatApp, v 
 	}
 	name := chatAppBoxName(app.ID)
 	chatAppBoxes.stop(name)
-	out, err := openChatAppOut(app)
+	out, err := openChatAppOut(app, a.aiDoor(app))
 	if err != nil {
 		return nil, err
 	}
@@ -463,7 +466,8 @@ type chatAppWas struct {
 // a chat app has.
 func chatAppEnv() string {
 	return "HOME=/tmp\nPORT=" + strconv.Itoa(appPreviewPort) + "\nHOST=0.0.0.0\nHI_DATA_DIR=" + appBoxDataDir +
-		"\nHI_SLOT=" + appSlotProduction + "\nHI_PUBLIC_URL_FILE=" + appBoxAddressFile + "\nHI=" + appBoxRelay + "\n" + chatAppOutEnv()
+		"\nHI_SLOT=" + appSlotProduction + "\nHI_PUBLIC_URL_FILE=" + appBoxAddressFile + "\nHI=" + appBoxRelay +
+		"\nOPENROUTER_BASE_URL=" + chatAIBase + "\nOPENROUTER_API_KEY=" + boxClaudePlacehold + "\n" + chatAppOutEnv()
 }
 
 func chatAppTransport(socket string) *http.Transport {
@@ -810,7 +814,7 @@ func (a *chatApps) adopt(app chatApp) bool {
 		return false
 	}
 	response.Body.Close()
-	if up.out, err = openChatAppOut(app); err != nil {
+	if up.out, err = openChatAppOut(app, a.aiDoor(app)); err != nil {
 		a.s.logf("an app's way to its sites: %v", err)
 		return false
 	}
@@ -903,6 +907,12 @@ func (a *chatApps) tend(ctx context.Context) {
 			a.moves()
 			a.tendGuests(config)
 			a.tendAwake(config, n%30 == 0)
+			if a.videos.CompareAndSwap(false, true) {
+				a.all.Go(func() {
+					defer a.videos.Store(false)
+					a.tendVideos(ctx, config)
+				})
+			}
 			if n%360 == 0 {
 				a.tendAsleep()
 				a.clearMoved(time.Now())

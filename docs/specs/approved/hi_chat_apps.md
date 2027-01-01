@@ -59,6 +59,16 @@ The owner's, on 2026-12-28:
 6. **The chat's model can use an app,** and not only have it built: look up
    new places and put them in the list. It came with release 2.
 
+On 2027-01-01:
+
+7. **An app may use OpenRouter's models,** of every kind, so that an app can be
+   built around AI. It said "no models" before.
+8. **The coder makes once what it can,** while it builds: speech, pictures,
+   translations. They are files of the app then, and cost nothing when it is
+   used.
+9. **What it costs is said before, and shown after,** for building and for
+   using. Near a limit, and at it, the person is told in the chat and in Slack.
+
 ## Three steps
 
 | | A page (there today) | **A chat app** | A hi app |
@@ -70,6 +80,7 @@ The owner's, on 2026-12-28:
 | Versions | In the chat | Each change is one; go back | Stage and Production, releases |
 | Network | None | Sites its person allows | Sites its owners allow |
 | Keys and secrets | None | None | In the vault |
+| AI models | None | OpenRouter's, when its person allows it, up to a limit a month | OpenRouter's, and the org's own |
 | Work at night | No | No: it sleeps when nobody uses it | Yes |
 | Who changes it | Its person | Its person | Owners and developers |
 | Who opens it | Its person | Its person; release 4: colleagues | Whom its owners choose |
@@ -298,7 +309,7 @@ watches it:
 | Up | While it builds | While someone uses the app |
 | Has | The code, the brief, files it was given | The code, the app's data |
 | Has not | The app's data, the chat, any key | The chat, any key, an agent |
-| Reaches | Models, the `dev` list, sites the person named or allowed | The sites its person allowed, and nothing to begin with |
+| Reaches | Models, the `dev` list, sites the person named or allowed | The sites and the AI models its person allowed, and nothing to begin with |
 
 **What goes to a model of what people type into an app:**
 
@@ -309,6 +320,9 @@ watches it:
   asks for something in the app. It is the model they chose, and what may not
   leave the org is taken out first, as from everything a tool brings. The
   person can turn it off for an app.
+
+- **To the models the app itself asks,** once its person allowed that: what the
+  app sends them. See [AI in an app](#ai-in-an-app).
 
 It isn't the box of `run_code`. That one has the chat's files, no network,
 and ends every process after each run.
@@ -406,6 +420,64 @@ Undo takes it back.
 - **The app's page follows the same list,** in its policy.
 - A site with a name of its own also counts for the names under it.
 - **No keys.** A site that needs one is a reason to promote.
+
+## AI in an app
+
+There are two times when an app and a model meet, and the lead says which of
+them it is:
+
+- **While it is built.** Words read aloud, pictures, a list that is
+  translated: the coder makes them once, looks or listens through another
+  model whether they are right, and keeps them as files of the app. They are
+  there at once, on every device, and cost nothing more. The coder takes this
+  way whenever the result is the same each time.
+- **While it is used.** What depends on what people put in: an answer, a
+  picture of their own, a recording that is written down. Each use costs.
+
+**How it works**
+
+- **No key in a box.** The app finds the API at `$OPENROUTER_BASE_URL`, with a
+  stand-in for the key: the same names as in a hi app, so promoting changes
+  nothing. It is the port in the box that also leads to the allowed sites, and
+  the chat's service answers there.
+- **Only calls that ask a model pass:** `/chat/completions`, `/responses`,
+  `/messages`, `/embeddings`, `/rerank`, `/images`, `/videos`,
+  `/audio/speech`, `/audio/transcriptions`, and the lists of models. The
+  chat's key could do more, such as read what was paid, and that doesn't pass.
+- **A model is no way around the allowed sites.** A call that has a company
+  fetch from an address passes only for a site the app may reach. A model gets
+  the app's own functions and a search of the web, and no tool that fetches, and
+  no MCP server.
+- **Only companies that don't keep what they get** (`data_collection: deny`),
+  and without what the org's rules take out, as in the chat.
+- **The coder gets the same in its box,** with any model. What it makes counts
+  in its build, and stops with it.
+
+**What it costs**
+
+- **The person allows it.** On the card before **Build**, or with a question
+  that comes up when the lead, the coder, or the app itself asks. It says what
+  for, about what each use costs, and where it stops.
+- **$5 a month for each app,** to begin with. The person changes it in the app's
+  menu, **AI in this app**, up to their own limit in Chat. An admin changes what
+  it begins with, and can turn AI in apps off for everyone.
+- **It counts in the person's month in Chat,** also what others do who have the
+  app's link. So the limits of the person and of the whole chat hold too.
+- **It is shown:** on a build's card what was made with AI, in the app's menu
+  this month's cost by model, in Settings what apps cost in all, and for admins
+  a sum without names of apps.
+- **A box in the running chat,** where the app was made, when the app's AI has
+  used 80% of its limit and when it has stopped; the same for a build, and for
+  the person's own limit. Each comes once. For an app and a person it comes in
+  Slack too; a build's end does already.
+- **When it has stopped,** the app gets the reason in words for people and shows
+  it. The rest of it works.
+- The cost is what OpenRouter says. For sound it is asked a moment later. A
+  video counts as $1 until it is done.
+
+**Not here:** a voice that talks back and forth (it needs a line that stays
+open), the org's own models, and the microphone in the app's page. An app
+takes a recording as a file.
 
 ## Pointing, and what went wrong
 
@@ -518,7 +590,8 @@ what hi app does.
 ## Security
 
 - **An app is code nobody has read.** It has the rights of a box: no key, no
-  way into the network, and nothing of the chat.
+  way into the network, and nothing of the chat. What it can spend on AI models
+  has a limit, and begins with its person's yes.
 - **Its page is held to the same.** The relay adds a policy: the page loads
   and sends only to its own address and the allowed sites. So a page can carry
   what people type into it to those sites, and to no others. Fonts and libraries are part of the
@@ -549,6 +622,7 @@ An admin changes them under Server → Chat → **Apps**.
 | Awake at once | 3 a person, 20 on the machine; the one unused longest goes to sleep |
 | Builds at once | 1 an app, 2 a person, 4 on the machine; others wait |
 | A build | $5 on OpenRouter, 30 minutes |
+| An app's AI | $5 a month for each app, once its person allows it |
 | A plan | Used for builds up to 80% of its week |
 | An app's box | 1 GB of memory, 2 processors |
 | An app's data | 1 GB, counted in the person's 5 GB in Chat |
@@ -559,6 +633,7 @@ hi server chat apps on [--who admins|all]
 hi server chat apps coder                   the coders, who pays each, and the default
 hi server chat apps coder claude|codex [on|off] [--default] [--provider <payer>]
                           [--model <model>] [--fallback <model>|off] [--effort <level>]
+hi server chat apps ai on|off               whether apps may use AI models
 hi server chat apps off                     stops them all, keeps them
 hi server chat apps rm <email> [<app>]      after asking
 ```
@@ -659,8 +734,15 @@ code and brief shouldn't leave the org. It is meant for simple apps.
 *Done when* eight of the ten work without help, and with one of the org's own
 models as the lead too, nothing has left the org.
 
-**Later, if asked for:** an app that uses models, counted to its person;
-starting points to choose from; a browser in the coder's box, so that it
+**6. AI in an app.** As in [AI in an app](#ai-in-an-app). It is v2.6.525, before
+release 5.
+
+*Done when* an app reads its words aloud in a language that the device has no
+voice for, without a cost when it is used; and when an app that answers
+questions stops at its limit, with its person told in the chat.
+
+**Later, if asked for:** a voice to talk with inside an app; the org's own models
+for the AI in an app; starting points to choose from; a browser in the coder's box, so that it
 sees its own page; video for the coder, on a model that takes it.
 
 An app that others depend on is better as a hi app: it knows who they are, and
@@ -693,6 +775,11 @@ has backups and a place to try changes.
 - An app reaches a site only after its person allowed it, and no longer after
   they removed it. A name that leads inside the network is refused. Neither
   the lead nor the coder can allow a site.
+- An app's call to a model is refused before its person allows it, at its limit,
+  and at the person's. Calls that aren't for a model are refused, and so is an
+  address that a model would fetch from and the app may not.
+- OpenRouter's key isn't in the app's box, and what sound and video cost is
+  counted.
 - The lead's change in an app can be undone, with the app in use meanwhile, and
   the copy is one SQLite can open. A tool that only reads makes no copy.
 - The helper is in an app's page in the chat's frame only, and answers the

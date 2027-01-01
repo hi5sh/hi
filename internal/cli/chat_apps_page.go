@@ -32,6 +32,7 @@ type chatBuildView struct {
 	Ended     time.Time      `json:"ended,omitzero"`
 	Seconds   int            `json:"seconds,omitempty"`
 	USD       float64        `json:"usd"`
+	Made      float64        `json:"made,omitempty"`
 	Text      string         `json:"text,omitempty"`
 	Tests     string         `json:"tests,omitempty"`
 	FollowUps []string       `json:"follow_ups,omitempty"`
@@ -76,8 +77,44 @@ type chatAppView struct {
 	Undo    []chatAppUndo `json:"undo,omitempty"`
 	Undone  []string      `json:"undone,omitempty"`
 	Touched time.Time     `json:"touched,omitzero"`
+	// AI is its AI while it is used: nil when nobody asked for it.
+	AI *chatAIView `json:"ai,omitempty"`
+	// Told is when its person was told of a limit last.
+	Told time.Time `json:"told,omitzero"`
 	// Share is the link that lets others in, while there is one.
 	Share *chatShareView `json:"share,omitempty"`
+}
+
+// chatAIView is an app's AI as its person sees it: what for, and what it
+// costs.
+type chatAIView struct {
+	On    bool      `json:"on,omitempty"`
+	No    bool      `json:"no,omitempty"`
+	Asked bool      `json:"asked,omitempty"` // it waits for an answer
+	Why   string    `json:"why,omitempty"`
+	Each  string    `json:"each,omitempty"`
+	At    time.Time `json:"at,omitzero"`
+	// USD is this month, and Most the limit.
+	USD  float64 `json:"usd"`
+	Most float64 `json:"most"`
+	// Off is why it can't be had at all.
+	Off    string         `json:"off,omitempty"`
+	Models []chatModelUse `json:"models,omitempty"`
+}
+
+func chatAIViewOf(config chatConfig, app chatApp, long bool) *chatAIView {
+	if app.AI == nil && !long {
+		return nil
+	}
+	view := &chatAIView{Most: app.aiMost(config), USD: chatAppSpent(app.ID, time.Now()), Off: chatAIProblem(config)}
+	if app.AI != nil {
+		view.On, view.No, view.Asked, view.Why, view.Each, view.At = app.AI.On, app.AI.No, app.aiAsked() && view.Off == "", app.AI.Why, app.AI.Each, app.AI.At
+	}
+	if long && view.USD > 0 {
+		mark := chatAppMark(app.ID)
+		view.Models = chatModelUses(slices.DeleteFunc(chatUses(time.Now()), func(use chatUse) bool { return use.App != mark }))
+	}
+	return view
 }
 
 func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) chatAppView {
@@ -86,7 +123,7 @@ func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) 
 		Up: a.isUp(app.ID) != nil, Now: app.Now, Full: app.Full, Coder: app.Coder, Model: app.Model, Effort: app.Effort, Most: limits.USD, Minutes: limits.Minutes, Promote: chatPromoteViewOf(app)}
 	of := func(b chatBuild) chatBuildView {
 		one := chatBuildView{N: b.N, Ask: b.Ask, State: b.State, Why: b.Why, Coder: b.Coder, Model: b.Model, Payer: b.Payer, Asked: b.Asked, Began: b.Began, Ended: b.Ended,
-			USD: b.USD, Text: b.Text, Tests: b.Tests, FollowUps: b.FollowUps, Question: b.Question, Choices: b.Choices, Again: b.Again}
+			USD: b.USD, Made: b.Made, Text: b.Text, Tests: b.Tests, FollowUps: b.FollowUps, Question: b.Question, Choices: b.Choices, Again: b.Again}
 		if !b.Began.IsZero() {
 			end := b.Ended
 			if end.IsZero() {
@@ -109,6 +146,12 @@ func (a *chatApps) view(who chatAsker, r *http.Request, app chatApp, long bool) 
 			one.Live = &live
 		}
 		view.Build = &one
+	}
+	view.AI = chatAIViewOf(who.config, app, long)
+	for _, one := range chatNoticesOf(app.Person) {
+		if one.App == app.ID {
+			view.Told = one.At
+		}
 	}
 	view.Wants = app.asks() // it waits for its person, also when they look at another app
 	if long {
@@ -222,7 +265,7 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 			apps = append(apps, s.apps.view(who, r, app, false))
 		}
 		replyJSON(w, http.StatusOK, map[string]any{"may": who.config.mayHaveApps(who.person), "apps": apps, "coders": chatCoderViews(who.config), "first": who.config.Apps.first(),
-			"most": who.config.Apps.limits().USD, "minutes": who.config.Apps.limits().Minutes})
+			"most": who.config.Apps.limits().USD, "minutes": who.config.Apps.limits().Minutes, "ai": who.config.Apps.limits().AI})
 	}))
 	// The Build button.
 	mux.HandleFunc("POST /api/apps", s.signedIn(func(w http.ResponseWriter, r *http.Request, who chatAsker) {
@@ -304,6 +347,17 @@ func (s *chatServer) appRoutes(mux *http.ServeMux) {
 			return
 		}
 		again(w, r, who, app.ID, s.apps.allowSite(app, ask.Site, ask.Allow))
+	}))
+	// The person's answer about AI while the app is used, and its limit.
+	mux.HandleFunc("POST /api/apps/{id}/ai", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {
+		var ask struct {
+			On   *bool    `json:"on"`
+			Most *float64 `json:"most"`
+		}
+		if !chatRead(w, r, 4<<10, &ask) {
+			return
+		}
+		again(w, r, who, app.ID, s.apps.setAI(who.config, app, ask.On, ask.Most))
 	}))
 	// The link for others: made, or with another end from now on.
 	mux.HandleFunc("POST /api/apps/{id}/share", of(func(w http.ResponseWriter, r *http.Request, who chatAsker, app chatApp) {

@@ -232,6 +232,7 @@ Give every real question and every task to the chat with tell, or to a new chat 
 There are more chats, in projects or on their own, jobs that a model does by itself, and apps. look shows them, and open goes to one.
 hi tells you when the chat has answered. The whole answer is on the person's screen: say what matters of it in one to three sentences, and don't read it out. news says how the open chat stands now.
 The app beside the chat you can read with page and use yourself with use. The chat's model can't press or type anything in it.
+An app can use AI models itself, all that OpenRouter has: read words aloud in any language, make pictures, answer. When the person wants that, it is about the app and not about you: pass it on with tell.
 The picture you see is what the person shares of their screen. page also brings the text of the open chat, while they share it.`
 
 func (s *chatServer) talkRoutes(mux *http.ServeMux) {
@@ -293,7 +294,7 @@ func (s *chatServer) startTalk(w http.ResponseWriter, r *http.Request, who chatA
 				s.logf("counting a talk: %v", err)
 			}
 			config, _ := loadChatConfig()
-			news, err := chatNote(config, chatUse{Person: use.Person, For: chatForTalk, Model: use.Model, USD: use.USD}, time.Now())
+			news, err := chatNote(config, chatUse{Person: use.Person, For: chatForTalk, Model: use.Model, USD: use.USD, Chat: at.Load().(string)}, time.Now())
 			if err != nil {
 				s.logf("counting a talk: %v", err)
 			}

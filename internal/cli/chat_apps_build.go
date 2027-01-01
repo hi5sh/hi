@@ -321,7 +321,7 @@ func (b *chatBuilder) launch(ctx context.Context, app chatApp, build chatBuild) 
 	}
 	build.Box = fmt.Sprintf("ca-%s-%d", app.ID, build.N)
 	left := time.Duration(limits.Minutes) * time.Minute
-	task := chatBuildTask(app, build, dir)
+	task := chatBuildTask(config, app, build, dir)
 	if build.Again {
 		build.Box += "r"
 		left = max(left-now.Sub(build.Began), 3*time.Minute)
@@ -649,8 +649,10 @@ type chatCoderReport struct {
 	FollowUps []string `json:"follow_ups"`
 	Question  string   `json:"question"`
 	Choices   []string `json:"choices"`
-	// Sites are those the app is to reach, for its person to allow.
+	// Sites are those the app is to reach, for its person to allow, and AI
+	// says that it calls AI models while it is used.
 	Sites []chatAppWant `json:"sites"`
+	AI    *chatAIAsk    `json:"ai"`
 }
 
 // finish takes what the coder made, and starts it. again says that the
@@ -684,6 +686,9 @@ func (b *chatBuilder) finish(ctx context.Context) (again bool) {
 	}
 	if wants, _ := chatWants(said.Sites, "coder"); len(wants) > 0 {
 		b.change(func(app *chatApp, _ *chatBuild) { app.want(wants) })
+	}
+	if said.AI.clean() != nil {
+		b.change(func(app *chatApp, _ *chatBuild) { app.wantAI(said.AI, "coder") })
 	}
 	branch := chatBuildBranch(build.Box)
 	// Its box is gone before its clone is read: nothing changes under hi.
@@ -869,10 +874,17 @@ type chatAppAsk struct {
 	Sites []string `json:"sites"`
 	// Reach are the sites the app itself may reach, as they were left
 	// ticked on the card.
-	Reach  []string `json:"reach"`
-	Coder  string   `json:"coder"`
-	Model  string   `json:"model"`
-	Effort string   `json:"effort"`
+	Reach []string `json:"reach"`
+	// AI is what it calls AI models for while it is used, as the card said
+	// it; On is the person's yes, and Most their limit for a month.
+	AI *struct {
+		chatAIAsk
+		On   bool    `json:"on"`
+		Most float64 `json:"most"`
+	} `json:"ai"`
+	Coder  string `json:"coder"`
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
 }
 
 // chatAppFile1 is a file that goes along with a brief.
@@ -935,6 +947,14 @@ func (a *chatApps) newApp(config chatConfig, person chatPerson, ask chatAppAsk, 
 	app := chatApp{ID: ask.ID, Person: person.ID, Chat: ask.Chat, Name: ask.Name, About: clipRunes(strings.TrimSpace(ask.About), 400), Made: now,
 		Coder: ask.Coder, Model: ask.Model, Effort: ask.Effort, Sites: chatCheckSites(ask.Sites), Reach: reach,
 		Builds: []chatBuild{{N: 1, Ask: ask.Brief, State: chatBuildWaits, Asked: now}}}
+	if ask.AI != nil && app.wantAI(&ask.AI.chatAIAsk, "") {
+		if ask.AI.Most != 0 {
+			if err := chatAIMostRefusal(config, person.ID, ask.AI.Most); err != nil {
+				return chatApp{}, err
+			}
+		}
+		app.AI.On, app.AI.No, app.AI.Most = ask.AI.On, !ask.AI.On, ask.AI.Most
+	}
 	if err := chatNewApp(app, ask.Brief); err != nil {
 		return chatApp{}, err
 	}

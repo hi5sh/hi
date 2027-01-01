@@ -106,7 +106,7 @@ starts before you press **Build**.
 - Each app has an address of its own, which opens for you, and for others only
   by a link you make. It sleeps when nobody uses it, and wakes in a second or
   two.
-- An app sends no mail and asks no model.
+- An app sends no mail.
 - Whoever runs the server's machine can read an app's code and data. Your
   chats stay encrypted.
 
@@ -139,9 +139,29 @@ what for. A question of the coder comes up in the same way.
 - What you put in the app can go to the sites you allow.
 - Only sites that need no key work here.
 
+### AI in an app
+
+An app can use every AI model that OpenRouter has: read words aloud, make pictures,
+translate, answer questions, write down a recording. Ask for it in the chat.
+
+- **What is the same each time is made once,** while the app is built: the words
+  read aloud, its pictures. It usually costs cents, and nothing when you use the app.
+- **What depends on what you put in costs a little each time.** The app asks you
+  first: what for, about what each use costs, and where it stops.
+- It is paid from your month in Chat. Each app stops at $5 a month, until you say
+  another sum.
+- **AI in this app** in the app's menu shows what it cost this month. You change the
+  limit there, or turn it off.
+- At 80% of the limit, and when it has stopped, a box in the chat tells you, and
+  Slack does too. The rest of the app goes on working.
+- What others do with your link costs you too.
+- What the app sends goes to the company behind the model. hi chooses only companies
+  that don't keep it.
+- An app can't listen with the microphone. It can take a recording as a file.
+
 When an app has become important, **Promote** in its menu makes it a
 [hi app](/guide/app/): with an address for others too, a Slack channel with
-a lead, a dev page, Stage and Production, backups, and the network and keys
+a lead, a dev page, Stage and Production, backups, and the keys
 it lacks here.
 
 - The form asks **who needs access**: only you to begin with, everyone in the
@@ -166,10 +186,12 @@ hi server chat apps on --who all                        # for everyone who has C
 hi server chat apps coder claude --provider claude      # on a Claude plan
 hi server chat apps coder claude --provider openrouter  # paid by the call
 hi server chat apps limit dollars 3                     # the most a build may cost
+hi server chat apps limit ai 2                          # the most an app's AI may cost a month
+hi server chat apps ai off                              # no AI models in apps
 ```
 
 On OpenRouter a build counts in the person's month. On a plan it costs them
-nothing; hi uses a plan for builds up to 80% of its week, and then goes on
+nothing, except for the sounds and pictures it makes with AI; hi uses a plan for builds up to 80% of its week, and then goes on
 with OpenRouter, or waits with `--fallback off`. Use a plan only if its
 terms allow it for the people who build.
 

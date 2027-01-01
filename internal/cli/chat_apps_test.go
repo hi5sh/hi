@@ -1390,6 +1390,15 @@ func TestChatAppsAdmin(t *testing.T) {
 	if _, err := do("apps-limits", chatAppsChange{Limits: &chatAppLimits{MemoryMB: 10}}); err == nil {
 		t.Error("10 MB of memory")
 	}
+	must("apps-ai", chatAppsChange{Switch: "off"})
+	if chatAIProblem(mustChatConfig(t)) == "" {
+		t.Error("AI in apps is on")
+	}
+	must("apps-ai", chatAppsChange{Switch: "on"})
+	must("apps-limits", chatAppsChange{Limits: &chatAppLimits{AI: 2.5}})
+	if config := mustChatConfig(t); config.Apps.limits().AI != 2.5 || chatAIProblem(config) != "" {
+		t.Errorf("%+v", config.Apps)
+	}
 	must("apps", chatAppsChange{Who: chatAppsAll})
 	awake := chatAppsAwake
 	chatAppsAwake = func() map[string]bool { return map[string]bool{} }

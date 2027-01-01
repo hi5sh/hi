@@ -196,7 +196,7 @@ func chatDo(change chatChange, by string) (string, error) {
 		}
 		chatStopAllApps()
 		return "Chat is off. Everyone's chats are kept.", nil
-	case "apps", "apps-coder", "apps-limits", "apps-rm":
+	case "apps", "apps-coder", "apps-limits", "apps-ai", "apps-rm":
 		return chatAppsDo(change, by)
 	case "who":
 		if err := checkChatWho(change.Who, change.Channel); err != nil {
