@@ -38,16 +38,19 @@ Spec: [hi_chat.md](specs/approved/hi_chat.md). Stages 0 to 5 are built
 - [ ] Later, each with a spec of its own: Drive and connectors, the person's
   own computer, pictures and 3D, computer use, ArtCraft.
 
-### Next up — agencies: an organisation of agents that runs day and night
+### Now — agencies: an organisation of agents that runs day and night
 
-Spec: [hi_agency.md](specs/ideas/hi_agency.md), a draft: roles with
-instructions, work that goes between them, and what needs a person's yes, in
-any structure, several on one server, with an end or without.
+Spec: [hi_agency.md](specs/approved/hi_agency.md): roles with instructions,
+work that goes between them, and what needs a person's yes, in any
+structure, several on one server, with an end or without. An app is one thing
+an agency may look after, not something it must have.
 
-- [ ] The owner approves it, and chooses the
-  [first app](specs/ideas/hi_agency.md#for-the-owner-to-decide).
-- [ ] Two roles by hand for a week, for one real app, before anything is
-  built.
+- [ ] Release 1: roles, work, the rules, the Builder and the page.
+- [ ] Two roles for two weeks on something real, before more is built on it.
+- [ ] Release 2: email.
+- [ ] Release 3: a computer of its own, for programs without an API.
+- [ ] Releases 4 to 7: goals, the phone, other services and small payments,
+  building its own improvements.
 
 ### Now — knowledge: an app's Slack channels and documents in one memory
 

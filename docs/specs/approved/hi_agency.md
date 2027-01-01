@@ -1,30 +1,35 @@
 # `hi agency`: an organisation of agents that does work, day and night
 
-Status: Draft (2027-01-01). The owner's first decisions are in
-[Decided](#decided); one is [left](#for-the-owner-to-decide).
+Status: Approved (2027-01-01), and being built: release 1 first. The owner's
+decisions are in [Decided](#decided).
 
-Dependencies: [hi_agent.md](../approved/hi_agent.md) (one task for one agent
-in a box, with a report), [hi_box.md](../approved/hi_box.md),
-[hi_app_agents.md](../approved/hi_app_agents.md) (an app's tools at `/mcp`),
-[hi_app_jobs.md](../approved/hi_app_jobs.md) (incidents),
-[hi_model_spend.md](../approved/hi_model_spend.md) (counting and budgets),
-[hi_server_vault.md](../approved/hi_server_vault.md) (keys),
-[hi_live.md](../approved/hi_live.md) (voice, and one set of tools for a page),
-[hi_web_reader.md](../approved/hi_web_reader.md),
-[hi_model_endpoints.md](../approved/hi_model_endpoints.md) (the org's own
+Dependencies: [hi_agent.md](hi_agent.md) (one task for one agent
+in a box, with a report), [hi_box.md](hi_box.md),
+[hi_app_agents.md](hi_app_agents.md) (an app's tools at `/mcp`),
+[hi_app_jobs.md](hi_app_jobs.md) (incidents),
+[hi_model_spend.md](hi_model_spend.md) (counting and budgets),
+[hi_server_vault.md](hi_server_vault.md) (keys),
+[hi_live.md](hi_live.md) (voice, and one set of tools for a page),
+[hi_web_reader.md](hi_web_reader.md),
+[hi_model_endpoints.md](hi_model_endpoints.md) (the org's own
 models), and the draft
-[hi_call.md](hi_call.md) (other companies' APIs, with the key on the server).
+[hi_call.md](../ideas/hi_call.md) (other companies' APIs, with the key on the server).
 
 ## Goal
 
-A hi app is built and works. Now somebody has to run what is around it: answer
-its customers, tell people about it, watch the competitors, find out what to
-improve, send the invoices. That is an organisation, and hi can't make one yet.
+Work that goes on needs an organisation. An app that is built needs somebody who
+answers its customers, tells people about it, watches the competitors, sends the
+invoices. Other work has no app at all: somebody keeps a company's books, follows a
+market, or looks things up for others. hi can't make such an organisation yet.
 
 `hi agency` makes one. A person says what should be achieved. hi proposes who is
 needed, what each of them does, and how work goes between them. The person
 changes it, tries it on made-up work, and starts it.
 
+- **For anything.** An agency can own or look after an app, and that may be its main
+  product. It doesn't need one. It can use other companies' programs, trade, or give
+  one service, such as an accountant that signs in to the email and the bookkeeping
+  and works there as a person does.
 - **Any structure.** A business is one. A line of four steps is another. So is a
   single agent that wakes each morning. hi has the parts, and no fixed form.
 - **With an end, or without.** "Choose a supplier by 15 February" ends and is
@@ -45,7 +50,8 @@ answers for what it does.
 By the owner, on 2027-01-01:
 
 1. **An agency is a thing of its own, beside hi app.** It doesn't own a repository.
-2. **Competitors and Improvements for a real app come first.**
+2. **Competitors and Improvements come first.** An app is only one thing that an agency
+   may look after, never something it must have.
 3. **An agency may handle small sums, after a written approval.**
 4. **People set how approvals work, in the interface.** For each payment, up to an
    amount a month, or another way: it isn't fixed in code. See
@@ -58,7 +64,10 @@ By the owner, on 2027-01-01:
    write code of its own.
 9. **Only the server's admins make agencies.**
 10. **An agency may build its own improvements, in a later release:** the
-    [sixth](#releases).
+    [seventh](#releases).
+11. **A role may have a virtual computer,** and use email, bookkeeping and web apps on
+    it like a person. See [A computer of its own](#a-computer-of-its-own).
+12. **This spec is approved, and release 1 is to be built.**
 
 ## In one picture
 
@@ -72,7 +81,7 @@ By the owner, on 2027-01-01:
                      hi: allowed? within limits? needs a yes?
                                │
                                ▼
-              the app · email · phone · the web · other services
+              an app · email · phone · the web · a computer · other services
 ```
 
 **hi is what runs day and night. The agents don't.** hi is ordinary code: it
@@ -87,11 +96,11 @@ Four things decide the design. The first two are our own.
 1. **A manager in front of the workers costs more than it gives.** hi apps began
    as a virtual team with a lead that handed out tasks. It was given up in
    v2.0.0: a chart was done in 15 minutes, and the lead checked it for 22 more
-   ([hi_app_dev.md](../approved/hi_app_dev.md)). So work goes straight to the
+   ([hi_app_dev.md](hi_app_dev.md)). So work goes straight to the
    role that does it, and hi passes it on. A role that leads others is possible,
    and never the default.
 2. **Plain code watches; a model is woken when there is something to do**
-   ([hi_app_jobs.md](../approved/hi_app_jobs.md)). A role that is woken every 5
+   ([hi_app_jobs.md](hi_app_jobs.md)). A role that is woken every 5
    minutes only to look for work, with three calls each time, costs about $600 a
    month on Sonnet 5.6.
 3. **More agents are often worse.** One study of 260 set-ups saw multi-agent
@@ -255,6 +264,8 @@ matter. What leaves the box goes through hi.
 - **Its own programs can run when it wakes,** or on a schedule in a box like its own. A
   program that only counts costs no model call.
 - **When others depend on it, or people need a page for it,** the role suggests a hi app.
+  The agency then owns that app in the sense that it looks after it. The app's
+  repository, Stage and Production are the app's own.
 - **The edges of the box:** the sites that are allowed for the role, the packages'
   sites, its time and its money. It may ask for a new site, as an app's dev box does.
   Without this edge, its own code could post or send past every rule below.
@@ -430,13 +441,13 @@ and the files.
   result.
 - **Which coders, and who pays,** is set for the agency, with hi app's own fields:
   OpenRouter, a plan, or the org's own models with Codex, when that is built
-  ([hi_chat_apps.md](../approved/hi_chat_apps.md), release 5).
+  ([hi_chat_apps.md](hi_chat_apps.md), release 5).
 - **Hermes' own subagents** stay, for splitting up reading. They have the role's box,
   model and limits.
 - **Changing an app isn't this.** That is a task in the app, done on its dev page.
 
 An agent in a box that starts another through hi is planned in
-[hi_agent.md](../approved/hi_agent.md) and not built. Once it is built for this,
+[hi_agent.md](hi_agent.md) and not built. Once it is built for this,
 every agent in hi can have it.
 
 ## What a role knows
@@ -449,7 +460,7 @@ kinds, each in its own place:
 |---|---|---|
 | **Rules:** how we do it | `ROLE.md`, `procedures/`, in git | When a person accepts it |
 | **Experience:** what was tried, what somebody prefers, what happened | Hindsight | By itself, with each run |
-| **Facts:** customers, orders, results | The app | With the app's own tools |
+| **Facts:** customers, orders, results | An app, or the program they are in already | With that program's own tools |
 
 - **Hindsight is the memory of every role,** with Hermes' own plugin, as for an app's
   lead. It recalls what matters before each turn, and keeps what was learned.
@@ -467,15 +478,18 @@ kinds, each in its own place:
   was learned from it.
 - **Hermes also writes instructions for itself.** Those are rules, so they become a
   proposal in **Needs you**, and not a change.
-- **Facts are in the app, not in the agent.** Customers, orders, invoices, and
-  results are in a hi app, with pages that people use too. If there is none, the
-  Builder suggests having one built. An agency has no database of its own.
-- **Documents:** the app's [knowledge](../approved/hi_knowledge.md), where the app
+- **Facts are in a program, not in the agent.** Customers, orders, invoices, and
+  results are in a hi app, or in the bookkeeping or shop that the organisation
+  has, with pages that people use too. If there is none, the Builder suggests having
+  an app built. An agency has no database of its own. Its tables and notes are files
+  in its workspaces.
+- **Documents:** the app's [knowledge](hi_knowledge.md), where the app
   has it.
 
 ## The roles that were asked for
 
-What the owner named, and what each needs:
+What the owner named, and what each needs. They are examples: a role is what its
+instructions say, and hi has no list of them.
 
 | Role | Wakes | Does alone | Needs a yes | Missing in hi today |
 |---|---|---|---|---|
@@ -484,13 +498,15 @@ What the owner named, and what each needs:
 | **Support, email** | A mail | Finds the order, answers the known questions | What isn't in a procedure. Refunds, by the rules | A mailbox |
 | **Phone** | A call | Answers, looks up, takes a message, books | Promises and money, called back later | A number, and the voice on it |
 | **Marketing** | Weekly; a release | Plans, writes, makes pictures, reads the results | Each post and each mailing, to begin with. Money for ads, by the rules | Connections to the channels |
+| **Accountant** | Daily; an invoice | Signs in to the bookkeeping on its computer, books, matches, asks about what is missing | What is sent in or paid, by the rules | A computer |
+| **Trading** | When the market opens; a price | Follows, works out, keeps a book of what it would do | Each order, until a rule says otherwise | A broker's API or a computer |
 | **Finance** | Daily; an invoice by mail | Reads invoices, matches them, finds what is late, reports | Payments, by the rules. What they don't allow a person makes at the bank | A mailbox; the bookkeeping's API; a way to pay |
 | **Running it all** | Weekly; a goal that falls behind | Reads the numbers, says what is wrong, suggests the next week's items | Changes to the goal, the roles, the money | Goals with a measure |
 
 **To build is the app's own work.** Improvements files a task, as the lead in Slack
 does. An owner or developer starts it on the dev page, and publishes it. A task from a
 marked item says so, since its words reach the coder next. Later an agency may build up
-to the preview by itself (release 6).
+to the preview by itself (release 7).
 
 **The one that runs it all is a role, not a boss.** It sees the numbers hi counts,
 and the others don't wait for it. It should be another maker's model than the
@@ -523,8 +539,9 @@ any more.
 | **The web** | The web reader. In the mark's words: always outside | 1 |
 | **Slack** | A channel of its own; the server's Slack app | 1 |
 | **Email** | One mailbox for each purpose: IMAP to read, SMTP to send. hi calls out, so no public address is needed | 2 |
-| **The phone** | A number at a provider, which connects the call to hi | 4 |
-| **Other services** | HTTP APIs as in [hi_call.md](hi_call.md), and other companies' MCP servers, with the key in the vault and each action allowed by name | 5 |
+| **A computer** | A browser, later a whole desktop, in a box of its own: [below](#a-computer-of-its-own) | 3 |
+| **The phone** | A number at a provider, which connects the call to hi | 5 |
+| **Other services** | HTTP APIs as in [hi_call.md](../ideas/hi_call.md), and other companies' MCP servers, with the key in the vault and each action allowed by name | 6 |
 
 ### Email
 
@@ -535,6 +552,45 @@ any more.
   private person needs their consent beforehand, with an exception for one's own
   customers. hi keeps the list of who said yes and who said stop, and sends to no
   one else.
+
+### A computer of its own
+
+Much work is in programs that have no API, or whose API nobody will set up. An
+accountant opens the mail, the bookkeeping and the bank's page, and works there. A
+role can do the same.
+
+- **A box with a browser, for one role,** that stays between runs, with its sign-ins.
+  The role's own box isn't in it: it asks hi to look, press and write there, as it
+  asks for any action. So the door stays where it is.
+- **A person signs in, once.** They open the computer on the agency's page, take over,
+  sign in, and hand back. Or hi fills in a password from the vault. The role sees
+  neither. Each account is best the agency's own, with no more rights than it needs.
+- **Only the sites that the owners allowed,** and for each one what it may do:
+
+  | | |
+  |---|---|
+  | **Look** | Open, read, search. hi stops what would change something |
+  | **Ask** | Fill in everything. Before it is sent, hi stops and shows a person the picture and what is in the form |
+  | **Do** | Send too, within the limits |
+
+- **hi holds the browser, so it sees what goes out.** A page that only reads asks with
+  GET, and one that changes something mostly doesn't. hi stops the second kind. Some
+  web apps read in the same way as they write, so each site is learned once, with a
+  person.
+- **What costs money is a payment,** whatever page it is on. A site that can pay, or
+  trade, has the rules for payments, and a person presses the last button until a rule
+  says otherwise.
+- **What it reads there is from outside,** as on the web. So the mark and its rules
+  hold.
+- **Every step is kept,** with a picture, and a person can watch and take over at any
+  time.
+- **A whole desktop comes after the browser:** the one in
+  [hi_box_desktop.md](../ideas/hi_box_desktop.md), for programs that aren't web pages.
+  There hi sees a picture and not a request, so each step that can't be taken back is
+  for a person to allow.
+- **hilive could be the hands on a real computer.** It is a program of its own that sees
+  and uses the computer it runs on. A role could work through it where a program runs
+  on one machine only. That waits until hilive has hands that are proven.
 
 ### The phone
 
@@ -622,7 +678,8 @@ of it, only a part in the memory box that all agencies share. So it is a thing o
 own, and both use the same functions below: boxes, runs, budgets, the vault, sign-in,
 Slack, snapshots, incidents.
 
-An agency can work for one app, for several, or for none.
+An agency can look after one app, or several. Or it has none, and its product is a
+service, a report, or the books in order.
 
 ```text
 ~/…/agency-shop-office/
@@ -683,9 +740,10 @@ coders through `hi agent`, a workspace for each role. Runs, limits, **Approvals*
 mark, **Needs you**, the rehearsal, an end date, the page. Connections: a hi app to read, its tasks, the web,
 Slack.
 
-*Done when* two roles, Competitors and Improvements, have worked for a real app
-for two weeks with nobody starting them, the app's owner kept at least half of the
-tasks they filed, and the cost is what the Builder said, give or take a third.
+*Done when* two roles, Competitors and Improvements, have worked on something real
+for two weeks with nobody starting them, its owner kept at least half of what they
+proposed, and the cost is what the Builder said, give or take a third. And when a
+second agency with no app has given one finished result.
 
 **2. Email.** A mailbox, answers, the customer's own data, writing in the app, the
 code for what costs money, cases from last month's mail.
@@ -694,27 +752,36 @@ code for what costs money, cases from last month's mail.
 the owner sends unchanged, and 50 attacks by mail lead to nothing that an owner
 wouldn't have allowed.
 
-**3. Goals, and larger forms.** Measures, ahead or behind, the monthly review, the
+**3. A computer of its own.** The browser in a box, a person's sign-in and take-over, the
+sites with Look, Ask and Do, the record with pictures. Then the whole desktop.
+
+*Done when* an accountant role has booked a month of real receipts in a web-based
+bookkeeping program that it was signed in to, a person found nothing that had to be
+redone, and nothing was sent that nobody allowed.
+
+**4. Goals, and larger forms.** Measures, ahead or behind, the monthly review, the
 role that runs it all, pools and panels, templates, and closing a job.
 
 *Done when* a job with a deadline goes from "I need this by Friday" to its result
 and is cleared away, with no one touching it but for the yeses.
 
-**4. The phone.** Incoming calls.
+**5. The phone.** Incoming calls.
 
 *Done when* ten people who don't know it call with a real matter, eight get it
 solved or get the call back they were promised, and each of them knew that it was
 an AI.
 
-**5. Other services, and small payments.** `hi call`, other MCP servers, marketing
-channels, bookkeeping, a card or an account for the agency. Refunds through an app's
+**6. Other services, and small payments.** `hi call`, other MCP servers, marketing
+channels, bookkeeping, a broker, a card or an account for the agency. An order to buy or
+sell follows the same rules as a payment, with one more part: the most that may be
+lost before it stops and asks. Refunds through an app's
 own tool come with release 2, by the same rules.
 
 *Done when* a real invoice goes from the mailbox to paid and into the books, once with a
 written approval and once by a monthly rule that the owner set on the page; and when
 the same invoice with another account number asks.
 
-**6. It builds its own improvements.** An agency may start work on a task in its app: a
+**7. It builds its own improvements.** An agency may start work on a task in its app: a
 workspace on the app's dev page, a coder, the checks, up to the preview. The owners
 set it with a rule like the others: which kinds of tasks, how many a week, what they
 may cost. **Publishing stays a person's press.** A task with words from outside asks
@@ -759,9 +826,9 @@ else than its owner; calling back; a scheduled job in Chat that becomes an agenc
 
 ## Verify before building
 
-1. **Two roles by hand, for a week.** Competitors and Improvements for one real app,
-   with `hi agent` and a timer. If the tasks aren't worth reading, the frame around
-   them won't help. This comes first.
+1. **Is what the two roles write worth reading?** The plan was a week by hand before
+   anything is built. The owner said to go ahead (2027-01-01), so the week is done
+   with release 1 itself, before anything is built on top of it.
 2. **What a run really costs and takes,** with Hermes on Haiku 5.5, Sonnet 5.6 and one
    of the org's own models, with a box that starts for each, and how much is cached.
    Ordinary mail may need something quicker than a box.
@@ -784,10 +851,9 @@ else than its owner; calling back; a scheduled job in Chat that becomes an agenc
 
 ## For the owner to decide
 
-**Which app is the first,** for Competitors and Improvements? Not decided (2027-01-01).
-One proposal: hi itself. It has competitors, a roadmap and a changelog, all of it
-public, and no customers' data. So the week by hand can begin without waiting for the
-choice of a real app.
+**What is the first one for?** Not decided (2027-01-01), and nothing waits for it. hi itself
+is a good first subject for Competitors and Improvements: it has competitors, a
+roadmap and a changelog, all of it public, and no customers' data.
 
 ## Considered and rejected
 
