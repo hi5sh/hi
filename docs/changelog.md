@@ -10346,3 +10346,20 @@ Fixed, after an independent review of v2.6.484 to v2.6.509:
   and the rules are on the page only.
 - [x] Not there yet: email, the phone, a computer with a browser, other services, payments.
 - [x] The server's backup has the agencies and their memory in it.
+
+### v2.6.527 — skills of your own in the dev box, for Claude Code and Codex
+
+- [x] **Owners can ask for a skill in the Chat**: "add the skills frontend-design and
+  ui-ux-pro-max". The agent shows what each one is, who made it and its license, and adds
+  it after a yes. Before, the agents didn't know that they could, and sent people to
+  Claude Code's own plugin command.
+- [x] **Claude Code and Codex both get it**, also Anthropic's official skills and the skills
+  in the official Claude plugins. It needs no admin and no restart, and it stays when the
+  box restarts. The agents learn it from a new skill, `hi-dev-skills`.
+- [x] Fixed: `hi skill add` with a link to a branch, such as `…/tree/main/…`, could take
+  another branch whose name ends the same, such as `someone/main`. Now it takes the one
+  with exactly that name.
+- [x] Fixed: for a tag with a message, `hi skill` recorded the tag's ID. Now it records the
+  commit.
+- [x] Fixed: a skill with Python scripts counted as changed after its first use, and
+  `hi skill update` skipped it.

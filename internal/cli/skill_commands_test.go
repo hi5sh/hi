@@ -165,6 +165,51 @@ func TestSkillAddFromARepository(t *testing.T) {
 	}
 }
 
+// git ls-remote main also lists try/main, and before main: a skill came
+// from someone's work branch.
+func TestSkillAddTakesTheBranchWithExactlyThatName(t *testing.T) {
+	env := newSkillTestEnv(t)
+	first := env.commit("acme/tools", map[string]string{"old/SKILL.md": alphaSkill})
+	dir := filepath.Join(env.repos, "acme/tools.git")
+	env.git(dir, "branch", "a/main")
+	env.git(dir, "tag", "-a", "v1", "-m", "v1")
+	second := env.commit("acme/tools", map[string]string{"plugins/alpha/skills/alpha/SKILL.md": alphaSkill, "old/SKILL.md": ""})
+	source := skillSource{Kind: "github", Source: "acme/tools", URL: skillGitBase() + "acme/tools.git"}
+	for ref, want := range map[string]string{"": second, "main": second, "refs/heads/main": second, "a/main": first, "v1": first} {
+		source.Ref = ref
+		if got, err := resolveSkillCommit(source); err != nil || got != want {
+			t.Errorf("%q: %s, %v; want %s", ref, got, err, want)
+		}
+	}
+	env.git(dir, "branch", "b/only")
+	source.Ref = "only"
+	if got, err := resolveSkillCommit(source); err == nil {
+		t.Errorf("only: took %s from b/only", got)
+	}
+}
+
+// Python's cache, from running a skill's script, isn't a change to it:
+// the skill still updates.
+func TestSkillThatRanStillUpdates(t *testing.T) {
+	env := newSkillTestEnv(t)
+	env.commit("acme/tools", map[string]string{"alpha/SKILL.md": alphaSkill, "alpha/scripts/run.py": "print(1)\n"})
+	if code, out, errOut := env.run("skill", "add", "acme/tools", "--yes"); code != 0 {
+		t.Fatal(out, errOut)
+	}
+	installed := filepath.Join(env.project, ".agents/skills/alpha/scripts")
+	writeSkillTestFile(t, filepath.Join(installed, "__pycache__/run.cpython-314.pyc"), "x", 0o644)
+	if _, out, _ := env.run("skill", "ls"); strings.Contains(out, "changed here") {
+		t.Fatal(out)
+	}
+	env.commit("acme/tools", map[string]string{"alpha/scripts/run.py": "print(2)\n"})
+	if code, out, errOut := env.run("skill", "update", "--yes"); code != 0 {
+		t.Fatal(out, errOut)
+	}
+	if got := readTestFile(t, filepath.Join(installed, "run.py")); got != "print(2)\n" {
+		t.Fatal(got)
+	}
+}
+
 func TestSkillAddAsksAboutRiskyAudits(t *testing.T) {
 	env := newSkillTestEnv(t)
 	env.commit("acme/skills", map[string]string{"skills/alpha/SKILL.md": alphaSkill})

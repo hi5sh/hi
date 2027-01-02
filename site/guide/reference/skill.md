@@ -31,7 +31,7 @@ browse, and pick:
 
  ── pdf · anthropics/skills ──────────────────────────────────────────────────
  Use this skill whenever the user wants to do anything with PDF files…
- License: Proprietary. LICENSE.txt has complete terms
+ License: Complete terms in LICENSE.txt
  Audits: Agent Trust Hub safe · Socket safe · Snyk medium (2026-09-15)
 
  type: search · ↓↑: move · space: pick · enter: install · 1 picked
@@ -126,8 +126,9 @@ scripts it runs, so `hi` never changes one by itself:
   adding or updating a skill any of them rates `high` or `critical`; without
   a terminal it needs `--accept-risk`. Even well-known skills sometimes get
   such a rating, so read the audit rather than refuse by habit.
-- **Licenses.** `hi` shows each skill's license. Anthropic's `docx`,
-  `xlsx`, `pptx`, and `pdf` skills, for example, are proprietary and
+- **Licenses.** `hi` shows each skill's license. Nearly all of Anthropic's
+  are now under Apache 2.0, so any agent may use them. Older commits of
+  `docx`, `xlsx`, `pptx`, and `pdf`, as in the `office` bundle, are proprietary and
   licensed for use with Anthropic's services. `hi` doesn't ship any of
   these skills; it fetches them from their repository when you ask.
 - **Changes made here** are kept: `update` skips a skill whose files you

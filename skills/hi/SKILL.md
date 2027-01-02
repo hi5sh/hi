@@ -482,7 +482,8 @@ Only add, update, or remove skills when the user asks, and show them
 `hi skill show` first: a skill is instructions from someone else that
 agents follow, often with scripts. Never pass `--accept-risk` or `--force`
 on your own; if an audit rates a skill `high` or `critical`, tell the user.
-A new skill is loaded in the next session, not this one.
+New sessions list a new skill by themselves. This one may not: load it by
+its name, or read its `SKILL.md`.
 
 ## Apps (hi app)
 

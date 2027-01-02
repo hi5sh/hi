@@ -193,13 +193,41 @@ hi: `hi-dev-ship` (Stage and ship), `hi-dev-tasks`, `hi-dev-say`,
 server, for agents), `hi-dev-agy` (Antigravity), `hi-dev-knowledge` (what the app
 learns from Slack and documents), `hi-dev-read` (documents into text),
 `hi-dev-models` (the organisation's own models), `hi-dev-firecrawl` (web
-pages), `hi-dev-3d` (3D models), and herdr's own. For a project the
+pages), `hi-dev-3d` (3D models), `hi-dev-skills` (more skills, below), and herdr's own. For a project the
 app [adopted](/guide/app/adopt/), `hi-dev-survey` makes it run and maps
 it, and `hi-dev-upstream` brings in the original's new versions
 (`hi dev upstream`) and offers work back (`hi dev propose`). Their instructions (`~/.claude/CLAUDE.md`
 and `~/.codex/AGENTS.md` in the box) start with a block hi writes about the
 box: where the project is, how work moves, and how the app works; what
 you write below it stays.
+
+#### Add skills of your own
+
+An owner can add more skills, without an admin. Ask the agent for it in the
+Chat, in your own words:
+
+> Add the skills frontend-design and ui-ux-pro-max.
+
+It shows you what each one is, who made it, and its license, and adds it
+when you say yes. Claude Code and Codex both get it, also Anthropic's
+official skills. You don't have to restart anything, and the skill stays when
+the box restarts. You can also do it yourself, in the Terminal:
+
+```bash
+hi skill find "ui design"                            # search skills.sh
+hi skill add anthropics/skills/frontend-design --global
+hi skill add nextlevelbuilder/ui-ux-pro-max-skill/ui-ux-pro-max --global
+hi skill ls --global
+```
+
+- **For one app.** With `--global` the skills are in this app's dev box. Other
+  apps don't get them. Without it they go into the project's code.
+- **Official Claude plugins.** `hi skill add
+  anthropics/claude-plugins-official/<skill>` takes a plugin's skills for both
+  agents. Its commands, hooks, and agents work in Claude Code only: type
+  `/plugin` there for those.
+- **Read before you add.** A skill is instructions from someone else that the
+  agents follow. More in [Skills](/guide/reference/skill/).
 
 ### What the agents remember
 

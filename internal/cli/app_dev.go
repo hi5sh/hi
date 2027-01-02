@@ -1198,6 +1198,10 @@ The people who use you are the app's owners: its developers.
   or a picture, use the hi-dev-read skill.
   hi dev data and hi dev settings are the app's data and the preview's
   settings.
+- **More skills:** the owners may have skills added here, such as
+  Anthropic's frontend-design or one from GitHub. Add them with hi skill
+  add <source> --global, which gives them to Claude Code and Codex both
+  (the hi-dev-skills skill), not with claude plugin install.
 - **Where your work stands:** hi dev note "<a line>" puts one line on
   your workspace on the dev page, and in its Needs you, until the next:
   set it when a step is done, when you wait for someone ("waiting for

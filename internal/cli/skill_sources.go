@@ -135,21 +135,20 @@ func resolveSkillCommit(source skillSource) (string, error) {
 		return "", err
 	}
 	ref := firstNonEmpty(source.Ref, "HEAD")
-	out, err := skillGit("", "ls-remote", source.URL, ref)
+	out, err := skillGit("", "ls-remote", source.URL, ref, ref+"^{}")
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", source.Source, err)
 	}
-	commit := ""
+	// git lists every ref that ends in the name: for main, also someone's
+	// branch try/main. Only the one with exactly this name counts.
+	refs := map[string]string{}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
-			continue
-		}
-		// An annotated tag's commit is on its ^{} line.
-		if strings.HasSuffix(fields[1], "^{}") || commit == "" {
-			commit = fields[0]
+		if fields := strings.Fields(line); len(fields) == 2 {
+			refs[fields[1]] = fields[0]
 		}
 	}
+	// An annotated tag's commit is on its ^{} line.
+	commit := firstNonEmpty(refs[ref+"^{}"], refs[ref], refs["refs/heads/"+ref], refs["refs/tags/"+ref+"^{}"], refs["refs/tags/"+ref])
 	if commit == "" {
 		return "", fmt.Errorf("%s has no branch or tag %s", source.Source, ref)
 	}
@@ -310,13 +309,15 @@ func parseSkillFrontmatter(data []byte) map[string]string {
 
 // skillFolderHash is SHA-256 over the folder's files, sorted by path, each
 // path followed by its contents, as npx skills computes computedHash.
+// __pycache__ is left out: Python writes it when the skill's scripts run,
+// and the skill would count as changed here after its first use.
 func skillFolderHash(dir string) (string, error) {
 	var paths []string
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() && path != dir && (entry.Name() == ".git" || entry.Name() == "node_modules") {
+		if entry.IsDir() && path != dir && (entry.Name() == ".git" || entry.Name() == "node_modules" || entry.Name() == "__pycache__") {
 			return filepath.SkipDir
 		}
 		if entry.Type().IsRegular() {
